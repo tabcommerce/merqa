@@ -1,6 +1,6 @@
 # Catalog price lists
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 A catalog's fixed prices, compare-at prices and quantity (tier) prices live in the merchant's Woo as post meta on simple products and variations (`Catalogs.php`, `CatalogTiers.php`). The platform stores none of them. A **price list** is how Admin changes many of them at once. CSV and Excel (.xlsx) import and the product bulk sheet's catalog price columns build the same price list and go through the same validation, preview and apply in the API markets module (`services/api/internal/ee/modules/markets/pricelist*.go`). Catalogs are a paid-edition feature (EE).
 
@@ -93,7 +93,7 @@ The same price list as the CSV file, in a workbook. Import reads the **first she
 
 ## Bulk sheet
 
-Admin edits catalog prices in the product bulk sheet (`docs/plan/2026-11-23-catalog-price-sheet.md`). The catalog page shows prices read-only. There are two ways in:
+Admin edits catalog prices in the product bulk sheet. The catalog page shows prices read-only. There are two ways in:
 - "Edit prices" opens the selected products.
 - "Edit prices in bulk" opens the current view: Included, Excluded or All, and the search. A view opens at most 250 products.
 

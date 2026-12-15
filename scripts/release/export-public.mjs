@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import { checkDocument } from '../ci/check-public-docs.mjs'
 import { checkCleanRoom, closedRoots, scanFile } from '../ci/check-clean-room.mjs'
 import { internal, secret } from '../../packaging/fetch-artifacts.mjs'
 
@@ -26,16 +27,12 @@ function publicContent(path, bytes) {
     pkg.scripts['verify:source'] = 'node scripts/ci/verify.mjs --source-only'
     return Buffer.from(JSON.stringify(pkg, null, 2) + '\n')
   }
-  if (path === 'Project_W_ARCHITECTURE.md') {
-    // Keep link text when the linked document is intentionally private.
-    return Buffer.from(bytes.toString().replace(/\[([^\]\n]+)\]\((?:\.\/)?(?:Project_W_PRD\.md|docs\/(?:plan|product|benchmarks)\/[^)]+)\)/g, '$1'))
-  }
   return bytes
 }
 
 const files = new Set([
   ...templates.keys(),
-  'README.md', 'Project_W_ARCHITECTURE.md', 'LICENSE', 'LICENSE-BINARIES', '.gitignore',
+  'README.md', 'ARCHITECTURE.md', 'LICENSE', 'LICENSE-BINARIES', '.gitignore',
   '.dockerignore', 'go.mod', 'go.sum', 'go.work', 'go.work.sum', 'package.json',
   'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'packages/web/README.md',
   'scripts/dev/server.sh', 'scripts/release/public-fixtures.json',
@@ -87,6 +84,8 @@ function findings(text) {
 export function checkPublicFile(path, bytes) {
   checkPath(path)
   scanFile(path, bytes)
+  const problems = checkDocument(path, bytes)
+  if (problems.length) throw new Error(problems.join('\n'))
   const text = path + '\n' + bytes.toString('latin1')
   const matches = findings(text)
   if (matches.length && reviewed[path]?.sha256 !== createHash('sha256').update(JSON.stringify(matches)).digest('hex')) {

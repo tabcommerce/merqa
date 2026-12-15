@@ -1,6 +1,6 @@
-# Paid merchant team (FR-10)
+# Merchant team
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 Team membership, invitations and role management are paid EE features. Core `memberships` continues to represent owners only. EE keeps employees in `team_members` and invitations in `team_invitations`, exposes optional member-resolution/store-list hooks, and installs authorization before every Huma route is registered. OSS neither registers these hooks/routes nor ships the team UI. Shared schema metadata alone grants no employee access. Billing is SaaS-only and is specified separately.
 
@@ -101,7 +101,7 @@ IDs are scoped by verified store. Responses are private/no-store. Admin OpenAPI 
 
 Platform tables contain only platform access metadata. Woo products/orders/customers remain in Woo. This contract does not authorize sending real invitations or modifying real users while testing; tests own disposable local accounts and stores.
 
-Analytics 页面遵循同一权限边界：`analytics.read` 访问经营、自有会话与订单归因报表；采集设置仍属 `settings.manage`。内置 GA4 路由已移除；无设置权限时不查询设置或展示管理操作。
+Analytics reports require `analytics.read`. Collection settings require `settings.manage`. Skip settings requests and management actions without that permission.
 
 Developer device grants are a separate capability intersection. Browser approval
 requires current membership and every requested capability. `theme.read/preview`

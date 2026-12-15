@@ -17,7 +17,7 @@ Only first real cross-service reuse belongs here. `billing/` is SaaS-only, exclu
 
 `themedev` shares the pure reviewed-publication identity guard between immediate API publication and scheduled Jobs execution. Transactions, SQLc and external capability checks remain service-owned.
 ### Fonts
-`fonts` holds the font library's shared rules (architecture §4.4.1): font file checks (WOFF/WOFF2 header, size), family handles (platform vs `custom_` store fonts), the Fontsource importer and the first families (`seed.json`). The asset store and the `font_families` / `font_faces` tables stay with the API; rendering types (`theme.FontFamily`) live in the engine.
+`fonts` holds the font library's shared rules: font file checks (WOFF/WOFF2 header, size), family handles (platform vs `custom_` store fonts), the Fontsource importer and the first families (`seed.json`). The asset store and the `font_families` / `font_faces` tables stay with the API; rendering types (`theme.FontFamily`) live in the engine.
 
 ### Origin interception
 `interception` attributes a refused origin request to whoever answered in WordPress's place (named firewalls, Basic Auth, maintenance pages, or unidentified) from one embedded table of status, header and body markers. The storefront speed comparison probe (Jobs) and the compatibility report's origin check (API, `services/api/internal/integrations/bridge/scan_origin.go`) both read it; there is no other copy. Callers map sources to their own closed reasons and never pass response text on.

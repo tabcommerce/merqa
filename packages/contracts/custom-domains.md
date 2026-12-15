@@ -1,6 +1,6 @@
 # SaaS custom storefront domains
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 "Domains of a store" below is the current contract of the standalone engine (2026-12-11) and overrides the transitional sections after it wherever they differ: the engine has no `/api/v1/domains` routes, no reservation, provider or activation state, and no plan condition.
 
@@ -117,7 +117,7 @@ With `STOREFRONT_POW=true` on API, Worker and Storefront, the same-origin challe
 
 During rollout, deployments using the legacy widget require enrollment. `CUSTOM_DOMAIN_TURNSTILE_HOSTS` matches the widget settings and a registered parent covers children. Keep the list and widget in sync while using that mode.
 
-## In-place source handoff (FR-01)
+## In-place source handoff
 
 An explicit in-place reservation may use the exact verified Woo HTTPS hostname (root installation, port 443). It is separate from the independent-origin default above. Owner supplies a public origin IP, an independent HTTPS media base and a supported certificate renewal method. Preparation proves the existing Bridge identity through that IP with the original HTTP Host and TLS SNI and normal certificate validation. Private, reserved, metadata and translation IP ranges are rejected. Signed calls never follow redirects. Connection rotation is refused while a profile exists; rollback and remove it first. Key rotation keeps the connection and its site URL, so a promoted key rotation keeps the profile valid. Out-of-band connection changes invalidate the preparation. No WordPress home/siteurl/theme or commerce data is rewritten.
 

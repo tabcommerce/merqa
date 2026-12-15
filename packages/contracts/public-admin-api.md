@@ -1,8 +1,6 @@
 # Authorized integration API v1
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
-
-> **Direction (2026-12-10): this is the third-party surface.** With the app platform decided for removal ([decision record](../../docs/product/2026-12-10-ghost-form-architecture-decision.md); [README.md](README.md) baseline rule 9), an owner-created integration (its `mq_api_` key and its webhooks, `application-events.md`) and this REST API are how third parties reach a store. The owner is the root of trust. "Integrations" and "Scopes" below are written for that model and describe the code (G1, 2026-12-10); the sections after them are still transitional. `app-data` and `functions` operations leave with the app platform. The API is server-to-server only (no CORS, no cookies) and is answered on the Admin host, never on the storefront host. The WooCommerce REST API v3 compatible interface maps its key / secret onto these same integrations.
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 > **External applications.** The owner can also authorize an external application at this store. [External apps](external-apps.md) defines consent, token exchange and revocation.
 
@@ -57,7 +55,7 @@ Both kinds of credential may also hold `forms.read`, `reviews.read`, `reviews.wr
 
 **Installation credentials.** After owner consent, the store issues a one-hour access token (`mq_at_`) and a rotating refresh token (`mq_rt_`). Only the access token admits requests. The installation follows the store and requires a current store owner. An owner's key still follows its issuing owner. App and owner credentials share the published scopes, receipt and audit rules and store-wide limits. Each integration has its own request and concurrency allowances. The store can have 25 installed applications in addition to its 50 owner integrations. Owner integration management excludes app rows from listings and counts and returns 404 for attempts to manage them.
 
-Unknown, expired, rotated, uninstalled and revoked credentials all receive 401 `invalid_credential`. The separate OAuth endpoints use the RFC 6749 error format ([external apps §5](external-apps.md#5-令牌端点)). App-only webhook and metafield routes defined in §§8–9 require an app credential (403 `app_credential_required` for owner keys).
+Unknown, expired, rotated, uninstalled and revoked credentials all receive 401 `invalid_credential`. The separate OAuth endpoints use the RFC 6749 error format ([external apps §5](external-apps.md#5-token-endpoint)). App-only webhook and metafield routes defined in §§8–9 require an app credential (403 `app_credential_required` for owner keys).
 
 ## Initial operation allowlist
 
@@ -176,6 +174,6 @@ Each candidate rule accepts an optional `currency` matching the rule draft's thr
 
 Single-code writes require discounts.write and the current parent rule revision. Issue a code at `POST /discount-rules/{rule_id}/codes`, rename an unused code at `PUT /discount-rules/{rule_id}/codes/{code_id}`, and archive it at `POST /discount-rules/{rule_id}/codes/{code_id}/archive`. Archiving releases its case-insensitive spelling for reissue while keeping the original code and redemption references. A successful response includes the advanced revision and the code record.
 
-The five /app-metafields operations follow [external-apps.md §9](external-apps.md#92-接口). Use integer revisions and owner IDs (shop 0). PATCH operations use op, key and an optional value. The response exposes only the calling installation’s keys. Definition type and cardinality are immutable.
+The five /app-metafields operations follow [external-apps.md §9](external-apps.md#92-operations). Use integer revisions and owner IDs (shop 0). PATCH operations use op, key and an optional value. The response exposes only the calling installation’s keys. Definition type and cardinality are immutable.
 
 Order values at `/app-metafields/order/{owner_id}` require `orders.read`. Orders cannot be reference targets.

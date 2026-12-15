@@ -1,6 +1,6 @@
 # Checkout health
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 Ops monitors operations that Merqa serves. Tracking consent is independent. The observation writer accepts only the authenticated or host-resolved store, a fixed stage and a fixed outcome. Its UTC minute counter holds no request, order, event, shopper, session, address, method, IP, URL, payload, message, country or device identifier. It does not read consent, issue cookies, join visitors or export individual activity. Counters and inactive status rows expire after 14 days. A store deletion cascades immediately.
 

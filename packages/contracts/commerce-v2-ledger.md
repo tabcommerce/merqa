@@ -83,13 +83,3 @@ All mutations serialize the commands of one purchase before touching its resourc
 | Credential isolation | Payment credentials are sealed; only the payment boundary can open them. They never enter a log, an event, an export or the migration bundle in clear. |
 | No lock across I/O | No provider or storage call is made while a database transaction or lock is held. |
 | Exactly-once effects | Stock deduction, stock restoration, capture recording and refund recording each happen at most once per command, proven by the recorded receipt rather than by retry suppression. |
-
-## Implementation status
-
-Wave 1 code still runs the Woo-era split:
-
-- The order, its lines and the stock gate live in the merchant's WooCommerce and are reached through signed Bridge `/ledger/*` routes; the engine holds checkout attempts, commands, captures, refunds, grants and the outbox (`commerce.checkout_attempts`, `commerce.checkout_commands`, `commerce.payment_captures`, `commerce.payment_refunds`, `commerce.payment_grants`, `commerce.payment_outbox`, `commerce.payment_outbox_receipts`).
-- The `order` axis is implemented as a projection onto the Woo order status, and refunds are additionally projected into Woo.
-- Stripe runs through platform authorization as well as merchant restricted keys; PayPal only through platform authorization.
-
-Wave 2 moves the order, its lines and the stock gate into native PostgreSQL tables and deletes the Bridge routes and the projection. Wave 3 adds the direct PayPal adapter and removes platform-authorized payment paths. The command semantics, the axes and the three ordering invariants above do not change in either wave.

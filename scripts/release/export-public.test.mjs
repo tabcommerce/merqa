@@ -36,7 +36,7 @@ test('only allowlisted paths are exported into one root commit', t => {
     'scripts/release/public/feature_request.yml': 'feature',
     'scripts/release/public/verify.yml': 'name: verify',
     'scripts/ci/verify.mjs': 'internal', 'scripts/release/public/verify.mjs': 'public checks',
-    'Project_W_ARCHITECTURE.md': '[plan](docs/plan/internal.md) [license](LICENSE)',
+    'ARCHITECTURE.md': '[license](LICENSE)',
     'package.json': JSON.stringify({scripts: {verify: 'node scripts/ci/verify.mjs', 'verify:plan': 'internal'}}), 'go.mod': 'module example.org/test\n\ngo 1.22\n',
     'services/server/cmd/merqa-server/main.go': main, 'packaging/native/merqa': 'ops',
     'services/cli/cmd/merqa/main.go': 'private', 'scripts/release/theme-cli/build.mjs': 'private' })
@@ -51,7 +51,7 @@ test('only allowlisted paths are exported into one root commit', t => {
   assert.equal(git(target, 'show', 'HEAD:.github/ISSUE_TEMPLATE/feature_request.yml'), 'feature')
   assert.equal(git(target, 'show', 'HEAD:scripts/ci/verify.mjs'), 'public checks')
   assert.equal(git(target, 'show', 'HEAD:.github/workflows/verify.yml'), 'name: verify')
-  assert.equal(git(target, 'show', 'HEAD:Project_W_ARCHITECTURE.md'), 'plan [license](LICENSE)')
+  assert.equal(git(target, 'show', 'HEAD:ARCHITECTURE.md'), '[license](LICENSE)')
   assert.deepEqual(JSON.parse(git(target, 'show', 'HEAD:package.json')).scripts, {
     verify: 'node scripts/ci/verify.mjs', 'verify:source': 'node scripts/ci/verify.mjs --source-only',
   })
@@ -71,6 +71,8 @@ test('closed sources operations notes and secrets stop the export', t => {
     'services/cli/internal/http/routes/editor/dist/x', 'unreviewed/file', 'services/api/.env']) {
     assert.throws(() => checkPublicFile(path, Buffer.alloc(0)), /forbidden/)
   }
+  assert.throws(() => checkPublicFile('ARCHITECTURE.md', Buffer.from('[plan](docs/plan/internal.md)')), /private/)
+  assert.throws(() => checkPublicFile('ARCHITECTURE.md', Buffer.from('\u5185\u90e8')), /English/)
   for (const text of ['https://build.' + 'internal', 'ghp_' + 'a'.repeat(36), 'tabcommerce.io/' + 'engine/theme',
     '/Users/' + 'train/tool', 'example/' + 'merqa-host']) {
     commit({ 'README.md': text })

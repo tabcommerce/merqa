@@ -1,10 +1,8 @@
 # Webhooks of an integration and store-topic event delivery
 
-> **Status (2026-12-10): transitional.** "Webhooks", "Lifecycle", "Topics", "Which events are delivered" and "Delivery protocol and network boundary" describe the code after G1 (2026-12-10). The sections from "Store topics recorded by the Bridge" on are not yet rewritten for the standalone single-store baseline: wherever they treat WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides them, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
-> **Direction (2026-12-10): this is the third-party surface.** With the app platform decided for removal ([decision record](../../docs/product/2026-12-10-ghost-form-architecture-decision.md); [README.md](README.md) baseline rule 9), an owner-created integration (`public-admin-api.md` "Integrations") is how a third party reaches a store: its key reads and writes through the public REST API, and its webhooks, described here, tell it when something changed. Sentences below about installed apps (`apps.md`) receiving events describe code that is being removed; the integration, its webhooks and their delivery stay.
-
-> Owner integrations and [external apps](external-apps.md#8-应用自管-webhook) use the same delivery protocol.
+> Owner integrations and [external apps](external-apps.md#8-app-managed-webhooks) use the same delivery protocol.
 
 A webhook is not a public app marketplace, an OAuth distribution system or a way around the public API's scopes. The platform delivers the events: it records each store topic as an ordinary platform event (`platform-events.md`) and fans it out to the webhooks that hold the topic. No Redis, message broker or separate queue service is involved.
 

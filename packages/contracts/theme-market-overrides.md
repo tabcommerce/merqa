@@ -1,12 +1,9 @@
 # Theme market overrides
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 Per-market theme customizations, as Shopify's
 [Customizing online store for markets](https://help.shopify.com/en/manual/markets/customizations/online-store).
-Plans: `docs/plan/2026-11-25-theme-market-overrides.md` (format, rendering, API) and
-`docs/plan/2026-11-25-theme-editor-market-overrides.md` (editor). They replace the
-retired Woo-side market theme settings (`commerce.theme`, `shop.theme_settings`).
 
 ## Files
 

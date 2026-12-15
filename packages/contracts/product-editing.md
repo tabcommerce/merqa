@@ -61,18 +61,6 @@ The product page exposes these actions in a dedicated collection dialog whose Sa
 - Term pickers allow no selection on products and on optional filters. All collection product badges use `publication.status`.
 - The default CSV export and template use the `#merqa-products-v2` marker. It includes `status` (active / draft / archived), `online_store` (true / false), `vendor` and `product_type` alongside the ordinary product fields; the retained columns stay accepted on import for round-trip compatibility.
 
-## Implementation status
-
-Wave 1 code stores all of this in the merchant's WooCommerce through the Bridge:
-
-- Categories, brands and tags are the Woo taxonomies `product_cat`, `product_brand` and `product_tag`; Woo assigns its default category to a product left with none; category writes go through Woo REST with last-write-wins.
-- `publication` is mapped onto the native post status (`publish` / `private` / `draft`) with `_merqa_lifecycle` and `_merqa_online_store` metadata keeping the intended state, and native statuses set outside the platform are surfaced rather than rewritten.
-- `vendor`, `product_type` and a retained `taxonomy_category_id` are `_merqa_*` product metadata; product responses still carry `merqa_default_category_id` and `has_legacy_classifications`.
-- Variant updates and deletes are one Woo `variations/batch` call, and collection membership is a signed Bridge call with a named content lock.
-- Smart-collection membership for directly written metadata relies on a periodic reconciliation.
-
-Wave 2 creates the native product, variant, option, category, brand, tag and collection tables and switches every route above to them. The request and response shapes, the publication pair and the versioning rules do not change. `taxonomy_category_id`, `merqa_default_category_id` and `has_legacy_classifications` are not carried into the native model.
-
 ## Native product options
 
 A product has options, which make its variants, and metafields, which describe it. There is no store-wide attribute. `scripts/ci/check-no-attributes.mjs` refuses WooCommerce's attribute names outside the importer, the migration reader and released migrations.

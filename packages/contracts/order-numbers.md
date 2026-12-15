@@ -1,6 +1,6 @@
 # Order numbers
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 Every store numbers its orders itself, as Shopify does: `1001`, `1002`, … The number is what shoppers, emails, packing slips, the account center and Admin show. Woo's internal order id stays internal: no shopper-facing address or Storefront answer carries it (order-received-page.md, customer-account-pages.md).
 

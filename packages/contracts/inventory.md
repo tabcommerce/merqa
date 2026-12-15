@@ -46,7 +46,3 @@ After a confirmed write the listing is refreshed; a filter can remove a row that
 ## Out of scope here
 
 The editable value is the available quantity. Incoming, committed and on-hand quantities, transfers, locations, history and documents are defined in [inventory-operations.md](inventory-operations.md). Inventory CSV is a separate contract.
-
-## Implementation status
-
-In Wave 1 code the listing is forwarded as one signed Bridge call and quantities live in the merchant's WooCommerce; the low-stock threshold and the global "manage stock" switch are read from Woo. Wave 2 replaces the Bridge call with a native query and makes the engine's location balances the only quantity. The inputs, row model, response shape and compare-and-set behaviour above do not change.

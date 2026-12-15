@@ -1,6 +1,6 @@
 # Customer events
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 Where a store's customer events go: the merchant's own Google Tag Manager container on the storefront, and Meta Conversions API events sent from the server. The Admin shows both under Settings › Customer events (`/settings/customer-events`), with a read-only list of which markets ask visitors before tracking (set in Markets). Both are store-scoped; neither needs a platform account with Google or Meta. Products reach ad platforms by product feed links, not through these settings.
 

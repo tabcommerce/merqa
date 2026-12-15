@@ -1,8 +1,8 @@
 # Custom Data public rendering v1
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
-This slice implements FR-17 finite public page-data projections and theme dynamic sources. It does not enable query indexes, object web pages, translations, market overrides or draft preview. These remain rejected capabilities.
+The storefront supports finite public page-data projections and theme dynamic sources. It does not enable query indexes, object web pages, translations, market overrides or draft preview. These remain rejected capabilities.
 
 A saved setting is `{kind:"custom_data",version:1,root:{kind:"product",id:"current"},path:[{namespace:"custom",key:"material"}],fallback:"Previous text"}`. Static roots use a positive decimal ID; `shop` uses `0`. Context roots support product, collection, page, article. Metaobject roots are static. Native private kinds (customer/order) are never selectable. Path steps use namespace/key, optional `on_type` (Metaobject type discriminator), and `first`/`after` for list windows. Up to six steps (five reference hops); list windows default 24, maximum 50. Bindings targeting a scalar control cannot traverse lists. Fallback is retained solely for disconnect, never used to mask missing or private content.
 

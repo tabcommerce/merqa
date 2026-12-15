@@ -1,8 +1,8 @@
 # Mollie merchant payments
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
-**Status:** Contract for roadmap E6 (`docs/plan/2026-11-29-mollie-gateway.md`). Builds on `payments-relay.md` (retired; on the `archive/woo-saas-v2` branch) (Stripe Connect), whose ownership rules apply unchanged: Woo owns the order, amount, attempt, provider reference, refund and reconciliation; the platform keeps only the store-to-provider binding, its generation, the sealed grant and OAuth attempt metadata, and no transaction bodies, amounts, orders, refunds or shopper data.
+This document describes a legacy provider integration. For native payment ownership see [the ledger](commerce-v2-ledger.md).
 
 ## Ownership and connection
 

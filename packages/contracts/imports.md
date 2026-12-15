@@ -148,21 +148,11 @@ A command that is not an exit of the current state answers `import_job_state_con
 
 `advance` does the work: it reads up to ten source pages, or for about eight seconds, then saves the progress in one step and returns. The client repeats it while the state is `running`; nothing runs in the engine between calls, so a job whose page was closed simply waits in `running`. No database transaction or lock is held while the source is read. If a `stop`, another `advance` or an end lands first, the later save fails with `import_session_conflict` (or `import_session_not_found`) and its pages are discarded; the job continues from the saved cursor. A page is counted once: the cursor and the counts are saved together.
 
-## Implementation status
+## Source protocol reference
 
-The session, the read-only source reader, the preview and the job status above are implemented in the core `imports` module. The write side (native destinations for catalog, customers, orders, media, reviews, SEO, translations and redirects) follows and implements the same job status. The rest of this document describes the earlier app-bound importers, which are removed with the app platform:
-
-- The original importer ("Signed Bridge operations" below) runs **inside** the merchant's WordPress through the live Bridge and copies plugin values into Merqa-owned Woo metadata. That is a write to the source and depends on the Bridge; it is retired with the Bridge in Wave 2.
-- The newer path ("Commerce v2 source pages" below) is the direction this contract takes: a separate, read-only source reader plugin with previews kept in the engine. Today it still authenticates through the Bridge pairing, and several modules wait for a destination that does not exist yet (`catalog`, `markets`, `reviews`).
-- Catalog, customer, order and media migration do not exist yet: they need the native master data of Wave 2.
-
-Wave 3 delivers the one-way importer described above: its own temporary pairing, native destinations for every module, catalog, customer, order and media migration, and URL continuity.
-
-## Wave 1 protocol reference
-
-Everything from here to the end of the file is the Wave 1 importer protocol, kept unchanged because the Migration capability and its tests are built against it (the "Mapping and outcomes" table, the "Sources and destinations" table and the reason-code sentences are parsed by tests). It is transitional: where it writes into the merchant's WooCommerce, relies on the Bridge or names an edition, the sections above and the baseline override it.
-
-The Bridge copies source-language values into merchant-owned Woo metadata or manual URL redirects. Storefront rendering only reads the Merqa fields. The first-party Migration app accesses these operations through its installation grant.
+The following tables describe source formats and mapping outcomes, including
+legacy plugin data. The importer reads the source and writes only to the local
+store. Tests parse the mapping tables and reason codes.
 
 | Module | Source | Storage | Plugin reference |
 |---|---|---|---|
@@ -245,7 +235,7 @@ A platform publisher may request `imports.read` for scan, status and items, and 
 
 When status finds a running run it restores a missing one-minute event. If the event is due, it can ask the site's own wp-cron.php to run asynchronously, at most once per ten seconds per site under ordinary polling. The cron endpoint takes its own lock. A blocked loopback leaves the Jobs heartbeat free to take that lock. Polls never scan source data or run batches inline.
 
-The app's HTTP contract, discovery and CSV format are in [Migration](../../apps/migration/README.md).
+See the [source reader](../../apps/merqa-migrator/README.md) for pairing and page formats.
 
 ## WPML translations
 
@@ -315,7 +305,7 @@ Review skip reasons are `review_votes`, `review_criteria`, `review_qa`, `review_
 
 ## Google and Meta product IDs
 
-The module/source pair stays `google-offer-ids` / `plugins`. Scan returns `google_ids.feeds[]` with the plugin, destination, name, active flag, rule, language and variation mode. A missing rule denotes an unsupported mapping. The Bridge reads the vendor configuration and evaluates a bounded set of rules against published offers during the scan. The scan calls neither advertising platform. Plugin versions and source files are recorded in the implementation plan (`docs/plan/2026-11-30-product-feeds-ids.md`, deleted; on the `archive/woo-saas-v2` branch).
+The module/source pair stays `google-offer-ids` / `plugins`. Scan returns `google_ids.feeds[]` with the plugin, destination, name, active flag, rule, language and variation mode. A missing rule denotes an unsupported mapping. The Bridge reads the vendor configuration and evaluates a bounded set of rules against published offers during the scan. The scan calls neither advertising platform.
 
 `google_ids.decisions[]` has one decision per destination with the candidate rule, current and default revisions, outcome, reason and counts. The existing `decision` is the Google summary. `start` and `status` carry `id_decisions` on the run. The origin, scopes and transactional grant recheck follow the existing restricted import. A check writes only its report. A successful apply remembers the candidate even when the merchant keeps their active rule. It records `feeds.import_id_rule` when applying an imported choice.
 

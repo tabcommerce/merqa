@@ -2,9 +2,7 @@
 
 > **Launch scope (2026-12-13).** Only address delivery is offered. Carrier pickup points and lockers are dormant. This takes precedence over pickup flows described below. Admin excludes stored pickup options from editing, reordering and market copies. Checkout never offers them, even with a stored Sendcloud connection and a client advertising `pickup_points`. Search and selection for an otherwise valid cart return 404 `pickup_rate_unavailable`. Existing orders retain their collection details.
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
-
-> **Direction (2026-12-10).** The Shipping app is decided for removal as an app ([decision record](../../docs/product/2026-12-10-ghost-form-architecture-decision.md); [README.md](README.md) baseline rule 9): Sendcloud becomes a built-in integration of the core `shipping` module. Pickup points are then resolved by an in-process call; the Storefront-to-app callback, its short-lived JWT and the app's periodic capability report go away. The shopper-facing rules below carry over. Rewritten in G5 (roadmap §7A).
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 ## Native checkout and labels
 
@@ -16,7 +14,7 @@ Selection reads the current cart, releases the transaction, checks the point and
 
 The following transitional sections describe the earlier transport and capability reports.
 
-A shopper can have an order delivered to a carrier's parcel shop or locker. The merchant offers it as a shipping option of kind `pickup_point` in a market (`shipping.md`). The store's Shipping app (`shippo-labels.md`) reaches the carriers through the merchant's own aggregator account, today Sendcloud. Plan: `docs/plan/2026-11-29-pickup-points.md` (roadmap E7).
+A shopper can have an order delivered to a carrier's parcel shop or locker. The merchant offers it as a shipping option of kind `pickup_point` in a market (`shipping.md`). The store's Shipping app (`shippo-labels.md`) reaches the carriers through the merchant's own aggregator account, today Sendcloud.
 
 Rules that hold on every path:
 
@@ -440,7 +438,7 @@ Either way the recalculated tax is the tax the order was paid with, for an order
 
 ## The platform checkout's picker
 
-The platform checkout (`packages/web/checkout`; plan `docs/plan/2026-11-29-pickup-point-picker.md`) sends `X-Merqa-Checkout-Capabilities: pickup_points` on every call it makes, cart and coupon routes included. The cart recovery page sends it too (`GET cart`, `POST cart/recover`), because the cart it restores opens in this checkout. The theme payment element and the receipt draw no picker and send nothing.
+The platform checkout (`packages/web/checkout`) sends `X-Merqa-Checkout-Capabilities: pickup_points` on every call it makes, cart and coupon routes included. The cart recovery page sends it too (`GET cart`, `POST cart/recover`), because the cart it restores opens in this checkout. The theme payment element and the receipt draw no picker and send nothing.
 - A pickup rate's line says what it is and its carriers. Selected, a panel opens under it: the points for the postcode and town the shopper typed (searched only once the shopper chose the option or pressed *Search*; only postcode and town are sent), nearest first with carrier, type, street and town, distance, today's hours and the week on demand (the locale's clock, first weekday and words), and a search by postcode and town that never changes the address. A list, no map.
 - An order of several parcels says so on the option's line and next to the chosen point in the order summary (*2 parcels*). No locker is listed for it.
 - A point in another tax area than the typed address (`pickup_point_tax_area`, at the choice or at the order) reopens the panel with *This point is in another tax area than your address. Choose a point near your address, or change your address.*

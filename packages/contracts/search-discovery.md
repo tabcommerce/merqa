@@ -1,6 +1,6 @@
 # Search and product discovery
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 PostgreSQL holds the ordered filter configuration under `commerce.store_settings.checkout_settings.discovery.filters`. Both storefront and theme preview read it in their catalog snapshot.
 
@@ -37,7 +37,7 @@ Admin `GET/PUT /api/v1/products/discovery` reads and saves a versioned configura
     with it, and every other token (shorter, with punctuation, from scripts written
     without spaces) still matches anywhere in the description. The index only proposes
     candidates; publication, visibility, catalogs and stock are decided on Woo's own
-    data in the same read (docs/plan/2026-11-27-bridge-catalog-read-path.md).
+    data in the same read.
   - Under the default search sort (`manual`), results rank by locale-scoped exact query
     boost order first, then SQL relevance tier (exact SKU > title phrase > all tokens in
     title > variation SKU > body), then `ID DESC`. An explicit shopper sort overrides

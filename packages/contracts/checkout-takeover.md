@@ -1,9 +1,8 @@
 # Theme checkout pages and the payment element
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
-A store's checkout page is the platform's (architecture §7.3,
-`checkout-layout.md`) unless the published theme ships its own. Then the
+A store uses the [default checkout layout](checkout-layout.md) unless the published theme supplies a checkout page. Then the
 theme owns the whole page — layout, flow, copy, scripts — except one
 platform piece, the payment element `<merqa-payment>`, which owns the payment
 fields, the pay button and everything after it. Same shape as the account

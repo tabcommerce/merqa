@@ -1,10 +1,10 @@
 # First-party analytics and attribution
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 The market and visitor purpose gates in [Storefront tracking consent](./storefront-consent.md) govern visitor collection on Merqa surfaces. Legacy-mode behavior is described below.
 
-PRD FR-07/FR-09. Built-in GA4 is retired. On the live Woo path the platform stores only undelivered session aggregates. The following P5 read model is independent of that path; defining it does not switch traffic.
+Built-in GA4 is retired. On the live Woo path the platform stores only undelivered session aggregates. The following P5 read model is independent of that path; defining it does not switch traffic.
 
 ## Commerce v2: anonymous session facts (P5 F)
 

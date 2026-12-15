@@ -1,6 +1,6 @@
-# Theme translation source status (FR-16)
+# Theme translation source status
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 Merchant theme translations remain in `config/content.<locale>.json`. Each section may additionally contain `source_digests: {settings: {setting: sha256}, blocks: {block: {setting: sha256}}}`. Digests are lowercase SHA-256 of source UTF-8 text with CRLF normalized to LF. They must reference a nonempty translated value in the same section/block. Old files without this optional metadata remain valid; rendering ignores metadata and preserves existing translations, including outdated ones.
 

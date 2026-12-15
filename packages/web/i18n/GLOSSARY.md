@@ -9,7 +9,7 @@ Every translation of the Admin uses these terms, so that pages translated at dif
 | `de` | du (lowercase), imperative with du: „Speichere“ in sentences, infinitive on buttons („Speichern“) | Sentence case for labels (German nouns stay capitalized) |
 | `fr` | vous | Infinitive on buttons („Enregistrer“); sentence case; non-breaking space before `: ; ? !` |
 | `es` | tú | Infinitive on buttons („Guardar“); sentence case |
-| `zh-CN` | 不用称呼，必要时用"您" | 简洁书面语；按钮用动词（"保存"）；中文标点；中英文、数字之间不加空格 |
+| `zh-CN` | Omit direct address where possible. Use the polite form when needed. | Use concise prose, verbs on buttons and Chinese punctuation. Do not add spaces between Chinese characters, Latin letters and digits. |
 
 Keep placeholders (`{count}`, `{name}`) exactly as in English; move them wherever the language needs. Keep brand and product names untranslated: Merqa, WooCommerce, WordPress, Stripe, PayPal, Shippo, Klaviyo, Google, Meta. Keep units, codes and formats the interface shows literally (SKU, GTIN, HS code, ISO codes, `MM/YY`) unless the language has a standard equivalent. Keyboard keys stay as printed on the key.
 

@@ -1,8 +1,6 @@
 # Product reviews v1
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
-
-> **Direction (2026-12-10).** Reviews becomes a built-in core feature; the Reviews app, its installation grant and its restricted `reviews.*` scopes are decided for removal ([decision record](../../docs/product/2026-12-10-ghost-form-architecture-decision.md); [README.md](README.md) baseline rule 9). Moderation, import and invitations are ordinary Admin pages on session routes, and the two review blocks become native Starter theme blocks (G3, roadmap §7A).
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 **Commerce v2 target (P5, R-A).** Platform PostgreSQL is the review store of record; platform R2 holds review photos and video. Import existing Woo `wp_comments` reviews once, preserving rating, text, author and time; a resumed import must not duplicate them. Keep media private until approved; validate uploads before publishing and count them toward the plan's 10/50/200 GB media cap. Jobs can optionally project approved plain text and stars back through `/wc/v3/products/reviews` without undoing a moderation decision. Woo's native create cannot preserve a reply's parent, so merchant replies stay authoritative in PostgreSQL and receive `native_reply_unsupported`, never a new top-level review. Exit Bundle includes CSV and media. Keep the Reviews App UI, public API and storefront confidentiality unchanged. The Woo-owned storage below describes v1 until P5.
 
@@ -30,7 +28,7 @@ Go allows purchased line items from completed orders initially (Woo completion i
 
 ### Orders by number, opaque links (2026-11-28)
 
-Plan: `docs/plan/2026-11-28-reviews-order-numbers.md`. The shopper side never sees or sends Woo's internal order id (order-numbers.md):
+The shopper side never sees or sends Woo's internal order id (order-numbers.md):
 
 - `POST /api/storefront/v1/reviews/context` names each order by `order_number` (the number the shopper was shown); `submit`, `upload` and `media` take `order_number`, and a body with `order_id` is refused (422). Signed in, `order_number` picks one of the customer's own orders (none given: their 25 latest completed orders). With a link token the order is the token's; an `order_number` sent alongside must be that order's number, else 401.
 - `POST /api/storefront/v1/reviews/request-link` takes `{order_number, email}` as the shopper typed them. Bridge `storefront/reviews/purchase` finds the order by order-numbers.md "Finding an order by its number" among orders with that billing email; no match, a wrong email or more than one candidate answer 404, and the Storefront answer and the work before it stay the same as for a match.
@@ -83,7 +81,7 @@ Merchant review moderation, pending media preview, invitation settings, and unce
 
 ## Launch additions (2026-11-23)
 
-Plan: `docs/plan/2026-11-23-reviews-launch.md`. The Reviews app needs the plan feature `reviews` (Launch and above, `apps.md` "Plan feature").
+Review moderation and invitations are built into the store.
 
 ### Import
 

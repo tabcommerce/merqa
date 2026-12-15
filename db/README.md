@@ -2,7 +2,7 @@
 
 `migrations/000001_initial_standalone.up.sql` creates the store database from an empty PostgreSQL 18 database. It creates the native commerce master tables, their foreign keys and sequences, the service tables still in use, and the initial control rows. River and Watermill initialize their own storage through the migrator.
 
-Native tables live in `commerce`. The database belongs to one instance. Its UUID lives in `public.store_identity`, whose boolean primary key permits a single row. The migrated template has no identity row. Startup reads the identity and compares it with `MERQA_STORE_ID` when configured. Business tables use their native keys. The table inventory in [architecture §3](../Project_W_ARCHITECTURE.md) and the [merchant export inventory](../packages/contracts/merchant-admin.md) describe their ownership and portability. The role scripts under `roles/` define service access. Payments uses its own role.
+Native tables live in `commerce`. The database belongs to one instance. Its UUID lives in `public.store_identity`, whose boolean primary key permits a single row. The migrated template has no identity row. Startup reads the identity and compares it with `MERQA_STORE_ID` when configured. Business tables use their native keys. The table inventory in [the architecture guide](../ARCHITECTURE.md#table-inventory) and the [merchant export inventory](../packages/contracts/merchant-admin.md) describe their ownership and portability. The role scripts under `roles/` define service access. Payments uses its own role.
 
 ## Development
 

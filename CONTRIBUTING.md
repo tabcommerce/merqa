@@ -27,3 +27,13 @@ and credentials from logs and screenshots.
 
 When adding a dependency or asset, include its source, license and any
 required notices. Keep generated files in sync with their inputs.
+
+## Documentation
+
+Write public documentation in English and link to files available in this
+checkout. Keep internal plans and operator notes out of public Markdown.
+The [interface glossary](packages/web/i18n/GLOSSARY.md) keeps translated terms
+in their locale columns. Run `node scripts/ci/check-public-docs.mjs` to check
+for Han characters outside the Chinese translation column and private references.
+When changing database tables or pool defaults, update the
+[architecture guide](ARCHITECTURE.md) and the relevant service documentation.

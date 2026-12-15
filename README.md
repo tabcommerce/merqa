@@ -2,7 +2,7 @@
 
 Merqa runs one online store with one server and one PostgreSQL database. Merchants use their own Stripe and PayPal accounts. Products, inventory, customers, orders and the payment ledger live in the store database.
 
-[Install a store](docs/self-hosting/install.md) · [Back up and restore](docs/self-hosting/backup-and-restore.md) · [Build the server](docs/self-hosting/build-from-source.md) · [API guide](docs/api/integrations.md)
+[Install a store](docs/self-hosting/install.md) · [Back up and restore](docs/self-hosting/backup-and-restore.md) · [Architecture](ARCHITECTURE.md) · [Build the server](docs/self-hosting/build-from-source.md) · [API guide](docs/api/integrations.md)
 
 ## Source preview
 

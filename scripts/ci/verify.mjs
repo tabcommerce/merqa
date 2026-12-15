@@ -20,13 +20,15 @@ try {
 } finally {
   rmSync(temp, { recursive: true, force: true })
 }
-for (const name of ['licenses', 'no-engine', 'no-woo-runtime', 'no-functions', 'no-app-platform',
+for (const name of ['workflow-files', 'public-docs', 'doc-tables',
+  'licenses', 'no-engine', 'no-woo-runtime', 'no-functions', 'no-app-platform',
   'go-sql', 'store-scope', 'store-export', 'go-modules', 'merchant-docs', 'i18n', 'error-ui']) {
   run('node', 'scripts/ci/check-' + name + '.mjs')
 }
 run('node', '--test', 'packaging/fetch-artifacts.test.mjs', 'packaging/preview.test.mjs',
   'scripts/ci/check-packaging.test.mjs', 'scripts/ci/check-licenses.test.mjs',
-  'scripts/ci/check-merchant-docs.test.mjs', 'scripts/openapi/check-refs.test.mjs')
+  'scripts/ci/check-public-docs.test.mjs', 'scripts/ci/check-doc-pools.test.mjs',
+  'scripts/ci/check-doc-tables.test.mjs', 'scripts/ci/check-merchant-docs.test.mjs', 'scripts/openapi/check-refs.test.mjs')
 run('pnpm', 'openapi:check')
 run('pnpm', '-r', 'test')
 run('go', 'vet', ...modules)

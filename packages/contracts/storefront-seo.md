@@ -1,8 +1,8 @@
 # Storefront SEO files: robots.txt and sitemaps (v1)
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
-The platform, not WordPress, publishes the files crawlers read (PRD FR-02, FR-16; architecture "SEO 与 feed"). Merchants can deactivate their WordPress sitemap plugins. Products reach ad platforms by product feed links the merchant pastes into each platform's back office (docs/plan/2026-11-30-product-feeds.md); the earlier Merchant API push is deleted. Every address in these files comes from the Bridge in the market language's context, the same way pages build their canonical and hreflang links, so the files and the pages never disagree.
+The storefront generates crawler files from the same localized URLs used for canonical and hreflang links. Merchants submit [product feed links](product-feeds.md) to advertising platforms.
 
 ## Addresses
 
@@ -47,7 +47,7 @@ On a protected SaaS platform subdomain, a platform subdomain that aliases a prim
 
 ## What is listed
 
-The same rules as the public pages (architecture §5.1, collections boundary):
+The same rules as the public pages (collections boundary):
 
 - products: published, no password, allowed by the market's catalog, visibility not "hidden" (search-only products open by address, so they are listed), and in stock while the store hides out-of-stock items;
 - categories: retired; no category sitemap or archive links (legacy Bridge count is zero);

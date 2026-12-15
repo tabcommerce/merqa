@@ -107,16 +107,8 @@ Inventory links to per-item locations and history, location management, purchase
 
 The Admin routes are under `/api/v1/inventory-operations/*` (locations, stock and history, allocate, count, documents and their transitions, request prepare and reconcile). Reads require `products.read`, operational writes `products.write`, and location administration `settings.manage`.
 
-Error codes written with a `merqa_` prefix are the ones Wave 1 surfaces; their native equivalents are registered in `errors/codes.json` when Wave 2 implements this contract natively. Codes without the prefix are already registered. Audits include only action, resource and request id, not supplier, address or body contents.
+Consult [the error catalog](errors/codes.json) for registered codes. Audits include only action, resource and request ID. Omit supplier, address and body contents.
 
-## Implementation status
-
-Wave 1 code keeps WooCommerce as the stock authority:
-
-- Locations, balances, holds, documents, movements and receipts live in merchant-prefixed tables managed by the Bridge and are reached through signed Bridge routes. Unassigned is computed as the Woo quantity minus the named balances, and can go negative whenever Woo changes stock by a path the Bridge did not see.
-- A parallel named-balance model exists in PostgreSQL (`commerce.stock_locations`, `commerce.stock_owners`, `commerce.stock_balances`, `commerce.stock_commands`) with a two-leg protocol that applies a Woo compare-and-set and then adjusts the named balance, with `applied` / `not_applied` / `recount` recovery.
-- Order plans and allocations are stored as order metadata in Woo, and wp-admin and Woo REST are additional writers bound by the one stock rule.
-
-Wave 2 makes the PostgreSQL balances the only quantity, moves holds, plans, documents and movements into native tables, and deletes the Bridge routes and the two-leg protocol. The routing rules, the one stock rule, the document state machines and the mutation-identity protocol above do not change.
+## Opening stock
 
 Opening stock entered on the product form goes to the first ranked active online fulfillment location, including the opening balances of individually tracked variants. With no named location the engine creates the store's first location. Negative opening quantities remain Unassigned debt. The upgrade moves positive Unassigned balances when the store has exactly one named location. In a store with several locations the inventory detail offers the merchant allocation.

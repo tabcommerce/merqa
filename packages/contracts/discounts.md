@@ -10,21 +10,26 @@ Composition is stored once on the rule row. Among eligible rules in an exclusive
 
 Percent actions floor the aggregate integer product divided by 10000. Distribute line discounts proportionally to eligible balances using the largest remainder method, with original line index ascending for equal remainders. Every line allocation is bounded by the remaining line balance and shipping discounts by the remaining shipping charge.
 
-## 件数动作与配送报价
+## Quantity actions and delivery quotes
 
-金额均为当前币种的最小单位。优先级降序、规则 ID 升序决定占用顺序。可选的 `variants` 限制买侧，空列表表示全部付费行。套装按组件指定变体。相同行的件按原始行序取用；每件至多参与一次件数动作。金额优惠只使用行的剩余金额，行分摊沿用最大余数法。
+Use minor units. Assign units in priority order, breaking ties by ascending rule ID
+and then original line order. Each unit participates in at most one quantity action.
+An empty `variants` list admits all paid lines. Bundles specify their component
+variants. Monetary actions apply to remaining balances only.
 
-| kind | 参数与示例 |
+| Kind | Parameters and examples |
 |---|---|
-| bundle | `components: [{variant, quantity}]` 与整套价 `amount_minor`。A×1+B×2 每套 201，两种单价均为 100。1A+1B 无优惠，1A+2B 减 99（33、66），3A+5B 减 198。 |
-| tiered | `steps: [{minimum, amount}]` 是递增件数与对应到手单价。两件起 90、四件起 75，原价均为 100 时，混变体 2/3/4 件分别减 20/30/100。低于档位不优惠，低于到手价的行不涨价。 |
-| spend_get | `threshold` 为含等号的金额门槛，`basis` 取 before 或 after（此前动作扣减后的金额）。200 送 20，原价 199 不送，200 送 20，此后再按 after 判断则不足 200。赠品奖励使用 gift_variant 与 get 替代 amount_minor。 |
-| gift_loop | 每 buy 件送 get 件指定 gift_variant；max_uses 为次数上限，0 表示不限。每 2 送 2、最多两次、库存 3：买 1 不送，买 2 送 2，买 6 送 3 并报告短缺 1。 |
-| shipping_offer | zones 和 methods 分别匹配所选配送区和方式，两者同时满足才免所选运费。US/ground 免 80；EU/ground、US/air 各照付 80。 |
+| `bundle` | `components: [{variant, quantity}]` and bundle `amount_minor`. At 100 per item, A + 2B for 201 saves 99 (33 and 66). A + B saves zero. 3A + 5B saves 198. |
+| `tiered` | Increasing `steps: [{minimum, amount}]` set unit prices. At 100 each with tiers 2 at 90 and 4 at 75, quantities 2/3/4 save 20/30/100. Never raise a lower price. |
+| `spend_get` | Inclusive `threshold` with `basis` of `before` or `after` prior discounts. Saving 20 on 200 leaves 180 for the next after test. Gifts use `gift_variant` and `get` instead of `amount_minor`. |
+| `gift_loop` | Every `buy` units earns `get` of `gift_variant`. Zero `max_uses` means unlimited. Buy two, get two twice with three in stock yields three gifts and one shortage on six purchases. |
+| `shipping_offer` | Both `zones` and `methods` must match. A US ground offer waives 80 for US ground only. |
 
-赠品使用服务端提供的变体价格与可送库存。快照末尾追加普通变体行，该动作在该行分摊全额；后续动作只检查原付费行。多个规则共享赠品库存，短缺按规则 ID 报告。
-
-金额上限 cap_minor 对行折扣按最大余数重分配，对运费直接封顶。赠品先按上限换算整件数，再按可送库存裁减；只有库存裁减计入短缺。例如单价 70、上限 145、可送三件时发两件并全额分摊 140。
+Append gifts at server prices and allocate their full value to the originating
+action. Later rules inspect original paid lines and share remaining gift stock.
+Reallocate capped line discounts by largest remainder and cap shipping directly.
+Apply `cap_minor` to whole gift units before inventory. Only inventory cuts count
+as shortages by rule ID. At 70 each, a cap of 145 allows two gifts worth 140.
 
 ### Version 2 definitions
 

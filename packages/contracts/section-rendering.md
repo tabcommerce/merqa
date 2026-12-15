@@ -1,6 +1,6 @@
 # Section Rendering API
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 Any storefront page can be asked for some of its sections instead of the
 whole page, as on Shopify (Ajax Section Rendering API). Themes use it to
@@ -18,7 +18,7 @@ the Theme CLI's local preview implement the same section contract.
   wrapper (`<div id="merqa-section-<id>" class="merqa-section …" data-merqa-section-id …>`
   or the schema's `tag`/`class`), byte-identical to that section inside the
   full page for the same URL and query. When the section has custom CSS, the
-  wrapper's first child is `<style data-merqa-custom-css>` (architecture §4.1).
+  wrapper's first child is `<style data-merqa-custom-css>`.
 - 404 when the id does not resolve (below) or the section is disabled.
 
 `GET <page URL>?sections=<id>[,<id>…]`
@@ -81,4 +81,4 @@ engine at 16). Each request still makes the page's Bridge data call.
 
 `merqa theme dev` answers the same requests from the workspace with the
 same resolution, limits and errors. Editor preview hosts keep
-`/__merqa/section` (overlay sequence aware, architecture §4.4).
+`/__merqa/section` (overlay sequence aware).

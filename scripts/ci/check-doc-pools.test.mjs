@@ -1,8 +1,6 @@
-// The connection budget in Project_W_ARCHITECTURE.md §3.3 and the pool line in docs/ops/theme-development.md must
-// state the pool defaults the code has (plan 2026-12-04-ops-bundle-boundary, INV-ARCH-CONNECTION-BUDGET-CURRENT):
-// an operator sizes PostgreSQL's max_connections from these numbers.
+// Check both public references against the service pool defaults.
 //
-// ponytail: the defaults are read lexically from each service's PoolConfigFromEnv call and from platformdb; a
+// The defaults are read lexically from each service's PoolConfigFromEnv call and from platformdb; a
 // different call shape fails here with the file named, not silently.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -19,7 +17,7 @@ export const SERVICES = [
 export const PGX_DEFAULT = [
   'services/db-migrator/internal/bootstrap/run.go',
 ]
-export const DOCUMENTS = ['Project_W_ARCHITECTURE.md', 'docs/ops/theme-development.md']
+export const DOCUMENTS = ['ARCHITECTURE.md', 'services/server/README.md']
 
 const UNIT = { Second: 's', Minute: 'm' }
 const duration = (n, unit) => `${n}${UNIT[unit]}`
@@ -70,7 +68,7 @@ const code = () => ({
 
 test('the documents state the pool defaults the code has', () => {
   const defaults = code()
-  // The numbers the budget in §3.3 is computed from; a change here is a change to that arithmetic too.
+  // Verify the individual service budgets as well as the documented defaults.
   assert.deepEqual(defaults, {
     services: { API: { maxConns: 5, statement: '60s' }, Storefront: { maxConns: 5, statement: '15s' }, Jobs: { maxConns: 4, statement: '12m' } },
     platform: { lock: '10s', idle: '60s' },

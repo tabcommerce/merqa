@@ -1,7 +1,6 @@
 # @project-w/errors
 
-One error catalog for every surface (plan `docs/plan/2026-12-01-unified-error-system.md`, standard
-`docs/design/ux-standard.md` errors section).
+One error catalog for every surface.
 
 - `normalizeError(error)` reads any failure (Admin `ApiError`, app `Problem`, customer-account `ApiError`, a raw
   body via `normalizeBody`, a fetch `TypeError`) into one shape.

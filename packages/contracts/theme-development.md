@@ -1,12 +1,12 @@
 # Theme development protocol v1
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 The market and visitor purpose gates in [Storefront tracking consent](./storefront-consent.md) govern visitor collection on Merqa surfaces. Both market modes are defined in its "Two kinds of market" section.
 
 Status: implementation in progress. This contract fixes the intended protocol;
 Device authorization is implemented; cloud theme upload/preview/publish remain
-unavailable until implemented and verified. The executable plan is `docs/plan/2026-10-28-theme-cli-local-preview.md`.
+unavailable until implemented and verified.
 
 ## CLI
 
@@ -125,7 +125,7 @@ there are another origin to the editor. It edits
 the workspace's JSON documents only: `templates/*.json`, section groups,
 `config/settings_data.json`, `config/checkout.json` and `config/accounts.json`; never Liquid, CSS, JS or
 locales, and it never syncs or publishes (`push`, `publish` do that). Section and
-theme-wide custom CSS (`custom_css`, architecture §4.1) live in those documents;
+theme-wide custom CSS (`custom_css`) live in those documents;
 `theme check`, the editor's save and `push` validate them with the same engine rule as Admin.
 
 - Each run makes a random token. Each load of the editor page starts a preview
@@ -145,7 +145,7 @@ theme-wide custom CSS (`custom_css`, architecture §4.1) live in those documents
   `Sec-Fetch-Site: same-origin`; writes also the exact editor Origin (overlay updates
   also `X-Merqa-Preview: <id>`). Errors are JSON `{code, message, details}`.
 - The editor and its preview talk through a `MessageChannel` port the page's bridge
-  hands over once per page (protocol v3, architecture §4.4): messages posted on the
+  hands over once per page (protocol v3): messages posted on the
   window, which any script in the preview could send, are not read. The bridge acts
   only on real user input (`event.isTrusted`), and the editor acts only on sections
   and blocks that exist. The preview frame is sandboxed without top navigation.
@@ -425,7 +425,7 @@ The default worker deadline is three seconds (ten for CLI whole-theme validation
 The Liquid engine also budgets wall time, loop steps, filter results, recursion
 and output. Wire input/output are bounded to 128/8 MiB. The single-store pool
 queues before snapshot construction and monitors aggregate worker memory on Linux.
-See `docs/ops/theme-development.md` for capacity settings. The host supplies only the authorized page's serialized
+The host supplies only the authorized page's serialized
 view model, evaluator form state, theme documents and asset URLs. Account pages carry
 no customer data (the account API serves it to the browser); order pages may
 contain the page-visible private fields already authorized by that route;

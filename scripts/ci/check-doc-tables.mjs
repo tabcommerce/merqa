@@ -55,9 +55,9 @@ export function compare(markdown, sql) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const problems = compare(readFileSync('Project_W_ARCHITECTURE.md', 'utf8'), readFileSync('db/schema.sql', 'utf8'))
+  const problems = compare(readFileSync('ARCHITECTURE.md', 'utf8'), readFileSync('db/schema.sql', 'utf8'))
   if (problems.length) {
-    console.error(`check-doc-tables: Project_W_ARCHITECTURE.md §3 and db/schema.sql disagree\n  ${problems.join('\n  ')}`)
+    console.error(`check-doc-tables: ARCHITECTURE.md §3 and db/schema.sql disagree\n  ${problems.join('\n  ')}`)
     process.exit(1)
   }
   console.log('check-doc-tables: ok')

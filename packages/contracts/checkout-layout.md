@@ -1,8 +1,8 @@
 # CheckoutLayout (`config/checkout.json`)
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
-The theme's Checkout and accounts branding (shared by the platform checkout family and the account center) and the checkout page's content blocks (architecture §7.3). A
+The theme's Checkout and accounts branding (shared by the platform checkout family and the account center) and the checkout page's content blocks. A
 theme may instead ship its own checkout page (`templates/checkout`,
 `checkout-takeover.md`); then only `external_origins` below applies. The
 platform page itself is Storefront's trusted shell: payment, required fields, totals
@@ -40,7 +40,7 @@ separately (button text is chosen for contrast). Branding's Typography
 names font library fonts ("Typography" below).
 
 Saved with the theme and published with it. The theme editor edits it on
-its platform pages (PRD FR-08, "Editor" below): branding in the Settings
+its platform pages ("Editor" below): branding in the Settings
 sidebar (Checkout and accounts settings), blocks in the pages' regions.
 
 **Branding** applies when any key is set: it replaces what the theme's
@@ -229,7 +229,7 @@ or unreadable; the page never fails because of it.
 
 As Shopify's checkout typography (Headings and Body pick from the Shopify
 font library, saved as font handles such as `assistant_n4`), Branding's
-fonts are font library handles (architecture §4.4.1): platform families,
+fonts are font library handles: platform families,
 the store's uploaded fonts (`custom_…`) and the system families
 (`sans-serif`, `serif`, `monospace`). Storefront loads the families the
 two keys name from the store's font library, with the theme pages' font
@@ -368,7 +368,7 @@ on the status, `customer_information` on the order's details, `summary`,
 `data-merqa-block="<section>:<index>"` (the section's preview id from the
 Blocks table, so `shipping:0` and `summary:0`). In Admin previews and under
 `merqa theme dev` alike the shells load the shared editor bridge, which talks
-to the editor for them over its port (protocol 3, architecture §4.4): it
+to the editor for them over its port (protocol 3): it
 answers `select`, `hover` and `viewport`, reports hovers and, in edit mode,
 clicks on marked elements as `selected` instead of acting, says `ready` again
 when a shell routes inside itself (the account center's pages), and follows

@@ -1,38 +1,32 @@
-# REST Response Format
+# REST response format
 
-适用于 `services/api` 的全部 REST 接口。共享实现：`packages/go/platform/http`。
+The [shared HTTP package](../../go/platform/http/) supplies the standard Admin REST
+envelopes. Protocol-specific endpoints such as OAuth have their own error formats.
 
-成功：
+## Success
 
 ```json
 { "data": { } }
 ```
 
-游标分页列表：
+## Cursor pagination
 
 ```json
 { "data": { "nodes": [], "page_info": { "has_next_page": false, "has_previous_page": false, "start_cursor": "", "end_cursor": "" } } }
 ```
 
-按页取数的来源（经 Bridge 的 Woo 列表）用页码作游标：`start_cursor` 是当前页，`end_cursor` 是下一页（没有下一页时为空），并附 `total_count`（匹配总数）。订单列表只数到当前页之后 10,000 条（按 10,000 取整）：匹配数超过这个上限时 `total_count` 是上限，并带 `total_count_more: true`；`has_next_page` 与 `end_cursor` 不受影响。
+Treat cursors as opaque. For page-number sources `start_cursor` is the current
+page and `end_cursor` is the next page or empty. A capped order count carries
+`total_count_more: true`. Use `has_next_page` and `end_cursor` for navigation.
 
-错误：
+## Errors
 
 ```json
 { "error": { "code": "service_unavailable", "message": "database unreachable", "details": [{ "field": "body.name", "message": "expected string" }], "request_id": "..." } }
 ```
 
-- `code` 默认是 HTTP 状态文本的 snake_case；业务错误可用更具体的码。
-- 5xx 的内部错误原因只写日志，不进入 `details`。
-- 响应体不带 Huma 默认的 `$schema` 字段。
-
-Bridge 返回 `rest_no_route` 时，后台返回 503 `bridge_endpoint_unavailable`，提示检查并更新商家 WordPress 的 Merqa Bridge。缺失某个接口不代表店铺未连接，不映射为 `woo_not_connected`；连接身份/签名失败仍使用原连接错误码。
-
-The checked-in error catalog is an array of `{code,status,service}` entries
-(`api` or `storefront`). Woo input refusals use 422 with `details[].field`
-such as `body.sku` or `body.variations[1].sku`. Parameter failures use
-`unprocessable_entity`, SKU collisions use `sku_taken`, and invalid Bridge
-input uses `invalid_request`. The original refusal is available in the detail
-message and its code in `details[].details.woo_code`. A 429 carries a retry
-interval in seconds in `details[].details.retry_after`. Version conflicts may
-include `current_version` in the same metadata.
+The default code is the HTTP status text in snake case. Prefer a more specific
+[catalog code](../errors/codes.json) when available. Field errors can identify
+paths such as `body.variations[1].sku`. A 429 can carry seconds in
+`details[].details.retry_after`. A version conflict can include `current_version`.
+Keep internal causes of 5xx failures in logs. Omit Huma's default `$schema` field.

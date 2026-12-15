@@ -1,6 +1,6 @@
 # Merchant media
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 ## Delivery by edition (2026-11-24)
 
@@ -40,9 +40,9 @@ Workers bind each attempt and published manifest to SHA-256 hashes of the actual
 
 Each queue/retry request also records a fresh request revision in WordPress. A worker reads that revision independently of its metadata cache after clearing its own scheduled work; if a newer request arrived during publication, it restores pending state and scheduling. The older worker must not consume a replacement request made after its manifest commit.
 
-## Platform-managed R2 mirror (2026-11-20 target, roadmap L3)
+## Platform-managed R2 mirror
 
-Scheduled in `docs/plan/2026-11-20-launch-readiness-roadmap.md` (L3); default-on and video in `docs/plan/2026-11-24-media-hosting-simplification.md`. Existing `local` and merchant-owned `s3` modes above stay intact for OSS. Paid SaaS plans use a built-in `platform_r2` mirror mode, on by default, so merchants do not have to configure `media.<merchant-domain>` host bindings, TLS certificates or third-party CDNs:
+Existing `local` and merchant-owned `s3` modes above stay intact for OSS. Paid SaaS plans use a built-in `platform_r2` mirror mode, on by default, so merchants do not have to configure `media.<merchant-domain>` host bindings, TLS certificates or third-party CDNs:
 
 - **Shared bucket and platform subdomain:** public objects live under `stores/<store_id>/...` in a dedicated public R2 bucket bound to a platform-owned media subdomain (`media.<storefront-root-domain>`), separated from the brand/admin root domain and from the platform theme-assets bucket (`assets.`). Delivery goes directly through R2 Custom Domain + Cloudflare CDN with zero Worker invocations and zero egress fees.
 - **Private direct upload:** A signed Bridge request reserves quota (initial targets: Launch 10 GB, Grow 50 GB, Pro 200 GB) after checking the paid entitlement, declared MIME, byte count (≤20 MB for raster and PDF, ≤100 MB for video) and SHA-256. Bridge streams the file from disk to the presigned URL with the exact signed headers, HTTPS only and without following redirects. The platform derives the upload ID and the `stores/<store_id>/` prefix from verified state. Bridge receives a single-object presigned PUT for a dedicated private R2 staging bucket, valid for at most five minutes, with signed headers binding the MIME and length. The stage bucket has no public endpoint. Only platform services can read staging or write and delete public mirror objects. No platform credentials enter WordPress.
@@ -61,7 +61,7 @@ The `backfill` media settings action requires the current version and an idempot
 
 An authoritative billing observation that the allowance has ended immediately closes the upload gate and schedules a signed WordPress control revision to restore native URLs. The first observation starts a 30-day retention period. A paid renewal before cleanup restores the same generation. The purge worker requires a fresh confirmation of expiry and an acknowledgement from a verified Bridge connection before claiming the store. It lists and deletes pages only under that store's prefix in both buckets, invalidates the same CDN prefix and releases the ledger in a short final transaction. Writes stay closed during a claimed purge. A renewal during a purge resumes delivery with a new generation, so cleared objects are never reused by the old attachment manifest.
 
-The former private mirror reservation and completion endpoints have been removed. See the [merchant S3 plan](../../docs/plan/2026-12-10-s4-merchant-s3.md) for native storage settings and credential sealing.
+The former private mirror reservation and completion endpoints have been removed.
 
 ## Standalone merchant S3
 

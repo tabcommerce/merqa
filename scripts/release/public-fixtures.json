@@ -1,19 +1,7 @@
 {
-  "Project_W_ARCHITECTURE.md": {
-    "reason": "reference to excluded operator documentation",
-    "sha256": "31cea43209746c93517f1cd85460e6e3004082ff894352f05ff7007dbdec5726"
-  },
   "packages/contracts/fixtures/custom-data-values.json": {
     "reason": "synthetic input for tests",
     "sha256": "2f4a2c9ac67bd116b7fff6cf24115e98f47ecb4e96b11e54cbaf6f4276bc9979"
-  },
-  "packages/contracts/site-performance.md": {
-    "reason": "reference to excluded operator documentation",
-    "sha256": "6e7c26f813f1c940fcd34ee5b3ff54ae950318ed40dc6555420806d812fdb3eb"
-  },
-  "packages/contracts/theme-development.md": {
-    "reason": "reference to excluded operator documentation",
-    "sha256": "e9244fdd03c27b5e7604abd0f74fcc7d9b1928888d32b72b3117abf96f3e61cd"
   },
   "packages/go/domain/notifications/unsubscribe_test.go": {
     "reason": "synthetic input for tests",
@@ -86,10 +74,6 @@
   "scripts/db/migrate.mjs": {
     "reason": "reference to excluded operator documentation",
     "sha256": "7a7e67aebd305ca59bdc236a477b78ce2a73d54757fa2d06629a24268e23c5d6"
-  },
-  "services/api/README.md": {
-    "reason": "reference to excluded operator documentation",
-    "sha256": "6ef7acf0f97f5067afb3918e616cf66852f165ee78f3f3117ab3922ab6de533e"
   },
   "services/api/cmd/devstore/main.go": {
     "reason": "reference to excluded operator documentation",
@@ -191,10 +175,6 @@
     "reason": "synthetic input for tests",
     "sha256": "8f2b321870d10ab13ac729666560552c8906c4dae67d471950fb85b2f3afe107"
   },
-  "services/jobs/README.md": {
-    "reason": "reference to excluded operator documentation",
-    "sha256": "016b7bdf7c39930b96b761e5f51547a02cd5e3950837e4616fa6444792626319"
-  },
   "services/jobs/internal/modules/appdelivery/uninstall_test.go": {
     "reason": "synthetic input for tests",
     "sha256": "d88367af587c42780cdc9fa32f9ade22040549c303bf17a2fe4eabbfe51c7d1a"
@@ -222,10 +202,6 @@
   "services/jobs/internal/modules/themesnapshots/service_test.go": {
     "reason": "synthetic input for tests",
     "sha256": "100222905c526eed0d55166256a31a7534e9ffa38ff18f40eb265b3607386f16"
-  },
-  "services/server/README.md": {
-    "reason": "reference to excluded operator documentation",
-    "sha256": "bf78372f91dab0b9ee341f58d150d0bb2ff5639b3ba3a64cb2a24362c0599cd3"
   },
   "services/server/internal/bootstrap/native_webhook_test.go": {
     "reason": "synthetic input for tests",

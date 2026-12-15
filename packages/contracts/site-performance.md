@@ -1,8 +1,8 @@
 # Site performance report v1 (K2)
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
-Plan: `docs/plan/2026-11-16-woo-performance.md`. Every storefront page and Admin screen reads the merchant's WooCommerce through the Bridge, and WordPress rebuilds its runtime on each of those requests. How the merchant's PHP is configured (OPcache above all) therefore decides how fast the platform can be. Merchants cannot see that from the platform today. This report shows it, says what to change and gives the exact `php.ini` lines.
+Every storefront page and Admin screen reads the merchant's WooCommerce through the Bridge, and WordPress rebuilds its runtime on each of those requests. How the merchant's PHP is configured (OPcache above all) therefore decides how fast the platform can be. Merchants cannot see that from the platform today. This report shows it, says what to change and gives the exact `php.ini` lines.
 
 The report is read-only. PHP settings such as OPcache memory are fixed when PHP starts (`PHP_INI_SYSTEM`); a plugin cannot change them, so the platform never tries. The merchant or their host applies the recommended lines and restarts PHP.
 
@@ -87,7 +87,7 @@ Status is `pass`, `warning`, `critical` or `unknown`. Every check is always list
 
 Baseline when OPcache is off: `opcache.enable=1`, `opcache.memory_consumption=256`, `opcache.interned_strings_buffer=32`, `opcache.max_accelerated_files=20000`, `opcache.validate_timestamps=1`, `opcache.revalidate_freq=2`. Timestamp validation stays on in every recommendation: merchants update plugins from wp-admin and must not need a PHP restart for the new code to run.
 
-`recommended[]` lists only directives whose value should change, each with the current value as PHP reports it (empty when unknown). The three size checks read the live cache, so they are judged only while OPcache is enabled and readable; the numbers come from the 2026-11-15 demo incident (128 MB with 5 MB free, a full strings buffer and one out-of-memory restart; `docs/ops/live-environment.md`).
+`recommended[]` lists only directives whose value should change, each with the current value as PHP reports it (empty when unknown). The three size checks read the live cache, so they are judged only while OPcache is enabled and readable.
 
 ## Admin
 
@@ -97,7 +97,7 @@ Settings › WooCommerce connection › Performance (`/settings/connection/perfo
 
 - One request is one sample from one PHP worker pool; multi-server sites report whichever server answered.
 - OPcache counters restart with PHP, so a check right after a restart shows a cold cache.
-- The report does not measure MySQL, the network path, page-data callbacks or third-party plugin cost; `docs/plan/2026-11-15-woo-page-data-performance.md` covers how those were measured for the demo.
+- The report does not measure MySQL, the network path, page-data callbacks or third-party plugin cost.
 - Nothing is stored, so there is no history, alerting or Home to-do entry in this version.
 
 ## Compatibility scan

@@ -1793,10 +1793,20 @@ test('change and plan share complete passes, including failure invalidation', (t
   assert.equal(f.runs(), 3, 'a forced failure invalidates the earlier pass')
 })
 
-test('standalone verify uses the formal repo-fast receipt; force executes the worker', (t) => {
+test('a single repo-fast gate shares its receipt with verify-change and force executes the worker', (t) => {
   const f = createReuseFixture(t, { gate: 'repo-fast', migrationBase: true })
   rmSync(join(f.root, 'docs/plan'), { recursive: true }) // this standalone run enrolls no plans
-  for (const file of ['verify.mjs', 'verify-parallelism.mjs']) copyFileSync(join(repoRoot, 'scripts/ci', file), join(f.root, 'scripts/ci', file))
+  // The public verify command builds the Go workspace directly. Exercise the
+  // receipt owner here without requiring a Go checkout in the harness fixture.
+  f.write('scripts/ci/single-gate.mjs', `
+    import { loadPlanGateRegistry, runGates } from './plan-harness-lib.mjs'
+    const root = process.cwd()
+    const force = process.argv.includes('--force')
+    const results = await runGates(root, ['repo-fast'], loadPlanGateRegistry(root), {
+      enabled: !force, forceRepoSteps: force, origin: 'pnpm verify', invocation: process.argv,
+    }, 'HEAD')
+    if (results['repo-fast'].status !== 'passed') process.exitCode = 1
+  `)
   const path = 'packages/contracts/verification/plan-gates.json', reg = loadPlanGateRegistry(f.root)
   reg.gates['repo-fast'].command = ['pnpm','verify']
   f.write(path, JSON.stringify(reg))
@@ -1811,13 +1821,13 @@ exec node tests/gate.mjs`)
   execFileSync('chmod', ['+x', join(f.root, 'node_modules/bin/pnpm')])
   const env = { ...process.env, PW_THEME_DEMO_CONFIG: 'unused-fixture', PW_CART_HTTP_TEST: '1', WP_CLI_CONTAINER: 'sentinel', MERQA_V2_JOBS_SMOKE: '1', MOLLIE_WIRE_UPDATE: '1', PATH: join(f.root, 'node_modules/bin') + ':' + process.env.PATH }
   const run = (file, ...args) => spawnSync(process.execPath, [`scripts/ci/${file}.mjs`, ...args], { cwd: f.root, encoding: 'utf8', env })
-  const standalone = run('verify')
+  const standalone = run('single-gate')
   assert.equal(standalone.status, 0, standalone.stderr)
   assert.match(standalone.stdout, /fixture step output/)
   const hit = run('verify-change', '--run', '--base', f.contract.base_ref)
   assert.equal(hit.status, 0, hit.stderr)
   assert.match(hit.stdout, /repo-fast: reused/)
-  assert.equal(run('verify', '--force').status, 0)
+  assert.equal(run('single-gate', '--force').status, 0)
   assert.equal(readFileSync(join(f.root, 'node_modules/workers'), 'utf8'), 'run\nforce\n')
 })
 

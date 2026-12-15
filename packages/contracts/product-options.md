@@ -1,6 +1,6 @@
 # Product customization
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 ## P3 shadow: priced choices (internal quote input, not a public API)
 
@@ -14,7 +14,7 @@ Paid shadow cart observations read `priced_options` from the current generation'
 
 ## Current Woo storefront (unpriced)
 
-The merchant defines up to 20 fields per simple/variable product in Admin. Variations inherit their parent's fields. `customization_fields` is an ordered array of `{key,label,type,required,max_length}`. Stable keys match `^[a-z][a-z0-9_-]{0,39}$`, labels are nonempty plain text up to 100 characters, type is text/textarea/checkbox, required is boolean, max_length is 1–500 (checkbox uses 1). Keys and labels are unique. Empty array clears; omission preserves. Woo stores the JSON in `_merqa_customization_fields`; no platform product copies. Product save semantics remain PRD FR-05. No surcharge, file upload or arbitrary HTML is accepted.
+The merchant defines up to 20 fields per simple/variable product in Admin. Variations inherit their parent's fields. `customization_fields` is an ordered array of `{key,label,type,required,max_length}`. Stable keys match `^[a-z][a-z0-9_-]{0,39}$`, labels are nonempty plain text up to 100 characters, type is text/textarea/checkbox, required is boolean, max_length is 1–500 (checkbox uses 1). Keys and labels are unique. Empty array clears; omission preserves. Woo stores the JSON in `_merqa_customization_fields`; no platform product copies. No surcharge, file upload or arbitrary HTML is accepted.
 
 Full public product data exposes the definitions. Platform POST `/api/storefront/v1/cart/items` accepts `customization` as a bounded map from field key to string. Checkbox checked is `true`, unchecked is omitted. The Storefront service converts this into the signed Woo Store API extension `merqa.customization`. Bridge validates against the current product definitions, not theme settings or client labels. Missing required fields, unknown keys, non-string values and oversized text are rejected. Canonical configured order and sanitized plain values become cart identity: equivalent choices merge, different choices do not. Quantity changes preserve choices. The current schema is rechecked before checkout; invalid old lines must be removed and re-added, not silently stripped. Automatic gifts are not personalized and keep existing gift behavior.
 

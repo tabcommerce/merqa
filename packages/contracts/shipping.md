@@ -101,13 +101,3 @@ Saving markets without a market deletes that market's options. A change to shipp
 - **Product pages.** Variant `pickup_locations` lists every pickup location in rank order as `{id, name, address, pick_up_time, ready}`; `ready` is true when the location currently holds the variant (an untracked variant is ready when in stock). The Liquid variant drop names them `available` and `pick_up_time`.
 
 **Inert scopes.** Custom-data market documents and discount market scopes must name storefront markets. Existing ones naming shipping-only markets are listed in market reads as `inert_scopes` so Admin can show them.
-
-## Implementation status
-
-Wave 1 code prices platform checkout inside the merchant's WooCommerce:
-
-- PostgreSQL is already the authority for options, but the Bridge holds a read-only **runtime copy** that the API compiles and pushes (`store_runtime` revision, `delivered_revision`, a `pending` flag in the snapshot, retries and "copy found behind" recovery). A `woocommerce_package_rates` filter replaces Woo's rates with the platform's; Woo's own zones still answer outside platform checkout.
-- Countries, states and locations are read from the Bridge at request time (`/admin/shipping/facts`); shipping tax uses Woo's tax rates and rounding; amounts are handed to `WC_Checkout` in Woo's units.
-- A shadow path lets Go quote two certified third-party rate plugins through a signed read-only `/quote/shipping`, bound to a plugin certification registry.
-
-Wave 2 prices shipping in Go from the native options, locations and tax rates, and deletes the runtime copy, its delivery state, the facts call and the certified-plugin exception. The option and rate model, the five pricing rules above and the Admin API actions do not change; the snapshot loses `pending`.

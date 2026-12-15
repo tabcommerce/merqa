@@ -65,20 +65,13 @@ Columns added to existing members travel with them: `integration_tokens.kind` (A
 
 ## Erasing a person
 
-The owner can erase one person from the store's data, named by email, by customer id, or both. A request is durable, is retried until it finishes and is never abandoned. Erasure removes the person's rows and then the private objects that held a copy, and is `completed` only when those objects are confirmed deleted; the end of the row scan is not completion. Every bundle or archive generated before the erasure is withdrawn so that it can no longer be downloaded from the instance; a copy the owner already downloaded is outside the engine. How erasure treats native customers and the orders a merchant must keep for accounting is decided together with the native master data in Wave 2; this contract does not define it yet.
+The owner can erase one person from the store's data, named by email, by customer id, or both. A request is durable, is retried until it finishes and is never abandoned. Erasure removes the person's rows and then the private objects that held a copy, and is `completed` only when those objects are confirmed deleted; the end of the row scan is not completion. Every bundle or archive generated before the erasure is withdrawn so that it can no longer be downloaded from the instance; a copy the owner already downloaded is outside the engine. Preserve accounting records when erasing customer information.
 
-## Implementation status
+## Compatibility reference
 
-Wave 1 code implements these operations against the merchant's WooCommerce through the Bridge, and its exports are narrower than the bundle:
-
-- Batch edits, CSV, manual orders and batch fulfillment are forwarded to signed Bridge routes. Their receipts live in Woo options, and a lost acknowledgement can leave a row `unknown`. With native master data (Wave 2) the receipt commits with the write and that outcome disappears.
-- The owner configuration export and the offline exit bundle exist and their member registry covers the current schema, but products, orders, customers and original media are excluded as "already in the merchant's WooCommerce". Those become bundle members when the master data is native (Wave 2). The export, restore and reseal commands in both directions are Wave 4.
-- Erasure reaches the engine's own data only and leaves WooCommerce's customers, orders and reviews to WordPress.
-- Store disconnection, edition and billing checks belong to the retired multi-tenant platform and leave with it.
-
-## Wave 1 reference
-
-Everything from here to the end of the file describes the Wave 1 code, kept unchanged because that code and its checks are built against it. It is transitional: where it treats WooCommerce, the Bridge, editions or platform billing as an authority or a dependency, the sections above and the baseline override it. The `store-export` block inside it is the live registry and is checked by `scripts/ci/check-store-export.mjs`; its fifth exclusion reason goes away with the Woo-held master data in Wave 2.
+The following sections include legacy request and response formats. Apply the
+[standalone baseline](README.md#standalone-baseline) to storage and authorization.
+The `store-export` block remains the checked registry of portable data.
 
 ## Product batch edits
 
@@ -100,7 +93,7 @@ Apply repeats server validation of the original CSV and passes one bounded batch
 
 ## Unpaid manual orders and drafts
 
-`/admin/operations/order` is admin-signed and uses one UUID per explicit intent. The payload contains `id` (zero to create), `expected_version` for a draft edit, and an `order` object containing only status (`checkout-draft` or `pending`), billing/shipping addresses, customer ID, customer note, product/variation quantities and coupon codes. It never accepts payment method, transaction ID, paid flags, arbitrary metadata or supplied totals. Woo REST computes product prices, discounts and taxes. No payment is charged; a pending order remains unpaid, and inventory follows Woo's status lifecycle. Native checkout drafts remain in Woo and do not count as formally created orders until promoted. Only Project W manual drafts can be edited through this endpoint; final orders use existing order operations. The version compares the current native Woo order, serializing our own draft writers with a named MySQL lock; unrelated plugins do not participate in that lock. Manual shipping lines keep their reviewed shipping tax during later recalculations on unpaid manual orders. Omitted shipping keeps existing lines and tax, including native tax-rate allocations on older drafts. An empty list clears shipping. A supplied list replaces it.
+`/admin/operations/order` is admin-signed and uses one UUID per explicit intent. The payload contains `id` (zero to create), `expected_version` for a draft edit, and an `order` object containing only status (`checkout-draft` or `pending`), billing/shipping addresses, customer ID, customer note, product/variation quantities and coupon codes. It never accepts payment method, transaction ID, paid flags, arbitrary metadata or supplied totals. Woo REST computes product prices, discounts and taxes. No payment is charged; a pending order remains unpaid, and inventory follows Woo's status lifecycle. Native checkout drafts remain in Woo and do not count as formally created orders until promoted. Only Merqa manual drafts can be edited through this endpoint; final orders use existing order operations. The version compares the current native Woo order, serializing our own draft writers with a named MySQL lock; unrelated plugins do not participate in that lock. Manual shipping lines keep their reviewed shipping tax during later recalculations on unpaid manual orders. Omitted shipping keeps existing lines and tax, including native tax-rate allocations on older drafts. An empty list clears shipping. A supplied list replaces it.
 
 Woo stores the intent hash and small operation result. Same-key replay returns the original identity; conflicts fail. After an ambiguous create, recovery can return the marked native order but must not silently create another one. Manual drafts are included in the Orders draft filter and can be resumed. Real Woo tests cover replay, unpaid state, totals, draft promotion, stale edit refusal, and rejection of payment/stock-forging fields.
 

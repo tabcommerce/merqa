@@ -1,6 +1,6 @@
 # Storefront password
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 SaaS stores serve on their platform subdomain from creation. Free stores require a password. An active or trialing paid subscription allows an owner to open the storefront. OSS stores use the same password settings without a subscription check.
 

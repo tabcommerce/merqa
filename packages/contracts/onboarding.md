@@ -77,7 +77,7 @@ Nothing pauses a store from outside: the engine has no plan, billing or suspensi
 | `domain` | The storefront answers on the merchant's own domain with a valid certificate |
 | `password` | The storefront password is off |
 
-`order_email` exists today with `pass` and `warning`. The other codes and the `todo` status are introduced by this contract; the Wave 3 Admin plan may refine their names and pass conditions before implementing them, by editing this table first.
+`order_email` supports `pass` and `warning`. The table defines the remaining checks and the `todo` status.
 
 Rules:
 
@@ -96,16 +96,6 @@ The `products` item offers two actions of equal weight: **Add product** and **Mi
 ## Domains
 
 The instance serves the hostnames its operator routes to it. Connecting the merchant's own domain is a DNS and certificate task of the hosting environment; in the engine it is recording the hostname as one of the store's domains (`merqa-server store domain add`), making it the primary domain (`store domain set-primary`, or Settings › Domains) and verifying that the storefront answers on it over HTTPS. The verification is a bounded, read-only probe from the instance: public HTTPS with certificate verification, bounded redirects, all DNS answers validated at dial time, and private or reserved addresses denied. Details: [custom-domains.md](custom-domains.md).
-
-## Implementation status
-
-Wave 1 code still onboards a store by connecting it to a WooCommerce site:
-
-- The Admin has a "Connect WooCommerce" wizard that pairs with the Bridge plugin; `products`, `shipping` and `taxes` are read from Woo and the checklist has connection items instead.
-- Custom-domain activation runs an external preflight against the connected WordPress (scanner freshness, native checkout reachability, sampled media) through a signed Bridge `/admin/launch-facts` call, and platform hosts depend on wildcard DNS, an Edge worker route and Jobs.
-- Earlier text tied custom domains to a paid plan and described Edge pauses for exit, billing and suspension.
-
-Wave 1 removes the plan and Edge conditions with the edition boundary. Wave 2 makes products, shipping and taxes native, so the checklist items above read the engine's own tables. Wave 3 replaces the connect wizard with native setup plus the one-click migration entry ("Setup wizard" above). `ADMIN_SETUP_TOKEN`, `GET /api/v1/instance`, the closing of registration and the one-store limit already behave as specified.
 
 ## Native setup command and wizard API
 

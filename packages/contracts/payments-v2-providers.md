@@ -1,6 +1,6 @@
 # Commerce v2 payment provider operations
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 Only the payments process calls these adapters, outside database transactions. They do not price a purchase, decide eligibility, or advance the ledger. Never unmarshal a shopper, webhook, or Bridge payload into the server-side binding types. T6 loads the original source, store, provider, mode, merchant account, connection generation, checkout, frozen revision, attempt, amount and ISO currency from its own records. It claims a store-unique command and checks the intent digest before a mutation. A replacement connection cannot query the old attempt. No caller chooses an HTTP method, path, endpoint, fee, destination, confirmation mode or capture policy.
 

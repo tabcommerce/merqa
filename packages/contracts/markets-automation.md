@@ -1,8 +1,8 @@
 # Markets automatic FX and external translation transfer
 
-> **Status (2026-12-10): transitional.** Not yet rewritten for the standalone single-store baseline. It still describes what the Wave 1 code does. Wherever it treats WooCommerce, the Bridge, Edge, regions, editions or platform billing as an authority or a dependency, [README.md](README.md) "Standalone baseline" overrides it, and references to retired contracts resolve on the `archive/woo-saas-v2` branch. Rewrite wave: README "Contract status".
+> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
-Implementation plan: `docs/plan/2026-10-23-markets-fx-translations.md`. No machine translation or MCP.
+No machine translation or MCP.
 
 ## FX
 
@@ -10,7 +10,7 @@ Market `rate_mode` is optional on legacy writes (defaults manual); values manual
 
 Platform Jobs fetches Frankfurter v2 USD observations once per sweep, reuses a successful fetch within the same UTC day in that process, and retries hourly using the existing PG scheduler. No per-merchant provider calls. A restart can fetch again. Decimal rational cross-rate is quote/shop; quote date is the older observation date. Each side must be no older than seven calendar days and no later than today. USD is exact 1. Output is a positive decimal with at most 9 integer and 10 fractional digits. Source failures, missing quotes and stale data retain the effective rate. UI must show provenance/date and failed or pending status; successful fetching is not evidence of a successful store update.
 
-**On the platform (2026-11-26, plan `docs/plan/2026-11-26-platform-markets.md`).** Jobs reads the automatic non-primary markets from the store's markets document in Postgres (`market-inheritance.md` "Storage and delivery") and writes the result to it: no Bridge FX route exists. For each such market whose currency matches the observation, in one transaction under the document's version:
+**On the platform (2026-11-26).** Jobs reads the automatic non-primary markets from the store's markets document in Postgres (`market-inheritance.md` "Storage and delivery") and writes the result to it: no Bridge FX route exists. For each such market whose currency matches the observation, in one transaction under the document's version:
 - a rate is applied only from a quote whose date is within seven days and not later than today (`stale_quote` otherwise), not older than the date already applied (`older_quote`), and not more than 20% away from the effective rate (`rate_jump`); a refused quote, or a source error (`provider_unavailable`, `unsupported_currency`, `invalid_rate`), records its stable code and keeps the effective rate;
 - an applied rate becomes the market's `rate`; provenance `{base, currency, checked_at, status: current|failed, error, provider, date, updated_at}` is stored per market in the document's `fx` map; markets that inherit their currency are skipped (they read their source's rate);
 - a changed document advances its version and the runtime revision, and the runtime sweep delivers it. A concurrent market save wins: the sync retries on its next sweep.

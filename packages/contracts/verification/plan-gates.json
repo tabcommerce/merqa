@@ -64,6 +64,8 @@
       "paths": [
         "AGENTS.md",
         "CLAUDE.md",
+        ".github/workflows/**",
+        ".github/ISSUE_TEMPLATE/**",
         "package.json",
         "docs/ai/**",
         "skills/**",
