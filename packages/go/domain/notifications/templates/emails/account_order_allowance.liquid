@@ -1,0 +1,24 @@
+<!-- subject -->
+{{ store_name }} is over its {{ plan }} plan's monthly orders
+<!-- preheader -->
+{{ orders }} orders in {{ month }}. Your plan includes {{ limit }}. {% if automatic_adjustments %}Your store keeps taking orders.{% else %}Nothing changes automatically.{% endif %}
+<!-- meta -->
+<!-- content -->
+{% assign heading = "You've passed your monthly orders" %}
+{% capture intro -%}
+  Hi {{ owner_name | default: 'there' | escape }}, {{ store_name | escape }} has received more orders this month
+  than your {{ plan | escape }} plan includes.
+{%- endcapture %}
+{% capture callout -%}
+  <!-- part:allowance -->
+{%- endcapture %}
+{% assign button_url = billing_url %}
+{% assign button_label = 'View plans' %}
+{% capture fine_print -%}
+  {% if automatic_adjustments %}Your store keeps taking orders. We will email you before a subscription adjustment with the effective date and the new recurring amount.
+  {% else %}Nothing changes automatically: your store keeps taking orders and your plan stays the same.
+  Choose a plan that fits your order volume when you're ready.{% endif %}
+{%- endcapture %}
+<!-- part:hero -->
+<!-- footer -->
+<!-- part:footer_owner -->

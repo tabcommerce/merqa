@@ -1,0 +1,34 @@
+{%- comment -%} The opening section. Set heading and intro first; callout, button, link and fine_print are optional. {%- endcomment -%}
+<tr>
+  <td style="padding:0 0 40px;border-bottom:1px solid #e4e4e7;">
+    <h1 style="margin:0 0 10px;font-size:22px;line-height:30px;font-weight:600;letter-spacing:-0.01em;color:#18181b;">
+      {{- heading -}}
+    </h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#52525b;">{{ intro }}</p>
+    {% if callout != blank %}
+      <div style="margin:24px 0 0;">{{ callout }}</div>
+    {% endif %}
+    {% if button_url != blank %}
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 0;">
+        <tr>
+          <td style="border-radius:6px;background-color:{{ shop.primary_color | default: '#18181b' | escape }};">
+            <a
+              href="{{ button_url | escape }}"
+              style="display:inline-block;padding:11px 20px;font-size:14px;font-weight:500;color:#ffffff;text-decoration:none;border-radius:6px;"
+            >
+              {{- button_label -}}
+            </a>
+          </td>
+          {% if link_url != blank %}
+            <td style="padding:0 0 0 20px;font-size:14px;color:#52525b;">
+              [[hero.or]] <a href="{{ link_url | escape }}" style="color:#18181b;text-decoration:underline;">{{ link_label }}</a>
+            </td>
+          {% endif %}
+        </tr>
+      </table>
+    {% endif %}
+    {% if fine_print != blank %}
+      <p style="margin:24px 0 0;font-size:13px;line-height:20px;color:#71717a;">{{ fine_print }}</p>
+    {% endif %}
+  </td>
+</tr>

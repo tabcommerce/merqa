@@ -1,0 +1,13 @@
+Merqa
+
+Reset your password
+===================
+
+Enter this code to choose a new Merqa password. It expires in 10 minutes.
+
+123456
+
+Resetting your password signs you out of every device.
+
+You're receiving this because this email address was used with Merqa. If that
+wasn't you, you can ignore it.

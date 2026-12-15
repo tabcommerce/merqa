@@ -1,0 +1,4 @@
+title,body,rating,review_date,source,curated,reviewer_name,reviewer_email,product_id,product_handle,reply,reply_date,picture_urls,ip_address,location
+Nice,Really nice,5,2024-12-24 09:30:00 UTC,web,ok,Cleo,cleo@example.test,7234567890123,stoneware-mug,We are glad,2024-12-25,"https://cdn.example.test/x.png,https://cdn.example.test/y.png",1.2.3.4,Berlin
+,Does the job,4,2024-11-02 18:00:00 UTC,email,ok,Sam,sam@example.test,7234567890123,stoneware-mug,,,,5.6.7.8,Paris
+,Chipped on  arrival but replaced quickly,3,2025-01-05 07:15:00 UTC,web,ok,dana lee,,7234567890123,Stoneware-Mug,,,,9.9.9.9,Oslo

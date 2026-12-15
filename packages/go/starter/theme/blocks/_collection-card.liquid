@@ -1,0 +1,55 @@
+{%- liquid
+  assign col = block.settings.collection | default: closest.collection
+  assign title = block.settings.title
+  assign title_prefix = title | slice: 0, 2
+  if title_prefix == 't:'
+    assign title = title | remove_first: 't:' | t
+  endif
+  assign untitled = 'sections.collection_list.placeholder' | t
+  assign title = title | default: col.title | default: untitled
+  assign url = block.settings.link | default: col.url | default: routes.all_products_url
+  assign media_image = block.settings.image | default: col.image
+  assign style_class = ''
+  if block.settings.style == 'overlay'
+    assign style_class = ' tile-overlay'
+  elsif block.settings.style == 'circle'
+    assign style_class = ' tile-circle'
+  elsif block.settings.style == 'card'
+    assign style_class = ' tile-card'
+  endif
+-%}
+{%- comment -%} Without a collection (or with one since deleted) or a link the card is only a sample and is not drawn (collection-list.liquid). {%- endcomment -%}
+{%- if col.url != blank or block.settings.link != blank -%}
+<div class="merqa-block" {{ block.editor_attributes }}>
+  <a class="tile{{ style_class }}" href="{{ url | escape }}" data-merqa-promotion-id="{{ section.id }}-{{ block.id }}" data-merqa-promotion-name="{{ title | escape }}" data-merqa-promotion-creative="collection-card">
+    <div class="media" style="--ratio: {% if block.settings.style == 'circle' %}1 / 1{% else %}{{ block.settings.ratio | default: '4 / 5' | escape }}{% endif %}">
+      {%- if media_image -%}
+        {{ media_image | image_url: width: 900 | image_tag: sizes: '(min-width: 1024px) 25vw, 50vw', widths: '300, 600, 900', alt: title, loading: 'lazy' }}
+      {%- else -%}
+        <div class="placeholder">{{ 'collection-1' | placeholder_svg_tag }}</div>
+      {%- endif -%}
+    </div>
+    <div class="tile-caption cluster" style="--cluster-gap: 0.375rem">
+      <span class="tile-title">{{ title | escape }}</span>
+      {%- if block.settings.show_count and col.products_count -%}<span class="t-small t-muted">{{ col.products_count }}</span>{%- endif -%}
+      {%- if block.settings.style == 'card' -%}<span class="tile-arrow" aria-hidden="true">{% render 'icon', name: 'arrow', class: 'icon-sm icon-flip' %}</span>{%- endif -%}
+    </div>
+  </a>
+</div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.collection_card",
+  "tag": null,
+  "settings": [
+    { "type": "collection", "id": "collection", "label": "t:labels.collection" },
+    { "type": "image_picker", "id": "image", "label": "t:labels.custom_image", "info": "t:info.optional_overrides_the_collection_image" },
+    { "type": "text", "id": "title", "label": "t:labels.custom_title", "info": "t:info.optional_overrides_the_collection_title" },
+    { "type": "url", "id": "link", "label": "t:labels.custom_link" },
+    { "type": "select", "id": "style", "label": "t:labels.style", "default": "below", "options": [{ "value": "below", "label": "t:options.below_image" }, { "value": "overlay", "label": "t:options.on_image" }, { "value": "card", "label": "t:options.card" }, { "value": "circle", "label": "t:options.round" }] },
+    { "type": "select", "id": "ratio", "label": "t:labels.image_shape", "default": "4 / 5", "options": [{ "value": "4 / 5", "label": "t:options.portrait_4_5" }, { "value": "1 / 1", "label": "t:options.square_1_1" }, { "value": "4 / 3", "label": "t:options.landscape_4_3" }] },
+    { "type": "checkbox", "id": "show_count", "label": "t:labels.show_product_count", "default": false }
+  ],
+  "presets": [{ "name": "t:names.collection_card" }]
+}
+{% endschema %}

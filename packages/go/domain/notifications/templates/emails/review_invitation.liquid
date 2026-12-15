@@ -1,0 +1,15 @@
+<!-- subject -->
+How was your order?
+<!-- preheader -->
+Tell us what you think. It only takes a minute.
+<!-- meta -->
+<!-- content -->
+{% assign heading = 'How was your order?' %}
+{% capture intro %}{{ message | escape | newline_to_br }}{% endcapture %}
+{% assign button_url = review_url %}
+{% assign button_label = 'Write a review' %}
+{% capture fine_print -%}
+  Your review helps other shoppers and helps us improve.
+  {%- if unsubscribe_url != blank %} <a href="{{ unsubscribe_url | escape }}" style="color:#71717a;">Stop review emails</a>{% endif %}
+{%- endcapture %}
+<!-- part:hero -->

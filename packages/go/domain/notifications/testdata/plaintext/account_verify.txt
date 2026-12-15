@@ -1,0 +1,12 @@
+Merqa
+
+Verify your email
+=================
+
+Enter this code to verify your email and sign in to Merqa. It expires in 10
+minutes.
+
+123456
+
+You're receiving this because this email address was used with Merqa. If that
+wasn't you, you can ignore it.

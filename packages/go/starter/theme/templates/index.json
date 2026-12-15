@@ -1,0 +1,267 @@
+{
+  "sections": {
+    "hero": {
+      "type": "slideshow",
+      "settings": {
+        "color_scheme": "scheme-1",
+        "section_width": "full-width",
+        "slide_height": "medium",
+        "autoplay": false,
+        "preload": true
+      },
+      "blocks": {
+        "slide_1": {
+          "type": "_slide",
+          "settings": { "color_scheme": "scheme-2", "alignment": "left", "content_position": "bottom", "overlay": 45 },
+          "blocks": {
+            "eyebrow_1": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.hero_eyebrow", "size": "eyebrow", "tag": "p" } },
+            "heading_1": {
+              "type": "heading",
+              "settings": { "heading": "t:sections.defaults.home.hero_heading", "size": "display", "tag": "h1" }
+            },
+            "text_1": {
+              "type": "text",
+              "settings": { "text": "t:sections.defaults.home.hero_text_html", "size": "large" }
+            },
+            "actions_1": {
+              "type": "button-group",
+              "blocks": {
+                "primary_1": {
+                  "type": "button",
+                  "settings": { "label": "t:sections.defaults.home.shop_all", "link": "/collections/all", "style": "primary", "size": "large" }
+                },
+                "secondary_1": {
+                  "type": "button",
+                  "settings": {
+                    "label": "t:sections.defaults.home.explore",
+                    "link": "/collections/all",
+                    "style": "secondary",
+                    "size": "large"
+                  }
+                }
+              },
+              "block_order": ["primary_1", "secondary_1"]
+            }
+          },
+          "block_order": ["eyebrow_1", "heading_1", "text_1", "actions_1"]
+        },
+        "slide_2": {
+          "type": "_slide",
+          "settings": { "color_scheme": "scheme-3", "alignment": "left", "content_position": "bottom", "overlay": 45 },
+          "blocks": {
+            "eyebrow_2": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.seasonal_eyebrow", "size": "eyebrow", "tag": "p" } },
+            "heading_2": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.seasonal_heading", "size": "display", "tag": "h2" } },
+            "text_2": {
+              "type": "text",
+              "settings": { "text": "t:sections.defaults.home.seasonal_text_html", "size": "large" }
+            },
+            "actions_2": {
+              "type": "button-group",
+              "blocks": {
+                "primary_2": {
+                  "type": "button",
+                  "settings": {
+                    "label": "t:sections.defaults.home.discover",
+                    "link": "/collections/all",
+                    "style": "primary",
+                    "size": "large"
+                  }
+                }
+              },
+              "block_order": ["primary_2"]
+            }
+          },
+          "block_order": ["eyebrow_2", "heading_2", "text_2", "actions_2"]
+        }
+      },
+      "block_order": ["slide_1", "slide_2"]
+    },
+    "featured": {
+      "type": "featured-collection",
+      "settings": { "color_scheme": "scheme-1", "max_products": 4, "layout_type": "grid", "columns": 4 },
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": {
+            "header_heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.featured" } },
+            "header_button": { "type": "button", "settings": { "label": "t:sections.defaults.home.view_all", "style": "link", "link": "/collections/all" } }
+          },
+          "block_order": ["header_heading", "header_button"]
+        },
+        "product-card": {
+          "type": "_product-card",
+          "static": true,
+          "blocks": {
+            "media": {
+              "type": "_product-card-media",
+              "settings": { "show_badges": true, "show_quick_add": true, "show_wishlist": true }
+            },
+            "title": { "type": "_product-card-title" },
+            "price": { "type": "_product-card-price" },
+            "swatches": { "type": "_product-card-swatches" }
+          },
+          "block_order": ["media", "title", "price", "swatches"]
+        }
+      }
+    },
+    "collections": {
+      "type": "collection-list",
+      "settings": { "color_scheme": "scheme-2", "columns": 4 },
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": {
+            "header_heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.collections" } },
+            "header_button": { "type": "button", "settings": { "label": "t:sections.defaults.home.view_all", "style": "link", "link": "/collections/all" } }
+          },
+          "block_order": ["header_heading", "header_button"]
+        },
+        "c1": { "type": "_collection-card", "settings": { "title": "t:sections.defaults.home.new_arrivals", "style": "card", "ratio": "4 / 5" } },
+        "c2": { "type": "_collection-card", "settings": { "title": "t:sections.defaults.home.best_sellers", "style": "card", "ratio": "4 / 5" } },
+        "c3": { "type": "_collection-card", "settings": { "title": "t:sections.defaults.home.essentials", "style": "card", "ratio": "4 / 5" } },
+        "c4": { "type": "_collection-card", "settings": { "title": "t:sections.defaults.home.gifts", "style": "card", "ratio": "4 / 5" } }
+      },
+      "block_order": ["c1", "c2", "c3", "c4"]
+    },
+    "story": {
+      "type": "image-with-text",
+      "settings": {
+        "color_scheme": "scheme-1",
+        "media_position": "left",
+        "media_width": "medium",
+        "ratio": "4 / 3",
+        "horizontal_alignment": "flex-start"
+      },
+      "blocks": {
+        "eyebrow": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.story_eyebrow", "size": "eyebrow", "tag": "p" } },
+        "heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.story_heading", "size": "h2", "tag": "h2" } },
+        "text": {
+          "type": "text",
+          "settings": {
+            "text": "t:sections.defaults.home.story_text_html",
+            "muted": true
+          }
+        },
+        "button": { "type": "button", "settings": { "label": "t:sections.defaults.home.learn_more", "link": "/collections/all", "style": "secondary" } }
+      },
+      "block_order": ["eyebrow", "heading", "text", "button"]
+    },
+    "highlights": {
+      "type": "multicolumn",
+      "settings": { "color_scheme": "scheme-2", "columns": 3, "horizontal_alignment": "flex-start" },
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.why" } } },
+          "block_order": ["header_heading"]
+        },
+        "c1": {
+          "type": "_column",
+          "settings": { "surface": "card" },
+          "blocks": {
+            "item_1_icon": { "type": "icon", "settings": { "icon": "truck", "width": 24 } },
+            "item_1_title": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.delivery_heading", "size": "h4", "tag": "h3" } },
+            "item_1_text": {
+              "type": "text",
+              "settings": {
+                "text": "t:sections.defaults.home.delivery_text_html",
+                "size": "small",
+                "muted": true
+              }
+            }
+          },
+          "block_order": ["item_1_icon", "item_1_title", "item_1_text"]
+        },
+        "c2": {
+          "type": "_column",
+          "settings": { "surface": "card" },
+          "blocks": {
+            "item_2_icon": { "type": "icon", "settings": { "icon": "return", "width": 24 } },
+            "item_2_title": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.returns_heading", "size": "h4", "tag": "h3" } },
+            "item_2_text": {
+              "type": "text",
+              "settings": {
+                "text": "t:sections.defaults.home.returns_text_html",
+                "size": "small",
+                "muted": true
+              }
+            }
+          },
+          "block_order": ["item_2_icon", "item_2_title", "item_2_text"]
+        },
+        "c3": {
+          "type": "_column",
+          "settings": { "surface": "card" },
+          "blocks": {
+            "item_3_icon": { "type": "icon", "settings": { "icon": "shield", "width": 24 } },
+            "item_3_title": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.secure_heading", "size": "h4", "tag": "h3" } },
+            "item_3_text": {
+              "type": "text",
+              "settings": {
+                "text": "t:sections.defaults.home.secure_text_html",
+                "size": "small",
+                "muted": true
+              }
+            }
+          },
+          "block_order": ["item_3_icon", "item_3_title", "item_3_text"]
+        }
+      },
+      "block_order": ["c1", "c2", "c3"]
+    },
+    "arrivals": {
+      "type": "featured-collection",
+      "settings": { "color_scheme": "scheme-1", "max_products": 8, "layout_type": "carousel", "columns": 4 },
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": {
+            "header_heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.new_arrivals" } },
+            "header_button": { "type": "button", "settings": { "label": "t:sections.defaults.home.shop_new", "style": "link", "link": "/collections/all" } }
+          },
+          "block_order": ["header_heading", "header_button"]
+        },
+        "product-card": {
+          "type": "_product-card",
+          "static": true,
+          "blocks": {
+            "media": { "type": "_product-card-media", "settings": { "show_badges": true, "show_quick_add": true } },
+            "title": { "type": "_product-card-title" },
+            "price": { "type": "_product-card-price" },
+            "swatches": { "type": "_product-card-swatches" }
+          },
+          "block_order": ["media", "title", "price", "swatches"]
+        }
+      }
+    },
+    "brand_note": {
+      "type": "rich-text",
+      "settings": { "color_scheme": "scheme-3", "horizontal_alignment": "center", "section_width": "narrow" },
+      "blocks": {
+        "note_eyebrow": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.promise_eyebrow", "size": "eyebrow", "tag": "p" } },
+        "note_heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.promise_heading", "size": "h2", "tag": "h2" } },
+        "note_text": {
+          "type": "text",
+          "settings": {
+            "text": "t:sections.defaults.home.promise_text_html",
+            "muted": true
+          }
+        },
+        "note_button": {
+          "type": "button",
+          "settings": { "label": "t:sections.defaults.home.browse", "link": "/collections/all", "style": "primary" }
+        }
+      },
+      "block_order": ["note_eyebrow", "note_heading", "note_text", "note_button"]
+    }
+  },
+  "order": ["hero", "featured", "collections", "story", "highlights", "arrivals", "brand_note"]
+}

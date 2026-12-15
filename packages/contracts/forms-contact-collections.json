@@ -1,0 +1,21 @@
+[
+  {
+    "id": "messages",
+    "label": "Contact messages",
+    "max_rows": 100000,
+    "fields": [
+      { "id": "name", "type": "string", "length": 100, "required": true, "personal": true },
+      { "id": "email", "type": "string", "length": 254, "required": true, "personal": true },
+      { "id": "text", "type": "text", "required": true, "personal": true },
+      { "id": "fields", "type": "json", "personal": true }
+    ],
+    "personal_data": { "email_field": "email" },
+    "storefront_create": {
+      "fields": ["name", "email", "text", "fields"],
+      "emails": ["email"],
+      "verification": "always",
+      "per_visitor": 5,
+      "per_hour": 500
+    }
+  }
+]

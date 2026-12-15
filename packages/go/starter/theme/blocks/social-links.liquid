@@ -1,0 +1,17 @@
+{%- capture social -%}{% render 'social-links' %}{%- endcapture -%}
+{%- if social != blank -%}
+  <div class="stack" style="--stack-gap: 0.75rem">
+    {%- if block.settings.heading != blank -%}<p class="footer-title">{{ block.settings.heading | escape }}</p>{%- endif -%}
+    {{ social }}
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.social_links",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "t:labels.heading" },
+    { "type": "paragraph", "content": "t:content.add_social_links_in_theme_settings_social_media" }
+  ],
+  "presets": [{ "name": "t:names.social_links" }]
+}
+{% endschema %}

@@ -1,0 +1,13 @@
+{%- comment -%}Previous / next pages as the server paginated them. Pass pagination.{%- endcomment -%}
+{%- if pagination.pages > 1 -%}
+  <nav class="pagination" aria-label="{{ 'collections.pagination' | t }}">
+    {%- if pagination.previous_url -%}
+      <a href="{{ pagination.previous_url }}" data-catalog-link aria-label="{{ 'collections.previous' | t }}">{% render 'icon', name: 'chevron-left', class: 'icon icon-flip' %}</a>
+    {%- endif -%}
+    <span aria-current="page">{{ pagination.current_page }}</span>
+    <span class="t-muted">/ {{ pagination.pages }}</span>
+    {%- if pagination.next_url -%}
+      <a href="{{ pagination.next_url }}" data-catalog-link aria-label="{{ 'collections.next' | t }}">{% render 'icon', name: 'chevron-right', class: 'icon icon-flip' %}</a>
+    {%- endif -%}
+  </nav>
+{%- endif -%}

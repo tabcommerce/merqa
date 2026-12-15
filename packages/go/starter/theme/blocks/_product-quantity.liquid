@@ -1,0 +1,18 @@
+{%- comment -%}
+  The quantity selector, a static block of Buy buttons (Horizon's buy-buttons › quantity).
+  Hiding it adds one item per click. Add to cart reads the [data-quantity] input of its
+  product form.
+{%- endcomment -%}
+<div class="qty" data-qty {{ block.editor_attributes }}>
+  <button type="button" data-qty-step="-1" aria-label="{{ 'cart.decrease' | t }}">{% render 'icon', name: 'minus', class: 'icon-sm' %}</button>
+  <input type="number" name="quantity" value="1" min="1" max="999" inputmode="numeric" aria-label="{{ 'products.quantity' | t }}" data-quantity>
+  <button type="button" data-qty-step="1" aria-label="{{ 'cart.increase' | t }}">{% render 'icon', name: 'plus', class: 'icon-sm' %}</button>
+</div>
+{% schema %}
+{
+  "name": "t:names.quantity",
+  "tag": null,
+  "settings": [
+  ]
+}
+{% endschema %}

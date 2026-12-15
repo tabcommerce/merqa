@@ -1,0 +1,87 @@
+{%- liquid
+  assign has_media = false
+  if block.settings.image
+    assign has_media = true
+  endif
+  assign overlay = block.settings.overlay | default: 35 | divided_by: 100.0
+  assign text_color = block.settings.text_color | default: '#ffffff'
+  assign tone = 'light'
+  assign brightness = text_color | color_brightness
+  if brightness < 128
+    assign tone = 'dark'
+  endif
+  assign position = block.settings.content_position | default: 'bottom'
+  assign alignment = block.settings.alignment | default: 'left'
+  assign promo_name = ''
+  assign preload_image = false
+  if section.settings.preload
+    assign first_slide = section.blocks | first
+    if first_slide.id == block.id
+      assign preload_image = true
+    endif
+  endif
+  for child in block.blocks
+    if child.type == 'heading' and child.settings.heading != blank
+      assign promo_name = child.settings.heading
+      break
+    endif
+  endfor
+-%}
+<div class="merqa-block slide hero" data-slide role="group" aria-roledescription="{{ 'sections.slideshow.slide_role' | t | escape }}" data-scheme="{{ block.settings.color_scheme | default: 'scheme-2' | escape }}" data-height="{{ section.settings.height | default: 'medium' | escape }}" data-position="{{ position | escape }}" data-align="{{ alignment | escape }}"{% if has_media %} data-media{% endif %} style="--overlay: {{ overlay | escape }}; {% render 'hero-position', alignment: alignment, position: position %}{% if has_media %} --hero-text-color: {{ text_color }};{% endif %}" data-tone="{{ tone }}" {{ block.editor_attributes }} data-merqa-promotion-id="{{ section.id }}-{{ block.id }}" data-merqa-promotion-name="{% render 'copy', value: promo_name %}" data-merqa-promotion-creative="{{ section.type | default: 'hero-slide' }}">
+  <div class="hero-media">
+    {%- if has_media -%}
+      {%- if block.settings.image_mobile -%}
+        <picture>
+          <source media="(max-width: 767px)" srcset="{{ block.settings.image_mobile | image_url: width: 900 }}">
+          {%- assign image_alt = block.settings.image.alt | default: '' -%}{{ block.settings.image | image_url: width: 2400 | image_tag: sizes: '100vw', widths: '768, 1200, 1600, 2000, 2400', preload: preload_image, alt: image_alt }}
+        </picture>
+      {%- else -%}
+        {%- assign image_alt = block.settings.image.alt | default: '' -%}{{ block.settings.image | image_url: width: 2400 | image_tag: sizes: '100vw', widths: '768, 1200, 1600, 2000, 2400', preload: preload_image, alt: image_alt }}
+      {%- endif -%}
+    {%- else -%}
+      <div class="hero-empty-art" aria-hidden="true">{{ 'lifestyle-1' | placeholder_svg_tag }}</div>
+    {%- endif -%}
+  </div>
+  <div class="shell hero-content">
+    <div class="hero-copy stack" style="--stack-gap: 1.125rem">
+      {%- content_for 'blocks' -%}
+    </div>
+  </div>
+</div>
+{% schema %}
+{
+  "name": "t:names.slide",
+  "tag": null,
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-2", "info": "t:info.used_when_no_image_is_selected" },
+    { "type": "image_picker", "id": "image", "label": "t:labels.image" },
+    { "type": "image_picker", "id": "image_mobile", "label": "t:labels.image_on_phones", "info": "t:info.optional_a_taller_crop_works_best_on_small_screens" },
+    { "type": "range", "id": "overlay", "label": "t:labels.image_scrim_strength", "min": 0, "max": 80, "step": 5, "unit": "%", "default": 40 },
+    { "type": "color", "id": "text_color", "label": "t:labels.text_color_over_image", "default": "#ffffff" },
+    { "type": "select", "id": "alignment", "label": "t:labels.horizontal_position", "default": "left", "options": [{ "value": "left", "label": "t:options.start" }, { "value": "center", "label": "t:options.center" }, { "value": "right", "label": "t:options.end" }] },
+    { "type": "select", "id": "content_position", "label": "t:labels.vertical_position", "default": "bottom", "options": [{ "value": "top", "label": "t:options.top" }, { "value": "middle", "label": "t:options.middle" }, { "value": "bottom", "label": "t:options.bottom" }] }
+  ],
+  "presets": [
+    {
+      "name": "t:names.slide",
+      "blocks": {
+        "eyebrow": { "type": "heading", "settings": { "heading": "Featured", "size": "eyebrow", "tag": "p" } },
+        "heading": { "type": "heading", "settings": { "heading": "New arrivals", "size": "display", "tag": "h2" } },
+        "text": {
+          "type": "text",
+          "settings": { "text": "<p>Explore pieces designed for everyday living.</p>", "size": "large" }
+        },
+        "buttons": {
+          "type": "button-group",
+          "blocks": {
+            "primary": { "type": "button", "settings": { "label": "Shop now", "link": "/collections/all", "size": "large" } }
+          },
+          "block_order": ["primary"]
+        }
+      },
+      "block_order": ["eyebrow", "heading", "text", "buttons"]
+    }
+  ]
+}
+{% endschema %}

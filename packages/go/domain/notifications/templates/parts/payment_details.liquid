@@ -1,0 +1,88 @@
+{%- comment -%}
+  How to pay. An order awaiting a bank transfer through the store's payment provider gets the values a banking app asks
+  for, one per line so each can be copied on a phone. Otherwise the store's own instructions and bank accounts, sent only
+  where WooCommerce prints them (Direct bank transfer and cheque on hold, cash on delivery once processing).
+{%- endcomment -%}
+{% assign transfer = order.bank_transfer %}
+{% assign label_style = 'padding:14px 16px 0;font-size:13px;line-height:18px;color:#71717a;' %}
+{% assign value_style = 'padding:2px 16px 0;font-size:17px;line-height:26px;font-weight:600;color:#18181b;word-break:break-all;' %}
+{% if transfer.iban != blank %}
+  <tr>
+    <td style="padding:36px 0;border-bottom:1px solid #e4e4e7;">
+      <h2 style="margin:0 0 16px;font-size:15px;font-weight:600;color:#18181b;">[[payment_details.bank_transfer_details]]</h2>
+      <table
+        role="presentation"
+        width="100%"
+        cellpadding="0"
+        cellspacing="0"
+        style="border-radius:8px;background-color:#f4f4f5;"
+      >
+        {% if transfer.amount_formatted != blank %}
+          <tr><td style="{{ label_style }}">[[payment_details.amount]]</td></tr>
+          <tr><td style="{{ value_style }}">{{ transfer.amount_formatted | escape }}</td></tr>
+        {% endif %}
+        {% if transfer.reference != blank %}
+          <tr><td style="{{ label_style }}">[[payment_details.reference]]</td></tr>
+          <tr><td style="{{ value_style }}">{{ transfer.reference | escape }}</td></tr>
+        {% endif %}
+        {% if transfer.account_holder != blank %}
+          <tr><td style="{{ label_style }}">[[payment_details.account_holder]]</td></tr>
+          <tr><td style="{{ value_style }}">{{ transfer.account_holder | escape }}</td></tr>
+        {% endif %}
+        <tr><td style="{{ label_style }}">[[payment_details.iban]]</td></tr>
+        <tr><td style="{{ value_style }}">{{ transfer.iban_formatted | default: transfer.iban | escape }}</td></tr>
+        {% if transfer.bic != blank %}
+          <tr><td style="{{ label_style }}">[[payment_details.bic]]</td></tr>
+          <tr><td style="{{ value_style }}">{{ transfer.bic | escape }}</td></tr>
+        {% endif %}
+        <tr><td style="padding:0 0 16px;"></td></tr>
+      </table>
+    </td>
+  </tr>
+{% elsif order.payment_instructions != blank or order.bank_accounts.size > 0 %}
+  <tr>
+    <td style="padding:36px 0;border-bottom:1px solid #e4e4e7;">
+      <h2 style="margin:0 0 16px;font-size:15px;font-weight:600;color:#18181b;">[[payment_details.how_to_pay]]</h2>
+      {% if order.payment_instructions != blank %}
+        <p style="margin:0 0 16px;font-size:14px;line-height:22px;color:#52525b;">
+          {{- order.payment_instructions | escape | newline_to_br -}}
+        </p>
+      {% endif %}
+      {% for account in order.bank_accounts %}
+        <table
+          role="presentation"
+          width="100%"
+          cellpadding="0"
+          cellspacing="0"
+          style="margin:0 0 12px;border-radius:8px;background-color:#f4f4f5;"
+        >
+          {% if account.account_name != blank %}
+            <tr><td style="{{ label_style }}">[[payment_details.account_name]]</td></tr>
+            <tr><td style="{{ value_style }}">{{ account.account_name | escape }}</td></tr>
+          {% endif %}
+          {% if account.bank_name != blank %}
+            <tr><td style="{{ label_style }}">[[payment_details.bank]]</td></tr>
+            <tr><td style="{{ value_style }}">{{ account.bank_name | escape }}</td></tr>
+          {% endif %}
+          {% if account.account_number != blank %}
+            <tr><td style="{{ label_style }}">[[payment_details.account_number]]</td></tr>
+            <tr><td style="{{ value_style }}">{{ account.account_number | escape }}</td></tr>
+          {% endif %}
+          {% if account.sort_code != blank %}
+            <tr><td style="{{ label_style }}">[[payment_details.sort_code]]</td></tr>
+            <tr><td style="{{ value_style }}">{{ account.sort_code | escape }}</td></tr>
+          {% endif %}
+          {% if account.iban != blank %}
+            <tr><td style="{{ label_style }}">[[payment_details.iban]]</td></tr>
+            <tr><td style="{{ value_style }}">{{ account.iban | escape }}</td></tr>
+          {% endif %}
+          {% if account.bic != blank %}
+            <tr><td style="{{ label_style }}">[[payment_details.bic]]</td></tr>
+            <tr><td style="{{ value_style }}">{{ account.bic | escape }}</td></tr>
+          {% endif %}
+          <tr><td style="padding:0 0 16px;"></td></tr>
+        </table>
+      {% endfor %}
+    </td>
+  </tr>
+{% endif %}

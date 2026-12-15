@@ -1,0 +1,1784 @@
+{
+  "version": 1,
+  "filters": ["custom.material", "custom.color", "custom.room"],
+  "metafield_definitions": [
+    {
+      "owner_type": "product",
+      "namespace": "custom",
+      "key": "material",
+      "name": "Material",
+      "value_type": "single_line_text_field",
+      "public": true,
+      "filterable": true,
+      "position": 1
+    },
+    {
+      "owner_type": "product",
+      "namespace": "custom",
+      "key": "color",
+      "name": "Main color",
+      "value_type": "single_line_text_field",
+      "public": true,
+      "filterable": true,
+      "position": 2
+    },
+    {
+      "owner_type": "product",
+      "namespace": "custom",
+      "key": "room",
+      "name": "Room",
+      "value_type": "single_line_text_field",
+      "public": true,
+      "filterable": true,
+      "position": 3
+    },
+    {
+      "owner_type": "product",
+      "namespace": "custom",
+      "key": "dimensions",
+      "name": "Dimensions",
+      "value_type": "single_line_text_field",
+      "public": true,
+      "filterable": false,
+      "position": 4
+    },
+    {
+      "owner_type": "product",
+      "namespace": "custom",
+      "key": "care",
+      "name": "Care",
+      "value_type": "single_line_text_field",
+      "public": true,
+      "filterable": false,
+      "position": 5
+    }
+  ],
+  "products": [
+    {
+      "name": "Oak Armchair",
+      "slug": "oak-armchair",
+      "status": "publish",
+      "type": "variable",
+      "short_description": "<p>A low, wide armchair with an oak frame and two loose leather cushions.</p>",
+      "description": "<p>The frame is solid oak with a slatted back. The seat is deep enough to pull your feet up, and the flat arms hold a book or a cup.</p><p>Both cushions are loose, so you can turn them and wipe underneath.</p><ul><li>Loose seat and back cushion</li><li>Flat arms, 6 cm wide</li><li>Arrives assembled</li></ul>",
+      "vendor": "Wood Workshop",
+      "product_type": "Armchairs",
+      "tags": [
+        "Seating",
+        "Oak",
+        "Leather"
+      ],
+      "weight": "18.5",
+      "images": [
+        "images/armchair-chestnut.webp",
+        "images/armchair-black.webp",
+        "images/armchair-sand.webp",
+        "images/armchair-side.webp",
+        "images/armchair-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Leather",
+        "custom.color": "Brown",
+        "custom.room": "Living room",
+        "custom.dimensions": "82 × 99 × 102 cm (W × D × H)",
+        "custom.care": "Wipe the leather with a soft, dry cloth. Keep it out of direct sun."
+      },
+      "options": [
+        {
+          "name": "Color",
+          "values": [
+            {
+              "name": "Chestnut"
+            },
+            {
+              "name": "Black"
+            },
+            {
+              "name": "Sand"
+            }
+          ]
+        }
+      ],
+      "variations": [
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Chestnut"
+            }
+          ],
+          "sku": "ARM-CHE",
+          "regular_price": "420",
+          "stock_quantity": 8,
+          "image": "images/armchair-chestnut.webp"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Black"
+            }
+          ],
+          "sku": "ARM-BLK",
+          "regular_price": "420",
+          "stock_quantity": 5,
+          "image": "images/armchair-black.webp"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Sand"
+            }
+          ],
+          "sku": "ARM-SAN",
+          "regular_price": "420",
+          "stock_quantity": 3,
+          "image": "images/armchair-sand.webp"
+        }
+      ]
+    },
+    {
+      "name": "Leather Footstool",
+      "slug": "leather-footstool",
+      "status": "publish",
+      "type": "variable",
+      "short_description": "<p>A padded leather footstool that also works as an extra seat.</p>",
+      "description": "<p>Three padded layers make a firm, level top. Use it with the armchair, at the end of a bed, or as a seat when people come round.</p><ul><li>Firm enough to sit on</li><li>Stitched seams on every edge</li><li>Four black wooden feet</li></ul>",
+      "vendor": "Wood Workshop",
+      "product_type": "Footstools",
+      "tags": [
+        "Seating",
+        "Leather"
+      ],
+      "weight": "11.2",
+      "images": [
+        "images/footstool-dark-brown.webp",
+        "images/footstool-tan.webp",
+        "images/footstool-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Leather",
+        "custom.color": "Brown",
+        "custom.room": "Living room",
+        "custom.dimensions": "88 × 62 × 62 cm (W × D × H)",
+        "custom.care": "Wipe the leather with a soft, dry cloth. Keep it out of direct sun."
+      },
+      "options": [
+        {
+          "name": "Color",
+          "values": [
+            {
+              "name": "Dark Brown"
+            },
+            {
+              "name": "Tan"
+            }
+          ]
+        }
+      ],
+      "variations": [
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Dark Brown"
+            }
+          ],
+          "sku": "FST-DBR",
+          "regular_price": "180",
+          "stock_quantity": 10,
+          "image": "images/footstool-dark-brown.webp"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Tan"
+            }
+          ],
+          "sku": "FST-TAN",
+          "regular_price": "180",
+          "stock_quantity": 7,
+          "image": "images/footstool-tan.webp"
+        }
+      ]
+    },
+    {
+      "name": "Three-Tier Side Table",
+      "slug": "three-tier-side-table",
+      "status": "publish",
+      "type": "simple",
+      "short_description": "<p>A square-edged side table with two open shelves below the top.</p>",
+      "description": "<p>Room for a lamp on top, books in the middle and a basket at the bottom. It fits beside a sofa or a bed.</p><ul><li>Two open shelves</li><li>Finished on all four sides</li><li>Arrives assembled</li></ul>",
+      "vendor": "Wood Workshop",
+      "product_type": "Side tables",
+      "tags": [
+        "Tables",
+        "Oak"
+      ],
+      "weight": "9.4",
+      "images": [
+        "images/side-table.webp",
+        "images/side-table-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Wood",
+        "custom.color": "Natural",
+        "custom.room": "Bedroom",
+        "custom.dimensions": "55 × 45 × 55 cm (W × D × H)",
+        "custom.care": "Wipe with a damp cloth and dry straight away."
+      },
+      "sku": "SDT-OAK",
+      "regular_price": "140",
+      "stock_quantity": 14
+    },
+    {
+      "name": "Inlaid Coffee Table",
+      "slug": "inlaid-coffee-table",
+      "status": "publish",
+      "type": "simple",
+      "short_description": "<p>A low table with a stone-gray top and angled wooden inlays at both ends.</p>",
+      "description": "<p>The inlay runs across the top and continues down the legs, so the table looks finished from every side. The top is wide enough for a tray, a plant and a few books.</p><ul><li>Open legs that are easy to clean around</li><li>Cut corners, easier on the shins</li></ul>",
+      "vendor": "Wood Workshop",
+      "product_type": "Coffee tables",
+      "tags": [
+        "Tables",
+        "Oak"
+      ],
+      "weight": "21",
+      "images": [
+        "images/coffee-table.webp",
+        "images/coffee-table-top.webp"
+      ],
+      "metafields": {
+        "custom.material": "Wood",
+        "custom.color": "Gray",
+        "custom.room": "Living room",
+        "custom.dimensions": "120 × 60 × 39 cm (W × D × H)",
+        "custom.care": "Use coasters. Wipe with a damp cloth and dry straight away."
+      },
+      "sku": "CFT-INL",
+      "regular_price": "260",
+      "stock_quantity": 6
+    },
+    {
+      "name": "Slatted TV Cabinet",
+      "slug": "slatted-tv-cabinet",
+      "status": "publish",
+      "type": "simple",
+      "short_description": "<p>A long, low cabinet with two slatted doors that slide out of the way.</p>",
+      "description": "<p>Behind each door are open compartments for a console, a router and whatever else you would rather not see. The slats let air through and hide the cables.</p><p>At 244 cm it carries a large screen with room to spare on both sides.</p><ul><li>Two sliding doors</li><li>Open compartments with a shelf</li><li>Black metal feet</li></ul>",
+      "vendor": "Wood Workshop",
+      "product_type": "TV cabinets",
+      "tags": [
+        "Storage",
+        "Walnut"
+      ],
+      "weight": "62",
+      "images": [
+        "images/tv-cabinet.webp",
+        "images/tv-cabinet-front.webp",
+        "images/tv-cabinet-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Wood",
+        "custom.color": "Brown",
+        "custom.room": "Living room",
+        "custom.dimensions": "244 × 52 × 68 cm (W × D × H)",
+        "custom.care": "Dust the slats with a soft brush. Wipe the top with a damp cloth."
+      },
+      "sku": "TVC-SLT",
+      "regular_price": "590",
+      "stock_quantity": 0
+    },
+    {
+      "name": "Drawer Shelf",
+      "slug": "drawer-shelf",
+      "status": "publish",
+      "type": "variable",
+      "short_description": "<p>Four deep drawers and three open shelves in one black metal frame.</p>",
+      "description": "<p>Drawers below for the things you need, shelves above for the things you like to look at. The drawers have no handles; pull them by the lower edge.</p><ul><li>Four drawers</li><li>Three open shelves</li><li>Fixes to the wall with two screws</li></ul>",
+      "vendor": "Wood Workshop",
+      "product_type": "Shelves",
+      "tags": [
+        "Storage",
+        "Oak"
+      ],
+      "weight": "38",
+      "images": [
+        "images/drawer-shelf-narrow.webp",
+        "images/drawer-shelf-wide.webp",
+        "images/drawer-shelf-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Wood",
+        "custom.color": "Natural",
+        "custom.room": "Dining room",
+        "custom.dimensions": "80 or 114 × 49 × 188 cm (W × D × H)",
+        "custom.care": "Wipe with a damp cloth and dry straight away."
+      },
+      "options": [
+        {
+          "name": "Width",
+          "values": [
+            {
+              "name": "80 cm"
+            },
+            {
+              "name": "114 cm"
+            }
+          ]
+        }
+      ],
+      "variations": [
+        {
+          "selected_options": [
+            {
+              "name": "Width",
+              "value": "80 cm"
+            }
+          ],
+          "sku": "DRS-080",
+          "regular_price": "340",
+          "stock_quantity": 9,
+          "image": "images/drawer-shelf-narrow.webp",
+          "weight": "38"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Width",
+              "value": "114 cm"
+            }
+          ],
+          "sku": "DRS-114",
+          "regular_price": "420",
+          "stock_quantity": 4,
+          "image": "images/drawer-shelf-wide.webp",
+          "weight": "49"
+        }
+      ]
+    },
+    {
+      "name": "Cube Display Shelf",
+      "slug": "cube-display-shelf",
+      "status": "publish",
+      "type": "simple",
+      "short_description": "<p>Nine open cubes and three pull-out boxes in a slim wooden frame.</p>",
+      "description": "<p>Each cube is 33 cm wide, which suits large books, baskets and vases. The three boxes at the bottom take the rest. Place it against a wall or use it to divide a room.</p><ul><li>Nine open cubes</li><li>Three pull-out boxes in light gray</li><li>Open back</li></ul>",
+      "vendor": "Wood Workshop",
+      "product_type": "Shelves",
+      "tags": [
+        "Storage",
+        "Oak"
+      ],
+      "weight": "34",
+      "images": [
+        "images/cube-shelf.webp",
+        "images/cube-shelf-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Wood",
+        "custom.color": "Natural",
+        "custom.room": "Hallway",
+        "custom.dimensions": "108 × 37 × 156 cm (W × D × H)",
+        "custom.care": "Wipe with a damp cloth and dry straight away."
+      },
+      "sku": "CDS-012",
+      "regular_price": "310",
+      "stock_quantity": 11
+    },
+    {
+      "name": "Glass Globe Pendant",
+      "slug": "glass-globe-pendant",
+      "status": "publish",
+      "type": "variable",
+      "short_description": "<p>A white glass globe that spreads an even, soft light.</p>",
+      "description": "<p>The glass is open at the bottom, so it lights the table below as well as the room. Hang the large one over a dining table, or two small ones over a counter.</p><ul><li>Opal white glass</li><li>Brushed metal cap</li><li>Cord can be shortened when you install it</li><li>Bulb not included</li></ul>",
+      "vendor": "Light Studio",
+      "product_type": "Pendant lights",
+      "tags": [
+        "Lighting",
+        "Glass"
+      ],
+      "weight": "3.1",
+      "images": [
+        "images/globe-pendant.webp",
+        "images/globe-pendant-sizes.webp",
+        "images/globe-pendant-lit.webp"
+      ],
+      "metafields": {
+        "custom.material": "Glass",
+        "custom.color": "White",
+        "custom.room": "Dining room",
+        "custom.dimensions": "Ø 30 or 43 cm, cord 90 cm",
+        "custom.care": "Switch off and let it cool. Wipe the glass with a damp cloth."
+      },
+      "options": [
+        {
+          "name": "Size",
+          "values": [
+            {
+              "name": "30 cm"
+            },
+            {
+              "name": "43 cm"
+            }
+          ]
+        }
+      ],
+      "variations": [
+        {
+          "selected_options": [
+            {
+              "name": "Size",
+              "value": "30 cm"
+            }
+          ],
+          "sku": "PEN-030",
+          "regular_price": "125",
+          "stock_quantity": 16,
+          "image": "images/globe-pendant-sizes.webp",
+          "weight": "1.9"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Size",
+              "value": "43 cm"
+            }
+          ],
+          "sku": "PEN-043",
+          "regular_price": "165",
+          "stock_quantity": 9,
+          "image": "images/globe-pendant.webp",
+          "weight": "3.1"
+        }
+      ]
+    },
+    {
+      "name": "Long-Neck Vase",
+      "slug": "long-neck-vase",
+      "status": "publish",
+      "type": "variable",
+      "short_description": "<p>A round vase with a slim neck and a soft, uneven rim.</p>",
+      "description": "<p>The narrow neck holds a single branch or three stems upright without any help. The glaze is glossy and smooth.</p><ul><li>40 cm tall</li><li>Glazed inside and out</li></ul>",
+      "vendor": "Clay Studio",
+      "product_type": "Vases",
+      "tags": [
+        "Vases",
+        "Ceramic"
+      ],
+      "weight": "1.6",
+      "images": [
+        "images/carafe-vase-white.webp",
+        "images/carafe-vase-sand.webp",
+        "images/carafe-vase-sage.webp",
+        "images/carafe-vase-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Ceramic",
+        "custom.color": "White",
+        "custom.room": "Living room",
+        "custom.dimensions": "Ø 20 × 40 cm",
+        "custom.care": "Rinse by hand with warm water."
+      },
+      "options": [
+        {
+          "name": "Color",
+          "values": [
+            {
+              "name": "White"
+            },
+            {
+              "name": "Sand"
+            },
+            {
+              "name": "Sage"
+            }
+          ]
+        }
+      ],
+      "variations": [
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "White"
+            }
+          ],
+          "sku": "LNV-WHI",
+          "regular_price": "48",
+          "stock_quantity": 20,
+          "image": "images/carafe-vase-white.webp"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Sand"
+            }
+          ],
+          "sku": "LNV-SAN",
+          "regular_price": "48",
+          "stock_quantity": 12,
+          "image": "images/carafe-vase-sand.webp"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Sage"
+            }
+          ],
+          "sku": "LNV-SAG",
+          "regular_price": "48",
+          "stock_quantity": 15,
+          "image": "images/carafe-vase-sage.webp"
+        }
+      ]
+    },
+    {
+      "name": "Wide-Mouth Vase",
+      "slug": "wide-mouth-vase",
+      "status": "publish",
+      "type": "variable",
+      "short_description": "<p>A sturdy vase with a wide opening for a full bunch of flowers.</p>",
+      "description": "<p>Heavy at the base, so it stays put with tall stems in it. Without flowers it holds wooden spoons just as well.</p><ul><li>31 cm tall</li><li>Opening 14 cm wide</li><li>Small marks in the surface are part of the finish</li></ul>",
+      "vendor": "Clay Studio",
+      "product_type": "Vases",
+      "tags": [
+        "Vases",
+        "Ceramic"
+      ],
+      "weight": "1.9",
+      "images": [
+        "images/wide-vase-white.webp",
+        "images/wide-vase-terracotta.webp",
+        "images/wide-vase-charcoal.webp",
+        "images/wide-vase-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Ceramic",
+        "custom.color": "White",
+        "custom.room": "Dining room",
+        "custom.dimensions": "Ø 22 × 31 cm",
+        "custom.care": "Rinse by hand with warm water."
+      },
+      "options": [
+        {
+          "name": "Color",
+          "values": [
+            {
+              "name": "White"
+            },
+            {
+              "name": "Terracotta"
+            },
+            {
+              "name": "Charcoal"
+            }
+          ]
+        }
+      ],
+      "variations": [
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "White"
+            }
+          ],
+          "sku": "WMV-WHI",
+          "regular_price": "42",
+          "stock_quantity": 18,
+          "image": "images/wide-vase-white.webp"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Terracotta"
+            }
+          ],
+          "sku": "WMV-TER",
+          "regular_price": "42",
+          "stock_quantity": 14,
+          "image": "images/wide-vase-terracotta.webp"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Charcoal"
+            }
+          ],
+          "sku": "WMV-CHA",
+          "regular_price": "42",
+          "stock_quantity": 9,
+          "image": "images/wide-vase-charcoal.webp"
+        }
+      ]
+    },
+    {
+      "name": "Handled Stoneware Jug",
+      "slug": "handled-stoneware-jug",
+      "status": "publish",
+      "type": "simple",
+      "short_description": "<p>A tall, narrow-necked jug with one small handle.</p>",
+      "description": "<p>Use it as a vase for dried stems or leave it empty on a shelf. The surface is matte and slightly rough to the touch.</p><ul><li>34 cm tall</li><li>For decoration, not for drinks</li></ul>",
+      "vendor": "Clay Studio",
+      "product_type": "Vases",
+      "tags": [
+        "Vases",
+        "Ceramic"
+      ],
+      "weight": "1.7",
+      "images": [
+        "images/jug-vase.webp",
+        "images/jug-vase-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Ceramic",
+        "custom.color": "White",
+        "custom.room": "Living room",
+        "custom.dimensions": "Ø 18 × 34 cm",
+        "custom.care": "Wipe with a damp cloth."
+      },
+      "sku": "JUG-WHI",
+      "regular_price": "54",
+      "stock_quantity": 13
+    },
+    {
+      "name": "Potted Aloe",
+      "slug": "potted-aloe",
+      "status": "publish",
+      "type": "variable",
+      "short_description": "<p>A small striped aloe in a glazed pot, ready to put on a windowsill.</p>",
+      "description": "<p>It likes a bright spot and does not mind if you forget it for a week or two. The pot is included.</p><ul><li>27 cm tall with the pot</li><li>Water every two to three weeks</li></ul>",
+      "vendor": "Green Corner",
+      "product_type": "Plants",
+      "tags": [
+        "Plants",
+        "Ceramic"
+      ],
+      "weight": "1.4",
+      "images": [
+        "images/aloe-white.webp",
+        "images/aloe-terracotta.webp",
+        "images/aloe-blue.webp",
+        "images/aloe-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Ceramic",
+        "custom.color": "Green",
+        "custom.room": "Bedroom",
+        "custom.dimensions": "Ø 17 × 27 cm with pot",
+        "custom.care": "Water when the soil is dry. Empty the saucer after watering."
+      },
+      "options": [
+        {
+          "name": "Color",
+          "values": [
+            {
+              "name": "White"
+            },
+            {
+              "name": "Terracotta"
+            },
+            {
+              "name": "Blue"
+            }
+          ]
+        }
+      ],
+      "variations": [
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "White"
+            }
+          ],
+          "sku": "ALO-WHI",
+          "regular_price": "28",
+          "stock_quantity": 24,
+          "image": "images/aloe-white.webp"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Terracotta"
+            }
+          ],
+          "sku": "ALO-TER",
+          "regular_price": "28",
+          "stock_quantity": 18,
+          "image": "images/aloe-terracotta.webp"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Blue"
+            }
+          ],
+          "sku": "ALO-BLU",
+          "regular_price": "28",
+          "stock_quantity": 10,
+          "image": "images/aloe-blue.webp"
+        }
+      ]
+    },
+    {
+      "name": "Woven Cushion",
+      "slug": "woven-cushion",
+      "status": "publish",
+      "type": "variable",
+      "short_description": "<p>A plain cushion in a thick, open weave.</p>",
+      "description": "<p>The yarn is dyed before it is woven, so the color has some depth up close. The cover comes off with a hidden zip.</p><ul><li>Cover and filling included</li><li>Hidden zip on the lower edge</li><li>Wash the cover at 30 °C</li></ul>",
+      "vendor": "Weaving Room",
+      "product_type": "Cushions",
+      "tags": [
+        "Textiles"
+      ],
+      "weight": "0.6",
+      "images": [
+        "images/cushion-oat.webp",
+        "images/cushion-rust.webp",
+        "images/cushion-sizes.webp",
+        "images/cushion-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Textile",
+        "custom.color": "Natural",
+        "custom.room": "Bedroom",
+        "custom.dimensions": "45 × 45 or 60 × 60 cm",
+        "custom.care": "Wash the cover at 30 °C. Do not tumble dry."
+      },
+      "options": [
+        {
+          "name": "Color",
+          "values": [
+            {
+              "name": "Oat"
+            },
+            {
+              "name": "Rust"
+            }
+          ]
+        },
+        {
+          "name": "Size",
+          "values": [
+            {
+              "name": "45 × 45 cm"
+            },
+            {
+              "name": "60 × 60 cm"
+            }
+          ]
+        }
+      ],
+      "variations": [
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Oat"
+            },
+            {
+              "name": "Size",
+              "value": "45 × 45 cm"
+            }
+          ],
+          "sku": "CUS-OAT-45",
+          "regular_price": "36",
+          "stock_quantity": 22,
+          "image": "images/cushion-oat.webp",
+          "weight": "0.6"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Oat"
+            },
+            {
+              "name": "Size",
+              "value": "60 × 60 cm"
+            }
+          ],
+          "sku": "CUS-OAT-60",
+          "regular_price": "48",
+          "stock_quantity": 12,
+          "image": "images/cushion-oat.webp",
+          "weight": "1"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Rust"
+            },
+            {
+              "name": "Size",
+              "value": "45 × 45 cm"
+            }
+          ],
+          "sku": "CUS-RUS-45",
+          "regular_price": "36",
+          "stock_quantity": 19,
+          "image": "images/cushion-rust.webp",
+          "weight": "0.6"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Color",
+              "value": "Rust"
+            },
+            {
+              "name": "Size",
+              "value": "60 × 60 cm"
+            }
+          ],
+          "sku": "CUS-RUS-60",
+          "regular_price": "48",
+          "stock_quantity": 8,
+          "image": "images/cushion-rust.webp",
+          "weight": "1"
+        }
+      ]
+    },
+    {
+      "name": "Lidded Basket",
+      "slug": "lidded-basket",
+      "status": "publish",
+      "type": "variable",
+      "short_description": "<p>A tightly woven basket on four short legs, with a lid that fits over the rim.</p>",
+      "description": "<p>The small one holds keys, chargers and mail. The large one takes a blanket or a week of newspapers. The legs keep it off a damp floor.</p><ul><li>Lid included</li><li>Tied rim and corner posts</li><li>No two weaves look quite the same</li></ul>",
+      "vendor": "Weaving Room",
+      "product_type": "Baskets",
+      "tags": [
+        "Storage",
+        "Baskets"
+      ],
+      "weight": "0.7",
+      "images": [
+        "images/lidded-basket.webp",
+        "images/lidded-basket-sizes.webp",
+        "images/lidded-basket-top.webp"
+      ],
+      "metafields": {
+        "custom.material": "Wicker",
+        "custom.color": "Natural",
+        "custom.room": "Hallway",
+        "custom.dimensions": "Small Ø 21 × 20 cm, large Ø 30 × 28 cm",
+        "custom.care": "Dust with a soft brush. Keep dry."
+      },
+      "options": [
+        {
+          "name": "Size",
+          "values": [
+            {
+              "name": "Small"
+            },
+            {
+              "name": "Large"
+            }
+          ]
+        }
+      ],
+      "variations": [
+        {
+          "selected_options": [
+            {
+              "name": "Size",
+              "value": "Small"
+            }
+          ],
+          "sku": "BAS-S",
+          "regular_price": "58",
+          "stock_quantity": 15,
+          "image": "images/lidded-basket.webp",
+          "weight": "0.7"
+        },
+        {
+          "selected_options": [
+            {
+              "name": "Size",
+              "value": "Large"
+            }
+          ],
+          "sku": "BAS-L",
+          "regular_price": "74",
+          "stock_quantity": 7,
+          "image": "images/lidded-basket-sizes.webp",
+          "weight": "1.2"
+        }
+      ]
+    },
+    {
+      "name": "Carved Wooden Bowl",
+      "slug": "carved-wooden-bowl",
+      "status": "publish",
+      "type": "simple",
+      "short_description": "<p>A bowl carved from one piece of wood, with the edge left as it grew.</p>",
+      "description": "<p>Good for fruit, bread or keys. The grain and the line of the edge are different on every bowl, so yours will not match the picture exactly.</p><ul><li>Carved from a single piece</li><li>Raised ends to hold it by</li></ul>",
+      "vendor": "Wood Workshop",
+      "product_type": "Bowls",
+      "tags": [
+        "Tableware"
+      ],
+      "weight": "0.8",
+      "images": [
+        "images/wooden-bowl.webp",
+        "images/wooden-bowl-top.webp"
+      ],
+      "metafields": {
+        "custom.material": "Wood",
+        "custom.color": "Brown",
+        "custom.room": "Dining room",
+        "custom.dimensions": "26 × 25 × 15 cm",
+        "custom.care": "Wash by hand and dry straight away. Oil it now and then."
+      },
+      "sku": "BWL-CRV",
+      "regular_price": "45",
+      "stock_quantity": 17
+    },
+    {
+      "name": "Turned Wood Candlestick",
+      "slug": "turned-candlestick",
+      "status": "publish",
+      "type": "simple",
+      "short_description": "<p>A turned wooden candlestick with a wide, steady foot.</p>",
+      "description": "<p>Made for a pillar candle about 3 cm thick. One looks fine on its own; two or three of them fill the middle of a table.</p><ul><li>17 cm tall without the candle</li><li>Candle not included</li><li>Never leave a burning candle alone</li></ul>",
+      "vendor": "Wood Workshop",
+      "product_type": "Candle holders",
+      "tags": [
+        "Tableware",
+        "Candles"
+      ],
+      "weight": "0.4",
+      "images": [
+        "images/candlestick.webp",
+        "images/candlestick-detail.webp"
+      ],
+      "metafields": {
+        "custom.material": "Wood",
+        "custom.color": "Brown",
+        "custom.room": "Dining room",
+        "custom.dimensions": "Ø 10 × 17 cm",
+        "custom.care": "Dust with a dry cloth. Let wax harden before you lift it off."
+      },
+      "sku": "CND-TRN",
+      "regular_price": "32",
+      "sale_price": "24",
+      "stock_quantity": 26
+    }
+  ],
+  "collections": [
+    {
+      "title": "Living room",
+      "slug": "living-room",
+      "status": "publish",
+      "content": "<p>Chairs, tables and cushions for the room you spend most evenings in.</p>",
+      "image": "images/collection-living.webp",
+      "products": [
+        "oak-armchair",
+        "inlaid-coffee-table",
+        "leather-footstool",
+        "woven-cushion",
+        "three-tier-side-table",
+        "slatted-tv-cabinet",
+        "glass-globe-pendant"
+      ]
+    },
+    {
+      "title": "Storage",
+      "slug": "storage",
+      "status": "publish",
+      "content": "<p>Shelves, drawers and baskets that give things a place.</p>",
+      "image": "images/collection-storage.webp",
+      "products": [
+        "drawer-shelf",
+        "cube-display-shelf",
+        "lidded-basket",
+        "slatted-tv-cabinet",
+        "three-tier-side-table"
+      ]
+    },
+    {
+      "title": "Vases and plants",
+      "slug": "vases-and-plants",
+      "status": "publish",
+      "content": "<p>Ceramics for fresh flowers, dried stems or nothing at all.</p>",
+      "image": "images/collection-vases.webp",
+      "products": [
+        "long-neck-vase",
+        "wide-mouth-vase",
+        "handled-stoneware-jug",
+        "potted-aloe"
+      ]
+    },
+    {
+      "title": "Table and lighting",
+      "slug": "table-and-lighting",
+      "status": "publish",
+      "content": "<p>A light above the table and a few good things on it.</p>",
+      "image": "images/collection-table.webp",
+      "products": [
+        "glass-globe-pendant",
+        "carved-wooden-bowl",
+        "turned-candlestick",
+        "handled-stoneware-jug",
+        "wide-mouth-vase"
+      ]
+    },
+    {
+      "title": "Favorites",
+      "slug": "favorites",
+      "status": "publish",
+      "content": "<p>A short list to start with, one or two from every room.</p>",
+      "image": "images/room-still-life.webp",
+      "products": [
+        "oak-armchair",
+        "long-neck-vase",
+        "woven-cushion",
+        "glass-globe-pendant",
+        "potted-aloe",
+        "lidded-basket",
+        "carved-wooden-bowl",
+        "drawer-shelf"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "title": "Our story",
+      "slug": "our-story",
+      "status": "publish",
+      "image": "images/story-shop.webp",
+      "excerpt": "A small shop for things that get used every day.",
+      "content": "<p>We sell things for the home that get used every day: a chair to read in, a table that holds the mail and the coffee, a bowl that never leaves the counter.</p><p>We keep the range small on purpose. Every piece has spent time in our own rooms before it goes on sale, so we can tell you how it feels to sit in, how it ages and how to clean it.</p><h2>How we choose</h2><ul><li><strong>It has a job.</strong> We skip things that only look good in a photo.</li><li><strong>You can look after it.</strong> Wood that can be oiled, covers that come off, glass that wipes clean.</li><li><strong>It sits well with what you own.</strong> Quiet shapes and colors that do not ask you to start again.</li></ul><h2>What we tell you</h2><p>Every product page lists the size, the weight, the material and how to care for it. If something is missing, ask us and we will measure it.</p><h2>Come and say hello</h2><p>Questions about a color, a size or whether a shelf fits your wall? Write to us. A person reads every message.</p>"
+    },
+    {
+      "title": "Shipping and returns",
+      "slug": "shipping-and-returns",
+      "status": "publish",
+      "excerpt": "How your order reaches you and how to send something back.",
+      "content": "<h2>Shipping</h2><p>Delivery options and costs are shown at checkout, before you pay. You get an email as soon as your order leaves us.</p><p>Small items come by parcel. Furniture comes by freight, and the driver will arrange a day with you.</p><h2>If something arrives damaged</h2><p>Keep the packaging, take two or three photos and send them to us with your order number. We will replace the item or refund it.</p><h2>Returns</h2><p>You can return anything you have not used within 14 days of delivery. Write to us first and we will tell you where to send it.</p><ul><li>Pack the item as it came, with all its parts.</li><li>Plants and opened candles cannot be returned.</li><li>We refund the original payment method once the item is back with us.</li></ul><h2>Changes and cancellations</h2><p>You can change or cancel an order until it ships. Reply to your order confirmation and we will take care of it.</p>"
+    }
+  ],
+  "blogs": [
+    {
+      "title": "Journal",
+      "slug": "journal",
+      "status": "publish",
+      "content": "",
+      "excerpt": "Short notes on choosing, placing and looking after things at home."
+    }
+  ],
+  "articles": [
+    {
+      "blog": "journal",
+      "title": "How to group three vases",
+      "slug": "how-to-group-three-vases",
+      "status": "publish",
+      "image": "images/article-vases.webp",
+      "excerpt": "Different heights, one shared color and a little space between them.",
+      "content": "<p>Three vases look better together than one on its own, as long as they are not the same. Here is how we do it on our own cabinet.</p><h2>Start with the tallest</h2><p>Put the tallest vase slightly off center. The other two go on either side, one a little in front of the line and one a little behind it.</p><h2>Share one thing</h2><p>Pick a color or a surface that all three have in common. White next to sand works, and so does matte next to matte. One glossy vase among matte ones will catch the light first, so put it where you want people to look.</p><h2>Leave a gap</h2><p>Keep about a hand’s width between the group and the next object. A low bowl at the far end balances the height.</p><h2>Flowers are optional</h2><p>One branch in the narrow vase is often enough. Leave the other two empty.</p>"
+    },
+    {
+      "blog": "journal",
+      "title": "Looking after leather and wood",
+      "slug": "looking-after-leather-and-wood",
+      "status": "publish",
+      "image": "images/article-leather.webp",
+      "excerpt": "Ten minutes every few months keeps a chair looking good for years.",
+      "content": "<p>Leather and wood change with use. That is part of the point, but a little care decides whether they change for the better.</p><h2>Every week</h2><p>Dust with a soft, dry cloth. On leather, follow the seams, because grit collects there and wears the stitching.</p><h2>When something spills</h2><p>Blot, do not rub. Use a cloth that is damp, not wet, and dry the spot straight away. On wood, always wipe along the grain.</p><h2>Twice a year</h2><p>Rub a thin layer of leather balm into the cushions and let it dry overnight. Oil bare wood the same way: a little on a cloth, ten minutes to soak in, then wipe off what is left.</p><h2>Where you put it</h2><p>Direct sun fades leather and dries out wood. Half a meter from the window, or a thin curtain, is usually enough.</p>"
+    }
+  ],
+  "menus": [
+    {
+      "title": "Main menu",
+      "slug": "main-menu",
+      "items": [
+        {
+          "key": "shop",
+          "title": "Shop all",
+          "kind": "custom",
+          "url": "/collections/all"
+        },
+        {
+          "key": "living",
+          "title": "Living room",
+          "kind": "collection",
+          "resource": "living-room"
+        },
+        {
+          "key": "storage",
+          "title": "Storage",
+          "kind": "collection",
+          "resource": "storage"
+        },
+        {
+          "key": "vases",
+          "title": "Vases and plants",
+          "kind": "collection",
+          "resource": "vases-and-plants"
+        },
+        {
+          "key": "table",
+          "title": "Table and lighting",
+          "kind": "collection",
+          "resource": "table-and-lighting"
+        },
+        {
+          "key": "story",
+          "title": "Our story",
+          "kind": "page",
+          "resource": "our-story"
+        },
+        {
+          "key": "journal",
+          "title": "Journal",
+          "kind": "blog",
+          "resource": "journal"
+        }
+      ]
+    },
+    {
+      "title": "Shop",
+      "slug": "footer",
+      "items": [
+        {
+          "key": "shop",
+          "title": "Shop all",
+          "kind": "custom",
+          "url": "/collections/all"
+        },
+        {
+          "key": "favorites",
+          "title": "Favorites",
+          "kind": "collection",
+          "resource": "favorites"
+        },
+        {
+          "key": "story",
+          "title": "Our story",
+          "kind": "page",
+          "resource": "our-story"
+        },
+        {
+          "key": "shipping",
+          "title": "Shipping and returns",
+          "kind": "page",
+          "resource": "shipping-and-returns"
+        },
+        {
+          "key": "journal",
+          "title": "Journal",
+          "kind": "blog",
+          "resource": "journal"
+        }
+      ]
+    }
+  ],
+  "home": {
+    "sections": {
+      "hero": {
+        "type": "slideshow",
+        "settings": {
+          "color_scheme": "scheme-1",
+          "section_width": "full-width",
+          "slide_height": "medium",
+          "autoplay": false,
+          "preload": true
+        },
+        "blocks": {
+          "slide_1": {
+            "type": "_slide",
+            "settings": {
+              "image": "sample:images/room-living.webp",
+              "color_scheme": "scheme-2",
+              "alignment": "left",
+              "content_position": "bottom",
+              "overlay": 45
+            },
+            "blocks": {
+              "eyebrow_1": {
+                "type": "heading",
+                "settings": {
+                  "heading": "Living room",
+                  "size": "eyebrow",
+                  "tag": "p"
+                }
+              },
+              "heading_1": {
+                "type": "heading",
+                "settings": {
+                  "heading": "Furniture you can settle into",
+                  "size": "display",
+                  "tag": "h1"
+                }
+              },
+              "text_1": {
+                "type": "text",
+                "settings": {
+                  "text": "<p>Oak, leather and a table low enough to put your feet near.</p>",
+                  "size": "large"
+                }
+              },
+              "actions_1": {
+                "type": "button-group",
+                "blocks": {
+                  "button_1_1": {
+                    "type": "button",
+                    "settings": {
+                      "label": "Shop living room",
+                      "link": "/collections/living-room",
+                      "style": "primary",
+                      "size": "large"
+                    }
+                  },
+                  "button_1_2": {
+                    "type": "button",
+                    "settings": {
+                      "label": "Shop all",
+                      "link": "/collections/all",
+                      "style": "secondary",
+                      "size": "large"
+                    }
+                  }
+                },
+                "block_order": [
+                  "button_1_1",
+                  "button_1_2"
+                ]
+              }
+            },
+            "block_order": [
+              "eyebrow_1",
+              "heading_1",
+              "text_1",
+              "actions_1"
+            ]
+          },
+          "slide_2": {
+            "type": "_slide",
+            "settings": {
+              "image": "sample:images/room-still-life.webp",
+              "color_scheme": "scheme-2",
+              "alignment": "left",
+              "content_position": "bottom",
+              "overlay": 45
+            },
+            "blocks": {
+              "eyebrow_2": {
+                "type": "heading",
+                "settings": {
+                  "heading": "Vases and plants",
+                  "size": "eyebrow",
+                  "tag": "p"
+                }
+              },
+              "heading_2": {
+                "type": "heading",
+                "settings": {
+                  "heading": "Three vases, one shelf",
+                  "size": "display",
+                  "tag": "h2"
+                }
+              },
+              "text_2": {
+                "type": "text",
+                "settings": {
+                  "text": "<p>Glossy or matte, with flowers or without.</p>",
+                  "size": "large"
+                }
+              },
+              "actions_2": {
+                "type": "button-group",
+                "blocks": {
+                  "button_2_1": {
+                    "type": "button",
+                    "settings": {
+                      "label": "Shop vases",
+                      "link": "/collections/vases-and-plants",
+                      "style": "primary",
+                      "size": "large"
+                    }
+                  }
+                },
+                "block_order": [
+                  "button_2_1"
+                ]
+              }
+            },
+            "block_order": [
+              "eyebrow_2",
+              "heading_2",
+              "text_2",
+              "actions_2"
+            ]
+          }
+        },
+        "block_order": [
+          "slide_1",
+          "slide_2"
+        ]
+      },
+      "featured": {
+        "type": "featured-collection",
+        "settings": {
+          "collection": "favorites",
+          "color_scheme": "scheme-1",
+          "max_products": 8,
+          "layout_type": "grid",
+          "columns": 4
+        },
+        "blocks": {
+          "header": {
+            "type": "_section-header",
+            "static": true,
+            "settings": {
+              "content_direction": "row"
+            },
+            "blocks": {
+              "header_heading": {
+                "type": "heading",
+                "settings": {
+                  "heading": "Favorites",
+                  "size": "h2",
+                  "tag": "h2"
+                }
+              },
+              "header_button": {
+                "type": "button",
+                "settings": {
+                  "label": "View all",
+                  "link": "/collections/favorites",
+                  "style": "link"
+                }
+              }
+            },
+            "block_order": [
+              "header_heading",
+              "header_button"
+            ]
+          },
+          "product-card": {
+            "type": "_product-card",
+            "static": true,
+            "blocks": {
+              "media": {
+                "type": "_product-card-media",
+                "settings": {
+                  "show_badges": true,
+                  "show_quick_add": true,
+                  "show_wishlist": true
+                }
+              },
+              "title": {
+                "type": "_product-card-title"
+              },
+              "price": {
+                "type": "_product-card-price"
+              },
+              "swatches": {
+                "type": "_product-card-swatches"
+              }
+            },
+            "block_order": [
+              "media",
+              "title",
+              "price",
+              "swatches"
+            ]
+          }
+        }
+      },
+      "collections": {
+        "type": "collection-list",
+        "settings": {
+          "color_scheme": "scheme-2",
+          "columns": 4
+        },
+        "blocks": {
+          "header": {
+            "type": "_section-header",
+            "static": true,
+            "settings": {
+              "content_direction": "row"
+            },
+            "blocks": {
+              "header_heading": {
+                "type": "heading",
+                "settings": {
+                  "heading": "Shop by room and use",
+                  "size": "h2",
+                  "tag": "h2"
+                }
+              }
+            },
+            "block_order": [
+              "header_heading"
+            ]
+          },
+          "c1": {
+            "type": "_collection-card",
+            "settings": {
+              "collection": "living-room",
+              "style": "card",
+              "ratio": "4 / 5"
+            }
+          },
+          "c2": {
+            "type": "_collection-card",
+            "settings": {
+              "collection": "storage",
+              "style": "card",
+              "ratio": "4 / 5"
+            }
+          },
+          "c3": {
+            "type": "_collection-card",
+            "settings": {
+              "collection": "vases-and-plants",
+              "style": "card",
+              "ratio": "4 / 5"
+            }
+          },
+          "c4": {
+            "type": "_collection-card",
+            "settings": {
+              "collection": "table-and-lighting",
+              "style": "card",
+              "ratio": "4 / 5"
+            }
+          }
+        },
+        "block_order": [
+          "c1",
+          "c2",
+          "c3",
+          "c4"
+        ]
+      },
+      "story": {
+        "type": "image-with-text",
+        "settings": {
+          "image": "sample:images/story-shop.webp",
+          "color_scheme": "scheme-1",
+          "media_position": "left",
+          "media_width": "medium",
+          "ratio": "4 / 3",
+          "horizontal_alignment": "flex-start"
+        },
+        "blocks": {
+          "eyebrow": {
+            "type": "heading",
+            "settings": {
+              "heading": "Our story",
+              "size": "eyebrow",
+              "tag": "p"
+            }
+          },
+          "heading": {
+            "type": "heading",
+            "settings": {
+              "heading": "A small range, chosen slowly",
+              "size": "h2",
+              "tag": "h2"
+            }
+          },
+          "text": {
+            "type": "text",
+            "settings": {
+              "text": "<p>Every piece has spent time in our own rooms before it goes on sale, so we can tell you how it feels to sit in, how it ages and how to clean it.</p>",
+              "muted": true
+            }
+          },
+          "button": {
+            "type": "button",
+            "settings": {
+              "label": "Read our story",
+              "link": "/pages/our-story",
+              "style": "secondary"
+            }
+          }
+        },
+        "block_order": [
+          "eyebrow",
+          "heading",
+          "text",
+          "button"
+        ]
+      },
+      "storage": {
+        "type": "featured-collection",
+        "settings": {
+          "collection": "storage",
+          "color_scheme": "scheme-1",
+          "max_products": 5,
+          "layout_type": "carousel",
+          "columns": 4
+        },
+        "blocks": {
+          "header": {
+            "type": "_section-header",
+            "static": true,
+            "settings": {
+              "content_direction": "row"
+            },
+            "blocks": {
+              "header_heading": {
+                "type": "heading",
+                "settings": {
+                  "heading": "A place for everything",
+                  "size": "h2",
+                  "tag": "h2"
+                }
+              },
+              "header_button": {
+                "type": "button",
+                "settings": {
+                  "label": "Shop storage",
+                  "link": "/collections/storage",
+                  "style": "link"
+                }
+              }
+            },
+            "block_order": [
+              "header_heading",
+              "header_button"
+            ]
+          },
+          "product-card": {
+            "type": "_product-card",
+            "static": true,
+            "blocks": {
+              "media": {
+                "type": "_product-card-media",
+                "settings": {
+                  "show_badges": true,
+                  "show_quick_add": true,
+                  "show_wishlist": true
+                }
+              },
+              "title": {
+                "type": "_product-card-title"
+              },
+              "price": {
+                "type": "_product-card-price"
+              },
+              "swatches": {
+                "type": "_product-card-swatches"
+              }
+            },
+            "block_order": [
+              "media",
+              "title",
+              "price",
+              "swatches"
+            ]
+          }
+        }
+      },
+      "highlights": {
+        "type": "multicolumn",
+        "settings": {
+          "color_scheme": "scheme-2",
+          "columns": 3,
+          "horizontal_alignment": "flex-start"
+        },
+        "blocks": {
+          "c1": {
+            "type": "_column",
+            "settings": {
+              "surface": "card"
+            },
+            "blocks": {
+              "icon_delivery": {
+                "type": "icon",
+                "settings": {
+                  "icon": "truck",
+                  "width": 24
+                }
+              },
+              "title_delivery": {
+                "type": "heading",
+                "settings": {
+                  "heading": "t:sections.defaults.home.delivery_heading",
+                  "size": "h4",
+                  "tag": "h3"
+                }
+              },
+              "text_delivery": {
+                "type": "text",
+                "settings": {
+                  "text": "t:sections.defaults.home.delivery_text_html",
+                  "size": "small",
+                  "muted": true
+                }
+              }
+            },
+            "block_order": [
+              "icon_delivery",
+              "title_delivery",
+              "text_delivery"
+            ]
+          },
+          "c2": {
+            "type": "_column",
+            "settings": {
+              "surface": "card"
+            },
+            "blocks": {
+              "icon_returns": {
+                "type": "icon",
+                "settings": {
+                  "icon": "return",
+                  "width": 24
+                }
+              },
+              "title_returns": {
+                "type": "heading",
+                "settings": {
+                  "heading": "t:sections.defaults.home.returns_heading",
+                  "size": "h4",
+                  "tag": "h3"
+                }
+              },
+              "text_returns": {
+                "type": "text",
+                "settings": {
+                  "text": "t:sections.defaults.home.returns_text_html",
+                  "size": "small",
+                  "muted": true
+                }
+              }
+            },
+            "block_order": [
+              "icon_returns",
+              "title_returns",
+              "text_returns"
+            ]
+          },
+          "c3": {
+            "type": "_column",
+            "settings": {
+              "surface": "card"
+            },
+            "blocks": {
+              "icon_secure": {
+                "type": "icon",
+                "settings": {
+                  "icon": "shield",
+                  "width": 24
+                }
+              },
+              "title_secure": {
+                "type": "heading",
+                "settings": {
+                  "heading": "t:sections.defaults.home.secure_heading",
+                  "size": "h4",
+                  "tag": "h3"
+                }
+              },
+              "text_secure": {
+                "type": "text",
+                "settings": {
+                  "text": "t:sections.defaults.home.secure_text_html",
+                  "size": "small",
+                  "muted": true
+                }
+              }
+            },
+            "block_order": [
+              "icon_secure",
+              "title_secure",
+              "text_secure"
+            ]
+          }
+        },
+        "block_order": [
+          "c1",
+          "c2",
+          "c3"
+        ]
+      }
+    },
+    "order": [
+      "hero",
+      "featured",
+      "collections",
+      "story",
+      "storage",
+      "highlights"
+    ]
+  },
+  "alt": {
+    "images/armchair-chestnut.webp": "Oak armchair with chestnut leather cushions",
+    "images/armchair-black.webp": "Oak armchair with black leather cushions",
+    "images/armchair-sand.webp": "Oak armchair with sand leather cushions",
+    "images/armchair-side.webp": "Oak armchair from the back, with its slatted back rest",
+    "images/armchair-detail.webp": "Close-up of the oak arm rest and leather seat",
+    "images/footstool-dark-brown.webp": "Dark brown leather footstool on low black feet",
+    "images/footstool-tan.webp": "Tan leather footstool on low black feet",
+    "images/footstool-detail.webp": "Close-up of the stitched seams on the tan footstool",
+    "images/side-table.webp": "Wooden side table with two open shelves",
+    "images/side-table-detail.webp": "Close-up of the side table top and corner post",
+    "images/coffee-table.webp": "Low coffee table with a gray top and wooden inlays",
+    "images/coffee-table-top.webp": "Close-up of the angled wooden inlay in the gray table top",
+    "images/tv-cabinet.webp": "Long dark wood TV cabinet with slatted doors",
+    "images/tv-cabinet-front.webp": "TV cabinet with one door open, showing the compartments",
+    "images/tv-cabinet-detail.webp": "Close-up of the light and dark wooden slats",
+    "images/drawer-shelf-narrow.webp": "Narrow shelf with four wooden drawers and a black metal frame",
+    "images/drawer-shelf-wide.webp": "Wide shelf with four wooden drawers and a black metal frame",
+    "images/drawer-shelf-detail.webp": "Close-up of the drawer shelf with one drawer open",
+    "images/cube-shelf.webp": "Wooden shelf with nine open cubes and three gray boxes",
+    "images/cube-shelf-detail.webp": "Close-up of the light gray pull-out boxes",
+    "images/globe-pendant.webp": "White glass globe pendant with a brushed metal cap",
+    "images/globe-pendant-sizes.webp": "Globe pendants in 43 cm and 30 cm side by side",
+    "images/globe-pendant-lit.webp": "Globe pendant with the light switched on",
+    "images/carafe-vase-white.webp": "Long-neck vase in glossy white",
+    "images/carafe-vase-sand.webp": "Long-neck vase in glossy sand",
+    "images/carafe-vase-sage.webp": "Long-neck vase in glossy sage green",
+    "images/carafe-vase-detail.webp": "Close-up of the wavy rim of the sage vase",
+    "images/wide-vase-white.webp": "Wide-mouth vase in matte white",
+    "images/wide-vase-terracotta.webp": "Wide-mouth vase in terracotta",
+    "images/wide-vase-charcoal.webp": "Wide-mouth vase in charcoal",
+    "images/wide-vase-detail.webp": "Close-up of the rim and shoulder of the terracotta vase",
+    "images/jug-vase.webp": "Matte white stoneware jug with one small handle",
+    "images/jug-vase-detail.webp": "Close-up of the neck and handle of the jug",
+    "images/aloe-white.webp": "Small aloe in a white pot",
+    "images/aloe-terracotta.webp": "Small aloe in a terracotta pot",
+    "images/aloe-blue.webp": "Small aloe in a blue pot",
+    "images/aloe-detail.webp": "Aloe from above, with pale pebbles around the plant",
+    "images/cushion-oat.webp": "Woven cushion in oat",
+    "images/cushion-rust.webp": "Woven cushion in rust",
+    "images/cushion-sizes.webp": "Large oat cushion next to a small rust cushion",
+    "images/cushion-detail.webp": "Close-up of the open weave of the rust cushion",
+    "images/lidded-basket.webp": "Woven basket on four short legs, with its lid leaning beside it",
+    "images/lidded-basket-sizes.webp": "Lidded basket in large and small",
+    "images/lidded-basket-top.webp": "Lidded basket from above",
+    "images/wooden-bowl.webp": "Carved wooden bowl with a curved natural edge",
+    "images/wooden-bowl-top.webp": "Carved wooden bowl from above",
+    "images/candlestick.webp": "Turned wooden candlestick with a white candle",
+    "images/candlestick-detail.webp": "Close-up of the turned wood and the candle",
+    "images/room-living.webp": "Living room with an oak armchair, a leather footstool and a long slatted cabinet",
+    "images/room-still-life.webp": "Three vases, two candlesticks and a wooden bowl on a dark cabinet",
+    "images/collection-living.webp": "Oak armchair beside a coffee table on a pale rug",
+    "images/collection-storage.webp": "Drawer shelf with vases, books and two baskets",
+    "images/collection-vases.webp": "Three ceramic vases on a dark wooden cabinet",
+    "images/collection-table.webp": "Globe pendant above a wooden table with a bowl and candlesticks",
+    "images/story-shop.webp": "Shelves with vases, baskets and plants behind a wooden table",
+    "images/article-vases.webp": "Three vases of different heights grouped on a cabinet",
+    "images/article-leather.webp": "Chestnut leather seat and oak arm rests of the armchair"
+  }
+}

@@ -1,0 +1,1540 @@
+{
+ "description": "Market override merge cases shared by the engine (market_context_test.go) and the theme editor (src/model/markets.test.ts). packages/contracts/theme-market-overrides.md \"Merge\".",
+ "bases": {
+  "template": {
+   "sections": {
+    "hero": {
+     "type": "hero",
+     "settings": {
+      "title": "Hello",
+      "size": 2
+     },
+     "blocks": {
+      "b1": {
+       "type": "text",
+       "settings": {
+        "text": "one"
+       }
+      },
+      "b2": {
+       "type": "button",
+       "settings": {
+        "label": "Go"
+       }
+      },
+      "s1": {
+       "type": "slot",
+       "static": true,
+       "settings": {
+        "x": 1
+       }
+      }
+     },
+     "block_order": [
+      "b1",
+      "b2"
+     ]
+    },
+    "list": {
+     "type": "list",
+     "settings": {
+      "heading": "Picks"
+     }
+    },
+    "news": {
+     "type": "news"
+    }
+   },
+   "order": [
+    "hero",
+    "list",
+    "news"
+   ]
+  },
+  "nested": {
+   "sections": {
+    "main": {
+     "type": "main",
+     "blocks": {
+      "group": {
+       "type": "group",
+       "blocks": {
+        "t1": {
+         "type": "text",
+         "settings": {
+          "text": "a"
+         }
+        },
+        "t2": {
+         "type": "text",
+         "settings": {
+          "text": "b"
+         }
+        }
+       },
+       "block_order": [
+        "t1",
+        "t2"
+       ]
+      }
+     },
+     "block_order": [
+      "group"
+     ]
+    }
+   },
+   "order": [
+    "main"
+   ]
+  }
+ },
+ "templates": [
+  {
+   "name": "setting override keeps other settings",
+   "base": "template",
+   "layers": [
+    {
+     "context": {
+      "market": "ca"
+     },
+     "parent": "index.json",
+     "sections": {
+      "hero": {
+       "settings": {
+        "title": "Howdy"
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Howdy",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "visibility override",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "list": {
+       "disabled": true
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      },
+      "disabled": true
+     },
+     "news": {
+      "type": "news"
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "added section with custom order",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "promo": {
+       "type": "promo",
+       "settings": {
+        "t": "CA"
+       }
+      }
+     },
+     "order": [
+      "promo",
+      "hero",
+      "list",
+      "news"
+     ]
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     },
+     "promo": {
+      "type": "promo",
+      "settings": {
+       "t": "CA"
+      }
+     }
+    },
+    "order": [
+     "promo",
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "custom order drops sections it does not list",
+   "base": "template",
+   "layers": [
+    {
+     "order": [
+      "news",
+      "hero"
+     ]
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "news": {
+      "type": "news"
+     }
+    },
+    "order": [
+     "news",
+     "hero"
+    ]
+   }
+  },
+  {
+   "name": "orphan entries and unknown order ids are ignored",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "gone": {
+       "settings": {
+        "a": 1
+       }
+      }
+     },
+     "order": [
+      "gone",
+      "hero",
+      "list",
+      "news"
+     ]
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "added section without order is appended",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "promo": {
+       "type": "promo"
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     },
+     "promo": {
+      "type": "promo"
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news",
+     "promo"
+    ]
+   }
+  },
+  {
+   "name": "block settings and visibility",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "hero": {
+       "blocks": {
+        "b1": {
+         "settings": {
+          "text": "uno"
+         }
+        },
+        "b2": {
+         "disabled": true
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "uno"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        },
+        "disabled": true
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "custom block order keeps static blocks",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "hero": {
+       "blocks": {
+        "b3": {
+         "type": "text",
+         "settings": {
+          "text": "new"
+         }
+        }
+       },
+       "block_order": [
+        "b3",
+        "b1"
+       ]
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       },
+       "b3": {
+        "type": "text",
+        "settings": {
+         "text": "new"
+        }
+       }
+      },
+      "block_order": [
+       "b3",
+       "b1"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "added block without block order is appended",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "hero": {
+       "blocks": {
+        "b3": {
+         "type": "text"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       },
+       "b3": {
+        "type": "text"
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2",
+       "b3"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "nested blocks merge recursively",
+   "base": "nested",
+   "layers": [
+    {
+     "sections": {
+      "main": {
+       "blocks": {
+        "group": {
+         "blocks": {
+          "t1": {
+           "disabled": true
+          },
+          "t2": {
+           "settings": {
+            "text": "B"
+           }
+          }
+         },
+         "block_order": [
+          "t2",
+          "t1"
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "main": {
+      "type": "main",
+      "blocks": {
+       "group": {
+        "type": "group",
+        "blocks": {
+         "t1": {
+          "type": "text",
+          "settings": {
+           "text": "a"
+          },
+          "disabled": true
+         },
+         "t2": {
+          "type": "text",
+          "settings": {
+           "text": "B"
+          }
+         }
+        },
+        "block_order": [
+         "t2",
+         "t1"
+        ]
+       }
+      },
+      "block_order": [
+       "group"
+      ]
+     }
+    },
+    "order": [
+     "main"
+    ]
+   }
+  },
+  {
+   "name": "deleted default block is not resurrected",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "hero": {
+       "blocks": {
+        "zz": {
+         "settings": {
+          "text": "x"
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "child market layers over its parent",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "hero": {
+       "settings": {
+        "title": "NA"
+       }
+      }
+     }
+    },
+    {
+     "sections": {
+      "hero": {
+       "settings": {
+        "size": 3
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "NA",
+       "size": 3
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "child overrides a section its parent added",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "promo": {
+       "type": "promo"
+      }
+     },
+     "order": [
+      "promo",
+      "hero",
+      "list",
+      "news"
+     ]
+    },
+    {
+     "sections": {
+      "promo": {
+       "settings": {
+        "t": "x"
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     },
+     "promo": {
+      "type": "promo",
+      "settings": {
+       "t": "x"
+      }
+     }
+    },
+    "order": [
+     "promo",
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "section custom css replaces",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "news": {
+       "custom_css": [
+        "h2{color:red}"
+       ]
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news",
+      "custom_css": [
+       "h2{color:red}"
+      ]
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  },
+  {
+   "name": "type of an existing section never changes",
+   "base": "template",
+   "layers": [
+    {
+     "sections": {
+      "news": {
+       "type": "other"
+      }
+     }
+    }
+   ],
+   "expected": {
+    "sections": {
+     "hero": {
+      "type": "hero",
+      "settings": {
+       "title": "Hello",
+       "size": 2
+      },
+      "blocks": {
+       "b1": {
+        "type": "text",
+        "settings": {
+         "text": "one"
+        }
+       },
+       "b2": {
+        "type": "button",
+        "settings": {
+         "label": "Go"
+        }
+       },
+       "s1": {
+        "type": "slot",
+        "static": true,
+        "settings": {
+         "x": 1
+        }
+       }
+      },
+      "block_order": [
+       "b1",
+       "b2"
+      ]
+     },
+     "list": {
+      "type": "list",
+      "settings": {
+       "heading": "Picks"
+      }
+     },
+     "news": {
+      "type": "news"
+     }
+    },
+    "order": [
+     "hero",
+     "list",
+     "news"
+    ]
+   }
+  }
+ ],
+ "settings": [
+  {
+   "name": "theme setting override",
+   "base": {
+    "current": {
+     "accent": "#000",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   },
+   "layers": [
+    {
+     "context": {
+      "market": "ca"
+     },
+     "current": {
+      "accent": "#f00"
+     }
+    }
+   ],
+   "expected": {
+    "current": {
+     "accent": "#f00",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   }
+  },
+  {
+   "name": "app embeds merge per id",
+   "base": {
+    "current": {
+     "accent": "#000",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   },
+   "layers": [
+    {
+     "current": {
+      "blocks": {
+       "e1": {
+        "disabled": true,
+        "settings": {
+         "size": 2
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "current": {
+     "accent": "#000",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": true,
+       "settings": {
+        "size": 2
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   }
+  },
+  {
+   "name": "custom css replaces",
+   "base": {
+    "current": {
+     "accent": "#000",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   },
+   "layers": [
+    {
+     "custom_css": [
+      ".b{}"
+     ]
+    }
+   ],
+   "expected": {
+    "current": {
+     "accent": "#000",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".b{}"
+    ]
+   }
+  },
+  {
+   "name": "orphan app embed is ignored",
+   "base": {
+    "current": {
+     "accent": "#000",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   },
+   "layers": [
+    {
+     "current": {
+      "blocks": {
+       "zz": {
+        "disabled": true
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "current": {
+     "accent": "#000",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   }
+  },
+  {
+   "name": "new app embed is added",
+   "base": {
+    "current": {
+     "accent": "#000",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   },
+   "layers": [
+    {
+     "current": {
+      "blocks": {
+       "e2": {
+        "type": "app://x/blocks/y",
+        "disabled": false
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "current": {
+     "accent": "#000",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      },
+      "e2": {
+       "type": "app://x/blocks/y",
+       "disabled": false
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   }
+  },
+  {
+   "name": "named preset is the base",
+   "base": {
+    "current": "Dark",
+    "presets": {
+     "Dark": {
+      "accent": "#111",
+      "x": 1
+     }
+    }
+   },
+   "layers": [
+    {
+     "current": {
+      "x": 2
+     }
+    }
+   ],
+   "expected": {
+    "current": {
+     "accent": "#111",
+     "x": 2
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111",
+      "x": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "parent then child layers",
+   "base": {
+    "current": {
+     "accent": "#000",
+     "type_body": "inter",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   },
+   "layers": [
+    {
+     "current": {
+      "accent": "#f00",
+      "type_body": "lora"
+     }
+    },
+    {
+     "current": {
+      "accent": "#0f0"
+     }
+    }
+   ],
+   "expected": {
+    "current": {
+     "accent": "#0f0",
+     "type_body": "lora",
+     "blocks": {
+      "e1": {
+       "type": "app://reviews/blocks/stars",
+       "disabled": false,
+       "settings": {
+        "size": 1
+       }
+      }
+     }
+    },
+    "presets": {
+     "Dark": {
+      "accent": "#111"
+     }
+    },
+    "custom_css": [
+     ".a{}"
+    ]
+   }
+  }
+ ]
+}

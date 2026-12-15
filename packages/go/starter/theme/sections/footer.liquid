@@ -1,0 +1,88 @@
+<footer class="site-footer" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  {%- if section.blocks.size > 0 -%}
+    <div class="shell footer-grid" data-width="{{ section.settings.section_width | escape }}" style="--cols: {{ section.settings.columns | escape }}">
+      {%- content_for 'blocks' -%}
+    </div>
+  {%- endif -%}
+  {%- liquid
+    assign footer_links = false
+    if shop.policies.size > 0 or routes.withdrawal_url != blank or consent.mode != blank
+      assign footer_links = true
+    endif
+  -%}
+  {%- capture footer_meta -%}
+    {%- if section.settings.show_copyright -%}<small>&copy; {{ 'now' | date: '%Y' }} {{ shop.name | escape }}</small>{%- endif -%}
+    {%- if section.settings.show_policies and footer_links -%}
+      <nav aria-label="{{ 'sections.footer.policies' | t }}"><ul class="cluster" style="--cluster-gap: 0.5rem 1.25rem" role="list">{% if routes.withdrawal_url != blank %}<li><a class="link-quiet" href="{{ routes.withdrawal_url | escape }}">{{ 'withdrawal.entry' | t }}</a></li>{% endif %}{% for policy in shop.policies %}<li><a class="link-quiet" href="{{ policy.url | escape }}">{{ policy.title | escape }}</a></li>{% endfor %}{% if consent.mode != blank %}<li><button type="button" class="link-quiet" data-consent-open>{{ 'consent.settings' | t }}</button></li>{% endif %}</ul></nav>
+    {%- endif -%}
+  {%- endcapture -%}
+  {%- capture footer_localization -%}
+    {%- if section.settings.show_localization -%}{% render 'localization', placement: 'up' %}{%- endif -%}
+  {%- endcapture -%}
+  {%- assign footer_meta = footer_meta | strip -%}
+  {%- assign footer_localization = footer_localization | strip -%}
+  {%- if footer_meta != blank or footer_localization != blank -%}
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    <div class="footer-bottom">
+      <div class="cluster" style="--cluster-gap: 0.5rem 1.25rem">{{ footer_meta }}</div>
+      {{ footer_localization }}
+    </div>
+  </div>
+  {%- endif -%}
+</footer>
+{% schema %}
+{
+  "name": "t:names.footer",
+  "class": "section-footer",
+  "enabled_on": { "groups": ["footer"] },
+  "blocks": [{ "type": "group" }, { "type": "menu" }, { "type": "email-signup" }, { "type": "text" }, { "type": "heading" }, { "type": "image" }, { "type": "social-links" }, { "type": "payment-icons" }, { "type": "custom-liquid" }, { "type": "@app" }],
+  "settings": [
+    { "type": "range", "id": "columns", "label": "t:labels.columns_on_desktop", "min": 2, "max": 5, "step": 1, "default": 4 },
+    { "type": "checkbox", "id": "show_copyright", "label": "t:labels.show_copyright", "default": true },
+    { "type": "checkbox", "id": "show_policies", "label": "t:labels.show_store_policies", "default": true },
+    { "type": "checkbox", "id": "show_localization", "label": "t:labels.show_country_and_language_selectors", "default": true, "info": "t:info.with_more_than_one_market_or_language" },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-2" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 64 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.footer",
+      "category": "t:categories.footer",
+      "blocks": {
+        "brand": {
+          "type": "group",
+          "settings": { "gap": 12 },
+          "blocks": {
+            "title": { "type": "heading", "settings": { "heading": "About our store", "size": "h4", "tag": "p" } },
+            "text": {
+              "type": "text",
+              "settings": {
+                "text": "<p>Quality products crafted for everyday use. Questions? Reach out anytime.</p>",
+                "muted": true,
+                "size": "small"
+              }
+            },
+            "social": { "type": "social-links" }
+          },
+          "block_order": ["title", "text", "social"]
+        },
+        "shop": { "type": "menu", "settings": { "heading": "Shop" } },
+        "info": { "type": "menu", "settings": { "heading": "Information" } },
+        "signup": {
+          "type": "email-signup",
+          "settings": {
+            "heading": "Newsletter",
+            "text": "<p>Subscribe for updates, new arrivals and exclusive offers.</p>",
+            "compact": true
+          }
+        }
+      },
+      "block_order": ["brand", "shop", "info", "signup"]
+    }
+  ]
+}
+{% endschema %}

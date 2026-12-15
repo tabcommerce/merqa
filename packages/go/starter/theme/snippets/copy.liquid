@@ -1,0 +1,16 @@
+{%- comment -%}
+  A copy setting as the shopper reads it. The Starter's templates ship their copy as theme translation keys
+  ("t:sections.defaults.…"), so a new store reads it in its own language; text the merchant writes renders as written.
+  value: the setting. markup: true for rich text, which renders as is (its keys end in _html); other text is escaped.
+{%- endcomment -%}
+{%- liquid
+  assign copy_prefix = value | slice: 0, 2
+  if copy_prefix == 't:'
+    assign copy_key = value | remove_first: 't:'
+    echo copy_key | t
+  elsif markup
+    echo value
+  else
+    echo value | escape
+  endif
+-%}

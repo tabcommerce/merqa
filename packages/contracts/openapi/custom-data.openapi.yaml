@@ -1,0 +1,4373 @@
+openapi: 3.1.0
+info:
+  title: Merqa Bridge Custom Data
+  version: 1.0.0
+  description: Signed admin-only API. All mutations require an idempotency key and the global schema revision; entity updates
+    also require its revision. Keys retained at least 7 days. Schema validation is synchronous up to 1000 affected documents,
+    otherwise rejects with schema_validation_required. Public product/variant filter indexes support bounded rebuilds; localization
+    and other field capabilities remain unavailable. Rich text uses the documented Tiptap whitelist. Every request rejects duplicate JSON keys. Entry JSON max
+    256 KiB; 100 fields/list items/patch operations. Reads are no-store. Pagination is ID ascending, HMAC-bound to store,
+    schema and query. See ../custom-data.md and custom-data-bridge.md for typed response shapes.
+paths:
+  /admin/custom-data/contexts/get:
+    post:
+      operationId: customData_contexts_get
+      summary: Read or patch a sparse translation or market override
+      security: [{ admin: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [owner_type, owner_id]
+              properties:
+                owner_type: { type: string, enum: [product, variant, collection, page, article, file, customer, order, shop, metaobject] }
+                owner_id: { type: string, pattern: '^(0|[1-9][0-9]{0,18})$' }
+                market: { type: string, maxLength: 64 }
+                locale: { type: string, maxLength: 32 }
+      responses:
+        '200':
+          description: Context document with effective fallback, source digest and outdated fields
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/ContextResult' }
+        '409': { description: Schema, source, revision or idempotency conflict }
+        '422': { description: Context or field is not eligible }
+        '401': { description: Invalid admin signature }
+        '503': { description: Source unavailable }
+  /admin/custom-data/contexts/patch:
+    post:
+      operationId: customData_contexts_patch
+      summary: Read or patch a sparse translation or market override
+      security: [{ admin: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [owner_type, owner_id, idempotency_key, expected_schema_revision, expected_revision, expected_source_revision, operations]
+              properties:
+                owner_type: { type: string, enum: [product, variant, collection, page, article, file, customer, order, shop, metaobject] }
+                owner_id: { type: string, pattern: '^(0|[1-9][0-9]{0,18})$' }
+                market: { type: string, maxLength: 64 }
+                locale: { type: string, maxLength: 32 }
+                idempotency_key: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,100}$' }
+                expected_schema_revision: { type: string, pattern: '^(0|[1-9][0-9]{0,18})$' }
+                expected_revision: { type: string, pattern: '^(0|[1-9][0-9]{0,18})$' }
+                expected_source_revision: { type: string, pattern: '^[a-f0-9]{64}$' }
+                page: { $ref: '#/components/schemas/ContextPage' }
+                operations:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: '#/components/schemas/Operation' }
+      responses:
+        '200':
+          description: Context document with effective fallback, source digest and outdated fields
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/ContextResult' }
+        '409': { description: Schema, source, revision or idempotency conflict }
+        '422': { description: Context or field is not eligible }
+        '401': { description: Invalid admin signature }
+        '503': { description: Source unavailable }
+  /admin/custom-data/types:
+    post:
+      operationId: customData_types
+      summary: Type capabilities, closed units, supported validations and current schema revision
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+              required: []
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TypesResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/definitions/create:
+    post:
+      operationId: customData_definitions_create
+      summary: definitions/create
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                type:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{0,63}$
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                description:
+                  type: string
+                  maxLength: 65535
+                  description: At most 65535 UTF-8 bytes.
+                display_name_field_id:
+                  oneOf:
+                  - type: string
+                    pattern: ^[1-9][0-9]{0,18}$
+                  - type: 'null'
+                storefront_access:
+                  type: string
+                  enum:
+                  - none
+                  - public_read
+                translatable:
+                  type: boolean
+                online_store:
+                  type: boolean
+                fields:
+                  type: array
+                  maxItems: 100
+                  items:
+                    $ref: '#/components/schemas/DefinitionFieldInput'
+                  description: Complete field snapshot saved with the definition in one transaction. Omit to leave fields
+                    unchanged.
+                display_name_field_key:
+                  type: string
+                  pattern: ^(|[a-z][a-z0-9_]{0,63})$
+                  description: Requires fields. Selects an eligible field in the resulting snapshot; empty string uses the
+                    handle. Mutually exclusive with display_name_field_id.
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - type
+              - name
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DefinitionsCreateResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/definitions/update:
+    post:
+      operationId: customData_definitions_update
+      summary: definitions/update
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+                expected_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                description:
+                  type: string
+                  maxLength: 65535
+                  description: At most 65535 UTF-8 bytes.
+                display_name_field_id:
+                  oneOf:
+                  - type: string
+                    pattern: ^[1-9][0-9]{0,18}$
+                  - type: 'null'
+                storefront_access:
+                  type: string
+                  enum:
+                  - none
+                  - public_read
+                translatable:
+                  type: boolean
+                online_store:
+                  type: boolean
+                fields:
+                  type: array
+                  maxItems: 100
+                  items:
+                    $ref: '#/components/schemas/DefinitionFieldInput'
+                  description: Complete field snapshot saved with the definition in one transaction. Omit to leave fields
+                    unchanged.
+                display_name_field_key:
+                  type: string
+                  pattern: ^(|[a-z][a-z0-9_]{0,63})$
+                  description: Requires fields. Selects an eligible field in the resulting snapshot; empty string uses the
+                    handle. Mutually exclusive with display_name_field_id.
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - id
+              - expected_revision
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DefinitionsUpdateResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/definitions/delete:
+    post:
+      operationId: customData_definitions_delete
+      summary: definitions/delete
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+                expected_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - id
+              - expected_revision
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DefinitionsDeleteResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/definitions/get:
+    post:
+      operationId: customData_definitions_get
+      summary: definitions/get
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+              required:
+              - id
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DefinitionsGetResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/definitions/list:
+    post:
+      operationId: customData_definitions_list
+      summary: definitions/list
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                first:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                after:
+                  type: string
+              required: []
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DefinitionsListResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/fields/create:
+    post:
+      operationId: customData_fields_create
+      summary: fields/create
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                owner_type:
+                  type: string
+                  enum:
+                  - product
+                  - variant
+                  - collection
+                  - page
+                  - article
+                  - file
+                  - customer
+                  - order
+                  - shop
+                  - metaobject
+                owner_definition_id:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                namespace:
+                  type: string
+                  pattern: ^(|[a-z][a-z0-9_]{0,63})$
+                  maxLength: 64
+                key:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{0,63}$
+                  maxLength: 64
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                description:
+                  type: string
+                  maxLength: 65535
+                  description: At most 65535 UTF-8 bytes.
+                position:
+                  type: integer
+                  minimum: 0
+                  maximum: 65535
+                value_type:
+                  type: string
+                  enum:
+                  - antenna_gain
+                  - area
+                  - article_reference
+                  - battery_charge_capacity
+                  - battery_energy_capacity
+                  - boolean
+                  - capacitance
+                  - collection_reference
+                  - color
+                  - concentration
+                  - customer_reference
+                  - data_storage_capacity
+                  - data_transfer_rate
+                  - date
+                  - date_time
+                  - dimension
+                  - display_density
+                  - distance
+                  - duration
+                  - electric_current
+                  - electrical_resistance
+                  - energy
+                  - file_reference
+                  - frequency
+                  - id
+                  - illuminance
+                  - inductance
+                  - json
+                  - language
+                  - link
+                  - luminous_flux
+                  - mass_flow_rate
+                  - metaobject_reference
+                  - mixed_reference
+                  - money
+                  - multi_line_text_field
+                  - number_decimal
+                  - number_integer
+                  - order_reference
+                  - page_reference
+                  - power
+                  - pressure
+                  - product_reference
+                  - rating
+                  - resolution
+                  - rich_text_field
+                  - rotational_speed
+                  - single_line_text_field
+                  - sound_level
+                  - speed
+                  - temperature
+                  - thermal_power
+                  - url
+                  - variant_reference
+                  - voltage
+                  - volume
+                  - volumetric_flow_rate
+                  - weight
+                is_list:
+                  type: boolean
+                required:
+                  type: boolean
+                public:
+                  type: boolean
+                validations:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    min:
+                      type: string
+                    max:
+                      type: string
+                    min_length:
+                      type: integer
+                      minimum: 0
+                    max_length:
+                      type: integer
+                      minimum: 0
+                    choices:
+                      type: array
+                      items:
+                        type: string
+                      maxItems: 100
+                    list_min:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                    list_max:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                    mime_types:
+                      type: array
+                      items:
+                        type: string
+                      maxItems: 100
+                    scale_min:
+                      type: string
+                    scale_max:
+                      type: string
+                  required: []
+                target_definition_ids:
+                  type: array
+                  items:
+                    type: string
+                    pattern: ^[1-9][0-9]{0,18}$
+                  maxItems: 16
+                filterable:
+                  type: boolean
+                  description: Opt-in index; only public product/variant fields of supported scalar or list types. See custom-data-filters.md.
+                collection_condition:
+                  type: boolean
+                  description: Use in smart collection conditions; only scalar product/variant single-line text, integer, decimal, rating and boolean fields; shares the filter index. Refused (409 field_in_use) when turning off or deleting while a collection uses it. See custom-data-filters.md.
+                sortable:
+                  const: false
+                searchable:
+                  const: false
+                translatable:
+                  type: boolean
+                market_localizable:
+                  type: boolean
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - owner_type
+              - key
+              - name
+              - value_type
+              allOf:
+              - if:
+                  properties:
+                    owner_type:
+                      const: metaobject
+                  required:
+                  - owner_type
+                then:
+                  required:
+                  - owner_definition_id
+                  properties:
+                    owner_definition_id:
+                      type: string
+                      pattern: ^[1-9][0-9]{0,18}$
+                    namespace:
+                      const: ''
+                else:
+                  required:
+                  - namespace
+                  properties:
+                    owner_definition_id:
+                      const: '0'
+                    namespace: &id001
+                      type: string
+                      pattern: ^[a-z][a-z0-9_]{0,63}$
+              - if:
+                  properties:
+                    value_type:
+                      enum:
+                      - metaobject_reference
+                      - mixed_reference
+                  required:
+                  - value_type
+                then:
+                  required:
+                  - target_definition_ids
+                  properties:
+                    target_definition_ids:
+                      minItems: 1
+                      uniqueItems: true
+                else:
+                  properties:
+                    target_definition_ids:
+                      maxItems: 0
+              - if:
+                  properties:
+                    value_type:
+                      const: metaobject_reference
+                  required:
+                  - value_type
+                then:
+                  properties:
+                    target_definition_ids:
+                      maxItems: 1
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FieldsCreateResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/fields/update:
+    post:
+      operationId: customData_fields_update
+      summary: fields/update
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+                expected_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 160
+                description:
+                  type: string
+                  maxLength: 65535
+                  description: At most 65535 UTF-8 bytes.
+                position:
+                  type: integer
+                  minimum: 0
+                  maximum: 65535
+                required:
+                  type: boolean
+                public:
+                  type: boolean
+                validations:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    min:
+                      type: string
+                    max:
+                      type: string
+                    min_length:
+                      type: integer
+                      minimum: 0
+                    max_length:
+                      type: integer
+                      minimum: 0
+                    choices:
+                      type: array
+                      items:
+                        type: string
+                      maxItems: 100
+                    list_min:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                    list_max:
+                      type: integer
+                      minimum: 0
+                      maximum: 100
+                    mime_types:
+                      type: array
+                      items:
+                        type: string
+                      maxItems: 100
+                    scale_min:
+                      type: string
+                    scale_max:
+                      type: string
+                  required: []
+                target_definition_ids:
+                  type: array
+                  items:
+                    type: string
+                    pattern: ^[1-9][0-9]{0,18}$
+                  maxItems: 16
+                filterable:
+                  type: boolean
+                  description: Opt-in index; only public product/variant fields of supported scalar or list types. See custom-data-filters.md.
+                collection_condition:
+                  type: boolean
+                  description: Use in smart collection conditions; only scalar product/variant single-line text, integer, decimal, rating and boolean fields; shares the filter index. Refused (409 field_in_use) when turning off or deleting while a collection uses it. See custom-data-filters.md.
+                sortable:
+                  const: false
+                searchable:
+                  const: false
+                translatable:
+                  type: boolean
+                market_localizable:
+                  type: boolean
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - id
+              - expected_revision
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FieldsUpdateResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/fields/delete:
+    post:
+      operationId: customData_fields_delete
+      summary: fields/delete
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+                expected_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - id
+              - expected_revision
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FieldsDeleteResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/fields/reindex:
+    post:
+      operationId: customData_fields_reindex
+      summary: Rebuild an enabled field index; replay preserves the same generation
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+                expected_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - id
+              - expected_revision
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FieldsGetResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/fields/get:
+    post:
+      operationId: customData_fields_get
+      summary: fields/get
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+              required:
+              - id
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FieldsGetResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/fields/list:
+    post:
+      operationId: customData_fields_list
+      summary: fields/list
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                first:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                after:
+                  type: string
+                owner_type:
+                  type: string
+                  enum:
+                  - product
+                  - variant
+                  - collection
+                  - page
+                  - article
+                  - file
+                  - customer
+                  - order
+                  - shop
+                  - metaobject
+                owner_definition_id:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+              required:
+              - owner_type
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FieldsListResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/entries/create:
+    post:
+      operationId: customData_entries_create
+      summary: entries/create
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                definition_id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+                template_suffix: { type: string, pattern: '^(|[a-z0-9_-]{1,100})$' }
+                seo: { $ref: '#/components/schemas/PageSEO' }
+                handle:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,99}$
+                status:
+                  type: string
+                  enum:
+                  - draft
+                  - active
+                operations:
+                  type: array
+                  items:
+                    oneOf:
+                    - type: object
+                      additionalProperties: false
+                      properties:
+                        op:
+                          type: string
+                          enum:
+                          - set
+                        namespace:
+                          const: ''
+                        key:
+                          type: string
+                          pattern: ^[a-z][a-z0-9_]{0,63}$
+                        value: {}
+                      required:
+                      - op
+                      - key
+                      - value
+                    - type: object
+                      additionalProperties: false
+                      properties:
+                        op:
+                          type: string
+                          enum:
+                          - unset
+                        namespace:
+                          const: ''
+                        key:
+                          type: string
+                          pattern: ^[a-z][a-z0-9_]{0,63}$
+                      required:
+                      - op
+                      - key
+                  maxItems: 100
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - definition_id
+              - handle
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EntriesCreateResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/entries/update:
+    post:
+      operationId: customData_entries_update
+      summary: entries/update
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+                expected_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                template_suffix: { type: string, pattern: '^(|[a-z0-9_-]{1,100})$' }
+                seo: { $ref: '#/components/schemas/PageSEO' }
+                handle:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,99}$
+                status:
+                  type: string
+                  enum:
+                  - draft
+                  - active
+                operations:
+                  type: array
+                  items:
+                    oneOf:
+                    - type: object
+                      additionalProperties: false
+                      properties:
+                        op:
+                          type: string
+                          enum:
+                          - set
+                        namespace:
+                          const: ''
+                        key:
+                          type: string
+                          pattern: ^[a-z][a-z0-9_]{0,63}$
+                        value: {}
+                      required:
+                      - op
+                      - key
+                      - value
+                    - type: object
+                      additionalProperties: false
+                      properties:
+                        op:
+                          type: string
+                          enum:
+                          - unset
+                        namespace:
+                          const: ''
+                        key:
+                          type: string
+                          pattern: ^[a-z][a-z0-9_]{0,63}$
+                      required:
+                      - op
+                      - key
+                  maxItems: 100
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - id
+              - expected_revision
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EntriesUpdateResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/entries/delete:
+    post:
+      operationId: customData_entries_delete
+      summary: entries/delete
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+                expected_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - id
+              - expected_revision
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EntriesDeleteResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/entries/get:
+    post:
+      operationId: customData_entries_get
+      summary: entries/get
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+              required:
+              - id
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EntriesGetResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/entries/list:
+    post:
+      operationId: customData_entries_list
+      summary: ID cursor pagination; handle/display-name prefix search; excludes tombstones
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                first:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                after:
+                  type: string
+                definition_id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+                status:
+                  type: string
+                  enum:
+                  - draft
+                  - active
+                query:
+                  type: string
+                  maxLength: 100
+              required:
+              - definition_id
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EntriesListResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/metafields/get:
+    post:
+      operationId: customData_metafields_get
+      summary: metafields/get
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                owner_type:
+                  type: string
+                  enum:
+                  - product
+                  - variant
+                  - collection
+                  - page
+                  - article
+                  - file
+                  - customer
+                  - order
+                  - shop
+                owner_id:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+              required:
+              - owner_type
+              - owner_id
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MetafieldsGetResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/metafields/patch:
+    post:
+      operationId: customData_metafields_patch
+      summary: metafields/patch
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: ^[A-Za-z0-9_.:-]{1,100}$
+                expected_schema_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                owner_type:
+                  type: string
+                  enum:
+                  - product
+                  - variant
+                  - collection
+                  - page
+                  - article
+                  - file
+                  - customer
+                  - order
+                  - shop
+                owner_id:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                expected_revision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                operations:
+                  type: array
+                  items:
+                    oneOf:
+                    - type: object
+                      additionalProperties: false
+                      properties:
+                        op:
+                          type: string
+                          enum:
+                          - set
+                        namespace: *id001
+                        key:
+                          type: string
+                          pattern: ^[a-z][a-z0-9_]{0,63}$
+                        value: {}
+                      required:
+                      - op
+                      - key
+                      - value
+                      - namespace
+                    - type: object
+                      additionalProperties: false
+                      properties:
+                        op:
+                          type: string
+                          enum:
+                          - unset
+                        namespace: *id001
+                        key:
+                          type: string
+                          pattern: ^[a-z][a-z0-9_]{0,63}$
+                      required:
+                      - op
+                      - key
+                      - namespace
+                  maxItems: 100
+              required:
+              - idempotency_key
+              - expected_schema_revision
+              - owner_type
+              - owner_id
+              - expected_revision
+              - operations
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MetafieldsPatchResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/references:
+    post:
+      operationId: customData_references
+      summary: Inbound references in merchant Custom Data only; theme references are outside this response
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                first:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                after:
+                  type: string
+                target_kind:
+                  type: string
+                  enum:
+                  - product
+                  - variant
+                  - collection
+                  - page
+                  - article
+                  - file
+                  - customer
+                  - order
+                  - metaobject
+                target_id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,18}$
+              required:
+              - target_kind
+              - target_id
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReferencesResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/custom-data/changes:
+    post:
+      operationId: customData_changes
+      summary: Committed invalidation facts, no content bodies
+      security:
+      - admin: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                after_sequence:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,18})$
+                first:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+              required: []
+      responses:
+        '200':
+          description: Committed result or a consistent read. IDs/revisions are strings; references are never recursively
+            expanded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChangesResult'
+                required:
+                - data
+        '401':
+          description: Invalid signature/scope or replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Connection user cannot manage this resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource not found in this store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Revision/idempotency/uniqueness/reference/schema conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request; code/message/data.path identify the failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Schema/database unavailable; retry the same command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: WordPress rejected malformed JSON before dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    admin:
+      type: apiKey
+      in: header
+      name: X-Merqa-Signature
+  schemas:
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [op, key]
+      properties:
+        op: {type: string, enum: [set, unset]}
+        namespace: {type: string, pattern: '^(|[a-z][a-z0-9_]{0,63})$'}
+        key: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$'}
+        value: {}
+      oneOf:
+        - properties: {op: {const: set}}
+          required: [value]
+        - properties: {op: {const: unset}}
+          not: {required: [value]}
+    ContextPage:
+      type: object
+      additionalProperties: false
+      properties:
+        handle: { type: string, pattern: '^(|[a-z0-9][a-z0-9_-]{0,99})$' }
+        seo: { $ref: '#/components/schemas/PageSEO' }
+    PageSEO:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, maxLength: 255 }
+        description: { type: string, maxLength: 1000 }
+    ContextResult:
+      type: object
+      properties:
+        page_allowed: { type: boolean }
+        page: { $ref: '#/components/schemas/ContextPage' }
+        owner_type: { type: string }
+        owner_id: { type: string }
+        market: { type: string }
+        locale: { type: string }
+        revision: { type: string }
+        schema_revision: { type: string }
+        source_revision: { type: string }
+        fields: { type: array, items: { $ref: '#/components/schemas/FieldDefinition' } }
+        source: { type: object, additionalProperties: true }
+        values: { type: object, additionalProperties: true }
+        effective: { type: object, additionalProperties: true }
+        source_digests: { type: object, additionalProperties: { type: string } }
+        outdated: { type: object, additionalProperties: { type: boolean } }
+    Definition:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        type:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,63}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 65536
+        display_name_field_id:
+          oneOf:
+          - type: string
+            pattern: ^[1-9][0-9]{0,18}$
+          - type: 'null'
+        storefront_access:
+          type: string
+          enum:
+          - none
+          - public_read
+        translatable:
+          type: boolean
+        online_store:
+          type: boolean
+        schema_state:
+          type: string
+          enum:
+          - ready
+          - validating
+        pending_change:
+          oneOf:
+          - type: object
+          - type: 'null'
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - type
+      - name
+      - description
+      - display_name_field_id
+      - storefront_access
+      - translatable
+      - online_store
+      - schema_state
+      - pending_change
+    FieldDefinition:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        owner_type:
+          type: string
+          enum:
+          - product
+          - variant
+          - collection
+          - page
+          - article
+          - file
+          - customer
+          - order
+          - shop
+          - metaobject
+        owner_definition_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        namespace:
+          type: string
+          pattern: ^(|[a-z][a-z0-9_]{0,63})$
+          maxLength: 64
+        key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,63}$
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 65536
+        position:
+          type: integer
+          minimum: 0
+          maximum: 65535
+        value_type:
+          type: string
+        is_list:
+          type: boolean
+        required:
+          type: boolean
+        public:
+          type: boolean
+        validations:
+          type: object
+          additionalProperties: false
+          properties:
+            min:
+              type: string
+            max:
+              type: string
+            min_length:
+              type: integer
+              minimum: 0
+            max_length:
+              type: integer
+              minimum: 0
+            choices:
+              type: array
+              items:
+                type: string
+              maxItems: 100
+            list_min:
+              type: integer
+              minimum: 0
+              maximum: 100
+            list_max:
+              type: integer
+              minimum: 0
+              maximum: 100
+            mime_types:
+              type: array
+              items:
+                type: string
+              maxItems: 100
+            scale_min:
+              type: string
+            scale_max:
+              type: string
+          required: []
+        target_definition_ids:
+          type: array
+          items:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+          maxItems: 16
+        filterable:
+          type: boolean
+        collection_condition:
+          type: boolean
+        sortable:
+          const: false
+        searchable:
+          const: false
+        translatable:
+          type: boolean
+        market_localizable:
+          type: boolean
+        index_state:
+          type: string
+          enum:
+          - disabled
+          - building
+          - ready
+          - failed
+        index_generation:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - owner_type
+      - owner_definition_id
+      - namespace
+      - key
+      - name
+      - description
+      - position
+      - value_type
+      - is_list
+      - required
+      - public
+      - validations
+      - target_definition_ids
+      - filterable
+      - collection_condition
+      - sortable
+      - searchable
+      - translatable
+      - market_localizable
+      - index_state
+      - index_generation
+    Entry:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        definition_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        handle:
+          type: string
+        status:
+          type: string
+          enum:
+          - draft
+          - active
+        values:
+          type: object
+          additionalProperties: {}
+        display_name:
+          type: string
+        template_suffix:
+          type: string
+        seo:
+          type: object
+        deleted_at:
+          oneOf:
+          - type: string
+          - type: 'null'
+        reference_issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+              path:
+                type: string
+            required:
+            - code
+            - path
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - definition_id
+      - handle
+      - status
+      - values
+      - display_name
+      - template_suffix
+      - seo
+      - deleted_at
+    EntrySummary:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        definition_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        handle:
+          type: string
+        status:
+          type: string
+          enum:
+          - draft
+          - active
+        display_name:
+          type: string
+        template_suffix:
+          type: string
+        deleted_at:
+          oneOf:
+          - type: string
+          - type: 'null'
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - definition_id
+      - handle
+      - status
+      - display_name
+      - template_suffix
+      - deleted_at
+    MetafieldDocument:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        owner_type:
+          type: string
+          enum:
+          - product
+          - variant
+          - collection
+          - page
+          - article
+          - file
+          - customer
+          - order
+          - shop
+        owner_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        values:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: {}
+        reference_issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+              path:
+                type: string
+            required:
+            - code
+            - path
+      required:
+      - owner_type
+      - owner_id
+      - revision
+      - values
+    ReferenceEdge:
+      type: object
+      additionalProperties: false
+      properties:
+        source_kind:
+          type: string
+          enum:
+          - product
+          - variant
+          - collection
+          - page
+          - article
+          - file
+          - customer
+          - order
+          - shop
+          - metaobject
+        source_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        field_definition_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        context_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        position:
+          type: integer
+        target_kind:
+          type: string
+          enum:
+          - product
+          - variant
+          - collection
+          - page
+          - article
+          - file
+          - customer
+          - order
+          - shop
+          - metaobject
+        target_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+      required:
+      - source_kind
+      - source_id
+      - field_definition_id
+      - context_id
+      - position
+      - target_kind
+      - target_id
+    Change:
+      type: object
+      additionalProperties: false
+      properties:
+        sequence:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        resource_kind:
+          type: string
+          enum:
+          - product
+          - variant
+          - collection
+          - page
+          - article
+          - file
+          - customer
+          - order
+          - shop
+          - metaobject
+          - definition
+          - field
+          - schema
+        resource_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        definition_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        context_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        change_type:
+          type: string
+          enum:
+          - create
+          - update
+          - delete
+        created_at:
+          type: string
+      required:
+      - sequence
+      - resource_kind
+      - resource_id
+      - definition_id
+      - context_id
+      - change_type
+      - created_at
+    TypeCapability:
+      type: object
+      additionalProperties: false
+      properties:
+        value_type:
+          type: string
+        supported:
+          type: boolean
+        list_allowed:
+          type: boolean
+        validation_keys:
+          type: array
+          items:
+            type: string
+        units:
+          type: array
+          items:
+            type: string
+        reference_kind:
+          oneOf:
+          - type: string
+          - type: 'null'
+        editor:
+          oneOf:
+          - type: string
+          - type: 'null'
+        liquid_value:
+          oneOf:
+          - type: string
+          - type: 'null'
+        filter_operators:
+          type: array
+          items:
+            type: string
+        collection_operators:
+          type: array
+          description: Smart collection condition operators for this type (eq for text and boolean; eq, gt, lt for integer, decimal and rating); empty means not eligible.
+          items:
+            type: string
+        sortable:
+          type: boolean
+        translatable:
+          type: boolean
+        market_localizable:
+          type: boolean
+      required:
+      - value_type
+      - supported
+      - list_allowed
+      - validation_keys
+      - units
+      - reference_kind
+      - editor
+      - liquid_value
+      - filter_operators
+      - collection_operators
+      - sortable
+      - translatable
+      - market_localizable
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          type: object
+          required:
+          - status
+          properties:
+            status:
+              type: integer
+            path:
+              type: string
+          additionalProperties: true
+      required:
+      - code
+      - message
+      - data
+    TypesResult:
+      type: object
+      additionalProperties: false
+      properties:
+        contract_version:
+          const: '1'
+        types:
+          type: array
+          items:
+            $ref: '#/components/schemas/TypeCapability'
+        limits:
+          type: object
+          additionalProperties: false
+          properties:
+            fields:
+              type: integer
+            list_items:
+              type: integer
+            operations:
+              type: integer
+            document_bytes:
+              type: integer
+            schema_validation_documents:
+              type: integer
+          required:
+          - fields
+          - list_items
+          - operations
+          - document_bytes
+          - schema_validation_documents
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - contract_version
+      - types
+      - limits
+      - schema_revision
+    DefinitionsCreateResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        type:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,63}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 65536
+        display_name_field_id:
+          oneOf:
+          - type: string
+            pattern: ^[1-9][0-9]{0,18}$
+          - type: 'null'
+        storefront_access:
+          type: string
+          enum:
+          - none
+          - public_read
+        translatable:
+          type: boolean
+        online_store:
+          type: boolean
+        schema_state:
+          type: string
+          enum:
+          - ready
+          - validating
+        pending_change:
+          oneOf:
+          - type: object
+          - type: 'null'
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldDefinition'
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - type
+      - name
+      - description
+      - display_name_field_id
+      - storefront_access
+      - translatable
+      - online_store
+      - schema_state
+      - pending_change
+      - schema_revision
+      - fields
+    DefinitionsUpdateResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        type:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,63}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 65536
+        display_name_field_id:
+          oneOf:
+          - type: string
+            pattern: ^[1-9][0-9]{0,18}$
+          - type: 'null'
+        storefront_access:
+          type: string
+          enum:
+          - none
+          - public_read
+        translatable:
+          type: boolean
+        online_store:
+          type: boolean
+        schema_state:
+          type: string
+          enum:
+          - ready
+          - validating
+        pending_change:
+          oneOf:
+          - type: object
+          - type: 'null'
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldDefinition'
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - type
+      - name
+      - description
+      - display_name_field_id
+      - storefront_access
+      - translatable
+      - online_store
+      - schema_state
+      - pending_change
+      - schema_revision
+      - fields
+    DefinitionsDeleteResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        deleted:
+          const: true
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - id
+      - deleted
+      - schema_revision
+    DefinitionsGetResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        type:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,63}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 65536
+        display_name_field_id:
+          oneOf:
+          - type: string
+            pattern: ^[1-9][0-9]{0,18}$
+          - type: 'null'
+        storefront_access:
+          type: string
+          enum:
+          - none
+          - public_read
+        translatable:
+          type: boolean
+        online_store:
+          type: boolean
+        schema_state:
+          type: string
+          enum:
+          - ready
+          - validating
+        pending_change:
+          oneOf:
+          - type: object
+          - type: 'null'
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldDefinition'
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - type
+      - name
+      - description
+      - display_name_field_id
+      - storefront_access
+      - translatable
+      - online_store
+      - schema_state
+      - pending_change
+      - schema_revision
+      - fields
+    DefinitionsListResult:
+      type: object
+      additionalProperties: false
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Definition'
+        page_info:
+          type: object
+          additionalProperties: false
+          properties:
+            has_next_page:
+              type: boolean
+            end_cursor:
+              oneOf:
+              - type: string
+              - type: 'null'
+          required:
+          - has_next_page
+          - end_cursor
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - nodes
+      - page_info
+      - schema_revision
+    FieldsCreateResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        owner_type:
+          type: string
+          enum:
+          - product
+          - variant
+          - collection
+          - page
+          - article
+          - file
+          - customer
+          - order
+          - shop
+          - metaobject
+        owner_definition_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        namespace:
+          type: string
+          pattern: ^(|[a-z][a-z0-9_]{0,63})$
+          maxLength: 64
+        key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,63}$
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 65536
+        position:
+          type: integer
+          minimum: 0
+          maximum: 65535
+        value_type:
+          type: string
+        is_list:
+          type: boolean
+        required:
+          type: boolean
+        public:
+          type: boolean
+        validations:
+          type: object
+          additionalProperties: false
+          properties:
+            min:
+              type: string
+            max:
+              type: string
+            min_length:
+              type: integer
+              minimum: 0
+            max_length:
+              type: integer
+              minimum: 0
+            choices:
+              type: array
+              items:
+                type: string
+              maxItems: 100
+            list_min:
+              type: integer
+              minimum: 0
+              maximum: 100
+            list_max:
+              type: integer
+              minimum: 0
+              maximum: 100
+            mime_types:
+              type: array
+              items:
+                type: string
+              maxItems: 100
+            scale_min:
+              type: string
+            scale_max:
+              type: string
+          required: []
+        target_definition_ids:
+          type: array
+          items:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+          maxItems: 16
+        filterable:
+          type: boolean
+        collection_condition:
+          type: boolean
+        sortable:
+          const: false
+        searchable:
+          const: false
+        translatable:
+          type: boolean
+        market_localizable:
+          type: boolean
+        index_state:
+          type: string
+          enum:
+          - disabled
+          - building
+          - ready
+          - failed
+        index_generation:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - owner_type
+      - owner_definition_id
+      - namespace
+      - key
+      - name
+      - description
+      - position
+      - value_type
+      - is_list
+      - required
+      - public
+      - validations
+      - target_definition_ids
+      - filterable
+      - collection_condition
+      - sortable
+      - searchable
+      - translatable
+      - market_localizable
+      - index_state
+      - index_generation
+      - schema_revision
+    FieldsUpdateResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        owner_type:
+          type: string
+          enum:
+          - product
+          - variant
+          - collection
+          - page
+          - article
+          - file
+          - customer
+          - order
+          - shop
+          - metaobject
+        owner_definition_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        namespace:
+          type: string
+          pattern: ^(|[a-z][a-z0-9_]{0,63})$
+          maxLength: 64
+        key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,63}$
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 65536
+        position:
+          type: integer
+          minimum: 0
+          maximum: 65535
+        value_type:
+          type: string
+        is_list:
+          type: boolean
+        required:
+          type: boolean
+        public:
+          type: boolean
+        validations:
+          type: object
+          additionalProperties: false
+          properties:
+            min:
+              type: string
+            max:
+              type: string
+            min_length:
+              type: integer
+              minimum: 0
+            max_length:
+              type: integer
+              minimum: 0
+            choices:
+              type: array
+              items:
+                type: string
+              maxItems: 100
+            list_min:
+              type: integer
+              minimum: 0
+              maximum: 100
+            list_max:
+              type: integer
+              minimum: 0
+              maximum: 100
+            mime_types:
+              type: array
+              items:
+                type: string
+              maxItems: 100
+            scale_min:
+              type: string
+            scale_max:
+              type: string
+          required: []
+        target_definition_ids:
+          type: array
+          items:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+          maxItems: 16
+        filterable:
+          type: boolean
+        collection_condition:
+          type: boolean
+        sortable:
+          const: false
+        searchable:
+          const: false
+        translatable:
+          type: boolean
+        market_localizable:
+          type: boolean
+        index_state:
+          type: string
+          enum:
+          - disabled
+          - building
+          - ready
+          - failed
+        index_generation:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - owner_type
+      - owner_definition_id
+      - namespace
+      - key
+      - name
+      - description
+      - position
+      - value_type
+      - is_list
+      - required
+      - public
+      - validations
+      - target_definition_ids
+      - filterable
+      - collection_condition
+      - sortable
+      - searchable
+      - translatable
+      - market_localizable
+      - index_state
+      - index_generation
+      - schema_revision
+    FieldsDeleteResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        deleted:
+          const: true
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - id
+      - deleted
+      - schema_revision
+    FieldsGetResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        owner_type:
+          type: string
+          enum:
+          - product
+          - variant
+          - collection
+          - page
+          - article
+          - file
+          - customer
+          - order
+          - shop
+          - metaobject
+        owner_definition_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        namespace:
+          type: string
+          pattern: ^(|[a-z][a-z0-9_]{0,63})$
+          maxLength: 64
+        key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,63}$
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 65536
+        position:
+          type: integer
+          minimum: 0
+          maximum: 65535
+        value_type:
+          type: string
+        is_list:
+          type: boolean
+        required:
+          type: boolean
+        public:
+          type: boolean
+        validations:
+          type: object
+          additionalProperties: false
+          properties:
+            min:
+              type: string
+            max:
+              type: string
+            min_length:
+              type: integer
+              minimum: 0
+            max_length:
+              type: integer
+              minimum: 0
+            choices:
+              type: array
+              items:
+                type: string
+              maxItems: 100
+            list_min:
+              type: integer
+              minimum: 0
+              maximum: 100
+            list_max:
+              type: integer
+              minimum: 0
+              maximum: 100
+            mime_types:
+              type: array
+              items:
+                type: string
+              maxItems: 100
+            scale_min:
+              type: string
+            scale_max:
+              type: string
+          required: []
+        target_definition_ids:
+          type: array
+          items:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+          maxItems: 16
+        filterable:
+          type: boolean
+        collection_condition:
+          type: boolean
+        sortable:
+          const: false
+        searchable:
+          const: false
+        translatable:
+          type: boolean
+        market_localizable:
+          type: boolean
+        index_state:
+          type: string
+          enum:
+          - disabled
+          - building
+          - ready
+          - failed
+        index_generation:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - owner_type
+      - owner_definition_id
+      - namespace
+      - key
+      - name
+      - description
+      - position
+      - value_type
+      - is_list
+      - required
+      - public
+      - validations
+      - target_definition_ids
+      - filterable
+      - collection_condition
+      - sortable
+      - searchable
+      - translatable
+      - market_localizable
+      - index_state
+      - index_generation
+      - schema_revision
+    FieldsListResult:
+      type: object
+      additionalProperties: false
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldDefinition'
+        page_info:
+          type: object
+          additionalProperties: false
+          properties:
+            has_next_page:
+              type: boolean
+            end_cursor:
+              oneOf:
+              - type: string
+              - type: 'null'
+          required:
+          - has_next_page
+          - end_cursor
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - nodes
+      - page_info
+      - schema_revision
+    EntriesCreateResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        definition_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        handle:
+          type: string
+        status:
+          type: string
+          enum:
+          - draft
+          - active
+        values:
+          type: object
+          additionalProperties: {}
+        display_name:
+          type: string
+        template_suffix:
+          type: string
+        seo:
+          type: object
+        deleted_at:
+          oneOf:
+          - type: string
+          - type: 'null'
+        reference_issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+              path:
+                type: string
+            required:
+            - code
+            - path
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - definition_id
+      - handle
+      - status
+      - values
+      - display_name
+      - template_suffix
+      - seo
+      - deleted_at
+      - schema_revision
+    EntriesUpdateResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        definition_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        handle:
+          type: string
+        status:
+          type: string
+          enum:
+          - draft
+          - active
+        values:
+          type: object
+          additionalProperties: {}
+        display_name:
+          type: string
+        template_suffix:
+          type: string
+        seo:
+          type: object
+        deleted_at:
+          oneOf:
+          - type: string
+          - type: 'null'
+        reference_issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+              path:
+                type: string
+            required:
+            - code
+            - path
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - definition_id
+      - handle
+      - status
+      - values
+      - display_name
+      - template_suffix
+      - seo
+      - deleted_at
+      - schema_revision
+    EntriesDeleteResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        status:
+          const: deleted
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - id
+      - revision
+      - status
+      - schema_revision
+    EntriesGetResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        definition_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        handle:
+          type: string
+        status:
+          type: string
+          enum:
+          - draft
+          - active
+        values:
+          type: object
+          additionalProperties: {}
+        display_name:
+          type: string
+        template_suffix:
+          type: string
+        seo:
+          type: object
+        deleted_at:
+          oneOf:
+          - type: string
+          - type: 'null'
+        reference_issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+              path:
+                type: string
+            required:
+            - code
+            - path
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - definition_id
+      - handle
+      - status
+      - values
+      - display_name
+      - template_suffix
+      - seo
+      - deleted_at
+      - schema_revision
+    EntriesListResult:
+      type: object
+      additionalProperties: false
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntrySummary'
+        page_info:
+          type: object
+          additionalProperties: false
+          properties:
+            has_next_page:
+              type: boolean
+            end_cursor:
+              oneOf:
+              - type: string
+              - type: 'null'
+          required:
+          - has_next_page
+          - end_cursor
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - nodes
+      - page_info
+      - schema_revision
+    MetafieldsGetResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        owner_type:
+          type: string
+          enum:
+          - product
+          - variant
+          - collection
+          - page
+          - article
+          - file
+          - customer
+          - order
+          - shop
+        owner_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        values:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: {}
+        reference_issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+              path:
+                type: string
+            required:
+            - code
+            - path
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - owner_type
+      - owner_id
+      - revision
+      - values
+      - schema_revision
+    MetafieldsPatchResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        owner_type:
+          type: string
+          enum:
+          - product
+          - variant
+          - collection
+          - page
+          - article
+          - file
+          - customer
+          - order
+          - shop
+        owner_id:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        values:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: {}
+        reference_issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              code:
+                type: string
+              path:
+                type: string
+            required:
+            - code
+            - path
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - owner_type
+      - owner_id
+      - revision
+      - values
+      - schema_revision
+    ReferencesResult:
+      type: object
+      additionalProperties: false
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReferenceEdge'
+        page_info:
+          type: object
+          additionalProperties: false
+          properties:
+            has_next_page:
+              type: boolean
+            end_cursor:
+              oneOf:
+              - type: string
+              - type: 'null'
+          required:
+          - has_next_page
+          - end_cursor
+        coverage:
+          const: merchant_custom_data
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - nodes
+      - page_info
+      - coverage
+      - schema_revision
+    ChangesResult:
+      type: object
+      additionalProperties: false
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Change'
+        after_sequence:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        has_next_page:
+          type: boolean
+        schema_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - nodes
+      - after_sequence
+      - has_next_page
+      - schema_revision
+    DefinitionFieldInput:
+      type: object
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,63}$
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 65535
+          description: At most 65535 UTF-8 bytes.
+        value_type:
+          type: string
+          enum:
+          - antenna_gain
+          - area
+          - article_reference
+          - battery_charge_capacity
+          - battery_energy_capacity
+          - boolean
+          - capacitance
+          - collection_reference
+          - color
+          - concentration
+          - customer_reference
+          - data_storage_capacity
+          - data_transfer_rate
+          - date
+          - date_time
+          - dimension
+          - display_density
+          - distance
+          - duration
+          - electric_current
+          - electrical_resistance
+          - energy
+          - file_reference
+          - frequency
+          - id
+          - illuminance
+          - inductance
+          - json
+          - language
+          - link
+          - luminous_flux
+          - mass_flow_rate
+          - metaobject_reference
+          - mixed_reference
+          - money
+          - multi_line_text_field
+          - number_decimal
+          - number_integer
+          - order_reference
+          - page_reference
+          - power
+          - pressure
+          - product_reference
+          - rating
+          - resolution
+          - rich_text_field
+          - rotational_speed
+          - single_line_text_field
+          - sound_level
+          - speed
+          - temperature
+          - thermal_power
+          - url
+          - variant_reference
+          - voltage
+          - volume
+          - volumetric_flow_rate
+          - weight
+        is_list:
+          type: boolean
+        required:
+          type: boolean
+        public:
+          type: boolean
+        validations:
+          type: object
+          additionalProperties: false
+          properties:
+            min:
+              type: string
+            max:
+              type: string
+            min_length:
+              type: integer
+              minimum: 0
+            max_length:
+              type: integer
+              minimum: 0
+            choices:
+              type: array
+              items:
+                type: string
+              maxItems: 100
+            list_min:
+              type: integer
+              minimum: 0
+              maximum: 100
+            list_max:
+              type: integer
+              minimum: 0
+              maximum: 100
+            mime_types:
+              type: array
+              items:
+                type: string
+              maxItems: 100
+            scale_min:
+              type: string
+            scale_max:
+              type: string
+          required: []
+        target_definition_ids:
+          type: array
+          items:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+          maxItems: 16
+        filterable:
+          const: false
+        sortable:
+          const: false
+        searchable:
+          const: false
+        translatable:
+          type: boolean
+        market_localizable:
+          type: boolean
+        id:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        expected_revision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+      - key
+      - name
+      - value_type
+      allOf:
+      - if:
+          properties:
+            owner_type:
+              const: metaobject
+          required:
+          - owner_type
+        then:
+          required:
+          - owner_definition_id
+          properties:
+            owner_definition_id:
+              type: string
+              pattern: ^[1-9][0-9]{0,18}$
+            namespace:
+              const: ''
+        else:
+          required:
+          - namespace
+          properties:
+            owner_definition_id:
+              const: '0'
+            namespace:
+              type: string
+              pattern: ^[a-z][a-z0-9_]{0,63}$
+      - if:
+          properties:
+            value_type:
+              enum:
+              - metaobject_reference
+              - mixed_reference
+          required:
+          - value_type
+        then:
+          required:
+          - target_definition_ids
+          properties:
+            target_definition_ids:
+              minItems: 1
+              uniqueItems: true
+        else:
+          properties:
+            target_definition_ids:
+              maxItems: 0
+      - if:
+          properties:
+            value_type:
+              const: metaobject_reference
+          required:
+          - value_type
+        then:
+          properties:
+            target_definition_ids:
+              maxItems: 1
+      description: One field in an atomic definition snapshot. Existing fields require id and expected_revision; identity/type/list
+        are immutable. Position follows array order. Omitted existing fields are removed only if unused.

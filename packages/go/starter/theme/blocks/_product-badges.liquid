@@ -1,0 +1,26 @@
+{%- assign item = closest.product -%}
+{%- if item -%}
+  {%- capture tag_badges -%}{% render 'tag-badges', product: item %}{%- endcapture -%}
+  {%- assign variant = item.selected_or_first_available_variant -%}
+  {%- assign sale = false -%}
+  {%- if variant.compare_at_price > variant.price -%}{%- assign sale = true -%}{%- endif -%}
+  {%- comment -%}A product with any variant on sale keeps the badge's place (invisible) so choosing a variant moves nothing.{%- endcomment -%}
+  {%- assign reserve = false -%}
+  {%- for v in item.variants -%}{%- if v.compare_at_price > v.price -%}{%- assign reserve = true -%}{%- endif -%}{%- endfor -%}
+  <div class="merqa-block cluster" {% if item.available and tag_badges == blank %}data-sale-only{% unless sale %} hidden{% endunless %}{% endif %}{% if reserve %} data-sale-reserve{% endif %} {{ block.editor_attributes }}>
+    {{- tag_badges -}}
+    {%- if item.available == false -%}
+      <span class="badge badge-solid">{{ 'products.sold_out' | t }}</span>
+    {%- else -%}
+      <span class="badge badge-sale" data-variant-sale-badge{% unless sale %} hidden{% endunless %}>{{ 'products.sale' | t }}</span>
+    {%- endif -%}
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.product_badges",
+  "tag": null,
+  "settings": [],
+  "presets": [{ "name": "t:names.product_badges" }]
+}
+{% endschema %}

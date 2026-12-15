@@ -1,0 +1,75 @@
+{%- comment -%}
+  Option fieldsets for a product form. theme.js matches the checked radios
+  to a variant by option position. Options named in the "Swatch options"
+  setting show the value's variant image or a round swatch of the color the
+  value names (snippets/swatch-color), in the order "Variant images" sets; the legend and the
+  tooltip carry the name. Values that are sibling products
+  (a combined listing) link to that product; the product's own value is
+  marked current and needs no input. Pass product and attributes (optional
+  editor attributes), shape (optional: square shows swatches as image tiles) and form
+  (a page-unique id, so two product forms on one page never share a radio group).
+  Values no variant can buy are struck through, except when the whole product
+  is sold out: the button says so, and striking every value adds only noise.
+{%- endcomment -%}
+{%- if product.options_with_values.size > 0 -%}
+  {%- assign swatch_names = settings.swatch_options | downcase | split: ',' -%}
+  <div class="stack" style="--stack-gap: 1.25rem" {{ attributes }}>
+    {%- for option in product.options_with_values -%}
+      {%- liquid
+        assign option_key = option.source_name | downcase | strip
+        assign visual = false
+        for swatch_name in swatch_names
+          assign swatch_name = swatch_name | strip
+          if swatch_name == option_key
+            assign visual = true
+          endif
+        endfor
+      -%}
+      <fieldset class="options">
+        <legend>{{ option.name | escape }}: <span class="t-muted font-normal" data-option-selected>{{ option.selected_value | escape }}</span></legend>
+        <div class="pills"{% if shape == 'square' %} data-swatch-shape="square"{% endif %}>
+          {%- for value in option.values -%}
+            {%- liquid
+              assign face = ''
+              assign tone = ''
+              if visual
+                comment
+                  Swatches › Variant images: a value's variant image, else the color it names. With it off the
+                  named color comes first and the image is the fallback; a sibling product's swatch always shows.
+                endcomment
+                assign use_image = false
+                if value.swatch.image and settings.show_variant_image or value.swatch.image and value.product_url != blank
+                  assign use_image = true
+                else
+                  capture tone
+                    render 'swatch-color', name: value.source_name
+                  endcapture
+                  if tone == blank and value.swatch.image
+                    assign use_image = true
+                  endif
+                endif
+                if use_image
+                  assign face = value.swatch.image | image_url: width: 96
+                  assign tone = ''
+                endif
+              endif
+            -%}
+            {%- capture inner -%}
+              {%- if face != blank -%}<span style="--swatch: url({{ face }})"><span class="sr-only">{{ value | escape }}</span></span>{%- elsif tone != blank -%}<span style="--swatch-color: {{ tone }}"><span class="sr-only">{{ value | escape }}</span></span>{%- else -%}<span>{{ value | escape }}</span>{%- endif -%}
+            {%- endcapture -%}
+            {%- if value.product_url != blank and value.selected -%}
+              <span class="pill{% if face != blank or tone != blank %} pill-swatch{% endif %}" aria-current="true" title="{{ value | escape }}"{% unless value.available %} data-unavailable{% endunless %}>{{ inner }}</span>
+            {%- elsif value.product_url != blank -%}
+              <a class="pill{% if face != blank or tone != blank %} pill-swatch{% endif %}" href="{{ value.product_url }}" title="{{ value | escape }}"{% unless value.available %} data-unavailable{% endunless %}>{{ inner }}</a>
+            {%- else -%}
+              <label class="pill{% if face != blank or tone != blank %} pill-swatch{% endif %}" title="{{ value | escape }}"{% if product.available and value.available == false %} data-unavailable{% endif %}>
+                <input type="radio" name="option-{{ form | default: product.id }}-{{ option.position }}" value="{{ value | escape }}" data-option-position="{{ option.position }}"{% if option.selected_value == value %} checked{% endif %}>
+                {{- inner -}}
+              </label>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+      </fieldset>
+    {%- endfor -%}
+  </div>
+{%- endif -%}

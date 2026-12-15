@@ -1,0 +1,19 @@
+<!-- subject -->
+Order #{{ order.number }} was cancelled
+<!-- preheader -->
+Order #{{ order.number | escape }} from {{ customer.name | escape }} was cancelled.
+<!-- meta -->
+Order #{{ order.number | escape }}
+<!-- content -->
+{% assign staff = true %}
+{% capture heading %}Order #{{ order.number | escape }} was cancelled{% endcapture %}
+{% capture intro -%}
+  The order from {{ customer.name | default: 'a customer' | escape }} for
+  {{ order.total_formatted | escape }} has been cancelled.
+{%- endcapture %}
+{% assign button_url = order.admin_url %}
+{% assign button_label = 'View order' %}
+<!-- part:hero -->
+<!-- part:order_summary -->
+<!-- footer -->
+<!-- part:footer_staff -->

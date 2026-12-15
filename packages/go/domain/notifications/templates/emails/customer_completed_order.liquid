@@ -1,0 +1,18 @@
+<!-- subject -->
+[[completed_order.subject]]
+<!-- preheader -->
+[[completed_order.preheader]]
+<!-- meta -->
+[[order.header_number]]
+<!-- content -->
+{% assign heading = '[[completed_order.heading]]' %}
+{% capture intro -%}
+  [[completed_order.intro]]
+{%- endcapture %}
+{% assign button_url = order.url %}
+{% assign button_label = '[[button.view_your_order]]' %}
+{% assign link_url = shop.url %}
+{% assign link_label = '[[link.shop_again]]' %}
+<!-- part:hero -->
+<!-- part:order_summary -->
+<!-- part:checkout_policies -->

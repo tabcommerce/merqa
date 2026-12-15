@@ -1,0 +1,93 @@
+{%- comment -%} Items and totals. summary_heading, summary_items (a shipment's items) and hide_totals are optional. {%- endcomment -%}
+{% assign items = summary_items | default: order.items %}
+<tr>
+  <td style="padding:36px 0;border-bottom:1px solid #e4e4e7;">
+    <h2 style="margin:0 0 20px;font-size:15px;font-weight:600;color:#18181b;">
+      {{- summary_heading | default: '[[order_summary.order_summary]]' -}}
+    </h2>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      {% for item in items %}
+        {% if forloop.last %}{% assign gap = '0' %}{% else %}{% assign gap = '16px' %}{% endif %}
+        <tr>
+          <td width="60" style="padding:0 16px {{ gap }} 0;vertical-align:top;">
+            {% if item.image_url != blank %}
+              <img
+                src="{{ item.image_url | escape }}"
+                alt=""
+                width="60"
+                height="60"
+                style="display:block;width:60px;height:60px;border-radius:6px;border:1px solid #e4e4e7;object-fit:cover;"
+              >
+            {% else %}
+              <div style="width:60px;height:60px;border-radius:6px;border:1px solid #e4e4e7;background-color:#fafafa;"></div>
+            {% endif %}
+          </td>
+          <td style="padding:0 0 {{ gap }};vertical-align:top;font-size:14px;line-height:20px;">
+            <div style="color:#18181b;font-weight:500;">
+              {{ item.name | escape }}
+              <span style="color:#71717a;font-weight:400;">&times;&nbsp;{{ item.quantity }}</span>
+            </div>
+            {% if item.variant != blank %}
+              <div style="margin:2px 0 0;font-size:13px;color:#71717a;">{{ item.variant | escape }}</div>
+            {% endif %}
+          </td>
+          <td align="right" style="padding:0 0 {{ gap }} 16px;vertical-align:top;font-size:14px;line-height:20px;color:#18181b;white-space:nowrap;">
+            {{- item.total_formatted | escape -}}
+          </td>
+        </tr>
+      {% endfor %}
+    </table>
+    {% unless hide_totals %}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0 0;border-top:1px solid #e4e4e7;">
+        <tr>
+          <td class="totals-gap" width="40%"></td>
+          <td style="padding:16px 0 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:20px;color:#52525b;">
+              <tr>
+                <td style="padding:3px 0;">[[order_summary.subtotal]]</td>
+                <td align="right" style="padding:3px 0;color:#18181b;">{{ order.subtotal_formatted | escape }}</td>
+              </tr>
+              {% if order.discount_formatted != blank %}
+                <tr>
+                  <td style="padding:3px 0;">[[order_summary.discount]]</td>
+                  <td align="right" style="padding:3px 0;color:#18181b;">&minus;{{ order.discount_formatted | escape }}</td>
+                </tr>
+              {% endif %}
+              {% if order.shipping_formatted != blank %}
+                <tr>
+                  <td style="padding:3px 0;">[[order_summary.shipping]]</td>
+                  <td align="right" style="padding:3px 0;color:#18181b;">{{ order.shipping_formatted | escape }}</td>
+                </tr>
+              {% endif %}
+              {% if order.tax_formatted != blank %}
+                <tr>
+                  <td style="padding:3px 0;">{% if order.tax_included %}[[order_summary.taxes_included]]{% else %}[[order_summary.taxes]]{% endif %}</td>
+                  <td align="right" style="padding:3px 0;color:#18181b;">{{ order.tax_formatted | escape }}</td>
+                </tr>
+              {% endif %}
+              <tr>
+                <td style="padding:14px 0 0;font-size:15px;font-weight:600;color:#18181b;">[[order_summary.total]]</td>
+                <td align="right" style="padding:14px 0 0;font-size:18px;font-weight:600;color:#18181b;white-space:nowrap;">
+                  <span style="font-size:12px;font-weight:400;color:#71717a;">{{ order.currency | escape }}</span>
+                  {{ order.total_formatted | escape }}
+                </td>
+              </tr>
+              {% if order.refunded_formatted != blank %}
+                <tr>
+                  <td style="padding:6px 0 0;">[[order_summary.refunded]]</td>
+                  <td align="right" style="padding:6px 0 0;color:#18181b;">&minus;{{ order.refunded_formatted | escape }}</td>
+                </tr>
+              {% elsif order.discount_formatted != blank %}
+                <tr>
+                  <td colspan="2" align="right" style="padding:6px 0 0;font-size:13px;color:#71717a;">
+                    [[order_summary.you_saved]]
+                  </td>
+                </tr>
+              {% endif %}
+            </table>
+          </td>
+        </tr>
+      </table>
+    {% endunless %}
+  </td>
+</tr>

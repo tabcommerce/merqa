@@ -1,0 +1,87 @@
+{%- comment -%}
+  One price block: the selling price and the struck price on the first line,
+  then small lines for the unit price, the lowest prior price, the tax and
+  shipping note and the delivery time, each only where the store sends it.
+  Prices are integers in the currency's minor unit. Pass product and,
+  optionally, the selected variant (the product page buy box; the sticky bar
+  shows a copy of it, laid out on one row by the stylesheet). With a variant,
+  a line that any variant has is always drawn and marked data-empty when the
+  selected one lacks it, so choosing a variant (theme.js, MerqaPriceLines in
+  price-information.js) fills lines in place and nothing moves. data-price /
+  data-compare-price are the hooks the variant controller updates. The
+  current price ends in the currency code where Prices › Currency code turns
+  it on: product pages when a variant is passed, product cards otherwise.
+{%- endcomment -%}
+{%- if variant -%}
+  {%- assign with_code = settings.currency_code_enabled_product_pages -%}
+  {%- assign price = variant.price -%}
+  {%- assign notice = variant.tax_shipping_notice -%}
+  {%- assign delivery = variant.delivery_time -%}
+  {%- assign unit = variant.unit_price -%}
+  {%- assign prior = variant.lowest_prior_price -%}
+  {%- assign compare_at = variant.compare_at_price -%}
+  {%- assign varies = false -%}
+  {%- liquid
+    assign any_unit = false
+    assign any_prior = false
+    assign any_notice = false
+    assign any_delivery = false
+    for v in product.variants
+      if v.unit_price
+        assign any_unit = true
+      endif
+      if v.lowest_prior_price != nil
+        assign any_prior = true
+      endif
+      if v.tax_shipping_notice
+        assign any_notice = true
+      endif
+      if v.delivery_time
+        assign any_delivery = true
+      endif
+    endfor
+  -%}
+{%- else -%}
+  {%- assign with_code = settings.currency_code_enabled_product_cards -%}
+  {%- assign price = product.price_min -%}
+  {%- assign notice = product.tax_shipping_notice -%}
+  {%- assign delivery = product.delivery_time -%}
+  {%- assign unit = product.unit_price -%}
+  {%- assign prior = product.lowest_prior_price -%}
+  {%- assign compare_at = product.compare_at_price_min -%}
+  {%- assign varies = product.price_varies -%}
+{%- endif -%}
+<span class="price{% if compare_at > price %} price--sale{% endif %}">
+  <span class="price-main">
+    {%- if varies -%}<span class="t-muted">{{ 'products.from' | t }}</span> {% endif -%}
+    <span class="price-current" data-price>{{ price | money }}{% if with_code %} {{ localization.market.currency | default: shop.currency }}{% endif %}</span>
+    {%- if variant or compare_at > price -%}
+      {{ ' ' }}<s class="price-compare" data-compare-price{% unless compare_at > price %} hidden{% endunless %}><span class="visually-hidden">{{ 'products.original_price' | t }} </span><span data-compare-amount>{% if compare_at > price %}{{ compare_at | money }}{% endif %}</span></s>
+    {%- endif -%}
+  </span>
+  {%- if unit or any_unit -%}
+    <small class="price-line" data-unit-price{% unless unit %} data-empty{% endunless %}>
+      {%- if unit -%}{% if unit.varies %}{{ 'products.from' | t }} {% endif %}{{ unit.amount | money }} / {{ unit.reference | escape }}{%- endif -%}
+    </small>
+  {%- endif -%}
+  {%- if prior != nil or any_prior -%}
+    <small class="price-line" data-prior-price{% if prior == nil %} data-empty{% endif %}>{{ 'products.lowest_prior_price' | t }} <span data-prior-amount>{% if prior != nil %}{{ prior | money }}{% endif %}</span></small>
+  {%- endif -%}
+  {%- if notice or any_notice -%}
+    <small class="price-line" data-tax-shipping-notice{% unless notice %} data-empty{% endunless %}>
+      {%- if notice -%}
+        {%- assign tax_label = 'products.tax_' | append: notice.tax -%}
+        {%- assign shipping_label = 'products.shipping_' | append: notice.shipping -%}
+        {%- assign default_shipping = shipping_label | t -%}
+        {{ tax_label | t }} · {% if notice.shipping_url and notice.shipping_url != '' %}<a href="{{ notice.shipping_url | escape }}">{{ notice.shipping_text | default: default_shipping | escape }}</a>{% else %}{{ notice.shipping_text | default: default_shipping | escape }}{% endif %}
+      {%- endif -%}
+    </small>
+  {%- endif -%}
+  {%- if delivery or any_delivery -%}
+    <small class="price-line" data-delivery-time{% unless delivery %} data-empty{% endunless %}>
+      {%- if delivery -%}
+        {% if delivery.varies %}{{ 'products.delivery_varies' | t }}{% else %}{{ 'products.delivery_time' | t }} {{ delivery.text | escape }}{% endif %}
+      {%- endif -%}
+    </small>
+  {%- endif -%}
+</span>

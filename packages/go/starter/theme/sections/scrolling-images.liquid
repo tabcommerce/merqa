@@ -1,0 +1,84 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    <merqa-scrolly class="scrolly" data-media="{% if section.settings.media_position == 'right' %}end{% else %}start{% endif %}">
+      <div class="scrolly-stage" aria-hidden="true">
+        {%- for block in section.blocks -%}
+          <div class="media media-rounded scrolly-frame" style="--ratio: {{ section.settings.ratio | escape }}" data-scrolly-frame="{{ block.id }}"{% if forloop.first %} data-active{% endif %}>
+            {%- if block.settings.image -%}
+              {{ block.settings.image | image_url: width: 1400 | image_tag: sizes: '(min-width: 768px) 45vw, 90vw', widths: '500, 800, 1100, 1400', loading: 'lazy', alt: '' }}
+            {%- else -%}
+              {%- capture art -%}lifestyle-{{ forloop.index | modulo: 2 | plus: 1 }}{%- endcapture -%}
+              <div class="placeholder">{{ art | placeholder_svg_tag }}</div>
+            {%- endif -%}
+          </div>
+        {%- endfor -%}
+      </div>
+      <ol class="scrolly-items" role="list">
+        {%- content_for 'blocks' -%}
+      </ol>
+    </merqa-scrolly>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.scrolling_images",
+  "class": "section-scrolling-images",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "select", "id": "media_position", "label": "t:labels.image_position", "default": "left", "options": [{ "value": "left", "label": "t:options.left" }, { "value": "right", "label": "t:options.right" }] },
+    { "type": "select", "id": "ratio", "label": "t:labels.image_shape", "default": "4/5", "options": [{ "value": "4/5", "label": "t:options.portrait" }, { "value": "1/1", "label": "t:options.square" }, { "value": "4/3", "label": "t:options.landscape" }] },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "_scrolly-item" }],
+  "presets": [
+    {
+      "name": "t:names.scrolling_images",
+      "category": "t:categories.media",
+      "blocks": {
+        "a": {
+          "type": "_scrolly-item",
+          "blocks": {
+            "e1": { "type": "heading", "settings": { "heading": "Design", "size": "eyebrow", "tag": "p" } },
+            "h1": { "type": "heading", "settings": { "heading": "Made to be used every day", "size": "h2", "tag": "h2" } },
+            "t1": {
+              "type": "text",
+              "settings": { "text": "<p>Each part brings its own image as customers scroll.</p>", "muted": true }
+            }
+          },
+          "block_order": ["e1", "h1", "t1"]
+        },
+        "b": {
+          "type": "_scrolly-item",
+          "blocks": {
+            "e2": { "type": "heading", "settings": { "heading": "Materials", "size": "eyebrow", "tag": "p" } },
+            "h2": { "type": "heading", "settings": { "heading": "Chosen to last", "size": "h2", "tag": "h2" } },
+            "t2": {
+              "type": "text",
+              "settings": { "text": "<p>Honest materials and thoughtful finishing throughout.</p>", "muted": true }
+            }
+          },
+          "block_order": ["e2", "h2", "t2"]
+        },
+        "c": {
+          "type": "_scrolly-item",
+          "blocks": {
+            "e3": { "type": "heading", "settings": { "heading": "Care", "size": "eyebrow", "tag": "p" } },
+            "h3": { "type": "heading", "settings": { "heading": "Easy to look after", "size": "h2", "tag": "h2" } },
+            "t3": {
+              "type": "text",
+              "settings": { "text": "<p>Simple guidance to keep everything at its best.</p>", "muted": true }
+            }
+          },
+          "block_order": ["e3", "h3", "t3"]
+        }
+      },
+      "block_order": ["a", "b", "c"]
+    }
+  ]
+}
+{% endschema %}

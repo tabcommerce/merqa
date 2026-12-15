@@ -1,0 +1,19 @@
+{%- comment -%}
+  Search › Empty state collection: products from that collection, shown in the search drawer before anything is
+  typed (rows like the predictive results, search.js). Renders nothing without the setting.
+{%- endcomment -%}
+{%- assign empty_collection = settings.empty_state_collection -%}
+{%- if empty_collection != blank and empty_collection.products.size > 0 -%}
+  <div class="search-panel__empty">
+    <p class="search-panel__label">{{ empty_collection.title | escape }}</p>
+    <ul class="search-results" role="list">
+      {%- for item in empty_collection.products limit: 4 -%}
+        <li>
+          <a href="{{ item.url }}">{{ item.title | escape }}</a>
+          {%- if item.featured_image -%}{{ item.featured_image | image_url: width: 160 | image_tag: width: 80, height: 80, alt: '', loading: 'lazy' }}{%- endif -%}
+          <span class="search-hit-price">{% render 'price', product: item %}</span>
+        </li>
+      {%- endfor -%}
+    </ul>
+  </div>
+{%- endif -%}

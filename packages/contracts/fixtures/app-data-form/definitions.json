@@ -1,0 +1,906 @@
+{
+  "cases": [
+    {
+      "name": "valid basic optional fields",
+      "valid": true,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "valid all eight question types",
+      "valid": true,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "q_text",
+            "label": "Question text",
+            "type": "text",
+            "required": true,
+            "help": "Help for text"
+          },
+          {
+            "id": "q_textarea",
+            "label": "Question textarea",
+            "type": "textarea",
+            "required": true,
+            "help": "Help for textarea"
+          },
+          {
+            "id": "q_email",
+            "label": "Question email",
+            "type": "email",
+            "required": true,
+            "help": "Help for email"
+          },
+          {
+            "id": "q_phone",
+            "label": "Question phone",
+            "type": "phone",
+            "required": true,
+            "help": "Help for phone"
+          },
+          {
+            "id": "q_select",
+            "label": "Question select",
+            "type": "select",
+            "required": true,
+            "help": "Help for select",
+            "options": [
+              "First",
+              "Second"
+            ]
+          },
+          {
+            "id": "q_radio",
+            "label": "Question radio",
+            "type": "radio",
+            "required": true,
+            "help": "Help for radio",
+            "options": [
+              "First",
+              "Second"
+            ]
+          },
+          {
+            "id": "q_checkbox",
+            "label": "Question checkbox",
+            "type": "checkbox",
+            "required": true,
+            "help": "Help for checkbox",
+            "options": [
+              "First",
+              "Second"
+            ]
+          },
+          {
+            "id": "q_consent",
+            "label": "Question consent",
+            "type": "consent",
+            "required": true,
+            "help": "Help for consent"
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "valid unicode plain text",
+      "valid": true,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "您的问题 🧵",
+            "type": "text",
+            "required": false,
+            "help": "帮助说明：مرحبا"
+          }
+        ],
+        "button": "发送 ✉️",
+        "success": "谢谢，我们已收到。"
+      }
+    },
+    {
+      "name": "invalid unknown definition property",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [],
+        "button": "Send",
+        "success": "Received",
+        "html": "<form>not a definition</form>"
+      }
+    },
+    {
+      "name": "invalid null definition",
+      "valid": false,
+      "definition": null
+    },
+    {
+      "name": "invalid missing required boolean",
+      "valid": false,
+      "definition": {
+        "ask_email": true,
+        "email_required": false,
+        "questions": [],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid non boolean flag",
+      "valid": false,
+      "definition": {
+        "ask_name": "yes",
+        "ask_email": true,
+        "email_required": false,
+        "questions": [],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid required email when not asked",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": false,
+        "email_required": true,
+        "questions": [],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid null questions",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": null,
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid questions object",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": {},
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid too many questions",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "q_0",
+            "label": "Question 0",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_1",
+            "label": "Question 1",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_2",
+            "label": "Question 2",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_3",
+            "label": "Question 3",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_4",
+            "label": "Question 4",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_5",
+            "label": "Question 5",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_6",
+            "label": "Question 6",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_7",
+            "label": "Question 7",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_8",
+            "label": "Question 8",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_9",
+            "label": "Question 9",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_10",
+            "label": "Question 10",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_11",
+            "label": "Question 11",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_12",
+            "label": "Question 12",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_13",
+            "label": "Question 13",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_14",
+            "label": "Question 14",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_15",
+            "label": "Question 15",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_16",
+            "label": "Question 16",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_17",
+            "label": "Question 17",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_18",
+            "label": "Question 18",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_19",
+            "label": "Question 19",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "q_20",
+            "label": "Question 20",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid unknown question property",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "text",
+            "required": false,
+            "placeholder": "No protocol field"
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid duplicate question id",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "question",
+            "label": "Other",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid duplicate question label",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "text",
+            "required": false
+          },
+          {
+            "id": "another",
+            "label": "Question",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid question id",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "x",
+            "label": "Question",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid question type",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "html",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid null question",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          null
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid missing required question flag",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "text"
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid blank unicode label",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "  \t",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid label length",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid help length",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "text",
+            "required": false,
+            "help": "字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字"
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid null help",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "text",
+            "required": false,
+            "help": null
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid select missing options",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "select",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid radio missing options",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "radio",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid checkbox missing options",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "checkbox",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid duplicate options",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "select",
+            "required": false,
+            "options": [
+              "Same",
+              "Same"
+            ]
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid empty options",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "select",
+            "required": false,
+            "options": []
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid too many options",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "checkbox",
+            "required": false,
+            "options": [
+              "Choice 0",
+              "Choice 1",
+              "Choice 2",
+              "Choice 3",
+              "Choice 4",
+              "Choice 5",
+              "Choice 6",
+              "Choice 7",
+              "Choice 8",
+              "Choice 9",
+              "Choice 10",
+              "Choice 11",
+              "Choice 12",
+              "Choice 13",
+              "Choice 14",
+              "Choice 15",
+              "Choice 16",
+              "Choice 17",
+              "Choice 18",
+              "Choice 19",
+              "Choice 20"
+            ]
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid option length",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "radio",
+            "required": false,
+            "options": [
+              "字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字"
+            ]
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid blank unicode option",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "radio",
+            "required": false,
+            "options": [
+              "  "
+            ]
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid null option",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "select",
+            "required": false,
+            "options": [
+              null
+            ]
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid options on text",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": "question",
+            "label": "Question",
+            "type": "text",
+            "required": false,
+            "options": [
+              "Unexpected"
+            ]
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid blank button",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [],
+        "button": " \t",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid button length",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [],
+        "button": "字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "invalid blank success",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [],
+        "button": "Send",
+        "success": " "
+      }
+    },
+    {
+      "name": "invalid success length",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [],
+        "button": "Send",
+        "success": "字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字"
+      }
+    },
+    {
+      "name": "missing_question_id",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "label": "Question",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "boolean_question_id",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": true,
+            "label": "Question",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "null_question_id",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": null,
+            "label": "Question",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    },
+    {
+      "name": "array_question_id",
+      "valid": false,
+      "definition": {
+        "ask_name": true,
+        "ask_email": true,
+        "email_required": false,
+        "questions": [
+          {
+            "id": [
+              "question"
+            ],
+            "label": "Question",
+            "type": "text",
+            "required": false
+          }
+        ],
+        "button": "Send",
+        "success": "Received"
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{%- assign post = closest.article -%}
+{%- if post and post.content != blank -%}
+  <div class="merqa-block rte" {{ block.editor_attributes }}>{{ post.content }}</div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.content",
+  "tag": null,
+  "settings": [],
+  "presets": [{ "name": "t:names.content" }]
+}
+{% endschema %}

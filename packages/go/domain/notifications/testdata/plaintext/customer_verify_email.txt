@@ -1,0 +1,15 @@
+Northwind Goods (https://example.test)
+
+Confirm your email address
+==========================
+
+Hi Alex, confirm that this is your email address to finish setting up your
+account.
+
+Confirm email: https://example.test/verify
+
+If you didn't create an account, you can ignore this email.
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Northwind Goods (https://example.test)

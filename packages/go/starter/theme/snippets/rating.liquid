@@ -1,0 +1,36 @@
+{%- comment -%}
+  Product rating summary reading native product.reviews (injected by Storefront
+  on every product) with fallback to stored reviews.rating metafields for
+  imported data. Renders nothing when a product has no reviews. star_color (optional)
+  paints the stars; empty keeps the text color.
+{%- endcomment -%}
+{%- liquid
+  assign rev = product.reviews
+  assign has_native = false
+  if rev and rev.count > 0
+    assign has_native = true
+    assign out_of_five = rev.average | times: 1.0 | round: 1
+    assign shown = out_of_five
+    assign count = rev.count
+  else
+    assign stored = product.metafields.reviews.rating.value
+    assign rating_value = stored.rating | default: stored.value
+    if rating_value != blank
+      assign scale = stored.scale_max | default: 5 | times: 1.0
+      if scale <= 0
+        assign scale = 5.0
+      endif
+      assign out_of_five = rating_value | times: 5.0 | divided_by: scale | round: 1
+      assign shown = rating_value | times: 1.0 | round: 1
+      assign count = product.metafields.reviews.rating_count.value
+    endif
+  endif
+-%}
+{%- if has_native or rating_value != blank -%}
+  {%- assign label = 'products.rating' | t: rating: out_of_five -%}
+  {%- if compact -%}
+    <span class="rating rating-compact" role="img" aria-label="{{ label | escape }}"><span aria-hidden="true">{{ shown }}</span><span class="rating-star"{% if star_color != blank %} style="--merqa-star: {{ star_color | escape }}"{% endif %} aria-hidden="true">★</span></span>
+  {%- else -%}
+    <span class="rating"><span class="stars" style="--rating: {{ out_of_five }}{% if star_color != blank %}; --merqa-ink: {{ star_color | escape }}{% endif %}" role="img" aria-label="{{ label | escape }}">★★★★★</span><span>{{ shown }}{% if count > 0 %} ({{ count }}){% endif %}</span></span>
+  {%- endif -%}
+{%- endif -%}

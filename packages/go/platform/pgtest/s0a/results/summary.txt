@@ -1,0 +1,11 @@
+t-test-fc-p12-a mode=test p=12 strategy=file_copy exit=1 159.05 wall_s 413.62 user_s 43.53 sys_s ok=226 fail=10 failed_tests=17 peak_base_mb=601 peak_wal_mb=48 peak_dbs=19 clones=1269 clone_s=73.453 drop_s=104.586
+t-shared-p12-a mode=shared p=12 strategy=file_copy exit=0 103.13 wall_s 301.08 user_s 33.56 sys_s ok=236 fail=0 failed_tests=0 peak_base_mb=855 peak_wal_mb=128 peak_dbs=15 clones=0 clone_s=0 drop_s=0
+t-test-fc-p12-b mode=test p=12 strategy=file_copy exit=1 126.89 wall_s 314.78 user_s 34.24 sys_s ok=226 fail=10 failed_tests=17 peak_base_mb=622 peak_wal_mb=48 peak_dbs=20 clones=1269 clone_s=48.17 drop_s=69.862
+t-package-p12-a mode=package p=12 strategy=file_copy exit=1 126.67 wall_s 318.09 user_s 32.39 sys_s ok=226 fail=10 failed_tests=17 peak_base_mb=725 peak_wal_mb=80 peak_dbs=23 clones=605 clone_s=31.79 drop_s=40.607
+t-shared-p12-b mode=shared p=12 strategy=file_copy exit=0 123.90 wall_s 311.10 user_s 33.74 sys_s ok=236 fail=0 failed_tests=0 peak_base_mb=844 peak_wal_mb=160 peak_dbs=16 clones=0 clone_s=0 drop_s=0
+t-test-wal-p12-a mode=test p=12 strategy=wal_log exit=1 154.60 wall_s 324.39 user_s 33.51 sys_s ok=226 fail=10 failed_tests=17 peak_base_mb=592 peak_wal_mb=144 peak_dbs=20 clones=1269 clone_s=167.712 drop_s=154.094
+t-shared-p6 mode=shared p=6 strategy=file_copy exit=0 175.79 wall_s 320.83 user_s 34.33 sys_s ok=236 fail=0 failed_tests=0 peak_base_mb=726 peak_wal_mb=176 peak_dbs=12 clones=0 clone_s=0 drop_s=0
+t-test-fc-p6 mode=test p=6 strategy=file_copy exit=1 138.29 wall_s 299.10 user_s 33.18 sys_s ok=226 fail=10 failed_tests=17 peak_base_mb=481 peak_wal_mb=64 peak_dbs=14 clones=1269 clone_s=43.819 drop_s=84.937
+t-shared-p20 mode=shared p=20 strategy=file_copy exit=1 96.76 wall_s 301.22 user_s 34.02 sys_s ok=235 fail=1 failed_tests=1 peak_base_mb=931 peak_wal_mb=176 peak_dbs=16 clones=0 clone_s=0 drop_s=0
+t-test-fc-p20 mode=test p=20 strategy=file_copy exit=1 87.68 wall_s 296.90 user_s 32.96 sys_s ok=226 fail=10 failed_tests=17 peak_base_mb=715 peak_wal_mb=48 peak_dbs=26 clones=1269 clone_s=46.157 drop_s=67.778
+MATRIX-DONE

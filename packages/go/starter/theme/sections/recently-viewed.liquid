@@ -1,0 +1,41 @@
+{%- comment -%} The outer element keeps a (zero-height) box while the section is hidden, so the script can tell when it nears the screen. {%- endcomment -%}
+<div data-recently-viewed data-limit="{{ section.settings.max_products | escape }}">
+  <section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}" data-recent-content hidden>
+    <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+      {%- content_for 'block', type: '_section-header', id: 'header' -%}
+      <ul class="grid-auto" role="list" data-recent-list style="--cols: {{ section.settings.max_products | escape }}; --cols-tablet: 3"></ul>
+    </div>
+  </section>
+</div>
+{% schema %}
+{
+  "name": "t:names.recently_viewed",
+  "class": "section-recently-viewed",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "range", "id": "max_products", "label": "t:labels.product_count", "min": 2, "max": 6, "step": 1, "default": 4 },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.recently_viewed",
+      "category": "t:categories.products",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Recently viewed" } } },
+          "block_order": ["header_heading"]
+        }
+      }
+    }
+  ]
+}
+{% endschema %}

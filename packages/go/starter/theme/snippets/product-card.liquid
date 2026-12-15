@@ -1,0 +1,59 @@
+{%- comment -%}
+  One product tile (DESIGN.md "Commerce"). Pass product (nil renders an
+  editor placeholder), optional sizes and eager (first row above the fold).
+  The title link covers the card; quick view and wishlist sit above it.
+{%- endcomment -%}
+{%- liquid
+  assign card_sizes = sizes | default: '(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw'
+  assign loading = 'lazy'
+  assign art = index | default: 0 | modulo: 6 | plus: 1
+  assign art = 'product-' | append: art
+  if eager
+    assign loading = 'eager'
+  endif
+-%}
+{%- if product -%}
+  <article class="pcard">
+    <div class="media pcard-media">
+      {%- if product.featured_image -%}
+        {%- assign image_alt = product.featured_image.alt | default: product.title -%}{{ product.featured_image | image_url: width: 1200 | image_tag: sizes: card_sizes, widths: '300, 450, 600, 900, 1200', alt: image_alt, loading: loading }}
+        {%- if settings.show_second_image_on_hover and product.images.size > 1 -%}
+          {%- for alternate in product.images offset: 1 limit: 1 -%}
+            {{ alternate | image_url: width: 1200 | image_tag: sizes: card_sizes, widths: '300, 450, 600, 900, 1200', alt: '', loading: 'lazy', class: 'pcard-alt' }}
+          {%- endfor -%}
+        {%- endif -%}
+      {%- else -%}
+        <div class="placeholder">{{ art | placeholder_svg_tag }}</div>
+      {%- endif -%}
+      <div class="pcard-badges">
+        {%- render 'tag-badges', product: product -%}
+        {%- if product.available == false -%}
+          <span class="badge badge-solid">{{ 'products.sold_out' | t }}</span>
+        {%- elsif product.on_sale -%}
+          <span class="badge badge-sale">{{ 'products.sale' | t }}</span>
+        {%- endif -%}
+      </div>
+      {%- if settings.quick_add -%}
+        <div class="pcard-actions">
+          <button type="button" class="pcard-quick" data-quick-open data-product-url="{{ product.url | escape }}" aria-label="{{ 'products.quick_label' | t: title: product.title | escape }}" hidden>{% render 'icon', name: 'plus', class: 'icon-sm' %}<span aria-hidden="true">{{ 'products.quick_add' | t }}</span></button>
+        </div>
+      {%- endif -%}
+    </div>
+    <div class="pcard-wish">{% render 'wishlist-button', product: product %}</div>
+    <div class="pcard-body">
+      <div class="pcard-head">
+        <a class="pcard-title" href="{{ product.url }}">{{ product.title | escape }}</a>
+      </div>
+      {% render 'price', product: product %}
+      {%- render 'card-swatches', product: product -%}
+    </div>
+  </article>
+{%- else -%}
+  <article class="pcard" aria-hidden="true">
+    <div class="media pcard-media"><div class="placeholder">{{ art | placeholder_svg_tag }}</div></div>
+    <div class="pcard-body">
+      <span class="pcard-title">{{ 'products.placeholder_title' | t }}</span>
+      <span class="price"><span class="price-current">{{ 1900 | money }}</span></span>
+    </div>
+  </article>
+{%- endif -%}

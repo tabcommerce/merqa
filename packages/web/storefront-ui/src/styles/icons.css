@@ -1,0 +1,7 @@
+/*
+ * Line icons. The parts' sheets fill `svg`, which would flood lucide's outlines
+ * into solid shapes; its icons keep their outline at the kit's 1.5 stroke.
+ */
+svg.lucide[fill="none"] { fill: none !important; }
+:where([class*="loom-"], [class*="tabui-"]) :where(svg.lucide),
+:where(svg.lucide[class*="loom-"], svg.lucide[class*="tabui-"]) { stroke-width: 1.5; }

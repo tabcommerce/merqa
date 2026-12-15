@@ -1,0 +1,7 @@
+{%- comment -%}
+  Saves the product to the wishlist or removes it. Hidden until theme.js
+  knows the wishlist, so it never shows without the script.
+{%- endcomment -%}
+<button type="button" class="icon-btn wishlist-button{% if class != blank %} {{ class }}{% endif %}" data-wishlist-toggle data-product-id="{{ product.id }}" aria-pressed="false" aria-label="{{ 'products.wishlist.save' | t: title: product.title | escape }}" data-label-error="{{ 'products.wishlist.error' | t }}" data-label-full="{{ 'products.wishlist.full' | t }}" hidden>
+  {% render 'icon', name: 'heart' %}
+</button>

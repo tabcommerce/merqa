@@ -1,0 +1,55 @@
+Northwind Goods (https://example.test)  Order #1001
+
+New order
+=========
+
+Alex Chen · $121.70
+
+View your order: https://example.test/admin/orders/1001
+
+Order summary
+-------------
+
+Linen shirt × 1  $68.00
+Size: M · Color: Sand
+
+Canvas tote × 2  $48.00
+Natural
+
+Subtotal  $116.00
+Discount  −$11.60
+Shipping  $8.00
+Taxes     $9.30
+Total     USD $121.70
+You saved $11.60
+
+Customer
+--------
+
+Contact
+Alex Chen
+alex@example.test
++1 415 555 0100
+
+Note from customer
+Please leave the parcel with the front desk.
+
+Shipping address
+Alex Chen
+123 Market Street
+San Francisco, CA 94105
+United States
+
+Billing address
+Alex Chen
+123 Market Street
+San Francisco, CA 94105
+United States
+
+Shipping method
+Standard shipping
+
+Payment method
+Visa ending in 4242
+
+Northwind Goods

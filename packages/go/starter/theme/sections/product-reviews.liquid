@@ -1,0 +1,30 @@
+{%- comment -%} Hosts the product's reviews (blocks/_product-reviews) below the product information. {%- endcomment -%}
+{%- if product -%}
+  <section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+    <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+      {%- content_for 'block', type: '_product-reviews', id: 'reviews', closest.product: product -%}
+    </div>
+  </section>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.product_reviews",
+  "class": "section-product-reviews",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.product_reviews",
+      "category": "t:categories.products",
+      "blocks": { "reviews": { "type": "_product-reviews", "static": true } }
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,15 @@
+Northwind Goods (https://example.test)
+
+Stripe was enabled
+==================
+
+Jordan turned on Stripe for Northwind Goods. Customers can now choose it at
+checkout.
+
+Review payment settings: https://example.test/settings
+
+If you didn't expect this change, review your payment settings and team access
+now.
+
+You're receiving this because you're on the Northwind Goods team. Who gets
+store emails is set in WooCommerce.

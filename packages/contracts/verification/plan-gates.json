@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "always_gates": [
+    "repo-fast"
+  ],
+  "gates": {
+    "repo-fast": {
+      "description": "pnpm verify: harness self-tests, static Go checks, Go vet and tests (including platform Postgres via pgtest), OpenAPI drift, web tests, typecheck and build.",
+      "command": [
+        "pnpm",
+        "verify"
+      ],
+      "evidence_paths": [
+        "**/*_test.go",
+        "**/*.test.mjs",
+        "**/*.test.ts",
+        "**/*.test.tsx"
+      ]
+    },
+    "plan-harness": {
+      "description": "Plan contract, impact selection and evidence freshness self-tests.",
+      "command": [
+        "node",
+        "--test",
+        "scripts/ci/plan-harness.test.mjs"
+      ],
+      "evidence_paths": [
+        "scripts/ci/plan-harness.test.mjs"
+      ]
+    },
+    "openapi": {
+      "description": "Admin API OpenAPI exported from Go routes matches the committed contract.",
+      "command": [
+        "pnpm",
+        "openapi:check"
+      ],
+      "evidence_paths": [
+        "packages/contracts/openapi/*.yaml"
+      ]
+    },
+    "app-platform-boundary": {
+      "description": "The removed in-engine app platform stays removed while the external apps lane adds its own tables, routes and packages: check-no-app-platform self-tests, including that the lane's reserved names are not the rejected ones.",
+      "command": [
+        "node",
+        "--test",
+        "scripts/ci/check-no-app-platform.test.mjs"
+      ],
+      "evidence_paths": [
+        "scripts/ci/check-no-app-platform.test.mjs"
+      ]
+    }
+  },
+  "change_classes": {
+    "documentation": {
+      "paths": [
+        "docs/**",
+        "*.md",
+        "**/*.md",
+        "*.html"
+      ],
+      "gates": []
+    },
+    "repository-workflow": {
+      "paths": [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "package.json",
+        "docs/ai/**",
+        "skills/**",
+        "scripts/ci/**",
+        "packages/contracts/verification/**"
+      ],
+      "gates": [
+        "plan-harness"
+      ]
+    },
+    "repository-metadata": {
+      "paths": [
+        ".agents/**",
+        ".gitignore",
+        "LICENSE",
+        "LICENSE-BINARIES",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "go.work",
+        "go.work.sum"
+      ],
+      "gates": []
+    },
+    "test-infrastructure": {
+      "paths": [
+        "scripts/**"
+      ],
+      "gates": [
+        "plan-harness"
+      ]
+    },
+    "rest-contract": {
+      "paths": [
+        "packages/contracts/openapi/**",
+        "services/**/internal/http/**"
+      ],
+      "gates": [
+        "openapi"
+      ]
+    },
+    "contract": {
+      "paths": [
+        "packages/contracts/**"
+      ],
+      "gates": []
+    },
+    "external-apps": {
+      "paths": [
+        "packages/contracts/external-apps.md",
+        "services/api/internal/modules/externalapps/**",
+        "services/api/internal/http/routes/externalapps/**",
+        "services/api/internal/http/routes/oauth/**",
+        "packages/go/platform/externalapp/**",
+        "scripts/ci/check-no-app-platform.mjs",
+        "scripts/ci/check-no-app-platform.test.mjs"
+      ],
+      "gates": [
+        "app-platform-boundary"
+      ]
+    },
+    "bridge": {
+      "paths": [
+        "apps/bridge/**",
+        "apps/merqa-migrator/**"
+      ],
+      "gates": []
+    },
+    "packaging": {
+      "paths": [
+        "packaging/**",
+        "sample-store/**",
+        ".dockerignore"
+      ],
+      "gates": [
+        "repo-fast"
+      ]
+    },
+    "database": {
+      "paths": [
+        "db/**",
+        "services/**/internal/persistence/**",
+        "services/*/sqlc.yaml",
+        "apps/forms/internal/persistence/**",
+        "apps/forms/sqlc.yaml",
+        "apps/klaviyo/internal/persistence/**",
+        "apps/klaviyo/sqlc.yaml",
+        "apps/migration/internal/persistence/**",
+        "apps/migration/sqlc.yaml",
+        "apps/reviews/internal/persistence/**",
+        "apps/reviews/sqlc.yaml",
+        "apps/shippo/internal/persistence/**",
+        "apps/shippo/sqlc.yaml"
+      ],
+      "gates": []
+    },
+    "go-service": {
+      "paths": [
+        "services/**",
+        "apps/forms/**",
+        "apps/klaviyo/**",
+        "apps/migration/**",
+        "apps/reviews/**",
+        "apps/shippo/**"
+      ],
+      "gates": []
+    },
+    "shared-go": {
+      "paths": [
+        "packages/go/**"
+      ],
+      "gates": []
+    },
+    "admin-web": {
+      "description": "Historical coverage for pre-split plans and the deletion of the admin workspace.",
+      "paths": [
+        "apps/admin/**"
+      ],
+      "gates": []
+    },
+    "shared-web": {
+      "paths": [
+        "packages/web/**"
+      ],
+      "gates": []
+    },
+    "retired-edge": {
+      "paths": [
+        "apps/edge/**"
+      ],
+      "gates": []
+    },
+    "research": {
+      "paths": [
+        "spike/**",
+        "research/**"
+      ],
+      "gates": []
+    },
+    "design-artifact": {
+      "paths": [
+        "output/**"
+      ],
+      "gates": []
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "tabcommerce",
+  "private": true,
+  "packageManager": "pnpm@10.34.6",
+  "scripts": {
+    "dev": "pnpm dev:server",
+    "dev:api": "cd services/api && go run ./cmd/server",
+    "dev:storefront": "cd services/storefront && go run ./cmd/server",
+    "dev:jobs": "cd services/jobs && go run ./cmd/worker",
+    "dev:server": "bash scripts/dev/server.sh",
+    "db:create": "node scripts/db/create.mjs",
+    "db:migrate": "node scripts/db/migrate.mjs",
+    "openapi:export": "node scripts/openapi/export.mjs",
+    "openapi:check": "node scripts/openapi/export.mjs --check",
+    "test": "pnpm -r test",
+    "build": "pnpm -r build",
+    "verify": "node scripts/ci/verify.mjs",
+    "test:db": "go run ./services/db-migrator/cmd/testdb",
+    "db:schema": "node scripts/db/dump-schema.mjs",
+    "sqlc": "node scripts/db/sqlc.mjs",
+    "build:image": "sh packaging/docker/build.sh",
+    "verify:source": "node scripts/ci/verify.mjs --source-only"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  },
+  "devDependencies": {
+    "js-yaml": "4.3.2"
+  }
+}

@@ -1,0 +1,31 @@
+<div class="merqa-block column{% if block.settings.surface == 'card' %} multicolumn-card{% elsif block.settings.surface == 'outline' %} card-outline p-6{% endif %}" {{ block.editor_attributes }}
+  {% if block.settings.alignment == 'center' %}style="--col-items: center; --col-align: center"{% elsif block.settings.alignment == 'start' %}style="--col-items: flex-start; --col-align: start"{% endif %}>
+  {%- content_for 'blocks' -%}
+</div>
+{% schema %}
+{
+  "name": "t:names.column",
+  "tag": null,
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "select", "id": "alignment", "label": "t:labels.alignment", "default": "inherit", "options": [{ "value": "inherit", "label": "t:options.inherit" }, { "value": "start", "label": "t:options.start" }, { "value": "center", "label": "t:options.center" }] },
+    { "type": "select", "id": "surface", "label": "t:labels.style", "default": "none", "options": [{ "value": "none", "label": "t:options.plain" }, { "value": "card", "label": "t:options.card" }, { "value": "outline", "label": "t:options.outlined" }] }
+  ],
+  "presets": [
+    {
+      "name": "t:names.column",
+      "blocks": {
+        "heading": { "type": "heading", "settings": { "heading": "Column title", "size": "h4", "tag": "h3" } },
+        "text": {
+          "type": "text",
+          "settings": {
+            "text": "<p>Pair text with an image or icon to highlight a product, feature or policy.</p>",
+            "muted": true
+          }
+        }
+      },
+      "block_order": ["heading", "text"]
+    }
+  ]
+}
+{% endschema %}

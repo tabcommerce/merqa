@@ -1,0 +1,382 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"tabcommerce.io/platform/pgtest"
+	"tabcommerce.io/platform/pgtest/roletest"
+	"tabcommerce.io/platform/sealedbox"
+	"tabcommerce.io/platform/storeidentity"
+)
+
+func TestStoreArchiveRoundTrip(t *testing.T) {
+	commands := map[string]func(context.Context, []string) error{}
+	registerStoreArchive(commands)
+	src, dst := pgtest.PristinePool(t), pgtest.PristinePool(t)
+	id := pgtest.Store(t, src)
+	if _, err := src.Exec(t.Context(), "INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES(81,'Tea','tea','active','simple')"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "store.zip")
+	key, err := sealedbox.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SEALING_KEY", key.Encode())
+	t.Setenv("MERQA_STORE_ID", id.String())
+	t.Setenv("POSTGRES_DSN", src.Config().ConnString())
+	if err := commands["export"](t.Context(), []string{"--out", path}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("POSTGRES_DSN", dst.Config().ConnString())
+	restore := func() error { return commands["restore"](t.Context(), []string{"--in", path}) }
+	if err := commands["restore"](t.Context(), nil); !errors.Is(err, storeidentity.ErrArgument) {
+		t.Fatalf("missing argument: %v", err)
+	}
+	wrongKey, err := sealedbox.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SEALING_KEY", wrongKey.Encode())
+	if err := restore(); archiveStatus(err) != 5 {
+		t.Fatalf("wrong key: %v", err)
+	}
+	t.Setenv("SEALING_KEY", key.Encode())
+	damaged := filepath.Join(t.TempDir(), "changed-media.zip")
+	corruptMediaPart(t, path, damaged)
+	if err := commands["restore"](t.Context(), []string{"--in", damaged}); archiveStatus(err) != 5 {
+		t.Fatalf("changed media: %v", err)
+	}
+	if _, err := dst.Exec(t.Context(), `INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES(82,'Coffee','coffee','active','simple')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore(); archiveStatus(err) != 4 {
+		t.Fatalf("business rows in uninitialized target: %v", err)
+	}
+	if _, err := dst.Exec(t.Context(), `DELETE FROM commerce.products WHERE id=82`); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MERQA_STORE_ID", uuid.NewString())
+	if err := restore(); !errors.Is(err, storeidentity.ErrIdentity) {
+		t.Fatalf("wrong identity: %v", err)
+	}
+	t.Setenv("MERQA_STORE_ID", id.String())
+	if err := restore(); err != nil {
+		t.Fatal(err)
+	}
+	var title string
+	if err := dst.QueryRow(t.Context(), "SELECT title FROM commerce.products WHERE id=81").Scan(&title); err != nil || title != "Tea" {
+		t.Fatalf("product: %q, %v", title, err)
+	}
+	if err := restore(); err != nil {
+		t.Fatalf("replayed restore: %v", err)
+	}
+	if err := os.WriteFile(path, []byte("truncated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore(); archiveStatus(err) != 5 {
+		t.Fatalf("corrupt archive: %v", err)
+	}
+}
+
+// Recalculate the ZIP checksum after changing a media part so that only the
+// authenticated SHA-256 from the manifest can detect the alteration.
+func corruptMediaPart(t *testing.T, src, dst string) {
+	t.Helper()
+	archive, err := zip.OpenReader(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	w := zip.NewWriter(out)
+	changed := false
+	for _, f := range archive.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !changed && strings.HasPrefix(f.Name, "media/") && len(data) > 0 {
+			data[0] ^= 1
+			changed = true
+		}
+		member, err := w.CreateHeader(&zip.FileHeader{Name: f.Name, Method: zip.Store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := member.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !changed {
+		t.Fatal("missing media part")
+	}
+}
+
+func TestRestoreOpenWithSealedConnectionsAndReceipts(t *testing.T) {
+	src, dst := pgtest.PristinePool(t), pgtest.PristinePool(t)
+	ctx := t.Context()
+	oldID := pgtest.Store(t, src)
+	destID := uuid.New()
+	old, err := sealedbox.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := sealedbox.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func(query string, args ...any) {
+		t.Helper()
+		if _, err := src.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seal := func(raw string) []byte {
+		t.Helper()
+		v, err := old.Public().Seal([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	payment, err := sealedbox.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextPayment, err := sealedbox.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PAYMENTS_SEALING_KEY", payment.Encode())
+	paymentBox, err := payment.Public().Seal([]byte("provider-fixture"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert("INSERT INTO commerce.payment_grants(provider,mode,generation,source,merchant,sealed) VALUES('stripe','test',1,'native','merchant',$1)", paymentBox)
+	insert("INSERT INTO commerce.payment_grants(provider,mode,generation,source,merchant,ended) VALUES('paypal','test',2,'native','merchant','owner_revoked')")
+	insert("INSERT INTO notification_settings(sealed_config) VALUES($1)", seal("smtp-fixture"))
+	keyID := fmt.Sprintf("%x", old.Public().KeyID())
+	// The copy-in-progress S3 target carries credentials while the active library uses the local directory.
+	insert(`INSERT INTO media_storage_settings(revision,backend,endpoint,region,bucket,public_base_url,path_style,sealed_credentials,sealing_key_id,state)
+ VALUES(gen_random_uuid(),'s3','https://s3.example','auto','media','https://cdn.example',true,$1,$2,'copying')`, seal(`["access","secret"]`), keyID)
+	insert("INSERT INTO klaviyo_settings(sealed_api_key,sealing_key_id,enabled,verified_at) VALUES($1,$2,true,now())", seal("test-klaviyo"), keyID)
+	insert(`INSERT INTO shipping_provider_connections VALUES('shippo',$1,$2,now(),'{"mode":"test"}')`, seal(`{"provider":"shippo","mode":"test","key":"test-shippo"}`), keyID)
+	insert("INSERT INTO commerce.migrator_receipts(source_kind,source_id,target_type,target_id,content_digest) VALUES('woo','sample:1','order',1,sha256('sample'))")
+	insert("INSERT INTO notification_deliveries(event_id,template,state) VALUES(gen_random_uuid(),'notice','pending')")
+	raw := []byte("library file")
+	hash := sha256.Sum256(raw)
+	media := fmt.Sprintf("media/%s/%x/file.pdf", oldID, hash)
+	insert("INSERT INTO commerce.media_files(id,filename,storage_key,mime_type,size_bytes,sha256) VALUES(81,'file.pdf',$1,'application/pdf',$2,$3)", media, len(raw), hash[:])
+	root := t.TempDir()
+	t.Setenv("ASSETS_DIR", root)
+	file := filepath.Join(root, media)
+	if err = os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(file, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("SEALING_KEY", old.Encode())
+	t.Setenv("POSTGRES_DSN", src.Config().ConnString())
+	t.Setenv("MERQA_STORE_ID", oldID.String())
+	path := filepath.Join(t.TempDir(), "store.zip")
+	if err = runStore(ctx, []string{"export", "--out", path, "--job", "job-42", "--slug", "demo"}); err != nil {
+		t.Fatal(err)
+	}
+	zipBytes, err := exec.CommandContext(ctx, os.Args[0], "store", "export", "--stdout", "--job", "job-42", "--slug", "demo").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(one, zipBytes) {
+		t.Fatal("stdout is not the original ZIP", err)
+	}
+	archive, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileManifest, err := archive.Open("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Format, Shop, Job string
+		Version           int               `json:"format_version"`
+		SHA               map[string]string `json:"sha256"`
+	}
+	err = json.NewDecoder(fileManifest).Decode(&manifest)
+	fileManifest.Close()
+	if err != nil || manifest.Format != "merqa/store-export" || manifest.Version != 1 || manifest.Shop != "demo" || manifest.Job != "job-42" || len(manifest.SHA) == 0 {
+		t.Fatal("wrong manifest", err)
+	}
+	t.Setenv("SEALING_KEY", next.Encode())
+	t.Setenv("PAYMENTS_SEALING_KEY", nextPayment.Encode())
+	t.Setenv("POSTGRES_DSN", dst.Config().ConnString())
+	t.Setenv("MERQA_STORE_ID", destID.String())
+	t.Setenv("ASSETS_DIR", t.TempDir())
+	if _, err = dst.Exec(ctx, "INSERT INTO public.store_identity(store_id) VALUES($1)", destID); err != nil {
+		t.Fatal(err)
+	}
+	oldFile := filepath.Join(t.TempDir(), "previous")
+	if err = os.WriteFile(oldFile, []byte(old.Encode()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	oldPaymentFile := filepath.Join(t.TempDir(), "previous-payment")
+	if err = os.WriteFile(oldPaymentFile, []byte(payment.Encode()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"restore", "--in", path, "--new-identity", "--previous-sealing-key-file", oldFile, "--previous-payments-sealing-key-file", oldPaymentFile}
+	// The command prints what the restore recorded (regression R2: it printed nothing and the report was
+	// only in public.store_restore_state). A retry of the same archive prints the same record.
+	var printed bytes.Buffer
+	archiveOut = &printed
+	t.Cleanup(func() { archiveOut = os.Stdout })
+	for range 2 {
+		printed.Reset()
+		if err = runStore(ctx, args); err != nil {
+			t.Fatal(err)
+		}
+		var summary struct {
+			Job                     string
+			Source                  uuid.UUID `json:"source_store_id"`
+			Identity                string
+			Quarantined             bool
+			RequiresReauthorization bool   `json:"requires_reauthorization"`
+			DiscardedMail           *int64 `json:"discarded_mail"`
+			DiscardedWebhooks       *int64 `json:"discarded_webhooks"`
+		}
+		if err = json.Unmarshal(printed.Bytes(), &summary); err != nil || strings.Count(printed.String(), "\n") != 1 {
+			t.Fatalf("restore summary %q: %v", printed.String(), err)
+		}
+		if summary.Job != "job-42" || summary.Source != oldID || summary.Identity != "new" || !summary.Quarantined || !summary.RequiresReauthorization ||
+			summary.DiscardedMail == nil || *summary.DiscardedMail != 1 || summary.DiscardedWebhooks == nil || *summary.DiscardedWebhooks != 0 {
+			t.Fatalf("restore summary %s", printed.String())
+		}
+	}
+	whileClosed := printed.String()
+	for _, tc := range []struct{ query, plain string }{
+		{"SELECT sealed_config FROM notification_settings", "smtp-fixture"},
+		{"SELECT sealed_api_key FROM klaviyo_settings", "test-klaviyo"},
+		{"SELECT sealed_credentials FROM media_storage_settings", `["access","secret"]`},
+		{"SELECT sealed_credentials FROM shipping_provider_connections", `{"provider":"shippo","mode":"test","key":"test-shippo"}`},
+	} {
+		var box []byte
+		if err = dst.QueryRow(ctx, tc.query).Scan(&box); err != nil {
+			t.Fatal(err)
+		}
+		p, e := next.Open(box)
+		if e != nil || string(p) != tc.plain {
+			t.Fatal("incorrect rekey", e)
+		}
+	}
+	var ok bool
+	if err = dst.QueryRow(ctx, `SELECT NOT public.store_is_open() AND identity_mode='new' AND report->>'discarded_mail'='1'
+ AND NOT EXISTS(SELECT FROM commerce.payment_grants WHERE ended IS NULL)
+ AND EXISTS(SELECT FROM commerce.payment_grants WHERE ended='owner_revoked')
+ AND EXISTS(SELECT FROM commerce.migrator_receipts WHERE source_id='sample:1') FROM public.store_restore_state`).Scan(&ok); err != nil || !ok {
+		t.Fatalf("restore facts %t %v", ok, err)
+	}
+	role := "p5_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	password := uuid.NewString()
+	execSQL := func(query string) {
+		t.Helper()
+		if _, e := dst.Exec(ctx, query); e != nil {
+			t.Fatal(e)
+		}
+	}
+	execSQL("CREATE ROLE " + role + " LOGIN PASSWORD '" + password + "'")
+	defer func() { execSQL("DROP OWNED BY " + role); execSQL("DROP ROLE " + role) }()
+	execSQL(roletest.Script(t, "../../../../db/roles/payments.sql", "public", role))
+	dsn, err := url.Parse(dst.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dsn.User = url.UserPassword(role, password)
+	q := dsn.Query()
+	q.Del("user")
+	q.Del("password")
+	dsn.RawQuery = q.Encode()
+	t.Setenv("PAYMENTS_DB_ROLE", role)
+	t.Setenv("PAYMENTS_POSTGRES_DSN", dsn.String())
+	for _, command := range [][]string{{"serve", "--role", "worker"}, {"serve", "--role", "web"}, {"payments"}} {
+		guard, cancel := context.WithTimeout(ctx, 5*time.Second)
+		proc := exec.CommandContext(guard, os.Args[0], command...)
+		if command[0] == "payments" {
+			proc.Env = append(os.Environ(), "SEALING_KEY=", "SEALING_KEY_PREVIOUS=", "ADMIN_PAYMENTS_SIGNING_SEED=", "STOREFRONT_PAYMENTS_SIGNING_SEED=")
+		}
+		output, err := proc.CombinedOutput()
+		cancel()
+		if err == nil || !bytes.Contains(output, []byte("store is quarantined")) {
+			t.Fatalf("%v bypassed the restore fence: %v %s", command, err, output)
+		}
+	}
+	var staged string
+	if err = dst.QueryRow(ctx, "SELECT report->>'objects' FROM public.store_restore_state").Scan(&staged); err != nil {
+		t.Fatal(err)
+	}
+	bodyFile := filepath.Join(staged, "library", "0")
+	if err = os.Rename(bodyFile, bodyFile+".unavailable"); err != nil {
+		t.Fatal(err)
+	}
+	if err = runStore(ctx, []string{"open"}); err == nil {
+		t.Fatal("opened with unavailable restored media")
+	}
+	if err = dst.QueryRow(ctx, "SELECT public.store_is_open()").Scan(&ok); err != nil || ok {
+		t.Fatal("failed media check released quarantine", err)
+	}
+	if err = os.Rename(bodyFile+".unavailable", bodyFile); err != nil {
+		t.Fatal(err)
+	}
+	if err = runStore(ctx, []string{"open"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = dst.QueryRow(ctx, "SELECT public.store_is_open()").Scan(&ok); err != nil || !ok {
+		t.Fatal("closed after open", err)
+	}
+	// Observation O-6: the line reports the store's state now. After store open a repeated restore
+	// prints the same record with quarantined false, and still changes nothing.
+	printed.Reset()
+	if err = runStore(ctx, args); err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Replace(whileClosed, `"quarantined":true`, `"quarantined":false`, 1); printed.String() != want || want == whileClosed {
+		t.Fatalf("restore summary after open %q, want %q", printed.String(), want)
+	}
+	if err = dst.QueryRow(ctx, "SELECT public.store_is_open()").Scan(&ok); err != nil || !ok {
+		t.Fatal("a repeated restore closed the store", err)
+	}
+	copied, err := os.ReadFile(filepath.Join(os.Getenv("ASSETS_DIR"), strings.Replace(media, oldID.String(), destID.String(), 1)))
+	if err != nil || !bytes.Equal(copied, raw) {
+		t.Fatal("restored object", err)
+	}
+}

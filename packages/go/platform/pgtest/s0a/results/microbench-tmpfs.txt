@@ -1,0 +1,17 @@
+    clone_test.go:149: template: 22.3 MB, 1792 relations
+    clone_test.go:200: wal_log   x1   create mean   38.4ms  p50   37.8ms  p95   60.1ms  max   60.1ms | drop mean   10.9ms  p50    9.6ms  p95   21.2ms  max   21.2ms |  20.3 clone+drop/s
+    clone_test.go:200: wal_log   x4   create mean  100.7ms  p50   97.9ms  p95  145.3ms  max  150.5ms | drop mean   26.3ms  p50   26.5ms  p95   42.2ms  max   45.2ms |  31.4 clone+drop/s
+    clone_test.go:200: wal_log   x8   create mean  139.7ms  p50  129.2ms  p95  223.2ms  max  319.6ms | drop mean  123.7ms  p50  119.1ms  p95  209.9ms  max  293.4ms |  30.3 clone+drop/s
+    clone_test.go:200: wal_log   x12  create mean  203.9ms  p50  159.0ms  p95  488.6ms  max  636.2ms | drop mean  253.2ms  p50  211.7ms  p95  557.0ms  max  691.0ms |  26.1 clone+drop/s
+    clone_test.go:200: wal_log   x16  create mean  303.2ms  p50  292.2ms  p95  524.7ms  max  602.7ms | drop mean  358.1ms  p50  347.5ms  p95  560.7ms  max  727.7ms |  24.1 clone+drop/s
+    clone_test.go:200: wal_log   x24  create mean  515.7ms  p50  493.3ms  p95  904.9ms  max 1067.8ms | drop mean  672.9ms  p50  660.0ms  p95 1070.6ms  max 1307.1ms |  20.1 clone+drop/s
+    clone_test.go:200: file_copy x1   create mean   23.7ms  p50   23.7ms  p95   29.9ms  max   29.9ms | drop mean    9.1ms  p50    8.6ms  p95   11.4ms  max   11.4ms |  30.5 clone+drop/s
+    clone_test.go:200: file_copy x4   create mean   26.6ms  p50   26.2ms  p95   35.6ms  max   37.3ms | drop mean   13.1ms  p50   12.7ms  p95   19.7ms  max   31.5ms |  98.0 clone+drop/s
+    clone_test.go:200: file_copy x8   create mean   47.0ms  p50   46.8ms  p95   62.1ms  max   73.5ms | drop mean   33.4ms  p50   34.0ms  p95   44.6ms  max   47.4ms |  97.0 clone+drop/s
+    clone_test.go:200: file_copy x12  create mean   67.7ms  p50   67.9ms  p95   85.8ms  max  106.3ms | drop mean   55.7ms  p50   55.8ms  p95   71.4ms  max   80.0ms |  95.0 clone+drop/s
+    clone_test.go:200: file_copy x16  create mean  125.1ms  p50  121.3ms  p95  187.3ms  max  212.9ms | drop mean  106.5ms  p50  101.0ms  p95  161.0ms  max  184.3ms |  67.8 clone+drop/s
+    clone_test.go:200: file_copy x24  create mean  230.1ms  p50  219.6ms  p95  351.4ms  max  597.8ms | drop mean  215.3ms  p50  199.5ms  p95  330.7ms  max  510.9ms |  52.8 clone+drop/s
+    clone_test.go:228: clone + connect + first query + drop: mean  208.1ms  p50  202.7ms  p95  354.7ms  max  354.7ms
+    clone_test.go:253: today: Store insert+delete (empty store): mean   12.3ms  p50    3.2ms  p95  146.4ms  max  146.4ms
+    clone_test.go:254: today: IsolatedPool (warm slot, incl. release): mean  250.9ms  p50  225.6ms  p95  484.9ms  max  484.9ms
+    clone_test.go:255: today: PristinePool (replay migrations, incl. drop): mean  972.7ms  p50  738.7ms  p95 1447.9ms  max 1447.9ms

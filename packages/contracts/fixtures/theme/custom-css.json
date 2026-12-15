@@ -1,0 +1,298 @@
+{
+  "_comment": "Shared by the renderer and theme editor. Both checks must agree on every case (architecture §4.1).",
+  "cases": [
+    {
+      "name": "plain rule",
+      "scope": "section",
+      "css": "h2 { color: red; }",
+      "error": ""
+    },
+    {
+      "name": "several rules and a media query",
+      "scope": "section",
+      "css": "h2{color:red}\n@media (max-width: 600px) { h2 { font-size: 1rem } }",
+      "error": ""
+    },
+    {
+      "name": "container, layer and supports",
+      "scope": "section",
+      "css": "@container (min-width: 30em) { .a { gap: 1rem } } @layer x { p { margin: 0 } } @supports (display: grid) { .g { display: grid } }",
+      "error": ""
+    },
+    {
+      "name": "range media query",
+      "scope": "section",
+      "css": "@media (width < 600px) { h2 { font-size: 1rem } }",
+      "error": ""
+    },
+    {
+      "name": "less-than in a string",
+      "scope": "section",
+      "css": ".a::after{content:\"a < b\"}",
+      "error": ""
+    },
+    {
+      "name": "nesting selector and pseudo classes",
+      "scope": "section",
+      "css": "& { padding: 0 } .x:hover { opacity: .5 } a[href^='/'] { color: blue }",
+      "error": ""
+    },
+    {
+      "name": "data url unquoted",
+      "scope": "section",
+      "css": ".a{background:url(data:image/png;base64,AAAA)}",
+      "error": ""
+    },
+    {
+      "name": "data url quoted",
+      "scope": "section",
+      "css": ".a{background:url(\"data:image/svg+xml,%3Csvg%3E\")}",
+      "error": ""
+    },
+    {
+      "name": "comment",
+      "scope": "section",
+      "css": "/* note */ h2{color:red}",
+      "error": ""
+    },
+    {
+      "name": "brace inside a string",
+      "scope": "section",
+      "css": ".a::after{content:\"}\"}",
+      "error": ""
+    },
+    {
+      "name": "escaped brace is not a brace",
+      "scope": "section",
+      "css": ".a\\{b{color:red}",
+      "error": ""
+    },
+    {
+      "name": "local font name is not a url",
+      "scope": "theme",
+      "css": "@font-face{font-family:X;src:local(\"Inter\")}",
+      "error": ""
+    },
+    {
+      "name": "closing style tag",
+      "scope": "section",
+      "css": "h2{color:red}</style><script>alert(1)</script>",
+      "error": "html"
+    },
+    {
+      "name": "closing style tag in a string",
+      "scope": "section",
+      "css": ".a::after{content:\"</style>\"}",
+      "error": "html"
+    },
+    {
+      "name": "closing style tag in a comment",
+      "scope": "theme",
+      "css": "/* </style> */",
+      "error": "html"
+    },
+    {
+      "name": "brace breakout",
+      "scope": "section",
+      "css": "} body { display:none } x {",
+      "error": "unbalanced"
+    },
+    {
+      "name": "missing closing brace",
+      "scope": "section",
+      "css": "h2 { color: red;",
+      "error": "unbalanced"
+    },
+    {
+      "name": "mismatched brackets",
+      "scope": "section",
+      "css": "h2 ( }",
+      "error": "unbalanced"
+    },
+    {
+      "name": "unclosed function",
+      "scope": "section",
+      "css": ".a{width:calc(1px + 2px}",
+      "error": "unbalanced"
+    },
+    {
+      "name": "import",
+      "scope": "section",
+      "css": "@import url(\"data:text/css,x\");",
+      "error": "forbidden_at_rule"
+    },
+    {
+      "name": "import in theme css",
+      "scope": "theme",
+      "css": "@import \"x.css\";",
+      "error": "forbidden_at_rule"
+    },
+    {
+      "name": "escaped import",
+      "scope": "theme",
+      "css": "@\\69mport \"x.css\";",
+      "error": "forbidden_at_rule"
+    },
+    {
+      "name": "charset",
+      "scope": "theme",
+      "css": "@charset \"utf-8\";",
+      "error": "forbidden_at_rule"
+    },
+    {
+      "name": "namespace",
+      "scope": "theme",
+      "css": "@namespace svg url(data:x);",
+      "error": "forbidden_at_rule"
+    },
+    {
+      "name": "keyframes in a section",
+      "scope": "section",
+      "css": "@keyframes spin { to { rotate: 1turn } }",
+      "error": "at_rule_not_allowed"
+    },
+    {
+      "name": "font-face in a section",
+      "scope": "section",
+      "css": "@font-face { font-family: X; src: url(data:font/woff2;base64,AA) }",
+      "error": "at_rule_not_allowed"
+    },
+    {
+      "name": "vendor keyframes in a section",
+      "scope": "section",
+      "css": "@-webkit-keyframes spin { to { opacity: 0 } }",
+      "error": "at_rule_not_allowed"
+    },
+    {
+      "name": "keyframes in theme css",
+      "scope": "theme",
+      "css": "@keyframes spin { to { rotate: 1turn } } .s { animation: spin 1s }",
+      "error": ""
+    },
+    {
+      "name": "font-face with a data url in theme css",
+      "scope": "theme",
+      "css": "@font-face { font-family: X; src: url(data:font/woff2;base64,AA) format('woff2') }",
+      "error": ""
+    },
+    {
+      "name": "external url",
+      "scope": "section",
+      "css": ".a{background:url(https://evil.example/x.png)}",
+      "error": "url_not_allowed"
+    },
+    {
+      "name": "external quoted url",
+      "scope": "section",
+      "css": ".a{background:url('https://evil.example/x')}",
+      "error": "url_not_allowed"
+    },
+    {
+      "name": "escaped url function",
+      "scope": "section",
+      "css": ".a{background:u\\72l(https://evil.example/x)}",
+      "error": "url_not_allowed"
+    },
+    {
+      "name": "uppercase url function",
+      "scope": "section",
+      "css": ".a{background:URL(https://evil.example/x)}",
+      "error": "url_not_allowed"
+    },
+    {
+      "name": "image-set string",
+      "scope": "section",
+      "css": ".a{background:image-set(\"https://evil.example/a.png\" 1x)}",
+      "error": "url_not_allowed"
+    },
+    {
+      "name": "webkit image-set url",
+      "scope": "section",
+      "css": ".a{background:-webkit-image-set(url(https://evil.example/a.png) 1x)}",
+      "error": "url_not_allowed"
+    },
+    {
+      "name": "src function",
+      "scope": "section",
+      "css": ".a{background:src(\"https://evil.example/a\")}",
+      "error": "url_not_allowed"
+    },
+    {
+      "name": "relative url",
+      "scope": "section",
+      "css": ".a{background:url(a.png)}",
+      "error": "url_not_allowed"
+    },
+    {
+      "name": "font-face with an external url in theme css",
+      "scope": "theme",
+      "css": "@font-face { font-family: X; src: url(https://fonts.example/x.woff2) }",
+      "error": "url_not_allowed"
+    },
+    {
+      "name": "url with a space",
+      "scope": "section",
+      "css": ".a{background:url(a b)}",
+      "error": "bad_url"
+    },
+    {
+      "name": "unterminated string",
+      "scope": "section",
+      "css": ".a::after{content:\"abc}",
+      "error": "bad_string"
+    },
+    {
+      "name": "newline in a string",
+      "scope": "section",
+      "css": ".a::after{content:\"a\nb\"}",
+      "error": "bad_string"
+    },
+    {
+      "name": "unterminated comment",
+      "scope": "section",
+      "css": "h2{color:red} /* x",
+      "error": "unterminated_comment"
+    },
+    {
+      "name": "section at its limit",
+      "scope": "section",
+      "css": "a",
+      "repeat": 500,
+      "error": ""
+    },
+    {
+      "name": "section over its limit",
+      "scope": "section",
+      "css": "a",
+      "repeat": 501,
+      "error": "too_long"
+    },
+    {
+      "name": "theme at its limit",
+      "scope": "theme",
+      "css": "a",
+      "repeat": 1500,
+      "error": ""
+    },
+    {
+      "name": "theme over its limit",
+      "scope": "theme",
+      "css": "a",
+      "repeat": 1501,
+      "error": "too_long"
+    },
+    {
+      "name": "limits count characters, not bytes",
+      "scope": "section",
+      "css": "é",
+      "repeat": 500,
+      "error": ""
+    },
+    {
+      "name": "uppercase closing style tag",
+      "scope": "theme",
+      "css": "a{}</STYLE >",
+      "error": "html"
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+<section class="search-page" data-scheme="{{ section.settings.color_scheme | escape }}" data-catalog="{{ section.id }}">
+  <header class="search-hero">
+    <div class="shell stack items-center text-center" data-width="{{ section.settings.section_width | escape }}" style="--stack-gap: 1.5rem">
+      <h1 class="t-h2">{%- if search.performed -%}{%- if search.results_count > 0 -%}{{ 'search.results' | t: count: search.results_count, terms: search.terms | escape }}{%- else -%}{{ 'search.no_results_title' | t }}{%- endif -%}{%- else -%}{{ 'search.title' | t }}{%- endif -%}</h1>
+      <form class="search-hero__form" action="{{ routes.search_url }}" method="get" role="search" data-predictive-search data-rich-results data-from="{{ 'products.from' | t | escape }}" data-prior-price="{{ 'products.lowest_prior_price' | t | escape }}" data-currency="{{ localization.market.currency | default: shop.currency }}" data-currency-decimals="{{ shop.currency_decimals | default: 2 }}" data-label-no-results="{{ 'search.suggestions_empty' | t | escape }}" data-label-error="{{ 'search.suggestions_error' | t | escape }}">
+        <div class="search-hero__bar">
+          <label class="visually-hidden" for="search-{{ section.id }}">{{ 'search.label' | t }}</label>
+          <input class="search-panel__input" id="search-{{ section.id }}" type="search" name="q" data-search-input autocomplete="off" aria-autocomplete="list" aria-controls="suggestions-{{ section.id }}" value="{{ search.terms | escape }}" maxlength="100" placeholder="{{ 'search.placeholder' | t }}"{% unless search.performed %} autofocus{% endunless %}>
+          {% render 'catalog-selected-inputs', filters: search.filters %}
+          <button class="icon-btn" type="submit" aria-label="{{ 'search.submit' | t | escape }}">{% render 'icon', name: 'search' %}</button>
+        </div>
+        <ul id="suggestions-{{ section.id }}" class="search-results search-hero__suggestions" data-search-suggestions hidden></ul>
+        <p class="t-small t-muted" data-search-status role="status"></p>
+      </form>
+    </div>
+  </header>
+  <div class="shell section-tight" data-width="{{ section.settings.section_width | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+    {%- if search.performed -%}
+      {%- assign has_filters = false -%}
+      {%- if search.filters_available and search.filters.size > 0 -%}{%- assign has_filters = true -%}{%- endif -%}
+      {%- assign active_filter_count = 0 -%}
+      {%- if has_filters -%}
+        {%- for filter in search.filters -%}
+          {%- if filter.type == 'number' or filter.type == 'price' -%}
+            {%- if filter.selected_min != blank or filter.selected_max != blank -%}{%- assign active_filter_count = active_filter_count | plus: 1 -%}{%- endif -%}
+          {%- else -%}
+            {%- for v in filter.values -%}{%- if v.active -%}{%- assign active_filter_count = active_filter_count | plus: 1 -%}{%- endif -%}{%- endfor -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {%- if search.results_count == 0 and active_filter_count == 0 -%}
+        {%- comment -%}Nothing matched and no filter narrowed it: the heading says so once (the query stays in the field),
+          then one action; no empty toolbar or facets.{%- endcomment -%}
+        <div class="stack items-center text-center" style="--stack-gap: 1.25rem">
+          <a class="btn btn-secondary" href="{{ routes.all_products_url }}">{{ 'sections.header.shop_all' | t }}</a>
+        </div>
+      {%- else -%}
+        {% if search.performed %}<span hidden data-discovery-query="{{ search.terms | escape }}"></span>{% endif %}
+        <div class="catalog-bar" data-catalog-part="bar">
+          <div class="catalog-bar__start">
+            {%- if has_filters -%}
+              <span class="catalog-bar__heading hidden lg:inline-flex">
+                {% render 'icon', name: 'filter', class: 'icon-sm' %}
+                <span>{{ 'collections.filters' | t }}</span>
+                {%- if active_filter_count > 0 -%}<span class="facet-badge">{{ active_filter_count }}</span>{%- endif -%}
+              </span>
+              <button type="button" class="catalog-filter-trigger lg:hidden" data-dialog-open="filters-{{ section.id }}" aria-haspopup="dialog" aria-expanded="false">
+                {% render 'icon', name: 'filter', class: 'icon-sm' %}
+                <span>{{ 'collections.filters' | t }}</span>
+                {%- if active_filter_count > 0 -%}<span class="facet-badge">{{ active_filter_count }}</span>{%- endif -%}
+              </button>
+            {%- else -%}
+              <p class="catalog-bar__heading" data-catalog-count>{% if search.results_count > 0 %}{{ 'collections.product_count' | t: count: search.results_count }}{% else %}{{ 'search.no_results' | t: terms: search.terms | escape }}{% endif %}</p>
+            {%- endif -%}
+          </div>
+          <div class="catalog-bar__end">
+            {%- if has_filters -%}<p class="catalog-bar__count tabular-nums" data-catalog-count>{% if search.results_count > 0 %}{{ 'collections.product_count' | t: count: search.results_count }}{% else %}{{ 'search.no_results' | t: terms: search.terms | escape }}{% endif %}</p>{%- endif -%}
+            {% if search.results_count > 0 %}{% render 'catalog-sort', catalog: search, terms: search.terms, id: section.id %}{% endif %}
+          </div>
+        </div>
+        <div class="catalog" data-filters="{% if has_filters %}sidebar{% else %}drawer{% endif %}">
+          {%- if has_filters -%}
+            <aside class="catalog-aside hidden lg:block" aria-label="{{ 'collections.filters' | t }}" data-catalog-part="facets-side">
+              {% render 'catalog-filters', catalog: search, terms: search.terms, prefix: 'side', show_search: false %}
+            </aside>
+          {%- endif -%}
+          <div class="min-w-0" data-catalog-part="results">
+            {%- capture active_chips -%}{% render 'catalog-chips', catalog: search %}{%- endcapture -%}
+            {%- if active_chips != blank -%}<div class="stack mb-6" style="--stack-gap: 0.75rem">{{ active_chips }}</div>{%- endif -%}
+            {%- if search.results.size > 0 -%}
+              <ul class="grid-auto" role="list" style="--cols: {{ section.settings.columns | escape }}; --cols-tablet: {{ section.settings.columns | at_most: 3 }}">
+                {%- for item in search.results -%}
+                  <li>{% content_for 'block', type: '_product-card', id: 'product-card', closest.product: item %}</li>
+                {%- endfor -%}
+              </ul>
+              {% render 'pagination', pagination: collection.pagination %}
+            {%- endif -%}
+          </div>
+        </div>
+        <p class="visually-hidden" data-catalog-status role="status"></p>
+        {%- if has_filters -%}
+          <dialog class="drawer" data-side="start" id="filters-{{ section.id }}" aria-label="{{ 'collections.filters' | t }}">
+            <div class="dialog-head"><span class="dialog-title">{{ 'collections.filters' | t }}</span><button type="button" class="icon-btn" data-dialog-close aria-label="{{ 'general.close' | t }}">{% render 'icon', name: 'close' %}</button></div>
+            <div class="dialog-body" data-catalog-part="facets-drawer">{% render 'catalog-filters', catalog: search, terms: search.terms, prefix: 'drawer', show_search: false %}</div>
+          </dialog>
+        {%- endif -%}
+      {%- endif -%}
+    {%- else -%}
+      <p class="t-muted">{{ 'search.prompt' | t }}</p>
+    {%- endif -%}
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.search_results",
+  "class": "section-main-search",
+  "enabled_on": { "templates": ["search"] },
+  "settings": [
+    { "type": "range", "id": "columns", "label": "t:labels.columns_on_desktop", "min": 2, "max": 5, "step": 1, "default": 4 },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+  ]
+}
+{% endschema %}

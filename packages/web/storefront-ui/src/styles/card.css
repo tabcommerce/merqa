@@ -1,0 +1,72 @@
+.loom-Card {
+  --pc-card-background: var(--p-color-bg-surface, #ffffff);
+
+  background-color: var(--pc-card-background);
+  overflow: clip;
+  box-shadow: var(--p-shadow-100, 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px 0 rgba(0, 0, 0, 0.04));
+  border-radius: var(--p-border-radius-container, 0.75rem);
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+}
+
+.loom-Card__Content {
+  --loom-card-content-padding-inline: var(--p-space-400, 1rem);
+  --loom-card-content-padding-block: var(--p-space-400, 1rem);
+
+  color: inherit;
+}
+
+.loom-Card__Layout {
+  position: relative;
+  display: grid;
+  gap: var(--p-space-400, 1rem);
+  align-items: start;
+}
+
+.loom-Card__Body {
+  display: grid;
+  min-width: 0;
+  gap: var(--p-space-200, 0.5rem);
+}
+
+.loom-Card__Header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--p-space-300, 0.75rem);
+  min-width: 0;
+}
+
+.loom-Card__Title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-size: var(--p-font-size-heading-medium, 0.8125rem);
+  font-weight: var(--p-font-weight-heading-medium, 600);
+  letter-spacing: -0.005em;
+  line-height: var(--p-font-line-height-heading-medium, 1.25rem);
+}
+
+.loom-Card__Children {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p-space-400, 1rem);
+  min-width: 0;
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-size: var(--p-font-size-325, 0.8125rem);
+  line-height: var(--p-font-line-height-500, 1.25rem);
+}
+
+.loom-Card__Children > :first-child {
+  margin-top: 0;
+}
+
+.loom-Card__Children > :last-child {
+  margin-bottom: 0;
+}
+
+.loom-Card__Content--paddingMedium {
+  padding: var(--loom-card-content-padding-block)
+    var(--loom-card-content-padding-inline);
+}

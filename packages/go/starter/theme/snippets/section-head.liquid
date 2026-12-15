@@ -1,0 +1,16 @@
+{%- comment -%}
+  Heading row for a section: optional eyebrow, heading, text and a link.
+  Pass heading, eyebrow, text (rich text), link_url, link_label, align.
+{%- endcomment -%}
+{%- if heading != blank or text != blank or eyebrow != blank or link_url != blank -%}
+  <div class="section-head"{% if align == 'center' %} data-align="center"{% endif %}>
+    <div class="stack" style="--stack-gap: 0.75rem">
+      {%- if eyebrow != blank -%}<p class="t-eyebrow">{{ eyebrow | escape }}</p>{%- endif -%}
+      {%- if heading != blank -%}<h2 class="t-h2">{{ heading | escape }}</h2>{%- endif -%}
+      {%- if text != blank -%}<div class="rte t-muted">{{ text }}</div>{%- endif -%}
+    </div>
+    {%- if link_url != blank and link_label != blank -%}
+      <a class="link-arrow" href="{{ link_url | escape }}">{{ link_label | escape }}{% render 'icon', name: 'arrow', class: 'icon-sm' %}</a>
+    {%- endif -%}
+  </div>
+{%- endif -%}

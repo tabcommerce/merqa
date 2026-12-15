@@ -1,0 +1,31 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: ../../db/schema.sql
+    queries: internal/persistence/postgres/queries
+    gen:
+      go:
+        package: sqlc
+        out: internal/persistence/postgres/sqlc
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: pg_catalog.timestamptz
+            go_type: time.Time
+  - engine: postgresql
+    schema: ../../db/schema.sql
+    queries: ../../packages/go/domain/storefront/discovery/queries.sql
+    gen:
+      go:
+        package: discovery
+        out: ../../packages/go/domain/storefront/discovery
+        omit_unused_structs: true
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: pg_catalog.timestamptz
+            go_type: time.Time

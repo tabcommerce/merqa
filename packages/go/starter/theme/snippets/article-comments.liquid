@@ -1,0 +1,20 @@
+{%- comment -%}
+  Native article comments (storefront-forms.md "Article comments"): forms.js
+  lists approved comments and submits new ones for moderation. The form shows
+  only while comments are open; preview never submits.
+{%- endcomment -%}
+<section class="stack" style="--stack-gap: 1.5rem" data-comments="{{ article.id }}" aria-labelledby="comments-{{ article.id }}" data-label-loading="{{ 'comments.loading' | t | escape }}" data-label-empty="{{ 'comments.empty' | t | escape }}" data-label-error="{{ 'comments.error' | t | escape }}" data-label-count="{{ 'comments.count' | t | escape }}" data-label-more="{{ 'comments.more' | t | escape }}">
+  <h2 class="t-h3" id="comments-{{ article.id }}">{{ 'comments.title' | t }}</h2>
+  <p class="t-muted" data-comments-status role="status">{{ 'comments.loading' | t }}</p>
+  <ol class="reviews" data-comments-list role="list"></ol>
+  <button type="button" class="btn btn-secondary btn-sm self-start" data-comments-more hidden>{{ 'comments.more' | t }}</button>
+  <form class="stack panel" style="--stack-gap: 1rem" action="/api/storefront/v1/forms/comment" method="post" data-native-form="comment" data-article-id="{{ article.id }}" data-comments-form hidden data-label-sending="{{ 'forms.sending' | t | escape }}" data-label-success="{{ 'comments.success' | t | escape }}" data-label-error="{{ 'forms.error' | t | escape }}" data-label-unknown="{{ 'forms.unknown' | t | escape }}" data-label-preview="{{ 'forms.preview' | t | escape }}" novalidate>
+    <h3 class="t-h4">{{ 'comments.leave' | t }}</h3>
+    <div class="grid-auto" style="--cols: 2; --cols-tablet: 2; --cols-mobile: 1; --grid-gap: 1rem; --grid-gap-lg: 1rem">
+      <div class="field"><label class="label" for="comment-name-{{ article.id }}">{{ 'forms.name' | t }}</label><input class="input" id="comment-name-{{ article.id }}" name="name" autocomplete="name" required maxlength="100"></div>
+      <div class="field"><label class="label" for="comment-email-{{ article.id }}">{{ 'forms.email' | t }}</label><input class="input" id="comment-email-{{ article.id }}" type="email" name="email" autocomplete="email" required maxlength="254"><span class="hint">{{ 'comments.email_hint' | t }}</span></div>
+    </div>
+    <div class="field"><label class="label" for="comment-text-{{ article.id }}">{{ 'comments.comment' | t }}</label><textarea class="textarea" id="comment-text-{{ article.id }}" name="text" required maxlength="5000"></textarea></div>
+    <div class="cluster justify-between"><p class="form-status" data-form-status role="status"></p><button class="btn" type="submit">{{ 'comments.submit' | t }}</button></div>
+  </form>
+</section>

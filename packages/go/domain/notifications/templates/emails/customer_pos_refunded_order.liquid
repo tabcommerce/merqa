@@ -1,0 +1,15 @@
+<!-- subject -->
+Your refund from {{ shop.name }}
+<!-- preheader -->
+We've refunded {{ refund.amount_formatted | escape }} for receipt #{{ order.number | escape }}.
+<!-- meta -->
+Receipt #{{ order.number | escape }}
+<!-- content -->
+{% assign heading = 'Your refund receipt' %}
+{% capture intro -%}
+  Hi {{ customer.first_name | default: 'there' | escape }}, we've refunded
+  <strong style="color:#18181b;font-weight:600;">{{ refund.amount_formatted | escape }}</strong>
+  for your in-store purchase.
+{%- endcapture %}
+<!-- part:hero -->
+<!-- part:order_summary -->

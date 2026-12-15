@@ -1,0 +1,47 @@
+{%- comment -%}
+  "Sort by" for a collection or search (catalog). A GET form carrying current
+  search and filters using a custom <details class="locale-menu sort-menu">
+  popover so every browser renders a single crisp chevron and a clean
+  Shopify-aligned menu with active checkmark. Clicking any option submits the
+  form; catalog.js intercepts submit (passing event.submitter) to swap results
+  live in place, while plain GET keeps working without JavaScript.
+{%- endcomment -%}
+{%- if catalog.sort_options.size > 0 -%}
+  {%- assign current_sort_label = '' -%}
+  {%- for option in catalog.sort_options -%}
+    {%- if option.value == catalog.sort_by -%}
+      {%- assign sort_key = option.value | replace: '-', '_' | prepend: 'collections.sort.' -%}
+      {%- assign current_sort_label = sort_key | t -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- if current_sort_label == '' -%}
+    {%- assign first_key = catalog.sort_options.first.value | replace: '-', '_' | prepend: 'collections.sort.' -%}
+    {%- assign current_sort_label = first_key | t -%}
+  {%- endif -%}
+  <form class="toolbar-sort" action="{{ catalog.url | escape }}" method="get" data-catalog-form>
+    {%- if terms != blank -%}<input type="hidden" name="q" value="{{ terms | escape }}">{%- endif -%}
+    {%- for filter in catalog.filters -%}
+      {%- for value in filter.values -%}
+        {%- if value.active -%}<input type="hidden" name="{{ filter.param_name | escape }}" value="{{ value.value | escape }}">{%- endif -%}
+      {%- endfor -%}
+      {%- if filter.selected_min != blank -%}<input type="hidden" name="{{ filter.min_name | escape }}" value="{{ filter.selected_min | escape }}">{%- endif -%}
+      {%- if filter.selected_max != blank -%}<input type="hidden" name="{{ filter.max_name | escape }}" value="{{ filter.selected_max | escape }}">{%- endif -%}
+    {%- endfor -%}
+    <span class="toolbar-sort__label" id="sort-label-{{ id }}">{{ 'collections.sort_by' | t }}</span>
+    <details class="locale-menu sort-menu">
+      <summary class="sort-trigger" aria-labelledby="sort-label-{{ id }} sort-current-{{ id }}">
+        <span id="sort-current-{{ id }}">{{ current_sort_label | escape }}</span>
+        {% render 'icon', name: 'chevron-down', class: 'icon-sm' %}
+      </summary>
+      <div class="dropdown sort-dropdown" role="menu">
+        {%- for option in catalog.sort_options -%}
+          {%- assign sort_key = option.value | replace: '-', '_' | prepend: 'collections.sort.' -%}
+          <button type="submit" name="sort_by" value="{{ option.value | escape }}" class="sort-option" role="menuitemradio" aria-checked="{% if option.value == catalog.sort_by %}true{% else %}false{% endif %}">
+            <span>{{ sort_key | t }}</span>
+            {%- if option.value == catalog.sort_by -%}{% render 'icon', name: 'check', class: 'icon-sm' %}{%- endif -%}
+          </button>
+        {%- endfor -%}
+      </div>
+    </details>
+  </form>
+{%- endif -%}

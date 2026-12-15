@@ -1,0 +1,103 @@
+# Order editing, payment collection, returns, exchanges, refunds and cancellation
+
+Orders, their lines, returns, refunds and fulfillments are native master data in the engine's PostgreSQL. An operation here never treats a status change as a payment, a refund or a stock receipt: money facts belong to the ledger ([commerce-v2-ledger.md](commerce-v2-ledger.md)) and stock moves along the order's fulfillment plan ([inventory-operations.md](inventory-operations.md)). Baseline rules: [README.md](README.md) "Standalone baseline".
+
+## Durable writes and uncertain outcomes
+
+Every write requires `orders.write`, the order's current `expected_version` and a UUID intent `key` bound to the store, the order, the action and the canonical body.
+
+- The operation record, its receipt and its effects commit in one PostgreSQL transaction. A completed replay returns the existing receipt without repeating effects, even after later edits. A changed intent under an existing key is refused.
+- A write that only touches the engine's own tables is therefore atomic: it is applied or it is not.
+- A write that also calls a payment provider or sends mail follows the ledger discipline: claim the intent, do the I/O outside the transaction, commit the result. If the outcome of that I/O is unknown, the operation stays `unknown`. Rechecking the same intent resolves it against the provider or the recorded receipt and never reruns a claimed write blindly.
+- A separate, explicit acknowledgement under the current version closes an uncertain operation as reviewed, preserving its original unknown outcome and the merchant's review note. That does not claim the original intent succeeded. The UI pins the original input and key while the outcome is unknown and requires an authoritative reload before a fresh write.
+- An unfinished operation blocks new conflicting writes on the same order.
+
+## Order edits
+
+`GET /api/v1/orders/{order_id}/operations` reads the current order version, edit eligibility, line quantities, the outstanding payment link, operational returns and exchange links.
+
+`PUT …/lines` takes `expected_version`, a UUID intent and bounded explicit line edits.
+
+- Existing lines keep their identity and unit values. New product or variant quantities are priced and taxed by the engine's pricing at the time of the edit.
+- No supplied total, transaction reference, paid flag or stock value is accepted. Totals are recalculated by the engine and stock follows the plan.
+- A quantity raised beyond available stock is refused with nothing written; lowering never refuses. This is the one stock rule every order-line writer follows ([inventory-operations.md](inventory-operations.md) "Order edits and the one stock rule").
+- In-place edits are allowed for unpaid `pending` or `on_hold` orders in the store currency with no refunds, no fulfillments and no pending payment operation. Drafts continue through the draft workflow. Settled or fulfilled orders use explicit returns and replacement orders, which preserve the original financial records.
+- Changing an order never marks it paid. A collectible pending or failed order exposes its payment link for **Copy checkout link**; displaying or copying it sends no email and charges nothing.
+
+Manual order create and draft save accept `order.shipping_lines`: at most 20 entries with `method_title`, a non-negative decimal string `amount` (excluding tax) and an optional decimal string `tax` (an absolute amount). Omitting the list keeps a draft's charges on a draft edit, with their tax while the store taxes the order by the same address; when the save changes that address, the kept charges are taxed again for the new one as charges sent without a tax, a tax stated earlier included. An empty list clears them. A draft read returns the saved shipping.
+
+## Collecting payment
+
+A manual draft is a `draft` order created in the Admin. The draft editor offers **Send invoice**, **Collect payment › Mark as paid**, and with **Payment due later**, **Create order** (a `pending` order). Unpaid orders offer the same in their Payment card, plus **Copy checkout link**.
+
+`POST …/mark-paid` and `POST …/invoice` take `key` and `expected_version`. No amount, transaction id, status or paid flag is accepted: the order's own total is what is recorded.
+
+- **Mark as paid** is allowed for a manual draft, or an unpaid `pending`, `on_hold` or `failed` order, with no provider payment or refund awaiting confirmation. A draft is first promoted to `pending` under a stock reservation; when its quantities exceed available stock it stays a draft and the operation fails. Any other order is marked paid only when the stock it still needs (tracked, non-backorder lines minus what it already deducted) is free of other orders' holds; otherwise the operation fails naming the product and the available quantity, and nothing changes. Marking paid records a manual payment in the ledger for the full total, deducts stock once and moves the order on. Nothing is charged. Only the full total can be marked; there is no partial-payment state.
+- **Send invoice** is allowed for a manual draft or a `pending` / `failed` order that needs payment. A draft is promoted to `pending` the same way. The engine then queues the `customer_invoice` email with the payment link. The body takes `to` (one address, required), `bcc` (at most five, each the store's sender address or the acting staff member's email; anything else is 422) and `custom_message` (optional plain text, at most 5000 characters, shown above the order summary). Without a verified mail provider it is 409 `email_provider_required` and nothing is queued. The order's billing email is not changed.
+- `POST …/invoice/preview` (`to`, `custom_message`) renders the email from the order's current context and sends nothing. `GET /api/v1/orders/email-sender` answers `{ready, from, staff_email}`.
+- The operations snapshot carries `can_mark_paid`, `can_send_invoice` and `invoice_email` (the default To; an order without a billing email can still be invoiced to an address the merchant types), so the Admin offers only what the server will accept.
+
+### Merchant-shared checkout links
+
+The payment link of an Admin-created order, or of an exchange replacement, is a capability: on the storefront pay page the order key alone opens checkout while the order needs payment, without sign-in or the email check, and its order-received page opens by key within the email-verification grace period (10 minutes) after payment. Orders placed through checkout keep the ordinary order-pay rules.
+
+## Order emails in the timeline
+
+- **Record.** When the mail provider accepted a customer email about an order (the `customer_*` order templates, `customer_invoice` included, and resends of them), the engine adds one timeline entry "<email name> sent to <recipient>" holding `template`, `to`, `bcc`, `subject` and the rendered HTML, keyed by the event id so a repeated report writes no second entry. Staff and account emails, and skipped, failed or unknown deliveries, write no entry.
+- **Read.** The order's timeline entries carry `email` (`template`, `to`, `bcc`, `subject`, no HTML). `GET /api/v1/orders/{id}/emails/{note_id}` returns the stored copy; the Admin shows it in a sandboxed frame without scripts.
+- **Resend.** `POST /api/v1/orders/{id}/emails/{note_id}/resend` takes `key` and `recipient`: `customer` (the order's current billing email) or `me` (the acting staff member's account email). It needs a verified provider (409 `email_provider_required`). The stored subject and HTML are queued unchanged under the original template; the same key never queues twice; an entry of another order, or one without a stored email, is 404. An accepted resend writes its own entry.
+
+## Return lifecycle
+
+`POST …/returns` authorizes bounded item quantities under the current version. A return has an identity, quantities, a reason and receipts. Active authorizations cannot overlap beyond the quantity remaining after refunds and other active returns. Creating or approving a return neither refunds money nor restocks inventory.
+
+`POST …/returns/{return_id}/receive` records explicit received quantities and per-line restock decisions.
+
+- Partial receipt keeps the return open; all authorized quantities received makes it `received`.
+- Restocking credits stock once per durable receipt intent, along the order's plan. A receipt restocks at most the line's remaining deduction and is never refused for that: an order that never deducted stock (imported, or stock tracking enabled after payment), or whose units a refund already restocked, records the receipt with nothing restocked. Untracked products are received without a fabricated stock adjustment. Damaged or non-restocked items stay out of available stock.
+- The operations snapshot exposes each line's `restockable` units (the remaining deduction for tracked stock, else 0) so the receipt dialog can say ahead of time what can go back to stock; the return line's `restocked` count records what did.
+- Once a receipt has recorded an item's stock disposition, later refund restocking for that item is refused: refund the money with restock disabled. Every received quantity, restocked or damaged, leaves the order's remaining deduction (clamped at 0), so the order never holds a deduction for units already back with the merchant; cancellation returns only the still-deducted quantities.
+- Receipt stock, dispositions and completion commit together.
+- Closing a return explicitly waives unreceived quantities while keeping received and restocked history. Cancellation is allowed before receipt. A return record never implies provider money moved.
+- Item receipts reduce the original order's remaining shipment allowance while preserving existing fulfillment quantities for tracking edits.
+- In the service workspace, an authorized or partially received return appears as approved, a received or closed one as completed, a cancelled one as declined. The task queue filters by received quantity before pagination.
+
+**Quantity rule.** A line refund settles already-received return quantities first: the unavailable physical quantity is `max(refunded quantity, received-return quantity)`, never their sum. A return authorization reserves received plus still-authorized quantities and deducts only refunded quantities in excess of received returns. Fulfillment guards, shipping previews (including label admission), detail facts and the workspace query share this rule. Refunds remain financial records and never trigger a second stock disposition.
+
+## Exchanges
+
+`POST …/returns/{return_id}/exchange` creates one linked unpaid replacement order from reviewed product quantities, after receipt. It copies the source customer and address context and uses current prices; a source in another currency must be reviewed by the merchant, not relabelled. The source refund and the replacement's collection are separate financial actions, shown with both amounts and links. Nothing fabricates a store-credit payment or nets two provider transactions. Replacement orders ship through their own fulfillment. A replay returns the same replacement identity, never a second order.
+
+## Item and shipping refunds
+
+For receipt-backed orders, an amount alone is allocated to remaining item and shipping balances by largest remainder in integer minor units, then across each line’s net and tax rates. A manual refund can have an empty external reference. The confirmed order projection applies requested stock returns exactly once. Pending and failed commands leave stock untouched.
+
+The Admin refund input accepts `refund_shipping` (default false). It requests all remaining original shipping and shipping tax, allocated to the order's shipping lines, never an amount-only substitute.
+
+- The remaining amounts are resolved under the order's refund serialization after the idempotency replay check. Quantity zero on a shipping line cannot restock products.
+- Selected product and shipping allocations scale together if the entered refund amount is smaller than their sum. Shipping already refunded cannot be allocated a second time. Order-detail shipping lines expose `refunded_total` and `refunded_tax`.
+- Refund lines are derived from the order's original values. Cumulative quantities, including duplicate line ids, are validated inside the refund serialization. A completed same-key request returns its receipt without another refund or restock.
+- A confirmed rejection permits a fresh refund key after correction. Transport failures, server failures and unresolved claims keep the outcome uncertain and require reconciliation.
+- An online refund goes through the ledger `refund-apply` command and the original payment provider. When the order was paid by a method with no API refund, the engine records an offline refund and the merchant returns the funds separately.
+
+## Cancel order
+
+`POST /api/v1/orders/{order_id}/cancel` accepts the operations snapshot's `expected_version`, a UUID `key`, explicit booleans `restock` and `notify_customer`, an optional plain-text `reason` (at most 1000 characters) and an optional positive decimal string `refund_amount` in the order currency. It requires `orders.write` and, when an amount is supplied, `orders.refund`.
+
+- Omit the amount to keep the captured balance. A supplied amount must be a positive decimal string in the order's frozen precision.
+- The snapshot includes `gateway_refund_available: true` when the order's payment method supports API refunds; when absent the Admin offers to record an offline refund.
+- The order is serialized before the refund is claimed; the claim and its intent commit together and the provider receives that claim's refund identity.
+- Outstanding deducted stock is restored when requested. An incomplete restoration keeps the cancellation actionable so the same receipt can finish the remaining lines.
+- `notify_customer` queues one customer cancellation email. No other cancellation or refund email is sent for the intent.
+- Checkout admission and settlement, refunds and fulfillment serialize against cancellation. Recheck can finish a cancellation after its refund is recorded or its stock restoration resumes. Review records the merchant's explicit decision against the current order.
+- A cancelled order with remaining captured money accepts a later `POST /api/v1/orders/{order_id}/refunds`.
+
+## Implementation status
+
+Wave 1 code performs every operation above through the Bridge against the native Woo order:
+
+- Operation records, receipts, return state, order emails and fulfillment plans are Woo order metadata and options; PostgreSQL stores only an audit summary. Durable writes therefore span two systems and can end `unknown` even without a payment provider involved.
+- Totals, taxes and stock adjustments are computed by Woo; Mark as paid runs Woo's `payment_complete()`; refunds are created as Woo refund records under a Bridge lock; statuses use Woo's names (`checkout-draft`, `on-hold`, `processing`).
+- wp-admin and Woo REST are additional order writers that the contract had to bind.
+
+Wave 2 moves orders, lines, returns, refunds, fulfillments and operation receipts into native PostgreSQL tables and deletes the Bridge routes. The routes, inputs, eligibility rules, quantity rule and uncertain-outcome protocol above do not change.

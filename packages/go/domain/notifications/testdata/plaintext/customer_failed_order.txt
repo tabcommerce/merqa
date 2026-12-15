@@ -1,0 +1,29 @@
+Northwind Goods (https://example.test)  Order #1001
+
+Your payment didn't go through
+==============================
+
+Hi Alex, we couldn't process the payment for your order, so it hasn't been
+placed yet. You can try again with the same or a different payment method.
+
+Complete your payment: https://example.test/orders/1001/pay
+
+Order summary
+-------------
+
+Linen shirt × 1  $68.00
+Size: M · Color: Sand
+
+Canvas tote × 2  $48.00
+Natural
+
+Subtotal  $116.00
+Discount  −$11.60
+Shipping  $8.00
+Taxes     $9.30
+Total     USD $121.70
+You saved $11.60
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Northwind Goods (https://example.test)

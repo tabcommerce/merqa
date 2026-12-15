@@ -1,0 +1,26 @@
+{%- liquid
+  case block.settings.size
+    when 'small'
+      assign size = 'text-sm'
+    when 'large'
+      assign size = 'text-lg'
+    else
+      assign size = 'text-base'
+  endcase
+-%}
+{%- if block.settings.text != blank -%}
+  <div class="rte {{ size }}{% if block.settings.muted %} text-muted{% endif %}{% if block.settings.align == 'center' %} text-center{% elsif block.settings.align == 'end' %} text-end{% endif %}" style="max-width: {{ block.settings.max_width | escape }}">{% render 'copy', value: block.settings.text, markup: true %}</div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.text",
+  "settings": [
+    { "type": "richtext", "id": "text", "label": "t:labels.text", "default": "<p>Share a detail that matters to your customers.</p>" },
+    { "type": "select", "id": "size", "label": "t:labels.size", "default": "base", "options": [{ "value": "small", "label": "t:options.small" }, { "value": "base", "label": "t:options.regular" }, { "value": "large", "label": "t:options.large" }] },
+    { "type": "checkbox", "id": "muted", "label": "t:labels.subdued_color", "default": false },
+    { "type": "select", "id": "max_width", "label": "t:labels.line_length", "default": "42rem", "options": [{ "value": "42rem", "label": "t:options.comfortable" }, { "value": "30rem", "label": "t:options.narrow" }, { "value": "none", "label": "t:options.full_width" }] },
+    { "type": "select", "id": "align", "label": "t:labels.alignment", "default": "inherit", "options": [{ "value": "inherit", "label": "t:options.inherit" }, { "value": "start", "label": "t:options.start" }, { "value": "center", "label": "t:options.center" }, { "value": "end", "label": "t:options.end" }] }
+  ],
+  "presets": [{ "name": "t:names.text" }]
+}
+{% endschema %}

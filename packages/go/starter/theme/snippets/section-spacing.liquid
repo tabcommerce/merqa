@@ -1,0 +1,14 @@
+{%- comment -%}
+  Section layout CSS variables (Horizon's spacing-style and gap-style) for the section root's style attribute:
+  --section-padding-start/-end from padding-block-start/end (values above 20px shrink with --merqa-pad-scale on
+  smaller screens) and --section-gap from gap. `.section` and `.section-head` read them (DESIGN.md).
+  Pass values: section.settings.
+{%- endcomment -%}
+{%- liquid
+  assign top = values['padding-block-start']
+  assign bottom = values['padding-block-end']
+  assign gap = values.gap
+-%}
+{%- if top != blank -%}--section-padding-start: {% if top > 20 %}max(20px, calc({{ top }}px * var(--merqa-pad-scale, 1))){% else %}{{ top }}px{% endif %};{%- endif -%}
+{%- if bottom != blank -%}--section-padding-end: {% if bottom > 20 %}max(20px, calc({{ bottom }}px * var(--merqa-pad-scale, 1))){% else %}{{ bottom }}px{% endif %};{%- endif -%}
+{%- if gap != blank -%}--section-gap: {{ gap }}px;{%- endif -%}

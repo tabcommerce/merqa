@@ -1,0 +1,444 @@
+.loom-Button {
+  --pc-button-gap: 2px;
+  --pc-button-padding-block: 6px;
+  --pc-button-padding-inline: 12px;
+  --pc-button-bg: transparent;
+  --pc-button-bg-hover: var(--pc-button-bg);
+  --pc-button-bg-active: var(--pc-button-bg);
+  --pc-button-bg-pressed: var(--pc-button-bg-active);
+  --pc-button-bg-disabled: var(--pc-button-bg);
+  --pc-button-color: inherit;
+  --pc-button-color-hover: var(--pc-button-color);
+  --pc-button-color-active: var(--pc-button-color);
+  --pc-button-color-pressed: var(--pc-button-color-active);
+  --pc-button-color-disabled: var(--pc-button-color);
+  --pc-button-box-shadow: transparent;
+  --pc-button-box-shadow-hover: var(--pc-button-box-shadow);
+  --pc-button-box-shadow-active: var(--pc-button-box-shadow);
+  --pc-button-box-shadow-pressed: var(--pc-button-box-shadow-active);
+  --pc-button-box-shadow-disabled: var(--pc-button-box-shadow);
+  --pc-button-icon-fill: currentColor;
+  --pc-button-icon-fill-hover: var(--pc-button-icon-fill);
+  --pc-button-icon-fill-active: var(--pc-button-icon-fill);
+  --pc-button-icon-fill-pressed: var(--pc-button-icon-fill-active);
+  --pc-button-icon-fill-disabled: var(--pc-button-icon-fill);
+
+  all: unset;
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pc-button-gap);
+  padding: var(--pc-button-padding-block) var(--pc-button-padding-inline);
+  background: var(--pc-button-bg);
+  border: none;
+  border-radius: var(--p-border-radius-action, 0.375rem);
+  box-shadow: var(--pc-button-box-shadow);
+  color: var(--pc-button-color);
+  cursor: pointer;
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-body-medium, 0.8125rem);
+  font-weight: var(--p-font-weight-medium, 500);
+  letter-spacing: 0;
+  line-height: var(--p-font-line-height-body-medium, 1.25rem);
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  /* Colour settles in 140ms; the press is its own, springier 160ms. */
+  transition:
+    background-color var(--tabui-duration-fast, 140ms) ease,
+    color var(--tabui-duration-fast, 140ms) ease,
+    box-shadow var(--tabui-duration-fast, 140ms) ease,
+    opacity var(--tabui-duration-fast, 140ms) ease,
+    transform var(--tabui-duration-press, 160ms) var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+@media (hover) and (pointer: fine), (min-width: 48em) {
+  .loom-Button {
+    --pc-button-box-shadow-hover: var(--pc-button-box-shadow);
+    --pc-button-box-shadow-active: var(--pc-button-box-shadow);
+    --pc-button-box-shadow-pressed: var(--pc-button-box-shadow-active);
+    --pc-button-box-shadow-disabled: var(--pc-button-box-shadow);
+  }
+}
+
+.loom-Button__Text {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: 0;
+  line-height: inherit;
+}
+
+.loom-Button.loom-Button svg {
+  color: var(--pc-button-icon-fill);
+  fill: var(--pc-button-icon-fill);
+  transition: color var(--tabui-duration-fast, 140ms) ease, fill var(--tabui-duration-fast, 140ms) ease;
+}
+
+.loom-Button.loom-Button:hover svg {
+  color: var(--pc-button-icon-fill-hover);
+  fill: var(--pc-button-icon-fill-hover);
+}
+
+.loom-Button.loom-Button:active svg,
+.loom-Button.loom-Button[data-state="open"] svg {
+  color: var(--pc-button-icon-fill-active);
+  fill: var(--pc-button-icon-fill-active);
+}
+
+.loom-Button__Icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  margin: -2px 0;
+}
+
+.loom-Button__Icon svg,
+.loom-Button > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.loom-Button > svg {
+  flex: none;
+}
+
+.loom-Button--variantPlain .loom-Button__Text {
+  font-weight: var(--p-font-weight-medium, 500);
+}
+
+/* Hover arrives in 90ms and lets go over 140ms; the press keeps its own
+   160ms. */
+.loom-Button:hover {
+  background: var(--pc-button-bg-hover);
+  color: var(--pc-button-color-hover);
+  box-shadow: var(--pc-button-box-shadow-hover);
+  transition-duration:
+    var(--tabui-duration-hover, 90ms),
+    var(--tabui-duration-hover, 90ms),
+    var(--tabui-duration-hover, 90ms),
+    var(--tabui-duration-fast, 140ms),
+    var(--tabui-duration-press, 160ms);
+}
+
+.loom-Button:active,
+.loom-Button[data-state="open"] {
+  background: var(--pc-button-bg-active);
+  color: var(--pc-button-color-active);
+  box-shadow: var(--pc-button-box-shadow-active);
+}
+
+.loom-Button:focus-visible {
+  outline: 2px solid var(--tabui-focus-ring, rgba(0, 96, 226, 0.35));
+  outline-offset: 1px;
+}
+
+/* Disabled keeps the variant and fades it, so a disabled primary still reads
+   as the primary. */
+.loom-Button--disabled,
+.loom-Button:disabled,
+.loom-Button[disabled] {
+  opacity: 0.4;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Primary: flat ink that lightens a step on hover. */
+.loom-Button--variantPrimary {
+  --pc-button-box-shadow: var(--tabui-shadow-btn-primary);
+  --pc-button-box-shadow-hover: var(--tabui-shadow-btn-primary-hover);
+  --pc-button-box-shadow-active: var(--tabui-shadow-btn-primary-active);
+  --pc-button-bg: var(--p-color-bg-fill-brand, #1f1f1f);
+  --pc-button-bg-hover: var(--p-color-bg-fill-brand-hover, #333333);
+  --pc-button-bg-active: var(--p-color-bg-fill-brand-active, #0a0a0a);
+  --pc-button-color: var(--p-color-text-brand-on-bg-fill, #fcfcfc);
+  --pc-button-icon-fill: currentColor;
+}
+
+/* Secondary: a flat tinted neutral control with a crisp 1px hairline and
+   zero drop shadow, separating cleanly from white inputs and white cards. */
+.loom-Button--variantSecondary {
+  --pc-button-box-shadow: var(--tabui-shadow-btn-default, inset 0 0 0 1px rgba(0, 0, 0, 0.08));
+  --pc-button-box-shadow-hover: var(--tabui-shadow-btn-default-hover, inset 0 0 0 1px rgba(0, 0, 0, 0.14));
+  --pc-button-box-shadow-active: var(--tabui-shadow-btn-default-active, inset 0 0 0 1px rgba(0, 0, 0, 0.14));
+  --pc-button-box-shadow-pressed: var(--tabui-shadow-btn-default-active, inset 0 0 0 1px rgba(0, 0, 0, 0.14));
+  --pc-button-bg: var(--p-color-bg-fill, rgba(0, 0, 0, 0.04));
+  --pc-button-bg-hover: var(--p-color-bg-fill-tertiary, rgba(0, 0, 0, 0.08));
+  --pc-button-bg-active: var(--p-color-bg-fill-secondary-active, rgba(0, 0, 0, 0.1));
+  --pc-button-bg-pressed: var(--p-color-bg-fill-secondary-active, rgba(0, 0, 0, 0.1));
+  --pc-button-color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  --pc-button-icon-fill: var(--p-color-icon-secondary, rgba(0, 0, 0, 0.45));
+  --pc-button-icon-fill-hover: var(--p-color-icon, rgba(0, 0, 0, 0.72));
+}
+
+/* With a leading icon the start edge tightens by 2px. */
+.loom-Button:has(> .loom-Button__Icon:first-child):not(.loom-Button--iconOnly, .loom-Button--variantPlain) {
+  padding-inline-start: calc(var(--pc-button-padding-inline) - 2px);
+}
+
+/* Tertiary (ghost): muted text that inks up over a faint wash. */
+.loom-Button--variantTertiary {
+  --pc-button-bg-hover: var(--tabui-color-wash, rgba(0, 0, 0, 0.03));
+  --pc-button-bg-active: var(--p-color-bg-fill-transparent-hover, rgba(0, 0, 0, 0.05));
+  --pc-button-bg-pressed: var(--p-color-bg-fill-transparent-selected, rgba(0, 0, 0, 0.06));
+  --pc-button-color: var(--p-color-text-secondary, rgba(0, 0, 0, 0.61));
+  --pc-button-color-hover: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  --pc-button-color-pressed: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  --pc-button-icon-fill: var(--p-color-icon-secondary, rgba(0, 0, 0, 0.45));
+  --pc-button-icon-fill-hover: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  --pc-button-icon-fill-pressed: var(--p-color-text, rgba(0, 0, 0, 0.88));
+}
+
+/* Plain: a link. The underline grows in rather than snapping on. */
+.loom-Button--variantPlain {
+  --pc-button-color: var(--p-color-text-link, #0060e2);
+  --pc-button-color-hover: var(--p-color-text-link-hover, #0052c2);
+  --pc-button-color-active: var(--p-color-text-link-active, #0046a6);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.loom-Button--variantPlain:is(:hover, :active, :focus-visible) {
+  text-decoration-color: currentColor;
+}
+
+.loom-Button--variantPlain {
+  margin: calc(-1 * var(--pc-button-padding-block))
+    calc(-1 * var(--pc-button-padding-inline));
+  transition-property: color, text-decoration-color, opacity, transform;
+}
+
+.loom-Button--variantPlain:focus-visible {
+  border-radius: var(--p-border-radius-element, 0.375rem);
+  outline-offset: calc(-1 * var(--pc-button-padding-block));
+}
+
+/* Destructive, short of the final confirmation: red ink on a red wash. */
+.loom-Button--toneCritical:is(.loom-Button--variantSecondary, .loom-Button--variantTertiary) {
+  --pc-button-box-shadow: none;
+  --pc-button-box-shadow-hover: none;
+  --pc-button-box-shadow-active: none;
+  --pc-button-box-shadow-pressed: none;
+  --pc-button-bg: var(--p-color-bg-fill-critical-secondary, rgba(229, 72, 77, 0.08));
+  --pc-button-bg-hover: var(--p-color-bg-fill-critical-secondary-hover, rgba(229, 72, 77, 0.12));
+  --pc-button-bg-active: var(--p-color-bg-fill-critical-secondary-active, rgba(229, 72, 77, 0.18));
+  --pc-button-bg-pressed: var(--p-color-bg-fill-critical-secondary-active, rgba(229, 72, 77, 0.18));
+  --pc-button-color: var(--p-color-text-critical, #ce2c31);
+  --pc-button-color-hover: var(--p-color-text-critical, #ce2c31);
+  --pc-button-color-active: var(--p-color-text-critical-secondary, #b8262b);
+  --pc-button-color-pressed: var(--p-color-text-critical-secondary, #b8262b);
+  --pc-button-icon-fill: currentColor;
+  --pc-button-icon-fill-hover: currentColor;
+  --pc-button-icon-fill-pressed: currentColor;
+}
+
+/* A ghost destructive action stays transparent until hovered. */
+.loom-Button--toneCritical.loom-Button--variantTertiary {
+  --pc-button-bg: transparent;
+}
+
+.loom-Button--toneCritical.loom-Button--variantPlain {
+  --pc-button-color: var(--p-color-text-critical, #ce2c31);
+  --pc-button-color-hover: var(--p-color-text-critical-secondary, #b8262b);
+  --pc-button-color-active: var(--p-color-text-critical-secondary, #b8262b);
+  --pc-button-icon-fill: currentColor;
+}
+
+/* The final confirmation of a destructive act is solid red. */
+.loom-Button--toneCritical:is(.loom-Button--variantPrimary) {
+  --pc-button-box-shadow: var(--tabui-shadow-btn-critical);
+  --pc-button-box-shadow-hover: var(--tabui-shadow-btn-critical-hover);
+  --pc-button-box-shadow-active: var(--tabui-shadow-btn-critical-active);
+  --pc-button-bg: var(--p-color-bg-fill-critical, #e5484d);
+  --pc-button-bg-hover: var(--p-color-bg-fill-critical-hover, #dc3e42);
+  --pc-button-bg-active: var(--p-color-bg-fill-critical-active, #cd2b31);
+  --pc-button-bg-pressed: var(--p-color-bg-fill-critical-active, #cd2b31);
+  --pc-button-color: #ffffff;
+}
+
+/* Heights: 24 / 28 / 32 on a pointer, a step taller for touch. */
+.loom-Button--sizeMicro {
+  --pc-button-gap: 4px;
+  --pc-button-padding-block: 2px;
+  --pc-button-padding-inline: 8px;
+  --pc-button-min-size: 28px;
+  min-height: 28px;
+  min-width: 28px;
+  font-size: var(--p-font-size-body-small, 0.75rem);
+  line-height: var(--p-font-line-height-body-small, 1rem);
+}
+
+.loom-Button--sizeMedium {
+  --pc-button-gap: 6px;
+  --pc-button-padding-block: 4px;
+  --pc-button-padding-inline: 10px;
+  --pc-button-min-size: 32px;
+  min-height: 32px;
+  min-width: 32px;
+}
+
+.loom-Button--sizeLarge {
+  --pc-button-gap: 6px;
+  --pc-button-padding-block: 6px;
+  --pc-button-padding-inline: 12px;
+  --pc-button-min-size: 36px;
+  min-height: 36px;
+  min-width: 36px;
+}
+
+@media (min-width: 48rem) {
+  .loom-Button--sizeMicro {
+    --pc-button-min-size: 24px;
+    min-height: 24px;
+    min-width: 24px;
+  }
+
+  .loom-Button--sizeMedium {
+    --pc-button-min-size: 30px;
+    min-height: 30px;
+    min-width: 30px;
+  }
+
+  .loom-Button--sizeLarge {
+    --pc-button-min-size: 32px;
+    min-height: 32px;
+    min-width: 32px;
+  }
+}
+
+.loom-Button--textAlignCenter {
+  justify-content: center;
+  text-align: center;
+}
+
+.loom-Button--fullWidth {
+  width: 100%;
+}
+
+.loom-Button--iconOnly {
+  --pc-button-gap: 0;
+  --pc-button-padding-block: 4px;
+  --pc-button-padding-inline: 4px;
+  width: var(--pc-button-min-size);
+  height: var(--pc-button-min-size);
+  min-width: var(--pc-button-min-size);
+  min-height: var(--pc-button-min-size);
+  justify-content: center;
+}
+
+.loom-Button--iconOnly:is(.loom-Button--sizeLarge) {
+  --pc-button-padding-block: 6px;
+  --pc-button-padding-inline: 6px;
+}
+
+.loom-Button--iconOnly:is(.loom-Button--sizeMicro) {
+  --pc-button-padding-block: 2px;
+  --pc-button-padding-inline: 2px;
+}
+
+/* Loading is not disabled: the button keeps its full colour and footprint
+   and only refuses clicks. A text label dims to half strength and a band of
+   its own full colour sweeps across it (Affect's loading shimmer); a leading
+   icon turns into the spinner. A button with no text to shimmer swaps its
+   contents for a centred spinner instead, so its width never jumps. */
+.loom-Button.loom-Button--loading {
+  cursor: default;
+  opacity: 1;
+  pointer-events: none;
+}
+
+.loom-Button--loadingInPlace .loom-Button__Text {
+  position: relative;
+  color: color-mix(in srgb, currentColor 50%, transparent);
+}
+
+.loom-Button--loadingInPlace .loom-Button__Text::after {
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  white-space: nowrap;
+  content: attr(data-text);
+  background: linear-gradient(
+      90deg,
+      transparent 38%,
+      var(--pc-button-color) 50%,
+      transparent 62%
+    )
+    100% 0 / 300% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  pointer-events: none;
+  animation: tabui-sweep 1040ms linear infinite;
+}
+
+.loom-Button--loadingCentered {
+  color: transparent;
+}
+
+.loom-Button--loadingCentered .loom-Button__Text,
+.loom-Button--loadingCentered .loom-Button__Icon {
+  visibility: hidden;
+}
+
+.loom-Button__Spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--pc-button-color);
+  transform: translate(-50%, -50%);
+  animation: tabui-fade-in var(--tabui-duration-enter, 180ms) ease both;
+}
+
+/* In place, the spinner element only carries the live "Loading" label. */
+.loom-Button__Spinner--announceOnly {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.loom-Button.loom-Button .loom-Button__Spinner svg,
+.loom-Button.loom-Button .loom-Button__Icon--spinner svg {
+  width: 16px;
+  height: 16px;
+  color: var(--pc-button-color);
+  animation: loom-button-spinner 760ms linear infinite;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.loom-Button__Icon--spinner {
+  animation: tabui-fade-in var(--tabui-duration-enter, 180ms) ease both;
+}
+
+.loom-Button__SpinnerLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Every button gives under the finger; plain links do not, they are text. */
+.loom-Button--pressable:active:not(.loom-Button--variantPlain, .loom-Button--loading) {
+  transform: scale(var(--tabui-press-scale, 0.97));
+}
+
+@keyframes loom-button-spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}

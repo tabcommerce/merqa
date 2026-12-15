@@ -1,0 +1,11 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: ../../../../../db/schema.sql
+    queries: bypass.sql
+    gen:
+      go:
+        package: cachedb
+        out: internal/cachedb
+        sql_package: pgx/v5
+        omit_unused_structs: true

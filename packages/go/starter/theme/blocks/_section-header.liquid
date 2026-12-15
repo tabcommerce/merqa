@@ -1,0 +1,25 @@
+{%- comment -%}
+  A section's header (Horizon's _product-list-content): a static container of ordinary heading, text and button
+  blocks the merchant edits, reorders, hides and removes. Horizontal keeps the text at the start and buttons at the
+  end; vertical stacks them at the alignment. A button without a link opens the section's collection or blog.
+{%- endcomment -%}
+{%- capture children -%}{%- content_for 'blocks' -%}{%- endcapture -%}
+{%- assign children = children | strip -%}
+{%- if children != blank -%}
+  <div class="merqa-block section-head" {{ block.editor_attributes }} data-direction="{{ block.settings.content_direction | escape }}"{% if block.settings.content_direction == 'column' %} data-align="{{ block.settings.horizontal_alignment | escape }}"{% endif %} style="--head-gap: {{ block.settings.gap | escape }}px">
+    {{- children -}}
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.header",
+  "tag": null,
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "header", "content": "t:content.layout" },
+    { "type": "select", "id": "content_direction", "label": "t:labels.direction", "default": "row", "options": [{ "value": "column", "label": "t:options.vertical" }, { "value": "row", "label": "t:options.horizontal" }], "info": "t:info.horizontal_places_buttons_at_the_end_of_the_text" },
+    { "type": "select", "id": "horizontal_alignment", "label": "t:labels.alignment", "default": "flex-start", "options": [{ "value": "flex-start", "label": "t:options.left" }, { "value": "center", "label": "t:options.center" }, { "value": "flex-end", "label": "t:options.right" }], "visible_if": "{{ block.settings.content_direction == 'column' }}" },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 8 }
+  ]
+}
+{% endschema %}

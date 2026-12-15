@@ -1,0 +1,5 @@
+# Test payment in a standalone store
+
+`merqa-server store init --sample` enables **Test payment — no charge** (`merqa_test`) once, in a password-protected store without a selected payment provider. Empty installs and upgrades leave it off. Removing the storefront password or selecting any real checkout provider, including a sandbox account, switches it off permanently. Reinstating the password, disconnecting the provider and repeating provisioning do not bring it back. Checkout rechecks availability when placing the order.
+
+The store settles a test order locally as paid in the ordinary checkout transaction. No provider, payment credentials, webhook or external charge is involved. Order-pay does not offer this method. These are ordinary Admin orders with real stock effects. Use an address you control. The payment method identifies the simulation and commerce reports exclude the order and its refunds. This exercises the storefront and Admin order flow. Testing a real provider requires its separate sandbox.

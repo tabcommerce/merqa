@@ -1,0 +1,13 @@
+{%- comment -%}
+  The cart before its first answer: two line-shaped placeholders, shown only while neither the lines,
+  the empty state nor an error is (CSS). Shared by the drawer and the cart page.
+{%- endcomment -%}
+<div class="cart-skeleton" aria-hidden="true">
+  {%- for i in (1..2) -%}
+    <div class="cart-skeleton__line">
+      <span class="skeleton cart-skeleton__media"></span>
+      <span class="cart-skeleton__text"><span class="skeleton sk-line" style="--w: 70%"></span><span class="skeleton sk-line" style="--w: 40%; --h: 0.75rem"></span><span class="skeleton sk-line cart-skeleton__qty"></span></span>
+      <span class="skeleton sk-line" style="--w: 3.5rem"></span>
+    </div>
+  {%- endfor -%}
+</div>

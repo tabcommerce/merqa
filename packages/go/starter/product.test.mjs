@@ -1,0 +1,368 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+// The layout loads shopping-model.js before every theme script; its money formatter is the page's.
+const shopping = () => { const w = {}; runInNewContext(readFileSync(new URL('./theme/assets/shopping-model.js', import.meta.url), 'utf8'), { window: w, AbortController, setTimeout, clearTimeout }); return w.MerqaShopping; };
+
+const source = readFileSync(new URL('./theme/assets/theme.js', import.meta.url), 'utf8');
+function browser(variants, decimals = 2, quick = false, position = '1', disclosure) {
+  let change, soldOut;
+  const events = [];
+  const attrs = new Map([['srcset', 'old-small.jpg 300w']]);
+  const image = { src: 'parent.jpg', alt: 'Parent', dataset: {}, removeAttribute: k => attrs.delete(k), setAttribute: (k,v) => attrs.set(k,v) };
+  const price = { textContent: '$10.00' };
+  const compare = { textContent: '$12.00', hidden: false };
+  const button = { disabled: false, dataset: { variantId: '1', labelAvailable: 'Add', labelSoldOut: 'Sold out', labelUnavailable: 'Unavailable' } };
+  const buyNow = { disabled: false, textContent: 'Buy it now', dataset: { variantId: '1', available: 'true' } };
+  const options = [{ value: 'Blue', dataset: { optionPosition: position } }];
+  const classes = new Set();
+  const priceBox = { hidden: false, classList: { toggle: (k,on) => on ? classes.add(k) : classes.delete(k) } };
+  const json = { textContent: JSON.stringify(variants), dataset: { currency: 'USD', currencyDecimals: String(decimals) } };
+  const product = {
+    dataset: quick ? {quickProduct: 'true'} : {},
+    querySelector: s => ({ '[data-product-image]': image, '[data-product-price] [data-price]': price, '[data-product-price] [data-compare-price]': compare, '[data-product-price]': priceBox, '[data-product-price] .price': priceBox, '[data-add-to-cart]': button, '[data-buy-now]': buyNow })[s],
+    querySelectorAll: s => s.includes(':checked') ? options : s === '[data-product-price]' && disclosure ? [disclosure.box] : [],
+    parentElement: { querySelector: () => json },
+    // The product page's form sits in its main section ([data-product-root][data-product-main]); quick view has no root.
+    closest: sel => sel === '[data-product-root]' && !quick ? { hasAttribute: name => name === 'data-product-main', querySelector: q => q === '[data-product-json]' ? json : q === '[data-product-image]' ? image : null } : null,
+    addEventListener: (name, fn) => { if (name === 'change') change = fn; if (name === 'merqa:sold-out') soldOut = fn; },
+    // The product form re-renders itself by dispatching change; the harness delivers it like the browser would.
+    dispatchEvent: (event) => { events.push(event); if (event.type === 'change' && change) change({ detail: event.detail, target: product }); return true; },
+  };
+  const document = { documentElement: { lang: 'en' }, querySelector: s => s === '[data-product]' ? product : null, querySelectorAll: s => s === '[data-product]' ? [product] : [], addEventListener() {}, body: { append() {} }, createElement: () => ({ setAttribute() {} }) };
+  let url = 'http://shop.localhost/products/tee?variant=1';
+  runInNewContext(source, { document, CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } }, Intl, URL, URLSearchParams, AbortController, window: { ...disclosure?.window, MerqaShopping: shopping(), location: { href: url }, history: { replaceState: (_,__,v) => { url = String(v); } } }, location: { search: '', pathname: '/' }, localStorage: { getItem: () => null }, fetch: async () => ({ ok: false, status: 503, json: async () => ({}) }) });
+  return { events, image, attrs, price, compare, button, buyNow, priceBox, classes, url: () => url, select(value) { options[0].value = value; change({ target: { matches: () => true } }); }, soldOut(id) { soldOut({ detail: { id } }); } };
+}
+
+// The gallery is the product's media in a fixed order; a variant only moves
+// it to the variant's own image (Shopify featured_media), never rewrites
+// an image (review 2026-11-05: the first image was replaced and lost).
+test('variant selection moves the gallery to its media and updates compare price', () => {
+  const b = browser([{ id: '2', options: ['Blue'], price: 2000, compare_at_price: 3000, available: true, image: { src: 'blue.jpg', alt: 'Blue tee', width: 800, height: 1000 }, featured_media: { position: 3, src: 'blue.jpg' } }]);
+  b.select('Blue');
+  assert.equal(b.price.textContent, '$20.00');
+  assert.equal(b.compare.textContent, '$30.00');
+  assert.equal(b.compare.hidden, false);
+  assert.equal(b.image.src, 'parent.jpg');
+  assert.equal(b.attrs.get('srcset'), 'old-small.jpg 300w');
+  const moved = b.events.find((event) => event.type === 'merqa:variant');
+  assert.equal(moved?.detail.variant.featured_media.position, 3);
+  assert.equal(b.button.dataset.variantId, '2');
+  assert.equal(new URL(b.url()).searchParams.get('variant'), '2');
+});
+
+test('missing variant removes stale purchasable selection', () => {
+  const b = browser([{ id: '2', options: ['Blue'], price: 2000, available: true }]);
+  b.select('Red');
+  assert.equal(b.button.disabled, true);
+  assert.equal(b.button.dataset.variantId, '');
+  assert.equal(new URL(b.url()).searchParams.has('variant'), false);
+  assert.equal(b.priceBox.hidden, true);
+  b.select('Blue');
+  assert.equal(b.priceBox.hidden, false);
+  assert.equal(b.compare.hidden, true);
+});
+
+test('a variant without a price shows none, not zero, on the page and in quick view', () => {
+  for (const quick of [false, true]) {
+    const b = browser([{ id: '2', options: ['Blue'], price: null, compare_at_price: 3000, available: false }, { id: '3', options: ['Red'], price: 0, available: true }], 2, quick);
+    b.select('Blue');
+    assert.equal(b.price.textContent, '');
+    assert.equal(b.compare.hidden, true);
+    assert.equal(b.classes.has('price--sale'), false);
+    assert.equal(b.button.disabled, true);
+    assert.equal(b.button.textContent, 'Sold out');
+    b.select('Red');
+    assert.equal(b.price.textContent, '$0.00');
+  }
+});
+
+test('an option shown as sibling product links (no inputs) matches every variant', () => {
+  // Position 1 is a combined listing (links only); position 2 is a radio group.
+  const b = browser([{ id: '2', options: ['Navy', 'M'], price: 2000, available: true }, { id: '3', options: ['Navy', 'L'], price: 2200, available: true }], 2, false, '2');
+  b.select('L');
+  assert.equal(b.button.dataset.variantId, '3');
+  assert.equal(b.price.textContent, '$22.00');
+});
+
+test('Buy it now follows the selected variant and its availability', () => {
+  const b = browser([{ id: '2', options: ['Blue'], price: 2000, available: true }, { id: '3', options: ['Red'], price: 2000, available: false }]);
+  b.select('Blue');
+  assert.equal(b.buyNow.dataset.variantId, '2');
+  assert.equal(b.buyNow.disabled, false);
+  b.select('Red');
+  assert.equal(b.buyNow.dataset.variantId, '3');
+  assert.equal(b.buyNow.disabled, true);
+  assert.equal(b.buyNow.textContent, 'Buy it now', 'keeps its own label');
+  b.select('Green');
+  assert.equal(b.buyNow.dataset.variantId, '');
+  assert.equal(b.buyNow.disabled, true);
+});
+
+// cart.js dispatches merqa:sold-out with the numeric id it posted; the page's
+// product JSON carries variant ids as strings (2026-11-28 walkthrough: the
+// form kept Add to cart after Woo refused the add as out_of_stock).
+test('a sold-out refusal for the numeric variant id marks the string-id variant sold out', () => {
+  const b = browser([{ id: '681', options: ['Blue'], price: 2000, available: true }]);
+  b.select('Blue');
+  assert.equal(b.button.disabled, false);
+  b.soldOut(681);
+  assert.equal(b.button.disabled, true);
+  assert.equal(b.button.textContent, 'Sold out');
+  assert.equal(b.buyNow.disabled, true);
+  const shown = b.events.filter((event) => event.type === 'merqa:variant').at(-1);
+  assert.equal(shown?.detail.variant.available, false, 'the stock line (product.js) hears the variant is sold out');
+});
+
+test('a sold-out refusal for another variant leaves the selected one on sale', () => {
+  const b = browser([{ id: '681', options: ['Blue'], price: 2000, available: true }]);
+  b.select('Blue');
+  b.soldOut(682);
+  assert.equal(b.button.disabled, false);
+  assert.equal(b.buyNow.disabled, false);
+});
+
+test('variant selection preserves zero currency decimals and sold out state', () => {
+  const b = browser([{ id: '2', options: [''], price: 20, compare_at_price: null, available: false }], 0);
+  b.select('Blue');
+  // The store's decimals are the fraction digits, as checkout formats them (WEB-14).
+  assert.equal(b.price.textContent, '$20');
+  assert.equal(b.button.disabled, true);
+  assert.equal(b.compare.hidden, true);
+});
+
+ test('quick view selection leaves the listing URL unchanged', () => {
+  const b = browser([{id:'2',options:['Blue'],price:2000,available:true}],2,true);
+  const before=b.url();b.select('Blue');assert.equal(b.button.dataset.variantId,'2');assert.equal(b.url(),before);
+});
+
+test('customization collector respects browser validity and includes only selected values', async()=>{
+ const code=readFileSync(new URL('./theme/assets/product-options.js',import.meta.url),'utf8');
+ const context={window:{}};runInNewContext(code,context);
+ let valid=true,reports=0;
+ const inputs=[{dataset:{customizationKey:'name'},type:'text',value:'Alice',checkValidity:()=>valid,reportValidity:()=>reports++},{dataset:{customizationKey:'gift'},type:'checkbox',checked:false,checkValidity:()=>true}];
+ const root={querySelectorAll:()=>inputs};
+ assert.equal(JSON.stringify(context.window.MerqaCustomization.read(root)),JSON.stringify({name:'Alice'}));
+ valid=false;assert.equal(context.window.MerqaCustomization.read(root),null);assert.equal(reports,1);
+ valid=true;inputs[1].checked=true;assert.equal(context.window.MerqaCustomization.read(root).gift,'true');
+});
+
+test('quantity price tables follow variants and use the current currency scale',()=>{
+ const code=readFileSync(new URL('./theme/assets/quantity-prices.js',import.meta.url),'utf8')
+ const node=()=>({children:[],append(...n){this.children.push(...n)},replaceChildren(...n){this.children=n}})
+ const root=node(),product={querySelector:()=>root},formatted=[]
+ const ctx={window:{},document:{createElement:node}};runInNewContext(code,ctx)
+ ctx.window.MerqaQuantityPrices(product,{quantity_prices:[{minimum_quantity:3,price:7500},{minimum_quantity:5,price:6000}]},value=>{formatted.push(value);return String(value)},100)
+ assert.deepEqual(formatted,[75,60]);assert.equal(root.hidden,false)
+ ctx.window.MerqaQuantityPrices(product,{quantity_prices:[]},()=>'',100)
+ assert.equal(root.hidden,true)
+})
+
+
+test('customization rerender preserves product JSON and replaces only its own inputs',()=>{
+ const nodes=[],json={dataset:{customizationFields:'[]'},remove(){throw Error('removed product payload')}};
+ const node=()=>({dataset:{},append(){},remove(){nodes.splice(nodes.indexOf(this),1)}});
+ const button={before(n){nodes.push(n)}};
+ const root={querySelector:()=>button,querySelectorAll(selector){return [...nodes,json].filter(n=>selector==='[data-customization-fields]'?'customizationFields' in n.dataset:'customizationInputs' in n.dataset)}};
+ const context={window:{},document:{createElement:node}};
+ runInNewContext(readFileSync(new URL('./theme/assets/product-options.js',import.meta.url),'utf8'),context);
+ const fields=[{key:'name',label:'Name',type:'text',max_length:20}];
+ context.window.MerqaCustomization.render(root,fields);
+ context.window.MerqaCustomization.render(root,fields);
+ assert.equal(nodes.length,1);
+});
+
+// Section Rendering (section-rendering.md): after a variant change the
+// product page fetches its main section for that variant and takes the
+// variant-dependent regions (price, stock, quantity prices) from it.
+// Only the latest choice applies; on failure the in-page update stands.
+function regionsHarness(responses) {
+  const node = (name, text) => ({ dataset: { variantRegion: name }, hidden: false, childNodes: [text], replaceChildren(...nodes) { this.childNodes = nodes; } });
+  const scope = (nodes) => ({ querySelectorAll: (s) => (s === '[data-variant-region]' ? nodes : []) });
+  const regions = [node('price', '$10'), node('inventory', 'In stock'), node('quantity-prices', '5+ $9')];
+  const root = { ...scope(regions), closest: (s) => (s === '[data-merqa-section-id]' ? { dataset: { merqaSectionId: 'main' } } : null) };
+  const requests = [];
+  const fetch = (url, init) => {
+    // Other modules (the wishlist) load on start: only section requests take the queued answers.
+    if (!String(url).includes('section_id=')) return Promise.resolve({ ok: false, status: 404, json: async () => ({}), text: async () => '' });
+    requests.push(String(url));
+    const answer = responses.shift();
+    return new Promise((resolve, reject) => {
+      const settle = () => (answer.fail ? reject(new Error('offline')) : resolve({ ok: answer.status === 200, status: answer.status, text: async () => answer.html }));
+      if (answer.delay) setTimeout(settle, answer.delay); else settle();
+      init?.signal?.addEventListener?.('abort', () => reject(new Error('aborted')));
+    });
+  };
+  class DOMParser {
+    parseFromString(html) {
+      const [price, inventory, tiers] = html.split('|');
+      const fresh = [node('price', price), node('inventory', inventory), node('quantity-prices', tiers)];
+      fresh[2].hidden = tiers === '';
+      return scope(fresh);
+    }
+  }
+  const window = { MerqaShopping: shopping() };
+  const document = { documentElement: { lang: 'en' }, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, importNode: (n) => n, body: { append() {} }, createElement: () => ({ setAttribute() {} }) };
+  runInNewContext(source, { document, window, DOMParser, fetch, AbortController, setTimeout, clearTimeout, URL, URLSearchParams, Intl, CustomEvent: class {}, location: { href: 'https://shop.test/products/tee?variant=1#reviews', search: '', pathname: '/products/tee' }, localStorage: { getItem: () => null } });
+  return { regions, root, requests, refresh: (id) => window.MerqaVariantRegions.refresh(root, id) };
+}
+
+test('variant change swaps server-rendered regions', async () => {
+  const h = regionsHarness([{ status: 200, html: '$20|Sold out|' }]);
+  assert.equal(await h.refresh('42'), true);
+  const url = new URL(h.requests[0]);
+  assert.equal(url.searchParams.get('variant'), '42');
+  assert.equal(url.searchParams.get('section_id'), 'main');
+  assert.equal(url.hash, '');
+  assert.deepEqual(h.regions.map((r) => r.childNodes[0]), ['$20', 'Sold out', '']);
+  assert.equal(h.regions[2].hidden, true);
+});
+
+test('only the latest variant choice applies', async () => {
+  const h = regionsHarness([{ status: 200, html: '$20|A|x', delay: 30 }, { status: 200, html: '$30|B|y' }]);
+  const first = h.refresh('42');
+  const second = h.refresh('43');
+  assert.equal(await second, true);
+  assert.equal(await first, false);
+  assert.deepEqual(h.regions.map((r) => r.childNodes[0]), ['$30', 'B', 'y']);
+});
+
+test('a failed section request leaves the in-page update', async () => {
+  for (const answer of [{ status: 503, html: '' }, { fail: true }]) {
+    const h = regionsHarness([answer]);
+    assert.equal(await h.refresh('42'), false);
+    assert.deepEqual(h.regions.map((r) => r.childNodes[0]), ['$10', 'In stock', '5+ $9']);
+  }
+});
+
+// The product page's sticky bar (assets/product.js) at its browser boundary.
+function stickyPage({ requiredEmpty = false, addRect, space = '', innerHeight = 800 } = {}) {
+  const viewsSource = readFileSync(new URL('./theme/assets/product.js', import.meta.url), 'utf8');
+  class El {
+    constructor(attrs = {}, children = []) { this.attrs = { ...attrs }; this.children = children; this.listeners = {}; this.className = attrs.class || ''; this.textContent = attrs.text || ''; this.dataset = attrs.dataset || {}; this.classList = { set: new Set(), contains: (k) => this.classList.set.has(k), toggle: (k, on) => (on ? this.classList.set.add(k) : this.classList.set.delete(k)) }; }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    removeAttribute(k) { delete this.attrs[k]; }
+    hasAttribute(k) { return k in this.attrs; }
+    toggleAttribute(k, on) { if (on) this.attrs[k] = ''; else delete this.attrs[k]; }
+    addEventListener(name, fn) { this.listeners[name] = fn; }
+    matches(sel) { const m = sel.match(/^\[([a-z-]+)\]$/); return m ? m[1] in this.attrs : false; }
+    all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+    querySelectorAll(sel) { const parts = sel.split(',').map((s) => s.trim()); return this.all().filter((c) => parts.some((p) => c.matches(p))); }
+    querySelector(sel) {
+      if (sel === '[data-product-price] .price') return this.querySelector('[data-product-price]')?.children.find((c) => c.className.includes('price')) ?? null;
+      return this.querySelectorAll(sel)[0] ?? null;
+    }
+    cloneNode() { const copy = new El(this.attrs, this.children.map((c) => c.cloneNode())); copy.className = this.className; copy.textContent = this.textContent; return copy; }
+    replaceChildren(...nodes) { this.children = nodes; }
+    getBoundingClientRect() { return { top: 0, bottom: -10 }; }
+  }
+  const pagePrice = new El({ class: 'price price--sale' }, [new El({ 'data-price': '', text: '$49.00' }), new El({ 'data-compare-price': '', text: '$61.25' })]);
+  const priceBlock = new El({ 'data-product-price': '' }, [pagePrice]);
+  let added = 0, reported = 0;
+  const add = new El({ 'data-add-to-cart': '', text: 'Add to cart', dataset: { variantId: '2', available: 'true' } });
+  add.disabled = false; add.click = () => { added += 1; };
+  if (addRect) add.getBoundingClientRect = () => addRect;
+  const field = new El({ 'data-customization-key': '' });
+  field.checkValidity = () => !requiredEmpty; field.reportValidity = () => { reported += 1; };
+  const product = new El({ 'data-product': '' }, [priceBlock, field, add]);
+  const stickyPrice = new El({ 'data-sticky-price': '' }, [new El({ class: 'price' }, [new El({ text: 'stale' })])]);
+  const stickyAdd = new El({ 'data-sticky-add': '' });
+  const bar = new El({ 'data-sticky-buy': '' }, [stickyPrice, stickyAdd]);
+  const root = new El({ 'data-product-root': '', 'data-product-main': '' }, [product]);
+  const style = { value: space, getPropertyValue: (k) => (k === '--merqa-consent-space' ? style.value : '') };
+  const document = { documentElement: { style }, querySelector: (s) => (s === '[data-sticky-buy]' ? bar : null), querySelectorAll: (s) => (s === '[data-product-root]' ? [root] : []), addEventListener() {} };
+  const listeners = {};
+  runInNewContext(viewsSource, { document, window: { addEventListener: (name, fn) => { listeners[name] = fn; }, innerHeight }, MutationObserver: class { observe() {} disconnect() {} }, AbortController, requestAnimationFrame: (fn) => fn(), customElements: { whenDefined: async () => {} }, matchMedia: () => ({ matches: false }), Number, String });
+  // The consent banner showing or closing (assets/consent.js sets --merqa-consent-space and says so).
+  const consent = (value) => { style.value = value; listeners['merqa:consent-space']?.(); };
+  return { bar, stickyPrice, stickyAdd, added: () => added, reported: () => reported, consent };
+}
+
+test('the sticky bar shows the page price markup (sale, struck compare price) without its hooks', () => {
+  const page = stickyPage();
+  const shown = page.stickyPrice.children[0];
+  assert.equal(shown.className, 'price price--sale');
+  assert.deepEqual(shown.children.map((c) => c.textContent), ['$49.00', '$61.25']);
+  assert.equal(page.stickyPrice.querySelectorAll('[data-price], [data-compare-price]').length, 0);
+  assert.equal(page.bar.classList.contains('is-visible'), true, 'shown once the page button scrolled away');
+});
+
+// A short phone: the page's buy button would be on the first screen but the consent banner covers it. The bar,
+// which sits above the banner, stands in until the banner closes (storefront-consent.md "Not a wall").
+test('the buy bar stands in for a buy button under the consent banner', () => {
+  const page = stickyPage({ addRect: { top: 580, bottom: 626 }, space: '170px', innerHeight: 640 });
+  assert.equal(page.bar.classList.contains('is-visible'), true, 'shown while the banner covers the button');
+  assert.equal(page.bar.hasAttribute('inert'), false);
+  page.consent('0px');
+  assert.equal(page.bar.classList.contains('is-visible'), false, 'hidden once the banner closed and the button is in view');
+  page.consent('170px');
+  assert.equal(page.bar.classList.contains('is-visible'), true);
+  // A button above the banner, or below the first screen as without a banner, keeps the bar away.
+  assert.equal(stickyPage({ addRect: { top: 300, bottom: 346 }, space: '170px', innerHeight: 640 }).bar.classList.contains('is-visible'), false);
+  assert.equal(stickyPage({ addRect: { top: 700, bottom: 746 }, space: '170px', innerHeight: 640 }).bar.classList.contains('is-visible'), false);
+});
+
+test('the sticky add button adds in place, or points at an empty required personalization field', () => {
+  const ready = stickyPage();
+  ready.stickyAdd.listeners.click();
+  assert.equal(ready.added(), 1);
+  const missing = stickyPage({ requiredEmpty: true });
+  missing.stickyAdd.listeners.click();
+  assert.equal(missing.added(), 0);
+  assert.equal(missing.reported(), 1);
+});
+
+// The price block's lines (snippets/price.liquid) follow the selected variant in place (price-information.js): a
+// line the variant lacks is kept and marked data-empty (invisible, same height), never removed or hidden, so the buy
+// box does not move; the shipping link is built only for a same-site or http(s) address.
+// Exercise the variant change event with neither consent purpose granted.
+test('selected variant updates the price block in place', () => {
+  const info = readFileSync(new URL('./theme/assets/price-information.js', import.meta.url), 'utf8');
+  const node = (extra = {}) => {
+    const attrs = new Set(); const children = [];
+    return { ...extra, hidden: false, textContent: '', children, attrs,
+      toggleAttribute(name, on) { if (on) attrs.add(name); else attrs.delete(name); return on; }, hasAttribute: (name) => attrs.has(name),
+      replaceChildren(...nodes) { children.length = 0; children.push(...nodes); this.textContent = ''; },
+      append(...nodes) { children.push(...nodes); },
+      get text() { return this.textContent || children.map((c) => c.text ?? c.textContent).join(''); } };
+  };
+  const amount = node();
+  const lines = { '[data-unit-price]': node(), '[data-prior-price]': node({ querySelector: () => amount }), '[data-tax-shipping-notice]': node(), '[data-delivery-time]': node() };
+  const box = node({ getBoundingClientRect: () => ({ height: 120 }), style: {}, setAttribute(name) { this.attrs.add(name); }, querySelectorAll: (s) => (lines[s] ? [lines[s]] : []) });
+  const labels = { dataset: { included: 'VAT included', calculated: 'Shipping may apply', delivery: 'Delivery time', varies: 'Choose an option' } };
+  const window = { MerqaConsent: { get: () => ({ mode: 'required', analytics: false, marketing: false }) } };
+  const document = { querySelector: (s) => (s === '[data-price-notice-labels]' ? labels : null), createTextNode: (text) => ({ textContent: text }), createElement: (tag) => ({ tag, textContent: '', href: '' }) };
+  runInNewContext(info, { window, document });
+  const money = (value) => `€${(value / 100).toFixed(2)}`;
+  const full = { unit_price: { amount: 4760, reference: 'kg' }, lowest_prior_price: 1490, tax_shipping_notice: { tax: 'included', shipping: 'calculated', shipping_url: '/shipping/' }, delivery_time: { text: '2–3 days', varies: false } };
+  const page = browser([
+    { id: '1', options: ['Blue'], price: 2000, available: true, ...full },
+    { id: '2', options: ['Red'], price: 2200, available: true, delivery_time: { varies: true } },
+  ], 2, false, '1', { box, window });
+  page.select('Blue');
+  assert.equal(lines['[data-unit-price]'].textContent, '$47.60 / kg');
+  assert.equal(amount.textContent, '$14.90');
+  const link = lines['[data-tax-shipping-notice]'].children.at(-1);
+  assert.equal(link.tag, 'a'); assert.equal(link.href, '/shipping/'); assert.equal(link.textContent, 'Shipping may apply');
+  assert.equal(lines['[data-delivery-time]'].textContent, 'Delivery time 2–3 days');
+  assert.ok(Object.values(lines).every((line) => !line.attrs.has('data-empty') && !line.hidden));
+  // The block keeps the height it was drawn with; empty lines fold inside it.
+  assert.equal(box.style.minHeight, '120px');
+  assert.equal(box.attrs.has('data-fold'), true);
+
+  // A variant without a unit price, prior price or note: those lines stay in place, empty, not hidden.
+  page.select('Red');
+  for (const s of ['[data-unit-price]', '[data-prior-price]', '[data-tax-shipping-notice]']) {
+    assert.equal(lines[s].attrs.has('data-empty'), true, s);
+    assert.equal(lines[s].hidden, false, s);
+  }
+  assert.equal(lines['[data-delivery-time]'].textContent, 'Choose an option');
+
+  // Back to a variant with values: filled again; an unsafe shipping address is text, not a link.
+  window.MerqaPriceLines(box, { ...full, tax_shipping_notice: { tax: 'included', shipping: 'calculated', shipping_url: 'javascript:alert(1)' } }, money);
+  assert.equal(lines['[data-unit-price]'].attrs.has('data-empty'), false);
+  assert.ok(lines['[data-tax-shipping-notice]'].children.every((child) => child.tag !== 'a'));
+});

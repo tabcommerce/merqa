@@ -1,0 +1,497 @@
+/*
+ * The account center's look: the buyer component kit (packages/web/storefront-ui:
+ * its values and the parts used here, no font files) under the store's own
+ * brand, which the shell writes as --merqa-* custom properties (checkout brand:
+ * theme colours and fonts, else the store Brand; corners stay the kit's).
+ */
+@import "@project-w/storefront-ui/styles.css";
+
+/* Brand onto the kit's tokens. The accent, buttons and type follow the store; corners stay the kit's. */
+:root,
+[data-tabui-theme] {
+  --p-font-family-sans: var(--merqa-font-body);
+  --tabui-font-sans: var(--merqa-font-body);
+  /* Corners are not branded: the kit's radius tokens (8px fields, 12px cards) hold under every theme. */
+}
+/*
+ * Surfaces (customer-account-pages.md "Branding"): the brand style writes each surface's colours as
+ * --merqa-<surface>-<role> (checkout.Brand.Palette: a background, its text, and everything else derived
+ * to read on it). The header takes the customer accounts header colours, the page the customer
+ * accounts main colours, cards, sections, dialogs and menus the section colours derived from main,
+ * and sign-in its own. Each surface names its colours --ac-*, and the kit tokens the components
+ * draw with are set from those on every surface, so nothing inside one is a fixed neutral.
+ */
+:root, body.merqa-ac-body {
+  --ac-bg: var(--merqa-ac-main-bg, #fafafa); --ac-text: var(--merqa-ac-main-text, #1a1a1a); --ac-text-2: var(--merqa-ac-main-text-2, #3d3d3d);
+  --ac-subdued: var(--merqa-ac-main-subdued, #616161); --ac-border: var(--merqa-ac-main-border, #e3e3e3); --ac-border-strong: var(--merqa-ac-main-border-strong, #c7c7c7);
+  --ac-fill: var(--merqa-ac-main-fill, #f1f1f1); --ac-fill-2: var(--merqa-ac-main-fill-2, #ebebeb); --ac-field: var(--merqa-ac-main-field, #ffffff); --ac-field-text: var(--merqa-ac-main-field-text, #1a1a1a);
+  --ac-field-border: var(--merqa-ac-main-field-border, #c7c7c7); --ac-placeholder: var(--merqa-ac-main-placeholder, #616161); --ac-link: var(--merqa-ac-main-link, #1a1a1a);
+  --ac-accent: var(--merqa-ac-main-accent, #1a1a1a); --ac-critical: var(--merqa-ac-main-critical, #c62828); --ac-success: var(--merqa-ac-main-success, #15803d);
+  --ac-info: var(--merqa-ac-main-info, #1d4ed8); --ac-warning: var(--merqa-ac-main-warning, #b45309); --ac-button: var(--merqa-ac-main-button, #1a1a1a); --ac-button-text: var(--merqa-ac-main-button-text, #ffffff);
+  --ac-blend: var(--merqa-ac-main-blend, multiply);
+}
+.merqa-ac-header {
+  --ac-bg: var(--merqa-ac-header-bg, #ffffff); --ac-text: var(--merqa-ac-header-text, #1a1a1a); --ac-text-2: var(--merqa-ac-header-text-2, #3d3d3d);
+  --ac-subdued: var(--merqa-ac-header-subdued, #616161); --ac-border: var(--merqa-ac-header-border, #e3e3e3); --ac-border-strong: var(--merqa-ac-header-border-strong, #c7c7c7);
+  --ac-fill: var(--merqa-ac-header-fill, #f1f1f1); --ac-fill-2: var(--merqa-ac-header-fill-2, #ebebeb); --ac-field: var(--merqa-ac-header-field, #ffffff); --ac-field-text: var(--merqa-ac-header-field-text, #1a1a1a);
+  --ac-field-border: var(--merqa-ac-header-field-border, #c7c7c7); --ac-placeholder: var(--merqa-ac-header-placeholder, #616161); --ac-link: var(--merqa-ac-header-link, #1a1a1a);
+  --ac-accent: var(--merqa-ac-header-accent, #1a1a1a); --ac-critical: var(--merqa-ac-header-critical, #c62828); --ac-success: var(--merqa-ac-header-success, #15803d);
+  --ac-info: var(--merqa-ac-header-info, #1d4ed8); --ac-warning: var(--merqa-ac-header-warning, #b45309); --ac-button: var(--merqa-ac-header-button, #1a1a1a); --ac-button-text: var(--merqa-ac-header-button-text, #ffffff);
+  --ac-blend: var(--merqa-ac-header-blend, multiply);
+}
+.merqa-ac .loom-Card:not(.loom-AuthPage__Card), .merqa-ac-order-card, .merqa-ac-product, .loom-Modal__Dialog, .loom-Popover__Content, .loom-Toast {
+  --ac-bg: var(--merqa-ac-section-bg, #ffffff); --ac-text: var(--merqa-ac-section-text, #1a1a1a); --ac-text-2: var(--merqa-ac-section-text-2, #3d3d3d);
+  --ac-subdued: var(--merqa-ac-section-subdued, #616161); --ac-border: var(--merqa-ac-section-border, #e3e3e3); --ac-border-strong: var(--merqa-ac-section-border-strong, #c7c7c7);
+  --ac-fill: var(--merqa-ac-section-fill, #f4f4f4); --ac-fill-2: var(--merqa-ac-section-fill-2, #ebebeb); --ac-field: var(--merqa-ac-section-field, #ffffff); --ac-field-text: var(--merqa-ac-section-field-text, #1a1a1a);
+  --ac-field-border: var(--merqa-ac-section-field-border, #c7c7c7); --ac-placeholder: var(--merqa-ac-section-placeholder, #616161); --ac-link: var(--merqa-ac-section-link, #1a1a1a);
+  --ac-accent: var(--merqa-ac-section-accent, #1a1a1a); --ac-critical: var(--merqa-ac-section-critical, #c62828); --ac-success: var(--merqa-ac-section-success, #15803d);
+  --ac-info: var(--merqa-ac-section-info, #1d4ed8); --ac-warning: var(--merqa-ac-section-warning, #b45309); --ac-button: var(--merqa-ac-section-button, #1a1a1a); --ac-button-text: var(--merqa-ac-section-button-text, #ffffff);
+  --ac-blend: var(--merqa-ac-section-blend, multiply);
+}
+body.merqa-ac-body--auth {
+  --ac-bg: var(--merqa-signin-bg, #ffffff); --ac-text: var(--merqa-signin-text, #1a1a1a); --ac-text-2: var(--merqa-signin-text-2, #3d3d3d);
+  --ac-subdued: var(--merqa-signin-subdued, #616161); --ac-border: var(--merqa-signin-border, #e3e3e3); --ac-border-strong: var(--merqa-signin-border-strong, #c7c7c7);
+  --ac-fill: var(--merqa-signin-fill, #f4f4f4); --ac-fill-2: var(--merqa-signin-fill-2, #ebebeb); --ac-field: var(--merqa-signin-field, #ffffff); --ac-field-text: var(--merqa-signin-field-text, #1a1a1a);
+  --ac-field-border: var(--merqa-signin-field-border, #c7c7c7); --ac-placeholder: var(--merqa-signin-placeholder, #616161); --ac-link: var(--merqa-signin-link, #1a1a1a);
+  --ac-accent: var(--merqa-signin-accent, #1a1a1a); --ac-critical: var(--merqa-signin-critical, #c62828); --ac-success: var(--merqa-signin-success, #15803d);
+  --ac-info: var(--merqa-signin-info, #1d4ed8); --ac-warning: var(--merqa-signin-warning, #b45309); --ac-button: var(--merqa-signin-button, #1a1a1a); --ac-button-text: var(--merqa-signin-button-text, #ffffff);
+  --ac-blend: var(--merqa-signin-blend, multiply);
+}
+/* The kit's tokens on every surface, from its --ac-* colours. */
+:root, [data-tabui-theme], body.merqa-ac-body, .merqa-ac-header, .merqa-ac .loom-Card:not(.loom-AuthPage__Card), .merqa-ac-order-card, .merqa-ac-product, .loom-Modal__Dialog, .loom-Popover__Content, .loom-Toast {
+  --tabui-color-canvas: var(--ac-bg);
+  --p-color-bg-surface: var(--ac-bg);
+  --p-color-bg-surface-secondary: var(--ac-fill);
+  --p-color-bg-surface-tertiary: var(--ac-fill);
+  --p-color-bg-surface-hover: var(--ac-fill);
+  --p-color-bg-surface-disabled: var(--ac-fill);
+  --p-color-bg-fill: var(--ac-fill);
+  --p-color-bg-fill-hover: var(--ac-fill-2);
+  --p-color-bg-fill-active: var(--ac-fill-2);
+  --p-color-bg-fill-secondary: var(--ac-fill);
+  --p-color-bg-fill-secondary-hover: var(--ac-fill-2);
+  --p-color-bg-fill-secondary-active: var(--ac-fill-2);
+  --p-color-bg-fill-tertiary: var(--ac-fill-2);
+  --p-color-bg-fill-transparent-hover: var(--ac-fill-2);
+  --p-color-bg-fill-transparent-selected: var(--ac-fill-2);
+  --tabui-color-wash: var(--ac-fill-2);
+  --p-color-text: var(--ac-text);
+  --p-color-text-secondary: var(--ac-subdued);
+  --p-color-text-subdued: var(--ac-subdued);
+  --p-color-text-tertiary: var(--ac-subdued);
+  --p-color-text-disabled: color-mix(in srgb, var(--ac-text) 40%, var(--ac-bg));
+  --tabui-color-neutral-text: var(--ac-text-2);
+  --p-color-text-link: var(--ac-link);
+  --p-color-text-link-hover: var(--ac-link);
+  --p-color-text-link-active: var(--ac-link);
+  --p-color-text-critical: var(--ac-critical);
+  --p-color-text-critical-secondary: var(--ac-critical);
+  --p-color-icon: var(--ac-text-2);
+  --p-color-icon-hover: var(--ac-text);
+  --p-color-icon-secondary: var(--ac-subdued);
+  --p-color-icon-secondary-hover: var(--ac-text);
+  --p-color-icon-brand: var(--ac-text);
+  --p-color-border: var(--ac-border);
+  --p-color-border-hover: var(--ac-border-strong);
+  --p-color-border-secondary: var(--ac-border);
+  --p-color-border-subdued: var(--ac-border);
+  --p-color-border-tertiary: var(--ac-border-strong);
+  --p-color-border-focus: var(--ac-accent);
+  --p-color-border-critical: var(--ac-critical);
+  --p-color-input-bg-surface: var(--ac-field);
+  --p-color-input-bg-surface-hover: var(--ac-field);
+  --p-color-input-bg-surface-active: var(--ac-field);
+  --p-color-input-border: var(--ac-field-border);
+  --p-color-input-border-hover: color-mix(in srgb, var(--ac-field-text) 45%, var(--ac-field));
+  --p-color-input-border-active: var(--ac-accent);
+  --tabui-color-control-border: var(--ac-field-border);
+  --tabui-color-control-border-hover: color-mix(in srgb, var(--ac-field-text) 45%, var(--ac-field));
+  --tabui-color-placeholder: var(--ac-placeholder);
+  --p-shadow-input: 0 0 0 1px var(--p-color-input-border);
+  --p-shadow-input-hover: 0 0 0 1px var(--p-color-input-border-hover);
+  --p-shadow-input-focus: 0 0 0 1px var(--p-color-border-focus), 0 0 0 3px color-mix(in srgb, var(--ac-accent) 25%, transparent);
+  --p-shadow-input-error: 0 0 0 1px var(--p-color-border-critical);
+  --p-shadow-input-error-focus: 0 0 0 1px var(--p-color-border-critical), 0 0 0 3px color-mix(in srgb, var(--ac-critical) 25%, transparent);
+  --p-shadow-input-disabled: 0 0 0 1px var(--p-color-border-secondary);
+  --p-color-bg-fill-brand: var(--ac-button);
+  --p-color-bg-fill-brand-hover: color-mix(in oklab, var(--ac-button) 88%, black);
+  --p-color-bg-fill-brand-active: color-mix(in oklab, var(--ac-button) 78%, black);
+  --p-color-bg-fill-brand-selected: var(--ac-button);
+  --p-color-text-brand-on-bg-fill: var(--ac-button-text);
+  color: var(--ac-text);
+}
+/* What sits on a surface is in its colours: page titles and the policy links on main. */
+.merqa-ac-title { color: var(--ac-text); }
+.merqa-ac-footer__links a, .merqa-ac-footer__links a:hover { color: var(--ac-subdued); }
+.merqa-ac-footer__links a:hover { color: var(--ac-text); }
+/* Filled fields (Branding field style, colors.control): the field colour derived for the surface. */
+.merqa-ac .loom-Input__Backdrop, .merqa-ac .loom-Select__Backdrop { background-color: var(--ac-field) !important; }
+.merqa-ac .loom-Input__Input, .merqa-ac .loom-Select__Input { color: var(--ac-field-text); }
+.merqa-ac .loom-Input__Input::placeholder { color: var(--ac-placeholder); }
+/* Cards stand off the page by a hairline in their own border colour rather than a shadow (as Shopify's customer accounts). */
+.merqa-ac .loom-Card { box-shadow: 0 0 0 1px var(--ac-border); }
+
+/* Shopper-facing density: 44px targets on touch screens. */
+@media (pointer: coarse) {
+  .merqa-ac .loom-Button { min-height: 2.75rem; }
+  .merqa-ac .loom-Input__Input, .merqa-ac .loom-Select__Input { min-height: 2.75rem; }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body.merqa-ac-body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ac-bg);
+  color: var(--ac-text);
+  font-family: var(--merqa-font-body);
+  font-size: 0.875rem;
+  line-height: 1.43;
+}
+a { color: var(--p-color-text-link); }
+.merqa-ac-num { font-variant-numeric: tabular-nums; }
+.merqa-ac-meta { color: var(--p-color-text-secondary); font-size: 0.8125rem; }
+.merqa-ac-error { margin: 8px 0 0; color: var(--p-color-text-critical); font-size: 0.8125rem; }
+
+/* Header: logo, then Shop · Orders · Profile and the account menu (shell.html + Navigation). */
+.merqa-ac-header { background: var(--ac-bg); color: var(--ac-text); border-bottom: 1px solid var(--ac-border); }
+.merqa-ac-header__inner, .merqa-ac-footer, .merqa-ac-page { width: 100%; max-width: 72rem; margin: 0 auto; padding-inline: 24px; }
+.merqa-ac-header__inner { min-height: 64px; display: flex; align-items: center; gap: 32px; }
+.merqa-ac-shop { color: var(--p-color-text); text-decoration: none; font-family: var(--merqa-font-heading); font-size: 1.125rem; font-weight: 600; }
+.merqa-ac-logo { display: block; height: auto; max-height: 40px; max-width: min(50vw, 100%); object-fit: contain; object-position: left center; }
+.merqa-ac-header__nav { flex: 1; display: flex; align-items: center; min-width: 0; }
+/* Branding logo position center: the logo on its own centred row above the navigation. */
+.merqa-ac-header--center .merqa-ac-header__inner { flex-wrap: wrap; justify-content: center; row-gap: 0; }
+.merqa-ac-header--center .merqa-ac-shop { flex: 1 0 100%; display: flex; justify-content: center; padding-top: 16px; }
+/* Branding logo position right: the navigation first, the logo at the end. */
+.merqa-ac-header--right .merqa-ac-header__inner { flex-direction: row-reverse; }
+.merqa-ac-header__nav .merqa-ac-nav { width: 100%; justify-content: space-between; }
+.merqa-ac-nav { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.merqa-ac-nav__links { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.merqa-ac-nav__link { position: relative; display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 8px; color: var(--p-color-text-secondary); text-decoration: none; font-weight: 500; white-space: nowrap; transition: color 120ms ease-out, background-color 120ms ease-out; }
+.merqa-ac-nav__link:hover { color: var(--p-color-text); background: var(--ac-fill); }
+.merqa-ac-nav__link.is-current { color: var(--p-color-text); }
+.merqa-ac-avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; font: inherit; font-weight: 600; font-size: 0.8125rem; color: var(--p-color-text); background: var(--ac-fill); box-shadow: inset 0 0 0 1px var(--ac-border); transition: background-color 120ms ease-out, transform 120ms ease-out; }
+.merqa-ac-avatar:hover { background: var(--p-color-bg-fill-secondary-hover); }
+.merqa-ac-avatar:active { transform: scale(0.96); }
+.merqa-ac-avatar:focus-visible, .merqa-ac-nav__link:focus-visible { outline: 2px solid var(--p-color-border-focus); outline-offset: 2px; }
+.merqa-ac-menu__who { display: grid; gap: 2px; margin: -4px -4px 4px; padding: 12px; border-bottom: 1px solid var(--p-color-border); min-width: 232px; }
+.merqa-ac-menu__name { font-weight: 600; }
+.merqa-ac-menu__email { color: var(--p-color-text-secondary); font-size: 0.8125rem; overflow-wrap: anywhere; }
+
+/* Footer: the store's policies. */
+.merqa-ac-footer { padding-block: 32px; }
+.merqa-ac-footer__links { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; }
+.merqa-ac-footer__links a { color: var(--p-color-text-secondary); text-decoration: none; font-size: 0.8125rem; }
+.merqa-ac-footer__links a:hover { color: var(--p-color-text); text-decoration: underline; }
+.merqa-ac-noscript { max-width: 32rem; margin: 32px auto; padding: 0 24px; }
+/* Before the script runs: the page's shape, not a spinner or "Loading…". */
+.merqa-ac-boot { max-width: 72rem; margin: 40px auto; padding: 0 24px; display: grid; gap: 16px; }
+.merqa-ac-boot > span { display: block; border-radius: 12px; background: var(--ac-fill); }
+.merqa-ac-boot__title { width: 160px; height: 28px; }
+.merqa-ac-boot__card { height: 192px; }
+.merqa-ac-boot__card--short { height: 96px; }
+
+/* Pages. */
+.merqa-ac { flex: 1; width: 100%; }
+.merqa-ac-page { padding-block: 32px 64px; }
+.merqa-ac-stack { display: grid; gap: 24px; align-content: start; }
+.merqa-ac-stack--tight { gap: 16px; }
+/* Profile: one readable column, so each value sits near its Edit. */
+.merqa-ac-stack--narrow { max-width: 45rem; }
+.merqa-ac-skeleton { display: grid; gap: 12px; }
+.merqa-ac-skeleton--field { gap: 8px; }
+.merqa-ac-skeleton-square.loom-Skeleton { width: 100%; height: auto; aspect-ratio: 1; }
+.merqa-ac-skeleton-step { display: grid; gap: 8px; justify-items: start; }
+.merqa-ac-title { margin: 0; font-size: 1.5rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+.merqa-ac-card-heading { margin: 0 0 8px; font-size: 0.875rem; font-weight: 600; }
+.merqa-ac-back { display: inline-flex; align-items: center; gap: 4px; width: fit-content; color: var(--p-color-text-secondary); text-decoration: none; font-weight: 500; }
+.merqa-ac-back:hover { color: var(--p-color-text); }
+.merqa-ac-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.merqa-ac-actions--start { justify-content: flex-start; }
+.merqa-ac-address { display: grid; gap: 2px; font-style: normal; }
+.merqa-ac-pages { display: flex; justify-content: center; }
+
+/*
+ * Signing in is a page of its own: a clean, frameless left-aligned column centered
+ * on a pure surface canvas (matching Shopify New Customer Accounts / Stripe).
+ */
+body.merqa-ac-body--auth { background: var(--ac-bg); }
+.merqa-ac-body--auth .merqa-ac-header { display: none; }
+.merqa-ac-auth.loom-AuthPage { min-height: calc(100dvh - 88px); padding-block: max(48px, 14vh) 40px; padding-inline: 24px; background: transparent; place-items: start center; }
+.merqa-ac-auth .loom-AuthPage__Column { max-width: 380px; gap: 24px; }
+.merqa-ac-auth .loom-AuthPage__Logo { justify-content: flex-start; }
+.merqa-ac-auth .loom-AuthPage__Header { text-align: start; gap: 6px; }
+.merqa-ac-auth .loom-AuthPage__Card { background: transparent; box-shadow: none; border: 0; border-radius: 0; overflow: visible; }
+.merqa-ac-auth .loom-AuthPage__Body { padding: 0; gap: 24px; }
+.merqa-ac-auth .loom-AuthPage__Footer { text-align: start; }
+.merqa-ac-auth .loom-AuthPage__Title { font-size: 1.5rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
+.merqa-ac-auth .loom-AuthPage__Description { font-size: 0.9375rem; line-height: 1.5; }
+.merqa-ac-auth .loom-Input__Input { min-height: 44px; font-size: 0.9375rem; }
+.merqa-ac-auth .loom-Button--variantPrimary { min-height: 44px; font-size: 0.9375rem; }
+.merqa-ac-auth__logo { display: block; }
+/* Same rule as the header and checkout: the theme logo_width (width attribute), capped by the column and 36px of height. */
+.merqa-ac-auth__logo img { display: block; max-height: 36px; max-width: 100%; height: auto; object-fit: contain; object-position: left center; }
+.merqa-ac-auth__shop { color: var(--p-color-text); text-decoration: none; font-family: var(--merqa-font-heading); font-size: 1.375rem; font-weight: 600; }
+.merqa-ac-auth__switch { margin: 0; color: var(--p-color-text-secondary); }
+.merqa-ac-auth__email { color: var(--p-color-text); font-weight: 500; white-space: nowrap; }
+.merqa-ac-auth__footer { display: grid; gap: 16px; }
+.merqa-ac-auth__hint a { color: var(--ac-link); text-decoration: underline; }
+.merqa-ac-auth__hint { margin: 0; color: var(--p-color-text-secondary); font-size: 0.8125rem; line-height: 1.45; }
+.merqa-ac-auth__back { margin: 0; }
+.merqa-ac-auth__back a { display: inline-flex; align-items: center; gap: 4px; color: var(--p-color-text-secondary); font-size: 0.875rem; font-weight: 500; line-height: 1.2; text-decoration: none; }
+.merqa-ac-auth__back a svg { display: block; flex: none; }
+.merqa-ac-auth__back a:hover { color: var(--p-color-text); text-decoration: underline; }
+/* The emailed code: the kit's OtpInput, then sending a new one after the store's wait. */
+.merqa-ac-code { display: grid; gap: 14px; justify-items: start; }
+.merqa-ac-code__links { width: 100%; min-height: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+.merqa-ac-auth .merqa-ac-code { width: 100%; justify-items: stretch; }
+.merqa-ac-auth .loom-OtpInput { width: 100%; align-items: stretch; }
+.merqa-ac-auth .loom-OtpInput__Field { width: 100%; }
+.merqa-ac-auth .loom-OtpInput__Cells { width: 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.merqa-ac-auth .loom-OtpInput__Cell { flex: none; max-width: none; width: 100%; height: 52px; font-size: 1.125rem; }
+.merqa-ac-auth .loom-OtpInput__Error { width: 100%; text-align: start; }
+/* The edge's security check (apps/edge/challenge-client.mjs) shows here only when Turnstile needs the shopper. */
+.merqa-ac-challenge .merqa-challenge:not([hidden]) { display: grid; justify-items: start; gap: 8px; margin-top: 16px; }
+.merqa-ac-challenge .merqa-challenge p { margin: 0; font-size: 13px; color: var(--ac-subdued); }
+@media (max-width: 40rem) {
+  .merqa-ac-auth.loom-AuthPage { padding: 48px 20px 32px; min-height: auto; }
+}
+
+/* Orders: one card per order. */
+.merqa-ac-orders { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.merqa-ac-order-card { display: grid; grid-template-rows: auto auto 1fr auto; gap: 12px; padding: 16px; border-radius: var(--p-border-radius-300, 12px); background: var(--ac-bg); color: var(--ac-text); box-shadow: 0 0 0 1px var(--ac-border); }
+.merqa-ac-order-card__head { display: grid; gap: 2px; }
+.merqa-ac-status-line { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.merqa-ac-status-line svg { flex: none; color: var(--ac-subdued); }
+.merqa-ac-status-line--attention svg { color: var(--ac-warning); }
+.merqa-ac-status-line--critical svg { color: var(--ac-critical); }
+.merqa-ac-status-line--success svg { color: var(--ac-success); }
+/* Beside a parcel's or return's name: the same icon and tone, in the secondary text. */
+.merqa-ac-status-line--quiet { gap: 4px; font-weight: 400; color: var(--p-color-text-secondary); }
+.merqa-ac-order-card__thumbs { display: block; border-radius: var(--p-border-radius-200, 8px); }
+.merqa-ac-order-card__thumbs:focus-visible { outline: 2px solid var(--p-color-border-focus); outline-offset: 2px; }
+.merqa-ac-order-card__body { display: grid; gap: 2px; align-content: start; }
+.merqa-ac-order-card__number { color: var(--p-color-text); text-decoration: none; font-weight: 600; }
+.merqa-ac-order-card__number:hover { text-decoration: underline; }
+.merqa-ac-buy-again { display: grid; }
+
+/* Wishlist: product cards like the order cards — whole photo, name, price, one action; remove sits on the photo. */
+.merqa-ac-page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.merqa-ac-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.merqa-ac-product { position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: 12px; border-radius: var(--p-border-radius-300, 12px); background: var(--ac-bg); color: var(--ac-text); box-shadow: 0 0 0 1px var(--ac-border); animation: merqa-ac-enter 320ms var(--tabui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; animation-delay: calc(60ms + var(--i, 0) * 40ms); transition: box-shadow 160ms ease-out; }
+.merqa-ac-product:not(.merqa-ac-product--skeleton):hover { box-shadow: 0 0 0 1px var(--ac-border-strong); }
+.merqa-ac-product__media { display: block; aspect-ratio: 1; border-radius: var(--p-border-radius-200, 8px); overflow: hidden; background: var(--ac-fill); }
+.merqa-ac-product__media img { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: var(--ac-blend, multiply); opacity: 0; transition: opacity 240ms ease-out; }
+.merqa-ac-product__media img.is-loaded { opacity: 1; }
+.merqa-ac-product__remove { position: absolute; top: 20px; right: 20px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--ac-bg); box-shadow: 0 0 0 1px var(--ac-border); color: var(--ac-subdued); cursor: pointer; transition: color 120ms ease-out, background-color 120ms ease-out; }
+.merqa-ac-product__remove:hover { color: var(--ac-text); }
+.merqa-ac-product__remove:focus-visible { outline: 2px solid var(--p-color-border-focus); outline-offset: 2px; }
+.merqa-ac-product__body { display: grid; gap: 4px; align-content: start; }
+.merqa-ac-product__title { color: var(--p-color-text); text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
+.merqa-ac-product__title:hover { text-decoration: underline; }
+.merqa-ac-product__price { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.merqa-ac-product__amount { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.merqa-ac-product__price small { color: var(--p-color-text-secondary); font-size: 0.75rem; line-height: 1.4; }
+.merqa-ac-product__price small a { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
+
+/* Thumbnails: one image, or up to four as a 2 × 2 grid; a quiet frame without an image. */
+.merqa-ac-thumbs { display: grid; gap: 4px; aspect-ratio: 1; border-radius: var(--p-border-radius-200, 8px); overflow: hidden; }
+.merqa-ac-thumbs--2, .merqa-ac-thumbs--3, .merqa-ac-thumbs--4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.merqa-ac-thumbs--2 .merqa-ac-thumbs__tile { grid-row: span 2; }
+.merqa-ac-thumbs--3 .merqa-ac-thumbs__tile:first-child { grid-row: span 2; }
+.merqa-ac-thumbs__tile, .merqa-ac-thumb { position: relative; display: grid; place-items: center; overflow: hidden; background: var(--ac-fill); color: var(--ac-subdued); }
+/* Product photos are never cropped: the whole photo sits in its tile, its own light ground blended into the tile's. */
+.merqa-ac-thumbs__tile img, .merqa-ac-thumb img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: var(--ac-blend, multiply); }
+.merqa-ac-thumbs__more { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--ac-text) 88%, transparent); color: var(--ac-bg); font-weight: 600; font-size: 1rem; }
+.merqa-ac-thumb { flex: none; overflow: visible; border-radius: var(--p-border-radius-200, 8px); box-shadow: inset 0 0 0 1px var(--p-color-border); }
+.merqa-ac-thumb img { border-radius: inherit; }
+.merqa-ac-thumb--medium { width: 56px; height: 56px; }
+.merqa-ac-thumb--small { width: 40px; height: 40px; }
+.merqa-ac-thumb__count { position: absolute; top: -8px; right: -8px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center; background: var(--ac-text); color: var(--ac-bg); font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Order status page. */
+.merqa-ac-order-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.merqa-ac-order-head > div:first-child { display: grid; gap: 4px; }
+.merqa-ac-order-head p { margin: 0; }
+.merqa-ac-order-head__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.merqa-ac-order-head__actions .loom-Button { min-width: 160px; }
+.merqa-ac-order-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.merqa-ac-status { display: grid; gap: 20px; }
+.merqa-ac-status__head { display: grid; gap: 4px; }
+.merqa-ac-status__title { margin: 0; font-size: 1.0625rem; line-height: 1.3; font-weight: 600; }
+.merqa-ac-status__text { margin: 0; color: var(--p-color-text-secondary); }
+/* An awaiting bank transfer (StatusCard): each value a banking app asks for, with its copy control. */
+.merqa-ac-transfer { display: grid; gap: 8px; margin: 0; padding: 12px 16px; border-radius: var(--p-border-radius-200, 8px); background: var(--ac-fill); }
+.merqa-ac-transfer__row { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); align-items: center; gap: 4px 16px; }
+.merqa-ac-transfer dd { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin: 0; }
+.merqa-ac-transfer__value { min-width: 0; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 40rem) { .merqa-ac-transfer__row { grid-template-columns: minmax(0, 1fr); } }
+.merqa-ac-status__instructions { margin: 0; padding: 12px 16px; border-radius: var(--p-border-radius-200, 8px); background: var(--ac-fill); white-space: pre-line; }
+.merqa-ac-steps { --merqa-step-gap: 12px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: var(--merqa-step-gap); margin: 0; padding: 0; list-style: none; }
+.merqa-ac-steps__step { position: relative; display: grid; gap: 2px; align-content: start; padding-top: 16px; color: var(--p-color-text-secondary); }
+/* Each step is a segment of one bar; done segments fill in turn. */
+.merqa-ac-steps__step::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--ac-border); }
+.merqa-ac-steps__step::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--p-color-text); transform: scaleX(0); transform-origin: left center; }
+.merqa-ac-steps__step.is-done::after { transform: none; }
+.merqa-ac-steps__step.is-current { color: var(--p-color-text); }
+.merqa-ac-steps__step.is-current .merqa-ac-steps__label { font-weight: 600; }
+.merqa-ac-steps__label { font-weight: 500; }
+.merqa-ac-steps__step:not(.is-done) .merqa-ac-steps__label { font-weight: 400; }
+.merqa-ac-updates { border-top: 1px solid var(--p-color-border); padding-top: 16px; }
+.merqa-ac-updates ol { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.merqa-ac-updates p { margin: 2px 0 0; white-space: pre-line; }
+.merqa-ac-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px 24px; margin: 0; }
+.merqa-ac-details__item dt { margin-bottom: 4px; color: var(--p-color-text-secondary); font-size: 0.8125rem; font-weight: 500; }
+.merqa-ac-details__item dd { display: grid; gap: 2px; margin: 0; overflow-wrap: anywhere; }
+/* Order details in the sidebar: one column, a hairline between facts, as in the Admin's customer card. */
+.merqa-ac-facts { display: grid; margin: 0; }
+.merqa-ac-facts__item { display: grid; gap: 4px; padding-block: 12px; }
+.merqa-ac-facts__item:first-child { padding-top: 4px; }
+.merqa-ac-facts__item:last-child { padding-bottom: 0; }
+.merqa-ac-facts__item + .merqa-ac-facts__item { border-top: 1px solid var(--p-color-border); }
+.merqa-ac-facts__item dt { color: var(--p-color-text-secondary); font-size: 0.8125rem; font-weight: 500; }
+.merqa-ac-facts__item dd { display: grid; gap: 2px; margin: 0; overflow-wrap: anywhere; }
+.merqa-ac-lines { display: grid; margin: 0; padding: 0; list-style: none; }
+.merqa-ac-lines__row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; padding-block: 12px; }
+.merqa-ac-lines__row + .merqa-ac-lines__row { border-top: 1px solid var(--p-color-border); }
+.merqa-ac-lines__row:first-child { padding-top: 4px; }
+.merqa-ac-lines__row:focus { outline: none; }
+.merqa-ac-lines__name { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.merqa-ac-lines__price { display: grid; justify-items: end; gap: 2px; white-space: nowrap; }
+.merqa-ac-lines__more { display: flex; justify-content: center; padding-top: 8px; border-top: 1px solid var(--p-color-border); }
+.merqa-ac-totals { display: grid; gap: 8px; margin: 0; padding-top: 4px; }
+.merqa-ac-totals > div { display: flex; justify-content: space-between; gap: 16px; }
+.merqa-ac-totals dt { color: var(--p-color-text-secondary); }
+.merqa-ac-totals dd { margin: 0; }
+.merqa-ac-totals__total { padding-top: 8px; font-size: 1rem; font-weight: 600; }
+.merqa-ac-totals__total dt { color: var(--p-color-text); }
+.merqa-ac-totals__refund dt { min-width: 0; overflow-wrap: anywhere; }
+.merqa-ac-totals__net { padding-top: 8px; border-top: 1px solid var(--p-color-border); font-weight: 600; }
+.merqa-ac-totals__net dt { color: var(--p-color-text); }
+.merqa-ac-lines__state { color: var(--p-color-text-secondary); font-size: 0.8125rem; font-weight: 500; }
+/* Write a review / Edit review under the line: a link-sized action, not a full-width row. */
+.merqa-ac-lines__review { justify-self: start; margin-top: 2px; }
+
+/* Parcels and returns: a head (name, state, action), a meta line and the photos of what is in it. */
+.merqa-ac-parcels { display: grid; margin: 0; padding: 0; list-style: none; }
+.merqa-ac-parcel { display: grid; gap: 8px; padding-block: 16px; }
+.merqa-ac-parcel:first-child { padding-top: 4px; }
+.merqa-ac-parcel:last-child { padding-bottom: 0; }
+.merqa-ac-parcel + .merqa-ac-parcel { border-top: 1px solid var(--p-color-border); }
+.merqa-ac-parcel .merqa-ac-meta { margin: 0; }
+.merqa-ac-parcel__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 32px; }
+.merqa-ac-parcel__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.merqa-ac-parcel__name { font-weight: 600; }
+.merqa-ac-parcel__state { color: var(--p-color-text-secondary); }
+.merqa-ac-parcel__link { display: flex; align-items: center; gap: 8px; width: fit-content; color: var(--p-color-text-link); text-decoration: none; font-weight: 500; }
+.merqa-ac-parcel__link:hover > span:first-child { text-decoration: underline; }
+.merqa-ac-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 4px; }
+.merqa-ac-strip__items { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.merqa-ac-strip__more { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--p-border-radius-200, 8px); background: var(--ac-fill); color: var(--ac-subdued); font-size: 0.8125rem; font-weight: 600; }
+.merqa-ac-currency { margin-right: 8px; color: var(--p-color-text-secondary); font-size: 0.75rem; font-weight: 500; }
+.merqa-ac-request { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* Profile: label and value rows with an edit action. */
+.merqa-ac-rows { display: grid; }
+.merqa-ac-rows .merqa-ac-row + .merqa-ac-row { border-top: 1px solid var(--p-color-border); margin-top: 16px; padding-top: 16px; }
+.merqa-ac-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.merqa-ac-row--top { align-items: flex-start; }
+.merqa-ac-row--top .merqa-ac-row__body { gap: 4px; }
+.merqa-ac-details--pair { flex: 1; }
+.merqa-ac-row__body { display: grid; gap: 2px; min-width: 0; }
+.merqa-ac-row__label { color: var(--p-color-text-secondary); font-size: 0.8125rem; font-weight: 500; }
+.merqa-ac-row__value { overflow-wrap: anywhere; }
+
+
+@media (max-width: 40rem) {
+  .merqa-ac-header__inner, .merqa-ac-footer, .merqa-ac-page { padding-inline: 16px; }
+  .merqa-ac-header__inner { gap: 12px; }
+  /* Signed in, the links are in the account menu (Navigation): the header is the logo and the avatar. */
+  .merqa-ac-nav--menu .merqa-ac-nav__links { display: none; }
+  .merqa-ac-header__nav .merqa-ac-nav--menu { justify-content: flex-end; }
+  .merqa-ac-nav__link { padding: 0 8px; }
+  .merqa-ac-page { padding-block: 24px 48px; }
+  .merqa-ac-title { font-size: 1.375rem; }
+  .merqa-ac-order-head__actions { width: 100%; }
+  .merqa-ac-order-head__actions > * { flex: 1; }
+  .merqa-ac-order-head__actions .loom-Button { width: 100%; }
+  /* Orders as compact rows: thumbnails beside the order, the action under it. */
+  .merqa-ac-orders { grid-template-columns: 1fr; gap: 12px; }
+  .merqa-ac-order-card { grid-template-columns: 88px minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: 16px; }
+  .merqa-ac-order-card__head { grid-column: 1 / -1; }
+  .merqa-ac-order-card__thumbs { grid-column: 1; grid-row: 2; }
+  .merqa-ac-order-card__body { grid-column: 2; grid-row: 2; align-self: center; }
+  .merqa-ac-order-card__actions { grid-column: 1 / -1; }
+  .merqa-ac-thumbs__more { font-size: 0.8125rem; }
+  .merqa-ac-products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .merqa-ac-product { padding: 8px; gap: 8px; }
+  .merqa-ac-product__remove { top: 14px; right: 14px; }
+  /* Progress as the bar alone: the status title above already says where the order is; the steps stay for screen readers. */
+  .merqa-ac-steps { --merqa-step-gap: 6px; }
+  .merqa-ac-steps__step { padding-top: 4px; }
+  .merqa-ac-steps__step > * { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/*
+ * Motion: short and decelerating, the Admin's curve. Pages arrive with a small
+ * fade and rise, order cards in a short stagger, photos fade in as they load,
+ * the current link's underline moves between links and order progress fills.
+ * Nothing loops; reduced motion turns it all off.
+ */
+@keyframes merqa-ac-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes merqa-ac-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes merqa-ac-pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.merqa-ac-page > .merqa-ac-stack > *, .merqa-ac-auth .loom-AuthPage__Column { animation: merqa-ac-enter 280ms var(--tabui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+.merqa-ac-page > .merqa-ac-stack > :nth-child(2) { animation-delay: 40ms; }
+.merqa-ac-page > .merqa-ac-stack > :nth-child(3) { animation-delay: 80ms; }
+.merqa-ac-page > .merqa-ac-stack > :nth-child(n + 4) { animation-delay: 120ms; }
+.merqa-ac-order-card { animation: merqa-ac-enter 320ms var(--tabui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; animation-delay: calc(60ms + var(--i, 0) * 40ms); transition: box-shadow 160ms ease-out; }
+.merqa-ac-order-card:not(.merqa-ac-order-card--skeleton):hover { box-shadow: 0 0 0 1px var(--ac-border-strong); }
+.merqa-ac-thumbs__tile img, .merqa-ac-thumb img { opacity: 0; transition: opacity 240ms ease-out, transform 600ms var(--tabui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)); }
+.merqa-ac-thumbs__tile img.is-loaded, .merqa-ac-thumb img.is-loaded { opacity: 1; }
+.merqa-ac-nav__link::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -14px; height: 2px; border-radius: 1px; background: var(--p-color-text); transform: scaleX(0); transition: transform 220ms var(--tabui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)); }
+.merqa-ac-nav__link.is-current::after { transform: scaleX(1); }
+.merqa-ac-steps__step.is-done::after { animation: merqa-ac-fill 420ms var(--tabui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+.merqa-ac-steps__step.is-done:nth-child(2)::after { animation-delay: 120ms; }
+.merqa-ac-steps__step.is-done:nth-child(3)::after { animation-delay: 240ms; }
+.merqa-ac-steps__step.is-done:nth-child(4)::after { animation-delay: 360ms; }
+.merqa-ac-page .loom-Banner { animation: merqa-ac-enter 220ms var(--tabui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+@media (prefers-reduced-motion: reduce) {
+  .merqa-ac *, .merqa-ac-nav *, .merqa-ac *::before, .merqa-ac *::after, .merqa-ac-nav__link::after { animation: none !important; transition: none !important; }
+  .merqa-ac-thumbs__tile img, .merqa-ac-thumb img { opacity: 1; }
+}
+
+/* Theme editor preview: what the editor selects or points at (marked by the editor bridge). */
+.merqa-pv-hovered { outline: 1px dashed #2c6ecb; outline-offset: 3px; }
+.merqa-pv-selected { outline: 2px solid #2c6ecb; outline-offset: 3px; }
+
+/*
+ * The Order status page's static content blocks (blocks.tsx), in Shopify's content types: plain text on
+ * the page, a warning banner, a border box and a subdued box; collapsible ones open from the title.
+ */
+.merqa-ac-blocks { display: grid; gap: 12px; }
+.merqa-ac-block { display: flex; gap: 12px; align-items: flex-start; margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--ac-text); }
+.merqa-ac-block--border_box, .merqa-ac-block--subdued_box, .merqa-ac-block--warning_banner { padding: 14px 16px; border-radius: var(--p-border-radius-300, 12px); }
+.merqa-ac-block--border_box { box-shadow: inset 0 0 0 1px var(--ac-border-strong); }
+.merqa-ac-block--subdued_box { background: var(--ac-fill-2); }
+.merqa-ac-block--warning_banner { background: color-mix(in srgb, var(--ac-warning) 10%, var(--ac-bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ac-warning) 30%, transparent); }
+.merqa-ac-block__icon { flex: none; margin-block-start: 1px; color: var(--ac-warning); }
+.merqa-ac-block__main { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.merqa-ac-block__heading { font-weight: 600; }
+.merqa-ac-block__content { overflow-wrap: anywhere; color: var(--ac-subdued); }
+.merqa-ac-block__content > :first-child { margin-top: 0; }
+.merqa-ac-block__content > :last-child { margin-bottom: 0; }
+.merqa-ac-block__content p, .merqa-ac-block__content ul, .merqa-ac-block__content ol { margin: 0 0 6px; }
+.merqa-ac-block__content ul, .merqa-ac-block__content ol { padding-inline-start: 20px; }
+.merqa-ac-block__content a { color: var(--ac-text); text-decoration: underline; text-underline-offset: 2px; }
+.merqa-ac-block--collapsible { display: block; }
+.merqa-ac-block__summary { display: flex; gap: 12px; align-items: center; cursor: pointer; list-style: none; }
+.merqa-ac-block__summary::-webkit-details-marker { display: none; }
+.merqa-ac-block__summary .merqa-ac-block__heading { flex: 1; min-width: 0; }
+.merqa-ac-block__chevron { flex: none; color: var(--ac-subdued); transition: transform 150ms ease-out; }
+.merqa-ac-block--collapsible[open] .merqa-ac-block__chevron { transform: rotate(180deg); }
+.merqa-ac-block__body { padding-block-start: 6px; }
+.merqa-ac-block--warning_banner .merqa-ac-block__body { padding-inline-start: 30px; }

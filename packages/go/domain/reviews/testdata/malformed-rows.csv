@@ -1,0 +1,10 @@
+product_id,rating,body,author,email,date,photo_urls
+7,6,Too many stars,Ada,,2025-01-01,
+,5,No product,Ada,,2025-01-01,
+7,5,,Ada,,2025-01-01,
+7,5,Bad date,Ada,,yesterday,
+7,5,Plain photo,Ada,,2025-01-01,http://cdn.example.test/a.jpg
+7,5,Good,Ada,,2025-01-01,
+7,5,Good,Ada,,2025-01-01,
+7,4,Bad email,Bo,not-an-email,2025-01-02,
+7,2,Second good,Cy,cy@example.test,2025-01-03,

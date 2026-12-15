@@ -1,0 +1,63 @@
+{%- liquid
+  assign card_product = closest.product
+  assign ratio = 'var(--card-ratio, 4 / 5)'
+  case block.settings.image_ratio
+    when 'square'
+      assign ratio = '1 / 1'
+    when 'portrait'
+      assign ratio = '4 / 5'
+    when 'landscape'
+      assign ratio = '4 / 3'
+    when 'natural'
+      assign ratio = 'auto'
+  endcase
+-%}
+<div class="merqa-block media pcard-media" {{ block.editor_attributes }} style="--ratio: {{ ratio }}">
+  {%- if card_product -%}
+    {%- if card_product.featured_image -%}
+      {%- assign image_alt = card_product.featured_image.alt | default: card_product.title -%}
+      {{ card_product.featured_image | image_url: width: 1200 | image_tag: sizes: '(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw', widths: '300, 450, 600, 900, 1200', alt: image_alt, loading: 'lazy' }}
+      {%- if settings.show_second_image_on_hover and card_product.images.size > 1 -%}
+        {%- for alternate in card_product.images offset: 1 limit: 1 -%}
+          {{ alternate | image_url: width: 1200 | image_tag: sizes: '(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw', widths: '300, 450, 600, 900, 1200', alt: '', loading: 'lazy', class: 'pcard-alt' }}
+        {%- endfor -%}
+      {%- endif -%}
+    {%- else -%}
+      <div class="placeholder">{{ 'product-1' | placeholder_svg_tag }}</div>
+    {%- endif -%}
+    {%- if block.settings.show_badges -%}
+      <div class="pcard-badges">
+        {%- render 'tag-badges', product: card_product -%}
+        {%- if card_product.available == false -%}
+          <span class="badge badge-solid">{{ 'products.sold_out' | t }}</span>
+        {%- elsif card_product.on_sale -%}
+          <span class="badge badge-sale">{{ 'products.sale' | t }}</span>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+    {%- if block.settings.show_wishlist -%}
+      <div class="pcard-wish">{% render 'wishlist-button', product: card_product %}</div>
+    {%- endif -%}
+    {%- if block.settings.show_quick_add and settings.quick_add -%}
+      <div class="pcard-actions">
+        <button type="button" class="pcard-quick" data-quick-open data-product-url="{{ card_product.url | escape }}" aria-label="{{ 'products.quick_label' | t: title: card_product.title | escape }}" hidden>{% render 'icon', name: 'plus', class: 'icon-sm' %}<span aria-hidden="true">{{ 'products.quick_add' | t }}</span></button>
+      </div>
+    {%- endif -%}
+  {%- else -%}
+    {%- assign p_art = closest.placeholder_index | default: 1 | minus: 1 | modulo: 4 | plus: 1 -%}
+    <div class="placeholder">{{ 'product-' | append: p_art | placeholder_svg_tag }}</div>
+  {%- endif -%}
+</div>
+{% schema %}
+{
+  "name": "t:names.product_image",
+  "tag": null,
+  "settings": [
+    { "type": "select", "id": "image_ratio", "label": "t:labels.image_shape", "default": "inherit", "options": [{ "value": "inherit", "label": "t:options.theme_default" }, { "value": "portrait", "label": "t:options.portrait_4_5" }, { "value": "square", "label": "t:options.square_1_1" }, { "value": "landscape", "label": "t:options.landscape_4_3" }, { "value": "natural", "label": "t:options.original" }] },
+    { "type": "checkbox", "id": "show_badges", "label": "t:labels.show_sale_and_stock_badges", "default": true },
+    { "type": "checkbox", "id": "show_quick_add", "label": "t:labels.show_quick_add_overlay", "default": true },
+    { "type": "checkbox", "id": "show_wishlist", "label": "t:labels.show_wishlist_button", "default": false }
+  ],
+  "presets": [{ "name": "t:names.product_image" }]
+}
+{% endschema %}

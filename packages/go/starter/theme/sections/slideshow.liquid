@@ -1,0 +1,92 @@
+{%- assign slide_count = section.blocks.size -%}
+<section class="slideshow section-padding{% if section.settings.section_width == 'page-width' %} slideshow-boxed{% endif %}" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}"{% if section.settings.section_width != 'page-width' and section.settings.allow_transparent_header %} data-allow-transparent-header{% endif %}{% if slide_count > 1 %} aria-roledescription="{{ 'sections.slideshow.role' | t | escape }}"{% endif %} aria-label="{{ 'sections.slideshow.label' | t | escape }}">
+  <div class="{% if section.settings.section_width == 'page-width' %}shell{% endif %}">
+    <merqa-slideshow class="slideshow-frame" data-height="{{ section.settings.slide_height | escape }}" data-transition="{{ section.settings.transition | escape }}"{% if section.settings.autoplay and slide_count > 1 %} data-autoplay="{{ section.settings.autoplay_speed | escape }}"{% endif %} style="--slide-duration: {{ section.settings.autoplay_speed | escape }}s">
+      {%- content_for 'blocks' -%}
+      {%- if slide_count > 1 -%}
+        <div class="slideshow-controls">
+          <div class="shell slideshow-controls-inner">
+            <div class="slideshow-dock">
+              <span class="slideshow-counter" aria-live="polite"><span data-slideshow-current>01</span><span class="slideshow-counter-sep">/</span><span>{% if slide_count < 10 %}0{% endif %}{{ slide_count }}</span></span>
+              <div class="slideshow-bars" role="tablist" aria-label="{{ 'sections.slideshow.label' | t | escape }}">
+                {%- for block in section.blocks -%}
+                  <button type="button" class="slideshow-bar" data-slide-to="{{ forloop.index0 }}" aria-label="{{ 'sections.slideshow.slide' | t | replace: '%n', forloop.index }}" aria-current="{% if forloop.first %}true{% else %}false{% endif %}">
+                    <span class="slideshow-bar-track"><span class="slideshow-bar-fill"></span></span>
+                  </button>
+                {%- endfor -%}
+              </div>
+              {%- if section.settings.autoplay -%}
+                <button type="button" class="slideshow-arrow slideshow-pause" data-slideshow-pause aria-pressed="false" aria-label="{{ 'general.pause_rotation' | t | escape }}">{% render 'icon', name: 'pause', class: 'icon-xs slideshow-icon-pause' %}{% render 'icon', name: 'play', class: 'icon-xs slideshow-icon-play' %}</button>
+              {%- endif -%}
+              <div class="slideshow-arrows">
+                <button type="button" class="slideshow-arrow" data-slideshow-prev aria-label="{{ 'general.previous' | t | escape }}">{% render 'icon', name: 'chevron-left', class: 'icon-sm icon-flip' %}</button>
+                <button type="button" class="slideshow-arrow" data-slideshow-next aria-label="{{ 'general.next' | t | escape }}">{% render 'icon', name: 'chevron-right', class: 'icon-sm icon-flip' %}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      {%- endif -%}
+    </merqa-slideshow>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.slideshow",
+  "class": "section-slideshow",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "blocks": [{ "type": "_slide" }],
+  "settings": [
+    { "type": "select", "id": "slide_height", "label": "t:labels.media_height", "default": "medium", "options": [{ "value": "small", "label": "t:options.small" }, { "value": "medium", "label": "t:options.medium" }, { "value": "large", "label": "t:options.large" }] },
+    { "type": "select", "id": "transition", "label": "t:labels.transition", "default": "fade_with_text", "options": [{ "value": "fade", "label": "t:options.crossfade" }, { "value": "fade_with_text", "label": "t:options.crossfade_with_text_reveal" }] },
+    { "type": "checkbox", "id": "preload", "label": "t:labels.load_first_image_first", "default": false },
+    { "type": "header", "content": "t:content.navigation" },
+    { "type": "checkbox", "id": "autoplay", "label": "t:labels.auto_rotate_slides", "default": true },
+    { "type": "range", "id": "autoplay_speed", "label": "t:labels.speed", "min": 4, "max": 12, "step": 1, "unit": "s", "default": 6, "visible_if": "{{ section.settings.autoplay }}" },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "full-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "checkbox", "id": "allow_transparent_header", "label": "t:labels.allow_a_transparent_header", "default": true, "visible_if": "{{ section.settings.section_width == 'full-width' }}" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 0 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 0 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.slideshow",
+      "category": "t:categories.banners",
+      "blocks": {
+        "s1": {
+          "type": "_slide",
+          "settings": { "color_scheme": "scheme-2", "content_position": "bottom" },
+          "blocks": {
+            "h1": { "type": "heading", "settings": { "heading": "New season essentials", "size": "display", "tag": "h2" } },
+            "t1": {
+              "type": "text",
+              "settings": { "text": "<p>Clean silhouettes crafted for everyday wear.</p>", "size": "large" }
+            },
+            "b1": { "type": "button", "settings": { "label": "Shop now", "link": "/collections/all", "size": "large" } }
+          },
+          "block_order": ["h1", "t1", "b1"]
+        },
+        "s2": {
+          "type": "_slide",
+          "settings": { "color_scheme": "scheme-3", "content_position": "bottom" },
+          "blocks": {
+            "h2": { "type": "heading", "settings": { "heading": "Made to last", "size": "display", "tag": "h2" } },
+            "t2": {
+              "type": "text",
+              "settings": { "text": "<p>Thoughtful materials and timeless proportion.</p>", "size": "large" }
+            },
+            "b2": {
+              "type": "button",
+              "settings": { "label": "Explore collection", "link": "/collections/all", "size": "large" }
+            }
+          },
+          "block_order": ["h2", "t2", "b2"]
+        }
+      },
+      "block_order": ["s1", "s2"]
+    }
+  ]
+}
+{% endschema %}

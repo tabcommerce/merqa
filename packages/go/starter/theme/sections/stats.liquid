@@ -1,0 +1,45 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell stack" data-width="{{ section.settings.section_width | escape }}" style="--stack-gap: var(--section-gap, 3rem)">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    <div class="stats" data-style="{{ section.settings.layout_type | escape }}" style="--cols: {{ section.blocks.size | at_least: 1 | at_most: 4 }}">
+      {%- content_for 'blocks' -%}
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.big_numbers",
+  "class": "section-stats",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "select", "id": "layout_type", "label": "t:labels.layout", "default": "cards", "options": [{ "value": "cards", "label": "t:options.cards" }, { "value": "centered", "label": "t:options.centered_with_dividers" }] },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 48 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "_stat" }],
+  "presets": [
+    {
+      "name": "t:names.big_numbers",
+      "category": "t:categories.text",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "By the numbers" } } },
+          "block_order": ["header_heading"]
+        },
+        "a": { "type": "_stat", "settings": { "value": "98%", "label": "of customers would buy again" } },
+        "b": { "type": "_stat", "settings": { "value": "12k+", "label": "five-star reviews" } },
+        "c": { "type": "_stat", "settings": { "value": "30", "label": "days to return, free" } }
+      },
+      "block_order": ["a", "b", "c"]
+    }
+  ]
+}
+{% endschema %}

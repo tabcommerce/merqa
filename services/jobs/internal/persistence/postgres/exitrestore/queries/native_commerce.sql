@@ -1,0 +1,329 @@
+-- name: RestoreExitNativeCommerce :one
+-- The offline target has one writer. Keep identity sequences ahead of imported keys.
+WITH records AS (
+    SELECT entry->>'section' AS section, entry->'fact' AS fact
+    FROM jsonb_array_elements(@entries::jsonb) AS data(entry)
+),
+insert_store_settings AS (
+    INSERT INTO commerce.store_settings(id, currency, price_decimals, weight_unit, dimension_unit, base_country, base_state,
+        base_city, base_postcode, base_address, prices_include_tax, tax_based_on, shipping_tax_class,
+        hold_stock_minutes, low_stock_threshold, manage_stock_enabled, inventory_locked,
+        taxes_reviewed_at, checkout_settings, version, created_at, updated_at)
+    SELECT v.id, v.currency, v.price_decimals, v.weight_unit, v.dimension_unit, v.base_country, v.base_state,
+        v.base_city, v.base_postcode, v.base_address, v.prices_include_tax, v.tax_based_on,
+        v.shipping_tax_class, v.hold_stock_minutes, v.low_stock_threshold, v.manage_stock_enabled,
+        v.inventory_locked, v.taxes_reviewed_at, v.checkout_settings, v.version, v.created_at,
+        v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.store_settings, r.fact) v
+    WHERE r.section = 'store_settings'
+    RETURNING id
+),
+insert_tax_rates AS (
+    INSERT INTO commerce.tax_rates(id, country_code, state_code, postcode_pattern, city_pattern, tax_class, name, rate, priority,
+        compound, shipping, position, version, created_at, updated_at)
+    SELECT v.id, v.country_code, v.state_code, v.postcode_pattern, v.city_pattern, v.tax_class, v.name, v.rate,
+        v.priority, v.compound, v.shipping, v.position, v.version, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.tax_rates, r.fact) v
+    WHERE r.section = 'tax_rates'
+    RETURNING id
+),
+-- An archive written before stock_status became required may leave it out; such a row was read as in stock.
+-- One written before manage_stock became required may hold NULL there; such a row did not track stock.
+insert_products AS (
+    INSERT INTO commerce.products(id, title, slug, status, online_store, product_kind, description, short_description, sku,
+        regular_price, sale_price, manage_stock, stock_status, low_stock_threshold, backorders, virtual,
+        downloadable, featured, weight, length, width, height, tax_status, tax_class, vendor,
+        product_type, seo_title, seo_description, template_suffix, images, metadata,
+        version, published_at, created_at, updated_at)
+    SELECT v.id, v.title, v.slug, v.status, v.online_store, v.product_kind, v.description, v.short_description,
+        v.sku, v.regular_price, v.sale_price, coalesce(v.manage_stock, false),
+        CASE WHEN v.stock_status IN ('instock','outofstock','onbackorder') THEN v.stock_status ELSE 'instock' END, v.low_stock_threshold,
+        v.backorders, v.virtual, v.downloadable, v.featured, v.weight, v.length, v.width, v.height,
+        v.tax_status, v.tax_class, v.vendor, v.product_type, v.seo_title, v.seo_description,
+        v.template_suffix, v.images, v.metadata, v.version, v.published_at, v.created_at,
+        v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.products, r.fact) v
+    WHERE r.section = 'products'
+    RETURNING id
+),
+insert_product_options AS (
+    INSERT INTO commerce.product_options(id, product_id, name, position)
+    SELECT v.id, v.product_id, v.name, v.position
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_options, r.fact) v
+    WHERE r.section = 'product_options'
+    RETURNING id
+),
+insert_product_variants AS (
+    INSERT INTO commerce.product_variants(id, product_id, title, sku, regular_price, sale_price, manage_stock, stock_status, backorders,
+        virtual, weight, length, width, height, image, position, version, created_at,
+        updated_at,status,metadata)
+    SELECT v.id, v.product_id, v.title, v.sku, v.regular_price, v.sale_price, coalesce(v.manage_stock, false),
+        CASE WHEN v.stock_status IN ('instock','outofstock','onbackorder') THEN v.stock_status ELSE 'instock' END,
+        v.backorders, v.virtual, v.weight, v.length, v.width, v.height, v.image,
+        v.position, v.version, v.created_at, v.updated_at, coalesce(v.status,'publish'), coalesce(v.metadata,'{}'::jsonb)
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_variants, r.fact) v
+    WHERE r.section = 'product_variants'
+    RETURNING id
+),
+insert_product_option_values AS (
+    INSERT INTO commerce.product_option_values(id, option_id, name, position)
+    SELECT v.id, v.option_id, v.name, v.position
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_option_values, r.fact) v
+    WHERE r.section = 'product_option_values'
+    RETURNING id
+),
+insert_variant_option_values AS (
+    INSERT INTO commerce.variant_option_values(variant_id, option_id, option_value_id)
+    SELECT v.variant_id, v.option_id, v.option_value_id
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.variant_option_values, r.fact) v
+    WHERE r.section = 'variant_option_values'
+    RETURNING variant_id
+),
+insert_product_brands AS (
+    INSERT INTO commerce.product_brands(id, name, slug, description, image, version, created_at, updated_at)
+    SELECT v.id, v.name, v.slug, v.description, v.image, v.version, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_brands, r.fact) v
+    WHERE r.section = 'product_brands'
+    RETURNING id
+),
+insert_product_brand_links AS (
+    INSERT INTO commerce.product_brand_links(product_id, brand_id)
+    SELECT v.product_id, v.brand_id
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_brand_links, r.fact) v
+    WHERE r.section = 'product_brand_links'
+    RETURNING 1
+),
+insert_product_tags AS (
+    INSERT INTO commerce.product_tags(id, name, slug, description, version, created_at, updated_at)
+    SELECT v.id, v.name, v.slug, v.description, v.version, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_tags, r.fact) v
+    WHERE r.section = 'product_tags'
+    RETURNING id
+),
+insert_product_tag_links AS (
+    INSERT INTO commerce.product_tag_links(product_id, tag_id)
+    SELECT v.product_id, v.tag_id
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_tag_links, r.fact) v
+    WHERE r.section = 'product_tag_links'
+    RETURNING 1
+),
+insert_collections AS (
+    INSERT INTO commerce.collections(id, title, slug, description, image, mode, storefront_visible, sort_order, rules, sources,
+        seo_title, seo_description, template_suffix, version, created_at, updated_at)
+    SELECT v.id, v.title, v.slug, v.description, v.image, v.mode, v.storefront_visible, v.sort_order, v.rules,
+        v.sources, v.seo_title, v.seo_description, v.template_suffix, v.version, v.created_at,
+        v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.collections, r.fact) v
+    WHERE r.section = 'collections'
+    RETURNING id
+),
+insert_collection_products AS (
+    INSERT INTO commerce.collection_products(collection_id, product_id, position, manual)
+    SELECT v.collection_id, v.product_id, v.position, v.manual
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.collection_products, r.fact) v
+    WHERE r.section = 'collection_products'
+    RETURNING 1
+),
+insert_content_entries AS (
+    INSERT INTO commerce.content_entries(id, kind, blog_id, title, slug, status, excerpt, body_html, author_name, image, tags,
+        seo_title, seo_description, template_suffix, version, published_at, created_at, updated_at)
+    SELECT v.id, v.kind, v.blog_id, v.title, v.slug, v.status, v.excerpt, v.body_html, v.author_name, v.image,
+        v.tags, v.seo_title, v.seo_description, v.template_suffix, v.version, v.published_at,
+        v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.content_entries, r.fact) v
+    WHERE r.section = 'content_entries'
+    RETURNING id
+),
+insert_menus AS (
+    INSERT INTO commerce.menus(id, handle, title, items, version, created_at, updated_at)
+    SELECT v.id, v.handle, v.title, v.items, v.version, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.menus, r.fact) v
+    WHERE r.section = 'menus'
+    RETURNING id
+),
+insert_media_files AS (
+    INSERT INTO commerce.media_files(id, name, filename, mime_type, storage_key, url, preview_url, alt_text, size_bytes, width,
+        height, sha256, idempotency_key, version, created_at, updated_at)
+    SELECT v.id, v.name, v.filename, v.mime_type, v.storage_key, v.url, v.preview_url, v.alt_text, v.size_bytes,
+        v.width, v.height, v.sha256, v.idempotency_key, v.version, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.media_files, r.fact) v
+    WHERE r.section = 'media_files'
+    RETURNING id
+),
+insert_customers AS (
+    INSERT INTO commerce.customers(id, email, first_name, last_name, phone, accepts_marketing, note, tags, metadata,
+        default_billing_address_id, default_shipping_address_id, version, created_at, updated_at)
+    SELECT v.id, v.email, v.first_name, v.last_name, v.phone, v.accepts_marketing, v.note, v.tags, v.metadata,
+        v.default_billing_address_id, v.default_shipping_address_id, v.version, v.created_at,
+        v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.customers, r.fact) v
+    WHERE r.section = 'customers'
+    RETURNING id
+),
+insert_customer_addresses AS (
+    INSERT INTO commerce.customer_addresses(id, customer_id, kind, first_name, last_name, company, address1, address2, city, state,
+        postcode, country_code, phone, created_at, updated_at)
+    SELECT v.id, v.customer_id, v.kind, v.first_name, v.last_name, v.company, v.address1, v.address2, v.city,
+        v.state, v.postcode, v.country_code, v.phone, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.customer_addresses, r.fact) v
+    WHERE r.section = 'customer_addresses'
+    RETURNING id
+),
+insert_stock_movements AS (
+    INSERT INTO commerce.stock_movements(id, owner_id, location_id, before_balance, after_balance, owner_total, delta, reason,
+        reference_kind, reference_id, created_at)
+    SELECT v.id, v.owner_id, v.location_id, v.before_balance, v.after_balance, v.owner_total, v.delta, v.reason,
+        v.reference_kind, v.reference_id, v.created_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.stock_movements, r.fact) v
+    WHERE r.section = 'stock_movements'
+    RETURNING id
+),
+insert_stock_documents AS (
+    INSERT INTO commerce.stock_documents(id, kind, status, source_location_id, destination_location_id, supplier_or_ref, expected_date,
+        note, version, created_at, updated_at)
+    SELECT v.id, v.kind, v.status, v.source_location_id, v.destination_location_id, v.supplier_or_ref,
+        v.expected_date, v.note, v.version, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.stock_documents, r.fact) v
+    WHERE r.section = 'stock_documents'
+    RETURNING id
+),
+insert_stock_document_lines AS (
+    INSERT INTO commerce.stock_document_lines(document_id, owner_id, product_title, sku, ordered_qty, dispatched_qty, received_qty,
+        returned_qty)
+    SELECT v.document_id, v.owner_id, v.product_title, v.sku, v.ordered_qty, v.dispatched_qty, v.received_qty,
+        v.returned_qty
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.stock_document_lines, r.fact) v
+    WHERE r.section = 'stock_document_lines'
+    RETURNING 1
+),
+insert_orders AS (
+    INSERT INTO commerce.orders(id, number, order_key, checkout_marketing_until, checkout_id, customer_id, source, order_state, funds_state,
+        stock_state, fulfillment_holds, market_id, locale, currency, price_decimals, exchange_rate,
+        prices_include_tax, payment_method, payment_method_title, provider_reference, billing_address,
+        shipping_address, pickup_point, subtotal_amount, discount_total, discount_tax, shipping_total,
+        shipping_tax, tax_total, total_amount, refunded_total, location_needed, customer_note,
+        replacement_for_return_id, version, paid_at, completed_at, cancelled_at, created_at, updated_at)
+    SELECT v.id, v.number, v.order_key, v.checkout_marketing_until, v.checkout_id, v.customer_id, v.source, v.order_state, v.funds_state,
+        v.stock_state, v.fulfillment_holds, v.market_id, v.locale, v.currency, v.price_decimals,
+        v.exchange_rate, v.prices_include_tax, v.payment_method, v.payment_method_title,
+        v.provider_reference, v.billing_address, v.shipping_address, v.pickup_point, v.subtotal_amount,
+        v.discount_total, v.discount_tax, v.shipping_total, v.shipping_tax, v.tax_total, v.total_amount,
+        v.refunded_total, v.location_needed, v.customer_note, v.replacement_for_return_id, v.version,
+        v.paid_at, v.completed_at, v.cancelled_at, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.orders, r.fact) v
+    WHERE r.section = 'orders'
+    RETURNING id
+),
+insert_order_lines AS (
+    INSERT INTO commerce.order_lines(order_id, id, product_id, variant_id, owner_id, title, variant_title, sku, image_url,
+        quantity, virtual, backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax,
+        taxes_by_rate, refunded_qty, refunded_net, refunded_tax, deducted_qty)
+    SELECT v.order_id, v.id, v.product_id, v.variant_id, v.owner_id, v.title, v.variant_title, v.sku, v.image_url,
+        v.quantity, v.virtual, v.backorders, v.unit_price, v.subtotal_net, v.total_net, v.subtotal_tax,
+        v.total_tax, v.taxes_by_rate, v.refunded_qty, v.refunded_net, v.refunded_tax, v.deducted_qty
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_lines, r.fact) v
+    WHERE r.section = 'order_lines'
+    RETURNING id
+),
+insert_order_shipping_lines AS (
+    INSERT INTO commerce.order_shipping_lines(order_id, id, rate_id, method_title, amount, tax, taxes_by_rate, shipments, refunded_total,
+        refunded_tax)
+    SELECT v.order_id, v.id, v.rate_id, v.method_title, v.amount, v.tax, v.taxes_by_rate, v.shipments,
+        v.refunded_total, v.refunded_tax
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_shipping_lines, r.fact) v
+    WHERE r.section = 'order_shipping_lines'
+    RETURNING id
+),
+insert_order_discounts AS (
+    INSERT INTO commerce.order_discounts(order_id, id, rule_id, code, title, discount_amount, discount_tax)
+    SELECT v.order_id, v.id, v.rule_id, v.code, v.title, v.discount_amount, v.discount_tax
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_discounts, r.fact) v
+    WHERE r.section = 'order_discounts'
+    RETURNING id
+),
+insert_order_fulfillment_plans AS (
+    INSERT INTO commerce.order_fulfillment_plans(order_id, position, line_id, owner_id, location_id, quantity, backorder)
+    SELECT v.order_id, v.position, v.line_id, v.owner_id, v.location_id, v.quantity, v.backorder
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_fulfillment_plans, r.fact) v
+    WHERE r.section = 'order_fulfillment_plans'
+    RETURNING 1
+),
+insert_order_fulfillments AS (
+    INSERT INTO commerce.order_fulfillments(order_id, id, location_id, status, tracking_company, tracking_number, tracking_url, items,
+        notify_customer, created_at, updated_at)
+    SELECT v.order_id, v.id, v.location_id, v.status, v.tracking_company, v.tracking_number, v.tracking_url,
+        v.items, v.notify_customer, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_fulfillments, r.fact) v
+    WHERE r.section = 'order_fulfillments'
+    RETURNING 1
+),
+insert_order_returns AS (
+    INSERT INTO commerce.order_returns(order_id, id, status, reason, replacement_order_id, created_at, updated_at)
+    SELECT v.order_id, v.id, v.status, v.reason, v.replacement_order_id, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_returns, r.fact) v
+    WHERE r.section = 'order_returns'
+    RETURNING 1
+),
+insert_order_refunds AS (
+    INSERT INTO commerce.order_refunds(order_id, id, ledger_refund_id, kind, provider_reference, reason, amount, tax_amount,
+        refund_shipping, lines, shipping_lines, restocked, created_at)
+    SELECT v.order_id, v.id, v.ledger_refund_id, v.kind, v.provider_reference, v.reason, v.amount, v.tax_amount,
+        v.refund_shipping, v.lines, v.shipping_lines, v.restocked, v.created_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_refunds, r.fact) v
+    WHERE r.section = 'order_refunds'
+    RETURNING id
+),
+insert_withdrawals AS (
+ INSERT INTO commerce.withdrawal_receipts(id, request_key, intent, statement, locale, market, received_at, order_id, matched, handled_by, handled_at, customer_event, merchant_event)
+ SELECT v.id, v.request_key, v.intent, v.statement, v.locale, v.market, v.received_at, v.order_id, v.matched, v.handled_by, v.handled_at, v.customer_event, v.merchant_event FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.withdrawal_receipts,r.fact) v WHERE r.section='withdrawal_receipts'
+ RETURNING id
+),
+insert_order_notes AS (
+    INSERT INTO commerce.order_notes(order_id, id, author_kind, author_name, customer_visible, body, email_meta, email_html,
+        event_key, created_at,kind,params)
+    SELECT v.order_id, v.id, v.author_kind, v.author_name, v.customer_visible, v.body, v.email_meta, v.email_html,
+        v.event_key, v.created_at,v.kind,v.params
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_notes, r.fact) v
+    WHERE r.section = 'order_notes'
+    RETURNING id
+),
+insert_order_return_lines AS (
+    INSERT INTO commerce.order_return_lines(return_id, line_id, authorized_qty, received_qty, restocked_qty, damaged_qty)
+    SELECT v.return_id, v.line_id, v.authorized_qty, v.received_qty, v.restocked_qty, v.damaged_qty
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_return_lines, r.fact) v
+    WHERE r.section = 'order_return_lines'
+    RETURNING 1
+)
+SELECT (
+    (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.store_settings_id_seq'::regclass), 1) THEN setval('commerce.store_settings_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_store_settings)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.tax_rates_id_seq'::regclass), 1) THEN setval('commerce.tax_rates_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_tax_rates)
+    + (SELECT (SELECT count(*) FROM insert_products) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.products_id_seq'::regclass), 1) THEN setval('commerce.products_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM (SELECT id FROM insert_products UNION ALL SELECT id FROM insert_product_variants) product_ids)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.product_options_id_seq'::regclass), 1) THEN setval('commerce.product_options_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_product_options)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.product_option_values_id_seq'::regclass), 1) THEN setval('commerce.product_option_values_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_product_option_values)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.product_variants_id_seq'::regclass), 1) THEN setval('commerce.product_variants_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_product_variants)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.product_brands_id_seq'::regclass), 1) THEN setval('commerce.product_brands_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_product_brands) + (SELECT count(*) FROM insert_variant_option_values)
+    + (SELECT count(*) FROM insert_product_brand_links)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.product_tags_id_seq'::regclass), 1) THEN setval('commerce.product_tags_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_product_tags)
+    + (SELECT count(*) FROM insert_product_tag_links)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.collections_id_seq'::regclass), 1) THEN setval('commerce.collections_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_collections)
+    + (SELECT count(*) FROM insert_collection_products)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.content_entries_id_seq'::regclass), 1) THEN setval('commerce.content_entries_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_content_entries)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.menus_id_seq'::regclass), 1) THEN setval('commerce.menus_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_menus)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.media_files_id_seq'::regclass), 1) THEN setval('commerce.media_files_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_media_files)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.customers_id_seq'::regclass), 1) THEN setval('commerce.customers_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_customers)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.customer_addresses_id_seq'::regclass), 1) THEN setval('commerce.customer_addresses_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_customer_addresses)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.stock_movements_id_seq'::regclass), 1) THEN setval('commerce.stock_movements_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_stock_movements)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.stock_documents_id_seq'::regclass), 1) THEN setval('commerce.stock_documents_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_stock_documents)
+    + (SELECT count(*) FROM insert_stock_document_lines)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.orders_id_seq'::regclass), 1) THEN setval('commerce.orders_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_orders)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.order_lines_id_seq'::regclass), 1) THEN setval('commerce.order_lines_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_order_lines)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.order_shipping_lines_id_seq'::regclass), 1) THEN setval('commerce.order_shipping_lines_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_order_shipping_lines)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.order_discounts_id_seq'::regclass), 1) THEN setval('commerce.order_discounts_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_order_discounts)
+    + (SELECT count(*) FROM insert_order_fulfillment_plans)
+    + (SELECT count(*) FROM insert_order_fulfillments)
+    + (SELECT count(*) FROM insert_order_returns)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.order_refunds_id_seq'::regclass), 1) THEN setval('commerce.order_refunds_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_order_refunds)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.order_notes_id_seq'::regclass), 1) THEN setval('commerce.order_notes_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_order_notes)
+    + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.withdrawal_receipts_id_seq'::regclass), 1) THEN setval('commerce.withdrawal_receipts_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_withdrawals)
+    + (SELECT count(*) FROM insert_order_return_lines)
+)::bigint;

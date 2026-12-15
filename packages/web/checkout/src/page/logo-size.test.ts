@@ -1,0 +1,21 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+/** Each stylesheet's logo rules must keep the img's width attribute (the theme logo_width): `width: auto` would show a wide logo at its natural size. */
+const logoRules = (css: string, selector: RegExp) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, sel]) => selector.test(sel!)).map(([, , body]) => body!)
+
+describe('logo size', () => {
+  it.each([
+    ['checkout', new URL('./checkout.css', import.meta.url), /\.merqa-co-logo\b/],
+    ['customer account', new URL('../../../customer-account/src/styles.css', import.meta.url), /\.merqa-ac-logo\b|\.merqa-ac-auth__logo img/],
+  ])('%s honours the width attribute and caps both dimensions', (_, file, selector) => {
+    const rules = logoRules(readFileSync(file, 'utf8'), selector)
+    expect(rules.length).toBeGreaterThan(0)
+    for (const body of rules) {
+      expect(body).not.toMatch(/(^|;|\s)width:\s*auto/)
+      expect(body).toMatch(/max-height:/)
+      expect(body).toMatch(/max-width:/)
+      expect(body).toMatch(/object-fit:\s*contain/)
+    }
+  })
+})

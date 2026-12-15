@@ -1,0 +1,27 @@
+<!-- subject -->
+{% if order.bank_transfer_state == 'paid' %}[[processing_order.subject]]{% else %}[[processing_order.subject_alternate]]{% endif %}
+<!-- preheader -->
+[[processing_order.preheader]]
+<!-- meta -->
+[[order.header_number]]
+<!-- content -->
+{% if order.bank_transfer_state == 'paid' %}
+  {% assign heading = "[[processing_order.heading]]" %}
+  {% capture intro -%}
+    [[processing_order.intro]]
+  {%- endcapture %}
+{% else %}
+  {% assign heading = '[[processing_order.heading_alternate]]' %}
+  {% capture intro -%}
+    [[processing_order.intro_alternate]]
+  {%- endcapture %}
+{% endif %}
+{% assign button_url = order.url %}
+{% assign button_label = '[[button.view_your_order]]' %}
+{% assign link_url = shop.url %}
+{% assign link_label = '[[link.visit_our_store]]' %}
+<!-- part:hero -->
+<!-- part:payment_details -->
+<!-- part:order_summary -->
+<!-- part:customer_info -->
+<!-- part:checkout_policies -->

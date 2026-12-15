@@ -1,0 +1,34 @@
+.loom-FormLayout {
+  container-type: inline-size;
+  display: grid;
+  min-width: 0;
+  gap: var(--p-space-400, 1rem);
+}
+
+.loom-FormLayout__Group {
+  display: grid;
+  min-width: 0;
+  gap: var(--p-space-300, 0.75rem);
+}
+
+.loom-FormLayout__Group--columns2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.loom-FormLayout__Group--columns3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.loom-FormLayout__Group > .loom-Button {
+  align-self: end;
+}
+
+/* Paired fields stay side by side down to a narrow column — a 620px form
+   dialog's body (about 36rem) included — and stack below 28rem, where each
+   half would be under 14rem. */
+@container (max-width: 28rem) {
+  .loom-FormLayout__Group--columns2,
+  .loom-FormLayout__Group--columns3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

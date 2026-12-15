@@ -1,0 +1,16 @@
+{%- comment -%}
+  Quantity price tiers for the selected variant (catalog-pricing.md). The
+  container stays in place so quantity-prices.js can fill it when another
+  variant is chosen; with no tiers it is hidden and empty.
+{%- endcomment -%}
+<div class="stack" style="--stack-gap: 0.5rem" data-quantity-prices data-variant-region="quantity-prices" data-label-title="{{ 'products.quantity_prices.title' | t | escape }}" data-label-note="{{ 'products.quantity_prices.note' | t | escape }}" {{ attributes }}{% unless variant.quantity_prices.size > 0 %} hidden{% endunless %}>
+  {%- if variant.quantity_prices.size > 0 -%}
+    <strong class="t-small">{{ 'products.quantity_prices.title' | t }}</strong>
+    <table class="t-small">
+      {%- for tier in variant.quantity_prices -%}
+        <tr><th scope="row">{{ tier.minimum_quantity }}+</th><td>{{ tier.price | money }}{% if tier.unit_price %} · {{ tier.unit_price.amount | money }} / {{ tier.unit_price.reference | escape }}{% endif %}</td></tr>
+      {%- endfor -%}
+    </table>
+    <p class="t-small t-muted">{{ 'products.quantity_prices.note' | t }}</p>
+  {%- endif -%}
+</div>

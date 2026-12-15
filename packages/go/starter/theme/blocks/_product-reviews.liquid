@@ -1,0 +1,204 @@
+{%- comment -%}
+  Product reviews: rating summary, 5-to-1 breakdown and the first page of reviews are rendered here from
+  product.reviews; assets/reviews.js adds filters, "show more", the photo viewer and the verified-purchase
+  form against /api/storefront/v1/reviews/*. The id reviews-<product id> is the rating block's link target.
+{%- endcomment -%}
+{%- liquid
+  assign target_product = closest.product | default: product
+  assign rev = target_product.reviews
+  assign count = rev.count | default: 0
+  assign avg = rev.average | default: 0
+  assign shown = avg | times: 1.0 | round: 1
+  assign heading = block.settings.heading
+  if heading == blank
+    assign heading = 'reviews.title' | t
+  endif
+  assign pages = rev.pages | default: 1
+  assign write_url = rev.write_url | default: '/reviews/'
+  assign can_write = false
+  if block.settings.show_write_button and rev.allowed != false
+    assign can_write = true
+  endif
+-%}
+{%- if target_product -%}
+{{ 'reviews.css' | asset_url | stylesheet_tag }}
+<section
+  class="merqa-rev-section"
+  id="reviews-{{ target_product.id }}"
+  {% if block.settings.star_color != blank %}style="--merqa-rev-star-color: {{ block.settings.star_color | escape }};"{% endif %}
+  data-merqa-reviews-root
+  data-product-id="{{ target_product.id }}"
+  data-page="1"
+  data-pages="{{ pages }}"
+  data-label-verified="{{ 'reviews.verified' | t | escape }}"
+  data-label-empty-filtered="{{ 'reviews.empty_filtered' | t | escape }}"
+  data-label-error="{{ 'reviews.error' | t | escape }}"
+  data-label-star-filter="{{ 'reviews.star_filter' | t: stars: '%s' | escape }}"
+  data-label-clear-filter="{{ 'reviews.clear_filter' | t | escape }}"
+  data-label-clear="{{ 'reviews.show_all' | t | escape }}"
+  data-label-retry="{{ 'general.retry' | t | escape }}"
+  data-label-preview-ro="{{ 'reviews.preview_read_only' | t | escape }}"
+  data-label-link-sent="{{ 'reviews.link_sent' | t | escape }}"
+  data-label-stars="{{ 'products.rating' | t: rating: '%r' | escape }}"
+  data-label-reply-from="{{ 'reviews.reply_from' | t: name: '%n' | escape }}"
+  data-label-open-photo="{{ 'reviews.open_photo' | t | escape }}"
+  data-label-uploading="{{ 'reviews.uploading' | t | escape }}"
+  data-label-remove-media="{{ 'reviews.remove_media' | t | escape }}"
+  data-label-media-type="{{ 'reviews.media_type_error' | t | escape }}"
+  data-label-media-limit="{{ 'reviews.media_limit_error' | t | escape }}"
+  data-label-pending="{{ 'reviews.submitted' | t | escape }}"
+  data-label-published="{{ 'reviews.published' | t | escape }}"
+  data-label-editing="{{ 'reviews.editing' | t | escape }}"
+  data-label-removed="{{ 'reviews.removed' | t | escape }}"
+  data-label-photo-count="{{ 'reviews.photo_count' | t: index: '%i', total: '%t' | escape }}"
+  data-label-rating="{{ 'reviews.rating_labels' | t | escape }}"
+  {{ block.editor_attributes }}
+>
+  {%- if count == 0 -%}
+    <div class="merqa-rev-empty-state">
+      <h2 class="merqa-rev-heading">{{ heading | escape }}</h2>
+      <p class="merqa-rev-empty-text">{{ 'reviews.empty' | t }}</p>
+      {%- if can_write -%}
+        <button type="button" class="merqa-rev-btn merqa-rev-btn-primary" data-merqa-rev-open-write>{{ 'reviews.write' | t }}</button>
+      {%- endif -%}
+    </div>
+  {%- else -%}
+    <div class="merqa-rev-layout">
+      <aside class="merqa-rev-aside">
+        <h2 class="merqa-rev-heading">{{ heading | escape }}</h2>
+        <div class="merqa-rev-score">
+          <span class="merqa-rev-score-value">{{ shown }}</span>
+          <div class="merqa-rev-score-meta">
+            <span class="merqa-rev-stars merqa-rev-stars-lg" style="--merqa-rev-rating: {{ shown }};" role="img" aria-label="{{ 'products.rating' | t: rating: shown | escape }}"></span>
+            <span class="merqa-rev-total">{{ 'reviews.count' | t: count: count }}</span>
+          </div>
+        </div>
+        {%- if block.settings.show_histogram -%}
+          <div class="merqa-rev-bars" role="group" aria-label="{{ 'reviews.breakdown' | t | escape }}">
+            {%- assign stars_desc = '5,4,3,2,1' | split: ',' -%}
+            {%- for star_key in stars_desc -%}
+              {%- assign bar_count = rev.rating_counts[star_key] | default: 0 -%}
+              {%- assign pct = bar_count | times: 100.0 | divided_by: count -%}
+              <button type="button" class="merqa-rev-bar" data-merqa-rev-filter-rating="{{ star_key }}" aria-pressed="false" aria-label="{{ 'reviews.filter_stars' | t: stars: star_key, count: bar_count | escape }}"{% if bar_count == 0 %} disabled{% endif %}>
+                <span class="merqa-rev-bar-label" aria-hidden="true">{{ star_key }}<span class="merqa-rev-star-glyph"></span></span>
+                <span class="merqa-rev-bar-track" aria-hidden="true"><span class="merqa-rev-bar-fill" style="--merqa-rev-pct: {{ pct }}%;"></span></span>
+                <span class="merqa-rev-bar-count" aria-hidden="true">{{ bar_count }}</span>
+              </button>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+        {%- if can_write -%}
+          <button type="button" class="merqa-rev-btn merqa-rev-btn-primary merqa-rev-write" data-merqa-rev-open-write>{{ 'reviews.write' | t }}</button>
+        {%- endif -%}
+      </aside>
+
+      <div class="merqa-rev-main">
+        <div class="merqa-rev-toolbar" role="toolbar" aria-label="{{ 'reviews.filter_label' | t | escape }}">
+          <button type="button" class="merqa-rev-chip" data-merqa-rev-filter-rating="0" aria-pressed="true">{{ 'reviews.all' | t }}</button>
+          {%- unless block.settings.show_histogram -%}
+            {%- for n in (1..5) reversed -%}
+              <button type="button" class="merqa-rev-chip" data-merqa-rev-filter-rating="{{ n }}" aria-pressed="false">{{ 'reviews.star_filter' | t: stars: n }}</button>
+            {%- endfor -%}
+          {%- endunless -%}
+          <button type="button" class="merqa-rev-chip merqa-rev-chip-active" data-merqa-rev-active-rating hidden></button>
+          <button type="button" class="merqa-rev-chip" data-merqa-rev-filter-media aria-pressed="false">{{ 'reviews.with_media' | t }}</button>
+        </div>
+        <div class="merqa-rev-list" data-merqa-rev-list aria-live="polite">
+          {%- for item in rev.items -%}{% render 'review', item: item %}{%- endfor -%}
+        </div>
+        <div class="merqa-rev-more"{% if pages <= 1 %} hidden{% endif %} data-merqa-rev-more-wrap>
+          <button type="button" class="merqa-rev-btn" data-merqa-rev-more>{{ 'reviews.show_more' | t }}</button>
+        </div>
+      </div>
+    </div>
+  {%- endif -%}
+
+  {%- if can_write -%}
+    <dialog class="merqa-rev-dialog" data-merqa-rev-write-dialog aria-labelledby="merqa-rev-title-{{ target_product.id }}">
+      <div class="merqa-rev-dialog-head">
+        <div>
+          <h3 class="merqa-rev-dialog-title" id="merqa-rev-title-{{ target_product.id }}">{{ 'reviews.write' | t }}</h3>
+          <p class="merqa-rev-dialog-sub">{{ target_product.title | escape }}</p>
+        </div>
+        <button type="button" class="merqa-rev-icon-btn" data-merqa-rev-close-dialog aria-label="{{ 'general.close' | t | escape }}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="merqa-rev-dialog-body">
+        <p class="merqa-rev-notice" data-merqa-rev-write-notice role="status" hidden></p>
+        <div class="merqa-rev-dialog-loading" data-merqa-rev-write-loading aria-hidden="true"><span></span><span></span><span></span></div>
+        <form class="merqa-rev-form" data-merqa-rev-submit-form hidden>
+          <fieldset class="merqa-rev-field merqa-rev-picker" data-merqa-rev-star-picker>
+            <legend class="merqa-rev-label">{{ 'reviews.your_rating' | t }}</legend>
+            <div class="merqa-rev-picker-stars">
+              {%- for n in (1..5) -%}
+                <input class="merqa-rev-picker-input" type="radio" name="rating" value="{{ n }}" id="merqa-rev-r{{ n }}-{{ target_product.id }}"{% if n == 5 %} checked{% endif %}>
+                <label class="merqa-rev-picker-star" for="merqa-rev-r{{ n }}-{{ target_product.id }}" data-star="{{ n }}"><span class="merqa-rev-visually-hidden">{{ 'products.rating' | t: rating: n }}</span></label>
+              {%- endfor -%}
+              <span class="merqa-rev-picker-hint" data-merqa-rev-picker-hint aria-hidden="true"></span>
+            </div>
+          </fieldset>
+          <div class="merqa-rev-field">
+            <label class="merqa-rev-label" for="merqa-rev-text-{{ target_product.id }}">{{ 'reviews.your_review' | t }}</label>
+            <textarea id="merqa-rev-text-{{ target_product.id }}" class="merqa-rev-input merqa-rev-textarea" name="text" rows="5" required maxlength="5000" placeholder="{{ 'reviews.review_placeholder' | t | escape }}"></textarea>
+          </div>
+          <div class="merqa-rev-field">
+            <span class="merqa-rev-label" id="merqa-rev-media-label-{{ target_product.id }}">{{ 'reviews.media_label' | t }}</span>
+            <ul class="merqa-rev-uploads" data-merqa-rev-uploads role="list" aria-labelledby="merqa-rev-media-label-{{ target_product.id }}">
+              <li class="merqa-rev-upload-add">
+                <input class="merqa-rev-visually-hidden" type="file" id="merqa-rev-file-{{ target_product.id }}" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple data-merqa-rev-file aria-describedby="merqa-rev-media-hint-{{ target_product.id }}">
+                <label class="merqa-rev-upload-tile" for="merqa-rev-file-{{ target_product.id }}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>{{ 'reviews.add_media' | t }}</span></label>
+              </li>
+            </ul>
+            <p class="merqa-rev-hint" id="merqa-rev-media-hint-{{ target_product.id }}">{{ 'reviews.media_hint' | t }}</p>
+          </div>
+          <div class="merqa-rev-form-actions">
+            <button type="submit" class="merqa-rev-btn merqa-rev-btn-primary" data-merqa-rev-submit-btn>{{ 'reviews.submit' | t }}</button>
+          </div>
+        </form>
+        <form class="merqa-rev-form" data-merqa-rev-link-form hidden>
+          <p class="merqa-rev-muted">{{ 'reviews.request_link_prompt' | t }}</p>
+          <div class="merqa-rev-field">
+            <label class="merqa-rev-label" for="merqa-rev-order-{{ target_product.id }}">{{ 'reviews.order_label' | t }}</label>
+            <input id="merqa-rev-order-{{ target_product.id }}" class="merqa-rev-input" type="text" name="order" required maxlength="64" autocomplete="off">
+          </div>
+          <div class="merqa-rev-field">
+            <label class="merqa-rev-label" for="merqa-rev-email-{{ target_product.id }}">{{ 'reviews.email_label' | t }}</label>
+            <input id="merqa-rev-email-{{ target_product.id }}" class="merqa-rev-input" type="email" name="email" required autocomplete="email">
+          </div>
+          <div class="merqa-rev-form-actions">
+            <button type="submit" class="merqa-rev-btn merqa-rev-btn-primary">{{ 'reviews.send_link' | t }}</button>
+            <a class="merqa-rev-link" href="{{ write_url | escape }}">{{ 'reviews.open_form' | t }}</a>
+          </div>
+        </form>
+      </div>
+    </dialog>
+  {%- endif -%}
+
+  <dialog class="merqa-rev-lightbox" data-merqa-rev-lightbox-dialog aria-label="{{ 'reviews.photo' | t | escape }}">
+    <button type="button" class="merqa-rev-icon-btn merqa-rev-lightbox-close" data-merqa-rev-close-dialog aria-label="{{ 'general.close' | t | escape }}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <figure class="merqa-rev-lightbox-figure">
+      <div class="merqa-rev-lightbox-stage" data-merqa-rev-lightbox-stage>
+        <img class="merqa-rev-lightbox-img" data-merqa-rev-lightbox-img alt="">
+        <button type="button" class="merqa-rev-icon-btn merqa-rev-lightbox-nav" data-merqa-rev-lightbox-step="-1" aria-label="{{ 'reviews.previous_photo' | t | escape }}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" class="merqa-rev-icon-btn merqa-rev-lightbox-nav" data-merqa-rev-lightbox-step="1" aria-label="{{ 'reviews.next_photo' | t | escape }}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <figcaption class="merqa-rev-lightbox-caption">
+        <span class="merqa-rev-lightbox-count" data-merqa-rev-lightbox-count aria-live="polite"></span>
+        <span class="merqa-rev-lightbox-review" data-merqa-rev-lightbox-review></span>
+      </figcaption>
+    </figure>
+  </dialog>
+</section>
+<script src="{{ 'reviews.js' | asset_url }}" defer></script>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.product_reviews",
+  "tag": null,
+  "settings": [
+    { "type": "text", "id": "heading", "label": "t:labels.heading", "info": "t:info.empty_customer_reviews_in_the_shoppers_language" },
+    { "type": "checkbox", "id": "show_histogram", "label": "t:labels.show_rating_breakdown", "default": true, "info": "t:info.shoppers_tap_a_bar_to_filter_by_rating" },
+    { "type": "checkbox", "id": "show_write_button", "label": "t:labels.show_write_a_review_button", "default": true },
+    { "type": "color", "id": "star_color", "label": "t:labels.star_color", "info": "t:info.leave_empty_to_use_the_text_color" }
+  ]
+}
+{% endschema %}

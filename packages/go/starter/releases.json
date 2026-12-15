@@ -1,0 +1,246 @@
+[
+  {
+    "version": "1.0.0",
+    "digest": "9ff2e04478e1714382a5dba357ad227e172d9d329e5a0b7aa619aa0f09deee4b"
+  },
+  {
+    "version": "1.1.0",
+    "digest": "d9757eecec53bc9aa47f605428d42f0cf06dd8509824e1b3f00e0cebed8b7030"
+  },
+  {
+    "version": "1.2.0",
+    "digest": "19572c5b9ab77162212e80f7fe428ea3f86a5c1c39780d184e89bb413f69c4c8"
+  },
+  {
+    "version": "1.2.1",
+    "digest": "1078c79098646148b6d281c95a93a610e7178d2ad914d4d73109055f56a679ce"
+  },
+  {
+    "version": "1.2.2",
+    "digest": "9420d33344160b806986b1ff7873ae4746318927c4aa9413a2edf008ebf590ea"
+  },
+  {
+    "version": "1.3.0",
+    "digest": "78196fd56bbc2af601df13c002d0dfb20ad428796f7f6329673d3b9dde07ad3b"
+  },
+  {
+    "version": "1.4.0",
+    "digest": "240d44dda388357553e36becbea57e9f6ae511b865e5a112f1cae6f59565752b"
+  },
+  {
+    "version": "1.4.1",
+    "digest": "062df71393f465c2d4872145992748edc3ddb0cfc72d1232c9f9cfa352d73d8f"
+  },
+  {
+    "version": "1.5.0",
+    "digest": "fa834db2b48aa8ff5924ed05b032fcf5522199c8c2bfd01adf916585fc132b63"
+  },
+  {
+    "version": "1.5.1",
+    "digest": "55a5474f4ed6a43b28f818de6ae96eef5a9ad82517b689b9dac037dbf99cce46"
+  },
+  {
+    "version": "2.0.0",
+    "digest": "50bf24a3e766398b20852073cb3f7e537316a33b11a05bf59c7012f43527c47a"
+  },
+  {
+    "version": "2.1.0",
+    "digest": "fe93d71cf6a44d3d210257423f4c151aa54b1c784bfcacdd3f1fe4b406f02c5f"
+  },
+  {
+    "version": "2.1.1",
+    "digest": "6b581fa48ca9c2b7107b1a6c781ae3cf812039d318d40807ff375ffb94e2cedc"
+  },
+  {
+    "version": "2.1.2",
+    "digest": "a3c37140e91bf62e723f04a713ec680eef89dfc8f4d6b716f1035d3e4e728349"
+  },
+  {
+    "version": "2.1.3",
+    "digest": "1fb0841dacbef2122c0d0f92e8520a2d44d6c48387a70c375f5adf25bb3fec83"
+  },
+  {
+    "version": "2.2.0",
+    "digest": "620744e9cddf9a3aa81b632e5ee7703f7d19dd2f3b6da641d7f64ee03501827d"
+  },
+  {
+    "version": "2.3.0",
+    "digest": "bf467b517438f3416b12bec5ae42f8ef134f8e01574fe938c28a745b2ef99f00"
+  },
+  {
+    "version": "2.4.0",
+    "digest": "e2b3417288bfe55148ecb9f845193c6704532a927f8da03f647722046f6be974"
+  },
+  {
+    "version": "2.4.1",
+    "digest": "5ec62ba13da299b2fc6f08adb48d636485aaeaee4702a50e5f956a61ecfc07c0"
+  },
+  {
+    "version": "2.4.2",
+    "digest": "830e2b93c76da35eee0608c1b137362824de678abc874098a17da8287c7765c4"
+  },
+  {
+    "version": "2.4.3",
+    "digest": "b703b0339c19b9bdffb7248e2e88242dea3a3c22d4eb9c32e77d4f446afd57cb"
+  },
+  {
+    "version": "2.4.4",
+    "digest": "7d64d99746ce2a3f76cf9f51cf0403e9ef7cddc9cd2e3054eac78a65fd2ac500"
+  },
+  {
+    "version": "2.4.5",
+    "digest": "0f00ee7ed99c99bbb3101c33694f3cff89c9a96499b79f2f89bc62bbe3f22d7b"
+  },
+  {
+    "version": "2.5.0",
+    "digest": "1169773d91705cd622dcc6c6bbd58f61d84175af14df3a04bf74dbbd6827723e"
+  },
+  {
+    "version": "2.5.1",
+    "digest": "0e358043e4ba22a6b13404d4ddcbca7b9db4f0f597ff71a3efd2f97974b9a29a"
+  },
+  {
+    "version": "2.5.2",
+    "digest": "bcf388f43e35d03f7c34c1ba120d65a2215b014a20cf45af62707ac7aa232fd1"
+  },
+  {
+    "version": "2.5.3",
+    "digest": "94bf2070c5025b7e9df2463a3b7126220096a3e6ff39fa03abefb067d5e00387"
+  },
+  {
+    "version": "2.5.4",
+    "digest": "8ddf6f0b2361c47bdd35b050ee8ac6b33d18236f66532852bf0cc061800ee282"
+  },
+  {
+    "version": "2.6.0",
+    "digest": "11bb52047de0bad9ace921187c2506278b703e6abe1cdba6043d97ce06333cbc"
+  },
+  {
+    "version": "2.6.2",
+    "digest": "3198b781f79b6dbda1eef2739dae9f68655df6acc85b512b6bb7a734be7dedd4"
+  },
+  {
+    "version": "2.6.3",
+    "digest": "240f0a3a5d26fad9da0e4e0e4c9d1100a77a6c870f12f370a6e443175a6463a8"
+  },
+  {
+    "version": "2.6.4",
+    "digest": "870d1b77e71d876fc773803125524dc13c560ef240296e2346ed112348b78a39"
+  },
+  {
+    "version": "2.6.5",
+    "digest": "6de4389790db5aea606a780f5c4bd3eb7616fd4a26ca5b48ceaab771606e87fb"
+  },
+  {
+    "version": "2.6.6",
+    "digest": "5e11b45325035c061f56a2fdece3666a33172deae95c6bac40553af5451cc70a"
+  },
+  {
+    "version": "2.7.0",
+    "digest": "fde55bb2972bd872002738d5f102787598439bfbfd1834c1b2f327e055289b93"
+  },
+  {
+    "version": "2.8.0",
+    "digest": "3af3ed16974b821dde7470f76c70e5375d5f4010cb80df60690974eab1365505"
+  },
+  {
+    "version": "2.9.0",
+    "digest": "a1d59dad50599287fe7d87eafe16edd1808e9ed972ca7028373296a435c1687b"
+  },
+  {
+    "version": "2.10.0",
+    "digest": "bfbbe780dfc143d6d1d65a2dc821944632da0490df63f8ac22893c6fe33af226"
+  },
+  {
+    "version": "2.11.0",
+    "digest": "0b435dbd52e803780c517d5a63973fd64749e1768d13a459872c0b03706743e7"
+  },
+  {
+    "version": "2.12.0",
+    "digest": "62c82ad850d8cc35217d5e9d34a889fe9d04fa81aff901363ab0367eadddd5a3"
+  },
+  {
+    "version": "2.12.1",
+    "digest": "c29b83e3fa6306ba9fc7f78ee6c02992ee849f6b548764d458ce231b83f38986"
+  },
+  {
+    "version": "2.12.2",
+    "digest": "928d86629be88044f61d114358c43cf6a9c347796d7a7f5c1360700b6a92267c"
+  },
+  {
+    "version": "2.13.0",
+    "digest": "3b3c8514fbea7d93b27f1f80c1c8bdd26d62f0f9dcc7ea6b45d89f3fbf3dcf63"
+  },
+  {
+    "version": "2.14.0",
+    "digest": "9a4d6e4519ce4676686d099d913e077e3eee5dc8e8d2d2b0182f881491e7443e"
+  },
+  {
+    "version": "2.14.1",
+    "digest": "f1921e456793852bb2c0a1f01440dfec3a1094664d77a514517baa337c9de7d7"
+  },
+  {
+    "version": "2.15.0",
+    "digest": "cf7222e4be5616575a15fa41ec15ade30e328af0c62b76f9429c8a2bc7278e5c"
+  },
+  {
+    "version": "2.15.1",
+    "digest": "82bc1fb0eff680d845d6a0c0ae1da9f2d61ed254cc1062844dff6cc5da80d891"
+  },
+  {
+    "version": "2.15.2",
+    "digest": "31547aabcbd2730af03dafd73f69576e099111c66b50afae0837d42201a6b555"
+  },
+  {
+    "version": "2.15.3",
+    "digest": "34e8cd60f81ded5d4dbf31d827375889c3b32086162a70d3f2369027977f2c8a"
+  },
+  {
+    "version": "2.15.4",
+    "digest": "34c350ba741e5459ecf7a65a0a7425cdf2b3c024ec99953e1490199a5bb50518"
+  },
+  {
+    "version": "2.16.0",
+    "digest": "f885022ce6e300d7ba7960d945b91cf09c65c0c5a1d9c24fecbe98c415c45148"
+  },
+  {
+    "version": "2.16.1",
+    "digest": "e44ffe11effaf71179fd2becf9ac71eecc020a8da847e17f353150fd86b6fc5c"
+  },
+  {
+    "version": "2.16.2",
+    "digest": "18f9b15819b0203d074a914e65b38f1e1b572f6401509243613bf1086e6ddfe8"
+  },
+  {
+    "version": "2.17.0",
+    "digest": "8ca50b54f4136baf42deddf4ff47cf59c55758ab552c6f92f1648000c00a4e73"
+  },
+  {
+    "version": "2.17.1",
+    "digest": "415fd74b7ca1be1b488aa0beda20f3678e8b07065133f5c84b6d6b4b22696313"
+  },
+  {
+    "version": "2.18.0",
+    "digest": "e02bdca59925e7950f8b103ca166eea2f187e58e0d32f5cb9015bcecfd36bedc"
+  },
+  {
+    "version": "2.18.1",
+    "digest": "f78feead2071582e0feff12202d52361aaa0942dd95595c810513794df445bda"
+  },
+  {
+    "version": "2.18.2",
+    "digest": "cd373169cdbc50e85102c90e02578af976f0af208db6c3fe42a28aad0a97ef1f"
+  },
+  {
+    "version": "2.18.3",
+    "digest": "a48884849119d61b219687b89c6e8a30113e9de4269c8d8d94e1594c95464680"
+  },
+  {
+    "version": "2.18.4",
+    "digest": "5b4ffabb0bb7b8d7864e3037124989f2e7ef04466d4eed7006e211304ec10c53"
+  },
+  {
+    "version": "2.18.5",
+    "digest": "0003986483e7209cee152bfaaa37abb63457110892c2bcdb196a5ae74ba85d42"
+  }
+]

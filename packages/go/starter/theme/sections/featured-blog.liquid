@@ -1,0 +1,58 @@
+{%- assign blog = section.settings.blog -%}
+{%- assign date_format = 'blogs.date_format' | t -%}
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {%- content_for 'block', type: '_section-header', id: 'header', closest.blog: blog, closest.collection: nil -%}
+    <ul class="grid-auto" role="list" style="--cols: {{ section.settings.columns | escape }}; --cols-tablet: {{ section.settings.columns | at_most: 2 }}; --cols-mobile: 1">
+      {%- if blog and blog.articles.size > 0 -%}
+        {%- for article in blog.articles limit: section.settings.post_limit -%}
+          <li>{% render 'article-card', article: article, show_image: true, show_date: section.settings.show_date, date_format: date_format %}</li>
+        {%- endfor -%}
+      {%- else -%}
+        {%- for i in (1..section.settings.post_limit) -%}
+          <li>
+            <div class="tile" aria-hidden="true">
+              <div class="media" style="--ratio: 3 / 2">{%- assign art = forloop.index0 | modulo: 2 | plus: 1 -%}<div class="placeholder">{{ 'lifestyle-' | append: art | placeholder_svg_tag }}</div></div>
+              <p class="t-h4">{{ 'sections.featured_blog.placeholder' | t }}</p>
+            </div>
+          </li>
+        {%- endfor -%}
+      {%- endif -%}
+    </ul>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.blog_posts",
+  "class": "section-featured-blog",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "blog", "id": "blog", "label": "t:labels.blog" },
+    { "type": "range", "id": "post_limit", "label": "t:labels.post_count", "min": 2, "max": 10, "step": 1, "default": 3 },
+    { "type": "range", "id": "columns", "label": "t:labels.columns", "min": 1, "max": 4, "step": 1, "default": 3 },
+    { "type": "checkbox", "id": "show_date", "label": "t:labels.show_date", "default": true },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.blog_posts",
+      "category": "t:categories.stories",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "From the journal" } } },
+          "block_order": ["header_heading"]
+        }
+      }
+    }
+  ]
+}
+{% endschema %}

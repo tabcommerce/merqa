@@ -1,0 +1,14 @@
+<!-- subject -->
+Merqa platform email test
+<!-- preheader -->
+Platform email works: this message came from {{ from }}.
+<!-- meta -->
+<!-- content -->
+{% assign heading = 'Platform email works' %}
+{% capture intro -%}
+  This test from the Merqa ops console was sent from {{ from | escape }} ({{ source | escape }} settings).
+  Sign-up and password codes and billing email to store owners use this account.
+{%- endcapture %}
+<!-- part:hero -->
+<!-- footer -->
+<p style="margin:0;">You're receiving this because you sent a test from the Merqa ops console.</p>

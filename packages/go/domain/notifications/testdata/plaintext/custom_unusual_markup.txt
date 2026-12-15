@@ -1,0 +1,46 @@
+Köln Kaffee (https://kaffee.example)  Bestellung #10482
+(https://kaffee.example/bestellungen/10482)
+
+Vielen Dank, Jürgen!
+====================
+
+Wir haben Ihre Bestellung erhalten und melden uns, sobald sie unterwegs ist.
+Fragen? Schreiben Sie an hallo@kaffee.example oder lesen Sie unsere häufigen
+Fragen (https://kaffee.example/faq?utm_source=email&utm_medium=order).
+
+Bestellung ansehen: https://kaffee.example/bestellungen/10482
+
+Ihre Artikel
+------------
+
+Artikel  Menge  Preis
+
+Espresso Röstung „Ehrenfeld“  2  29,80 €
+500 g · ganze Bohne
+
+Filterpapier  1  8,70 €
+Zwischensumme  38,50 €
+Gesamt         43,40 €
+
+So geht es weiter
+-----------------
+
+1. Wir rösten Ihren Kaffee frisch.
+2. Versand innerhalb von 1–2 Werktagen:
+   - DHL Paket
+   - Abholung im Laden Laden-Symbol
+3. Genießen & bewerten.
+
+> Der beste Kaffee, den ich je hatte. — Jana aus Köln
+
+中文客户：您的订单已经确认，我们会在发货时通过电子邮件通知您，并附上包裹追踪编
+号，方便您随时查询物流状态和预计送达时间。
+
+عزيزي العميل، تم تأكيد طلبك وسنرسل لك رسالة عند شحنه.
+
+Nicht klicken · Nach oben
+
+----------
+
+Köln Kaffee · Ehrenfeldstraße 12 · 50823 Köln
+Abmelden (https://kaffee.example/abmelden?t=abc123)

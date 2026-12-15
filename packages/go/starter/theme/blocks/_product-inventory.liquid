@@ -1,0 +1,15 @@
+{%- liquid
+  assign item = closest.product
+  assign current_variant = item.selected_or_first_available_variant
+-%}
+{%- if item -%}
+  {% render 'product-inventory', variant: current_variant, attributes: block.editor_attributes %}
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.stock_status",
+  "tag": null,
+  "settings": [],
+  "presets": [{ "name": "t:names.stock_status" }]
+}
+{% endschema %}

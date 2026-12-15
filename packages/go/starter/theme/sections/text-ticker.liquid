@@ -1,0 +1,38 @@
+{%- capture items -%}{%- content_for 'blocks' -%}{%- endcapture -%}
+<section class="ticker{% if section.settings.size == 'large' %} ticker-large{% endif %}" data-scheme="{{ section.settings.color_scheme | escape }}"{% if section.settings.show_separator %} data-separator{% endif %} style="{% render 'section-spacing', values: section.settings %} --ticker-duration: {{ section.settings.speed | escape }}s;{% if section.settings.text_gradient != blank %} --ticker-gradient: {{ section.settings.text_gradient | escape }};{% endif %}"{% if section.settings.text_gradient != blank %} data-gradient{% endif %}>
+  <div class="ticker-track">
+    <div class="ticker-run">{{ items }}</div>
+    <div class="ticker-run" aria-hidden="true" inert>{{ items }}</div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.scrolling_text",
+  "class": "section-text-ticker",
+  "disabled_on": { "groups": ["footer"] },
+  "settings": [
+    { "type": "select", "id": "size", "label": "t:labels.text_size", "default": "large", "options": [{ "value": "medium", "label": "t:options.medium" }, { "value": "large", "label": "t:options.large" }] },
+    { "type": "color_background", "id": "text_gradient", "label": "t:labels.text_gradient", "info": "t:info.fills_each_text_with_a_gradient" },
+    { "type": "checkbox", "id": "show_separator", "label": "t:labels.show_separators", "default": true },
+    { "type": "range", "id": "speed", "label": "t:labels.seconds_per_loop", "min": 10, "max": 80, "step": 5, "unit": "s", "default": 35 },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-3" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 64 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 64 }
+  ],
+  "blocks": [{ "type": "_ticker-item" }, { "type": "icon" }],
+  "presets": [
+    {
+      "name": "t:names.scrolling_text",
+      "category": "t:categories.text",
+      "blocks": {
+        "a": { "type": "_ticker-item", "settings": { "text": "New arrivals" } },
+        "b": { "type": "_ticker-item", "settings": { "text": "Secure checkout" } },
+        "c": { "type": "_ticker-item", "settings": { "text": "Designed to last" } }
+      },
+      "block_order": ["a", "b", "c"]
+    }
+  ]
+}
+{% endschema %}

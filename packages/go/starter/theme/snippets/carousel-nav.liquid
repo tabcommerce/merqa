@@ -1,0 +1,19 @@
+{%- comment -%}
+  Carousel arrows. Optional icons_style (arrow, chevron, arrows_large, chevron_large, none) and icons_shape
+  (none, circle, square) follow Horizon's Carousel navigation settings; without them: chevrons in circles.
+{%- endcomment -%}
+{%- liquid
+  assign nav_style = icons_style | default: 'chevron'
+  assign prev_icon = 'chevron-left'
+  assign next_icon = 'chevron-right'
+  if nav_style == 'arrow' or nav_style == 'arrows_large'
+    assign prev_icon = 'arrow-left'
+    assign next_icon = 'arrow'
+  endif
+-%}
+{%- unless nav_style == 'none' -%}
+<div class="carousel-nav{% if overlay %} carousel-nav-overlay{% endif %}"{% if icons_shape != blank %} data-shape="{{ icons_shape | escape }}"{% endif %}{% if nav_style == 'arrows_large' or nav_style == 'chevron_large' %} data-size="large"{% endif %}>
+  <button type="button" data-carousel-prev aria-label="{{ 'general.previous' | t }}">{% render 'icon', name: prev_icon, class: 'icon icon-flip' %}</button>
+  <button type="button" data-carousel-next aria-label="{{ 'general.next' | t }}">{% render 'icon', name: next_icon, class: 'icon icon-flip' %}</button>
+</div>
+{%- endunless -%}

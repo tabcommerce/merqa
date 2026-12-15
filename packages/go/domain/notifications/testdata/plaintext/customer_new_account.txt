@@ -1,0 +1,13 @@
+Northwind Goods (https://example.test)
+
+Welcome to Northwind Goods
+==========================
+
+Hi Alex, your account is ready. Sign in to track your orders and check out
+faster next time.
+
+Set your password: https://example.test/setup
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Northwind Goods (https://example.test)

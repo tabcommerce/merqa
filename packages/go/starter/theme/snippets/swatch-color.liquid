@@ -1,0 +1,95 @@
+{%- comment -%}
+  Prints a CSS color for an option value that names a common color, or
+  nothing. Used where a swatch option value has no swatch image (most Woo
+  attributes), so "Navy" or "Matte Black" still show their color. Matches the
+  whole value first, then its last word. Pass name.
+{%- endcomment -%}
+{%- liquid
+  assign key = name | downcase | strip
+  assign words = key | replace: '-', ' ' | replace: '/', ' ' | split: ' '
+  assign last = words | last
+  assign tries = key | append: '|' | append: last | split: '|'
+  assign out = ''
+  for try in tries
+    case try
+      when 'black', 'jet black', 'noir', 'schwarz', 'negro', 'nero', 'preto', 'ブラック', '黒', '黑', '黑色', 'أسود'
+        assign out = '#151515'
+      when 'white', 'blanc', 'weiß', 'weiss', 'blanco', 'bianco', 'branco', 'ホワイト', '白', '白色', 'أبيض'
+        assign out = '#ffffff'
+      when 'off white', 'off-white', 'ivory', 'ecru', 'écru', 'chalk', 'オフホワイト', '米白', '象牙白'
+        assign out = '#f5f0e6'
+      when 'cream', 'crème', 'creme', 'natural', 'oat', 'oatmeal', 'クリーム', '奶油色'
+        assign out = '#efe6d2'
+      when 'beige', 'ベージュ', '米色', 'بيج'
+        assign out = '#e2d3b8'
+      when 'sand', 'stone', 'taupe', 'sable', 'sand beige', 'サンド', '沙色'
+        assign out = '#d3c3a5'
+      when 'tan', 'camel', 'caramel', 'khaki', 'kaki', 'キャメル', 'カーキ', '卡其', '卡其色', '驼色'
+        assign out = '#b99568'
+      when 'brown', 'chocolate', 'coffee', 'mocha', 'espresso', 'walnut', 'marron', 'braun', 'marrón', 'ブラウン', '茶', '棕', '棕色', '咖啡色', 'بني'
+        assign out = '#6b4a34'
+      when 'grey', 'gray', 'gris', 'grau', 'grigio', 'cinza', 'heather grey', 'heather gray', 'グレー', '灰', '灰色', 'رمادي'
+        assign out = '#9b9b9b'
+      when 'light grey', 'light gray', 'ash', 'fog', 'mist', 'ライトグレー', '浅灰', '浅灰色'
+        assign out = '#d2d2d0'
+      when 'charcoal', 'dark grey', 'dark gray', 'graphite', 'slate', 'anthracite', 'anthrazit', 'gunmetal', 'チャコール', '深灰', '深灰色', '炭灰'
+        assign out = '#45464a'
+      when 'silver', 'argent', 'silber', 'plata', 'argento', 'aluminum', 'aluminium', 'steel', 'stainless steel', 'chrome', 'シルバー', '銀', '银', '银色'
+        assign out = '#c4c6c8'
+      when 'gold', 'golden', 'oro', 'ゴールド', '金', '金色', 'ذهبي'
+        assign out = '#c9a54b'
+      when 'rose gold', 'ローズゴールド', '玫瑰金'
+        assign out = '#d9a594'
+      when 'bronze', 'copper', 'brass', 'cuivre', 'kupfer', 'ブロンズ', '古铜', '铜色'
+        assign out = '#a8723f'
+      when 'red', 'rouge', 'rot', 'rojo', 'rosso', 'vermelho', 'レッド', '赤', '红', '红色', 'أحمر'
+        assign out = '#c62f2f'
+      when 'burgundy', 'wine', 'maroon', 'bordeaux', 'oxblood', 'ワイン', 'ボルドー', '酒红', '酒红色'
+        assign out = '#6b1e2c'
+      when 'pink', 'rose', 'rosa', 'ピンク', '粉', '粉色', '粉红', 'وردي'
+        assign out = '#efb1c3'
+      when 'blush', 'nude', 'peach', 'pêche', 'ヌード', '裸色', '桃色'
+        assign out = '#efc7b6'
+      when 'coral', 'salmon', 'corail', 'コーラル', '珊瑚色'
+        assign out = '#f07b62'
+      when 'orange', 'naranja', 'arancione', 'laranja', 'オレンジ', '橙', '橙色', 'برتقالي'
+        assign out = '#ec7a2d'
+      when 'rust', 'terracotta', 'brick', 'rouille', 'テラコッタ', '铁锈红', '砖红'
+        assign out = '#a64b2a'
+      when 'yellow', 'jaune', 'gelb', 'amarillo', 'giallo', 'amarelo', 'イエロー', '黄', '黄色', 'أصفر'
+        assign out = '#f2cd3b'
+      when 'mustard', 'ochre', 'ocre', 'マスタード', '芥末黄', '姜黄'
+        assign out = '#d2a12b'
+      when 'green', 'vert', 'grün', 'verde', 'グリーン', '緑', '绿', '绿色', 'أخضر'
+        assign out = '#3e7b4f'
+      when 'olive', 'army', 'military', 'olive green', 'オリーブ', '橄榄绿', '军绿'
+        assign out = '#6a6b3b'
+      when 'sage', 'eucalyptus', 'セージ', '鼠尾草绿'
+        assign out = '#a4b291'
+      when 'mint', 'menthe', 'ミント', '薄荷绿'
+        assign out = '#bfe5cd'
+      when 'forest', 'forest green', 'bottle green', 'hunter green', 'emerald', 'フォレスト', '墨绿', '祖母绿'
+        assign out = '#264d39'
+      when 'teal', 'petrol', 'pétrole', 'ティール', '青色', '孔雀蓝'
+        assign out = '#1f7273'
+      when 'turquoise', 'aqua', 'cyan', 'ターコイズ', '湖蓝', '青绿'
+        assign out = '#3bbbbd'
+      when 'blue', 'bleu', 'blau', 'azul', 'blu', 'ブルー', '青', '蓝', '蓝色', 'أزرق'
+        assign out = '#2d5fb1'
+      when 'light blue', 'sky', 'sky blue', 'baby blue', 'powder blue', 'bleu ciel', 'hellblau', 'サックス', '浅蓝', '天蓝', '天蓝色'
+        assign out = '#a9c9ea'
+      when 'navy', 'navy blue', 'marine', 'bleu marine', 'midnight', 'ネイビー', '藏青', '藏蓝', '海军蓝'
+        assign out = '#1e2a45'
+      when 'denim', 'indigo', 'デニム', 'インディゴ', '牛仔蓝', '靛蓝'
+        assign out = '#46638a'
+      when 'purple', 'violet', 'lila', 'morado', 'viola', 'roxo', 'パープル', '紫', '紫色', 'بنفسجي'
+        assign out = '#6a4a99'
+      when 'lavender', 'lilac', 'lavande', 'mauve', 'ラベンダー', '薰衣草紫', '淡紫'
+        assign out = '#c6b6e2'
+    endcase
+    if out != blank
+      break
+    endif
+  endfor
+-%}
+{{- out -}}

@@ -1,0 +1,40 @@
+{%- assign date_format = 'blogs.date_format' | t -%}
+<section class="section-tight" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    <h1 class="t-h1 mb-8">{{ blog.title | escape }}</h1>
+    {%- if blog.articles.size > 0 -%}
+      <ul class="grid-auto" role="list" style="--cols: {{ section.settings.columns | escape }}; --cols-tablet: 2; --cols-mobile: 1; --grid-gap-lg: 3rem 2rem">
+        {%- for article in blog.articles -%}
+          <li>{% render 'article-card', article: article, show_image: section.settings.show_image, show_date: section.settings.show_date, date_format: date_format, heading_tag: 'h2' %}</li>
+        {%- endfor -%}
+      </ul>
+      {%- if blog.pagination.pages > 1 -%}
+        <nav class="pagination" aria-label="{{ 'blogs.pagination' | t }}">
+          {%- if blog.pagination.previous_url -%}<a class="link-arrow" href="{{ blog.pagination.previous_url }}">{% render 'icon', name: 'arrow-left', class: 'icon-sm icon-flip' %}{{ 'blogs.newer' | t }}</a>{%- endif -%}
+          <span class="t-muted">{{ blog.pagination.current_page }} / {{ blog.pagination.pages }}</span>
+          {%- if blog.pagination.next_url -%}<a class="link-arrow" href="{{ blog.pagination.next_url }}">{{ 'blogs.older' | t }}{% render 'icon', name: 'arrow', class: 'icon-sm icon-flip' %}</a>{%- endif -%}
+        </nav>
+      {%- endif -%}
+    {%- else -%}
+      <p class="panel t-muted">{{ 'blogs.empty' | t }}</p>
+    {%- endif -%}
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.blog_posts",
+  "class": "section-main-blog",
+  "enabled_on": { "templates": ["blog"] },
+  "settings": [
+    { "type": "range", "id": "columns", "label": "t:labels.columns_on_desktop", "min": 2, "max": 3, "step": 1, "default": 3 },
+    { "type": "checkbox", "id": "show_image", "label": "t:labels.show_featured_image", "default": true },
+    { "type": "checkbox", "id": "show_date", "label": "t:labels.show_date", "default": true },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+  ]
+}
+{% endschema %}

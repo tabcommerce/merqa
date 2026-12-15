@@ -1,0 +1,64 @@
+{%- liquid
+  assign featured = section.settings.product
+  assign current_variant = featured.selected_or_first_available_variant
+-%}
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    <div class="{% if section.settings.boxed %}featured-product{% endif %}" data-product-root style="--fit: {{ section.settings.image_fit | escape }}">
+      <div class="split" data-media="{% if section.settings.media_position == 'right' %}end{% else %}start{% endif %}"{% if featured.variants.size > 0 %} data-product{% endif %}>
+        <div class="split-media featured-gallery">
+          {%- if featured -%}
+            {% render 'product-gallery', product: featured, variant: current_variant, ratio: '4 / 5', layout: 'thumbs', main_sizes: '(min-width: 768px) 45vw, 100vw' %}
+          {%- else -%}
+            <div class="media media-rounded" style="--ratio: 4 / 5"><div class="placeholder">{{ 'product-4' | placeholder_svg_tag }}</div></div>
+          {%- endif -%}
+        </div>
+        <div class="split-copy featured-info">
+          {%- content_for 'blocks', closest.product: featured -%}
+          {%- if featured -%}
+            <a class="link t-small" href="{{ featured.url }}" data-product-link>{{ 'products.details' | t }}</a>
+          {%- endif -%}
+        </div>
+      </div>
+      {%- if featured.variants.size > 0 -%}
+        <script type="application/json" data-product-json data-customization-fields="{{ featured.customization_fields | json | escape }}" data-currency="{{ shop.currency }}" data-currency-decimals="{{ shop.currency_decimals }}">{{ featured.variants | json }}</script>
+      {%- endif -%}
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.featured_product",
+  "class": "section-featured-product",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "blocks": [{ "type": "heading" }, { "type": "_product-badges" }, { "type": "_product-vendor" }, { "type": "_product-title" }, { "type": "_product-price" }, { "type": "_product-rating" }, { "type": "_product-description" }, { "type": "_product-variant-picker" }, { "type": "_product-volume-pricing" }, { "type": "_product-inventory" }, { "type": "_product-buy-buttons" }, { "type": "accordion" }, { "type": "icon" }, { "type": "text" }, { "type": "divider" }, { "type": "spacer" }, { "type": "group" }],
+  "settings": [
+    { "type": "product", "id": "product", "label": "t:labels.product" },
+    { "type": "select", "id": "media_position", "label": "t:labels.media_position", "default": "left", "options": [{ "value": "left", "label": "t:options.left" }, { "value": "right", "label": "t:options.right" }] },
+    { "type": "select", "id": "image_fit", "label": "t:labels.image_fit", "default": "cover", "options": [{ "value": "cover", "label": "t:options.fill_the_frame" }, { "value": "contain", "label": "t:options.whole_image" }] },
+    { "type": "checkbox", "id": "boxed", "label": "t:labels.show_on_a_card", "default": false },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.featured_product",
+      "category": "t:categories.products",
+      "blocks": {
+        "eyebrow": { "type": "heading", "settings": { "heading": "Featured product", "size": "eyebrow", "tag": "p" } },
+        "vendor": { "type": "_product-vendor" },
+        "title": { "type": "_product-title", "settings": { "tag": "h2", "size": "t-h2", "link": true } },
+        "price": { "type": "_product-price" },
+        "description": { "type": "_product-description", "settings": { "source": "short" } },
+        "variants": { "type": "_product-variant-picker" },
+        "buy": { "type": "_product-buy-buttons", "settings": { "layout": "paired" } }
+      },
+      "block_order": ["eyebrow", "vendor", "title", "price", "description", "variants", "buy"]
+    }
+  ]
+}
+{% endschema %}

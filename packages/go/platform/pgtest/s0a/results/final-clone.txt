@@ -1,0 +1,1 @@
+final-clone mode=test p=12 strategy=file_copy exit=1 209.91 wall_s 407.39 user_s 42.64 sys_s ok=222 fail=8 failed_tests=15 peak_base_mb=619 peak_wal_mb=64 peak_dbs=18 clones=1218 clone_s=83.641 drop_s=105.11

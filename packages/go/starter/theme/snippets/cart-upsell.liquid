@@ -1,0 +1,25 @@
+{%- comment -%}
+  "Complete with": products from the cart recommendations collection, as small
+  cards with an Add button (quick view). cart.js hides cards already in the
+  cart, and the block when none is left.
+{%- endcomment -%}
+{%- assign upsell = settings.cart_upsell -%}
+{%- if upsell != blank and upsell.products.size > 0 -%}
+  <merqa-carousel class="carousel cart-upsell" data-cart-upsell hidden>
+    <div class="cart-upsell__head">
+      <p class="cart-upsell__title">{{ 'cart.complete_with' | t }}</p>
+      {% render 'carousel-nav' %}
+    </div>
+    <ul class="carousel-track cart-upsell__track" role="list">
+      {%- for item in upsell.products limit: 8 -%}
+        {%- if item.available -%}
+          <li class="cart-upsell__card" data-upsell-url="{{ item.url }}" data-upsell-ids="{% for v in item.variants %}{{ v.id }}{% unless forloop.last %},{% endunless %}{% endfor %},{{ item.id }}">
+            {%- if item.featured_image -%}<span class="media" style="--ratio: 1 / 1; --fit: contain">{{ item.featured_image | image_url: width: 200 | image_tag: loading: 'lazy', alt: '', widths: '100, 200', sizes: '4.5rem' }}</span>{%- endif -%}
+            <span class="cart-upsell__info"><a class="cart-upsell__name" href="{{ item.url }}">{{ item.title | escape }}</a><span class="t-small t-muted">{% render 'price', product: item %}</span></span>
+            <button type="button" class="btn btn-sm btn-soft" data-quick-open data-product-url="{{ item.url | escape }}" aria-label="{{ 'products.quick_label' | t: title: item.title | escape }}">+ {{ 'products.add' | t }}</button>
+          </li>
+        {%- endif -%}
+      {%- endfor -%}
+    </ul>
+  </merqa-carousel>
+{%- endif -%}

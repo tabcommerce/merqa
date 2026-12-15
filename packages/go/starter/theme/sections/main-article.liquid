@@ -1,0 +1,24 @@
+<article class="section-tight" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell-prose stack" style="--stack-gap: 2rem">
+    {%- content_for 'blocks' -%}
+    {%- if section.settings.show_comments -%}
+      <div class="mt-8">{% render 'article-comments', article: article %}</div>
+    {%- endif -%}
+  </div>
+</article>
+{% schema %}
+{
+  "name": "t:names.blog_post",
+  "class": "section-main-article",
+  "enabled_on": { "templates": ["article"] },
+  "blocks": [{ "type": "_article-title" }, { "type": "_article-image" }, { "type": "_article-content" }, { "type": "_article-share" }, { "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "checkbox", "id": "show_comments", "label": "t:labels.show_comments", "default": true, "info": "t:info.uses_the_stores_native_comment_settings_and_moderation" },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+  ]
+}
+{% endschema %}

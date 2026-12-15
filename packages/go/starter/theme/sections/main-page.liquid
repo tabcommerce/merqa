@@ -1,0 +1,22 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="{% if section.settings.section_width == 'narrow' %}shell-prose{% else %}shell{% endif %} stack" data-width="{{ section.settings.section_width | escape }}" style="--stack-gap: 2rem">
+    {%- if section.settings.show_title -%}<h1 class="t-h1">{{ page.title | escape }}</h1>{%- endif -%}
+    <div class="rte">{{ page.content }}</div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.page",
+  "class": "section-main-page",
+  "enabled_on": { "templates": ["page"] },
+  "settings": [
+    { "type": "checkbox", "id": "show_title", "label": "t:labels.show_title", "default": true },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "narrow", "options": [{ "value": "narrow", "label": "t:options.narrow" }, { "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ]
+}
+{% endschema %}

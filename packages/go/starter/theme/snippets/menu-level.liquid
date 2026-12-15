@@ -1,0 +1,19 @@
+{%- comment -%}
+  One level of the mobile menu drawer. Links with children open the next
+  level in place (ui.js); without JavaScript every link still navigates.
+{%- endcomment -%}
+{%- for link in links -%}
+  {%- assign level_id = prefix | append: '-' | append: forloop.index -%}
+  {%- if link.links.size > 0 -%}
+    <button type="button" class="menu-row" data-menu-level="{{ level_id }}" aria-expanded="false"{% if link.active %} aria-current="page"{% endif %}>
+      <span>{{ link.title | escape }}</span>{% render 'icon', name: 'chevron-right', class: 'icon icon-flip' %}
+    </button>
+    <div class="menu-level" data-sub id="{{ level_id }}" inert>
+      <button type="button" class="menu-row menu-back" data-menu-back>{% render 'icon', name: 'chevron-left', class: 'icon icon-flip' %}<span>{{ link.title | escape }}</span></button>
+      {%- if link.url != '#' and link.url != blank -%}<a class="menu-row font-semibold" href="{{ link.url | escape }}">{{ 'sections.header.view_all' | t }}</a>{%- endif -%}
+      {% render 'menu-level', links: link.links, prefix: level_id %}
+    </div>
+  {%- else -%}
+    {% render 'menu-link', link: link, class: 'menu-row' %}
+  {%- endif -%}
+{%- endfor -%}

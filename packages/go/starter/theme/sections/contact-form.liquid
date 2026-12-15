@@ -1,0 +1,54 @@
+{%- comment -%}
+  Native contact receipt (packages/contracts/storefront-forms.md "Contact receipt"):
+  forms.js posts same-origin JSON to forms/contact; never in the theme preview.
+{%- endcomment -%}
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell stack" data-width="{{ section.settings.section_width | escape }}" style="--stack-gap: var(--section-gap, 2rem)">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    <form class="stack" style="--stack-gap: 1rem" action="/api/storefront/v1/forms/contact" method="post" data-native-form="contact" data-label-sending="{{ 'forms.sending' | t | escape }}" data-label-success="{{ 'forms.contact_success' | t | escape }}" data-label-error="{{ 'forms.error' | t | escape }}" data-label-unknown="{{ 'forms.unknown' | t | escape }}" data-label-preview="{{ 'forms.preview' | t | escape }}" novalidate>
+      <div class="grid-auto" style="--cols: 2; --cols-tablet: 2; --cols-mobile: 1; --grid-gap: 1rem; --grid-gap-lg: 1rem">
+        <div class="field"><label class="label" for="contact-name-{{ section.id }}">{{ 'forms.name' | t }}</label><input class="input" id="contact-name-{{ section.id }}" name="name" autocomplete="name" required maxlength="100"></div>
+        <div class="field"><label class="label" for="contact-email-{{ section.id }}">{{ 'forms.email' | t }}</label><input class="input" id="contact-email-{{ section.id }}" type="email" name="email" autocomplete="email" required maxlength="254"></div>
+      </div>
+      {%- content_for 'blocks' -%}
+      <div class="field"><label class="label" for="contact-text-{{ section.id }}">{{ 'forms.message' | t }}</label><textarea class="textarea" id="contact-text-{{ section.id }}" name="text" required maxlength="5000"></textarea></div>
+      <div class="cluster justify-between">
+        <p class="form-status" data-form-status role="status"></p>
+        <button class="btn" type="submit">{{ 'forms.send' | t }}</button>
+      </div>
+    </form>
+  </div>
+<script src="/__merqa/challenge/client.js" defer></script>
+</section>
+{% schema %}
+{
+  "name": "t:names.contact_form",
+  "class": "section-contact-form",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "narrow", "options": [{ "value": "narrow", "label": "t:options.narrow" }, { "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 32 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "_form-field" }],
+  "presets": [
+    {
+      "name": "t:names.contact_form",
+      "category": "t:categories.forms",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Get in touch" } } },
+          "block_order": ["header_heading"]
+        }
+      }
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Store setup · Merqa</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#faf9f3;--ink:#113a30;--muted:#4d625b;--rule:#d6ddd3;--action:#115640;--tint:#e6efe3;color:var(--ink);background:var(--paper);font:16px/1.55 "Avenir Next","Segoe UI",Helvetica,"PingFang SC","Microsoft YaHei",sans-serif}
+[hidden],html[lang=en] .zh,html[lang=zh-CN] .en{display:none!important}
+body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column}
+header,main,footer{margin-inline:auto;width:min(1120px,88vw)}
+header,footer,.brand,.languages,.action,summary,.note{display:flex;align-items:center}
+header,footer{justify-content:space-between;gap:1rem}
+header{padding:clamp(22px,4vh,42px) 0}
+.brand{gap:10px;font-size:24px;font-weight:720;letter-spacing:-1.1px;line-height:1}
+.mark{display:grid;place-items:center;background:var(--ink);width:33px;height:33px;border-radius:9px;color:var(--paper)}
+.languages{gap:5px;font-size:14px}
+.languages svg{margin-right:2px}
+input,button,a,summary{font:inherit}
+button,summary{cursor:pointer}
+button,a{color:inherit}
+button{background:transparent;border:0;padding:0}
+.languages button{padding:5px 10px;border-radius:7px;font-weight:550;color:var(--muted)}
+.languages button[aria-pressed=true]{color:var(--ink);background:#dfeadf;font-weight:650}
+.languages button:hover{background:#e9ede4}
+:focus-visible{outline:3px solid #35866c;outline-offset:4px}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6%;padding-block:clamp(36px,7vh,88px)}
+.copy{max-width:490px;min-width:0;overflow-wrap:anywhere}
+.store{width:100%;height:auto;display:block}
+.eyebrow{display:flex;align-items:center;gap:12px;color:#26674f;text-transform:uppercase;letter-spacing:2px;font-size:12px;font-weight:700}
+.eyebrow:before{content:"";width:30px;height:2px;background:#40856a}
+h1{margin:20px 0 18px;font:500 clamp(42px,4.65vw,65px)/1.05 "Iowan Old Style","Palatino Linotype","Book Antiqua",Georgia,serif;letter-spacing:-.045em;text-wrap:balance}
+h1:focus{outline:none}
+html[lang=zh-CN] h1{font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;font-size:clamp(36px,3.7vw,50px);letter-spacing:.015em;line-height:1.25;font-weight:650}
+p{margin:0 0 24px;color:var(--muted);font-size:17px;line-height:1.65}
+.action{justify-content:center;gap:14px;min-height:52px;background:var(--action);color:#fffff8;border-radius:10px;font-weight:650;padding:13px 21px;line-height:1.4;text-decoration:none;transition:background .16s}
+.action:hover{background:#0b4134}
+.action svg,.note svg,summary svg{flex:none}
+.action:disabled,button:disabled{opacity:.6;cursor:wait}
+.secondary{background:transparent;color:var(--action);border:1px solid #afc2b6}
+.secondary:hover{background:#e8eee4}
+details{margin-top:24px;border-block:1px solid var(--rule)}
+summary{list-style:none;padding:17px 0;gap:8px;font-weight:600;justify-content:space-between}
+summary::-webkit-details-marker{display:none}
+summary:hover{color:#26745a}
+details[open] summary svg{transform:rotate(180deg)}
+details p,.note,footer{font-size:14px;color:var(--muted)}
+details p{margin-bottom:16px}
+.note{gap:8px}
+footer{padding:22px 0 28px;border-top:1px solid var(--rule)}
+footer a{font-weight:600;text-decoration:none;white-space:nowrap;color:var(--action)}
+footer a:hover{text-decoration:underline}
+dl{margin:20px 0;border-block:1px solid var(--rule);font-size:15px}
+dl div{display:flex;align-items:baseline;gap:14px;justify-content:space-between;padding:12px 0}
+dl div+div{border-top:1px solid var(--rule)}
+dt{color:var(--muted);flex:none}
+dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere;min-width:0}
+@media(max-width:780px){
+ header,footer{width:88%}
+ main{width:min(88%,490px);display:flex;flex-direction:column-reverse;gap:18px;justify-content:center;padding-block:10px 40px}
+ .store{width:min(68%,270px)}
+ .copy{width:100%}
+ h1{font-size:clamp(36px,8vw,48px);margin:13px 0}
+ p{font-size:16px;margin-bottom:20px}
+ .languages{gap:1px;font-size:13px}.languages button{padding:6px 8px}
+ .brand{font-size:21px;gap:7px}.mark{width:29px;height:29px}
+ footer,.note{font-size:13px}
+ footer{flex-wrap:wrap}
+}
+@media(max-width:420px){.languages svg{display:none}.store{width:min(58%,200px)}header{padding-block:20px}footer{gap:12px;padding-block:18px}.action{font-size:15px}}
+label{display:block;font-size:15px;font-weight:600;margin-bottom:8px}
+#shop{width:100%;padding:13px 16px;border-radius:10px;border:1px solid #9cb3a6;background:#fffefa;color:inherit}
+#shop::placeholder{color:#667970}
+.action{margin-top:14px;width:100%}
+#status{font-size:15px;color:#26674f;margin-top:16px}
+#status:empty{display:none}
+#status.error{color:#a33722}
+#edit{margin-top:18px;font-size:14px;text-decoration:underline;text-underline-offset:4px;font-weight:600}
+#sample{width:19px;height:19px;margin:2px 0 0;accent-color:var(--action);flex:none}
+.sample{display:flex;gap:10px;cursor:pointer;margin-bottom:22px;font-weight:500}
+#connect dl{border:0;margin:0 0 12px}
+#connect dl div{display:block;padding:8px 0}
+#connect dd{text-align:left}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><span class="mark"><svg width="15" height="22" viewBox="0 0 100 150" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M0 50a50 50 0 1 0 100 0a50 50 0 1 0-100 0ZM18 47a29 29 0 1 0 58 0a29 29 0 1 0-58 0Z"/><path d="M76 0H100V135.6L76 150Z"/></svg></span>Merqa</div>
+ <div class="languages" role="group" aria-label="Language / 语言">
+  <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="8.6"/><ellipse cx="10" cy="10" rx="3.7" ry="8.6"/><path d="M1.4 10h17.2"/></svg>
+  <button type="button" lang="en" data-lang="en">English</button>
+  <button type="button" lang="zh-CN" data-lang="zh-CN">简体中文</button>
+ </div>
+</header>
+<main>
+<div class="copy">
+<div class="eyebrow" id="step"></div>
+<h1 tabindex="-1" id="heading"></h1>
+<p id="intro"></p>
+<form id="start" hidden novalidate>
+ <label for="shop"><span class="en">Store domain</span><span class="zh">店铺域名</span></label>
+ <input type="text" id="shop" placeholder="example.com" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="260" required>
+ <button class="action" id="next"><span class="en">Continue</span><span class="zh">下一步</span><span aria-hidden="true">→</span></button>
+</form>
+<section id="connect" hidden>
+ <form action="https://setup.merqa.app/connect" target="_blank" rel="noopener" method="post">
+  <input type="hidden" name="shop" id="cloudShop">
+  <input type="hidden" name="lang" value="en">
+  <button class="action"><span class="en">Connect with Cloudflare</span><span class="zh">用 Cloudflare 连接</span><span aria-hidden="true">↗</span></button>
+ </form>
+ <button class="action secondary" id="check"><span class="en">Check connection</span><span class="zh">检查连接</span></button>
+ <details>
+  <summary><span class="en">Use another provider or connect manually</span><span class="zh">使用其他服务商或手动连接</span><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m4 7 6 6 6-6"/></svg></summary>
+  <p><span class="en">Open DNS settings at your domain provider. Add both records below with proxying off, save, then choose Check connection.</span><span class="zh">打开域名服务商的 DNS 解析设置，添加下面两条记录，关闭代理。保存后，点击上方的“检查连接”。</span></p>
+  <dl><div><dt id="shopName"></dt><dd id="shopValue"></dd></div><div><dt id="adminName"></dt><dd id="adminValue"></dd></div></dl>
+ </details>
+</section>
+<section id="ready" hidden>
+ <dl>
+  <div><dt><span class="en">Store</span><span class="zh">店面</span></dt><dd id="storeAddress"></dd></div>
+  <div><dt><span class="en">Dashboard</span><span class="zh">管理后台</span></dt><dd id="adminAddress"></dd></div>
+ </dl>
+ <label class="sample"><input type="checkbox" id="sample" checked><span class="en">Add sample products to explore my store</span><span class="zh">添加示例商品，方便我体验店铺</span></label>
+ <button class="action" id="install"><span class="en">Install my store</span><span class="zh">安装店铺</span></button>
+</section>
+<section id="complete" hidden>
+ <a class="action" id="owner" rel="noreferrer"><span class="en">Create my owner account</span><span class="zh">创建店主账号</span><span aria-hidden="true">→</span></a>
+ <a class="action secondary" id="visit" rel="noreferrer" target="_blank"><span class="en">View store</span><span class="zh">查看店铺</span><span aria-hidden="true">↗</span></a>
+</section>
+<div aria-live="polite" role="status" id="status"></div>
+<button id="edit" hidden><span class="en">Change domain</span><span class="zh">更换域名</span></button>
+</div>
+<svg class="store" viewBox="0 0 510 448" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <pattern id="lines" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 5 5 0" stroke="#194d40" stroke-width=".7" opacity=".4"/></pattern>
+  <g id="leaf"><path d="M0 0Q-11-18 4-36Q14-16 0 0" fill="#9fb980"/><path d="M0 0 3-25"/></g>
+  <g id="lamp"><path d="M0 0V44m-5 0h10l9 10h-28z" fill="#eeb873"/><path d="M-5 54a5 5 0 0 0 10 0" fill="#fffaf0"/></g>
+  <g id="stripe"><path d="M0 0H37L25 59H-12Z" fill="#257255"/><path d="M-12 59H25V67a18.5 16 0 0 1-37 0Z" fill="#14533f"/></g>
+  <g id="cream"><path d="M0 0H37L25 59H-12Z" fill="#fff5d8"/><path d="M-12 59H25V67a18.5 16 0 0 1-37 0Z" fill="#edddae"/></g>
+  <g id="brick"><path d="M0 0h20v8H0zm-10 8h21v8h-21zm21 0h20v8H11z" stroke-width="1"/></g>
+ </defs>
+ <circle cx="252" cy="218" r="192" fill="#e5edde"/>
+ <circle cx="375" cy="85" r="42" fill="#f4c76d"/>
+ <g stroke="#143e34" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M61 113q10-4 16 5 1-10 12-13m-4-22q11-3 16 6 2-10 11-12m282 67q7-5 13 2 1-7 10-12" />
+  <g stroke="#a0b29e" stroke-width="1.3"><path d="M29 225h36m330-36h54M25 312h63m352-43h41m-41 5h24"/><use href="#brick" x="64" y="262"/><use href="#brick" x="419" y="217"/><path d="M47 325q-17-15 0-51 20 32 4 52m-2-18v37"/></g>
+  <path d="M52 390H472m-409 9h104m187 6h72M30 390h10m441 0h10" />
+  <path d="M81 390 133 366h316l24 24Z" fill="#b5ccb3" stroke="none"/>
+  <path d="M106 120h288v255H106z" fill="#f9eac8"/>
+  <path d="M394 120l23-12v253l-23 14z" fill="#b7c6a6"/>
+  <path d="M394 120l23-12v253l-23 14z" fill="url(#lines)"/>
+  <path d="M100 107h301v19H100z" fill="#f7e5b9"/>
+  <path d="M100 107l22-10h301l-22 10z" fill="#fff9e7"/>
+  <path d="M401 107l22-10v18l-22 11z" fill="#9fac8d"/>
+  <path d="M110 119h281m-285 13h288"/>
+  <path d="M117 178h265v192H117z" fill="#21644b"/>
+  <path d="M126 190h144v140H126z" fill="#cde2d6"/>
+  <path d="M130 194h136v132H130z" fill="#f9f4dd"/>
+  <path d="M133 194h132v80l-40 50h-92z" fill="#c4dfd7" stroke="none"/>
+  <use href="#lamp" x="172" y="186"/><use href="#lamp" x="234" y="186"/>
+  <path d="M133 318h132v8H133z" fill="#bd8760"/>
+  <path d="M146 318v-19h39v19m29 0v-33h29v33" fill="#e1ac77"/>
+  <path d="M138 288l5-32h28l5 32z" fill="#de8656"/><path d="M149 260v-8a8 8 0 0 1 16 0v8m-21 29v9h34v-9z" fill="#fff3cc"/>
+  <path d="M207 306h44v12h-44zm6-12h43v12h-43z" fill="#f6c56e"/>
+  <path d="M224 294v24m13 0v-24m-7 0q-18-18-17-6 3 7 17 6 12-18 16-9 1 10-16 9" fill="#fff2cf"/>
+  <path d="M198 192v137" stroke-width="6"/>
+  <path d="m140 239 12-14m-12 5 8-10m94 55 14-17m-4 15 5-6" stroke="#fffdf1" stroke-width="3"/>
+  <path d="M285 189h88v180h-88z" fill="#0d4939"/>
+  <path d="M291 192h76v176h-76z" fill="#398066"/>
+  <path d="M299 201h60v100h-60z" fill="#c8dfd5"/>
+  <path d="M298 309h61v47h-61zM304 315h49v35h-49Z" fill="#24694d"/>
+  <path d="M312 254l18-21 17 21" /><rect x="308" y="252" width="43" height="20" rx="2" fill="#fff6db"/>
+  <path d="M317 262h25m-18 5h11" stroke-width="1.3"/>
+  <circle cx="299" cy="306" r="4" fill="#f6c56e"/>
+  <path d="M116 335h159v9H116zm6 16h144v12H122z" fill="#387359"/>
+  <path d="M99 369h299v9H99zm165 8h118v7H264zm-8 7h134v6H256z" fill="#eeddb4"/>
+  <path d="M106 199h283l-9 14c-10 8-25 6-32-2-9 11-27 10-36 0-10 11-28 10-37 0-9 11-28 10-37 0-9 10-28 11-37 0-10 10-28 10-37 0-8 9-26 11-36 0q-11 10-22 5z" fill="#153d32" opacity=".18" stroke="none"/>
+  <g transform="translate(103 128)" stroke-width="1.8">
+   <use href="#stripe"/><use href="#cream" x="37"/><use href="#stripe" x="74"/><use href="#cream" x="111"/><use href="#stripe" x="148"/><use href="#cream" x="185"/><use href="#stripe" x="222"/><use href="#cream" x="259"/>
+  </g>
+  <path d="M399 128l-12 59v7l12-7z" fill="#d6c49c"/>
+  <path d="M233 97V70m40 27V70" stroke-width="4"/>
+  <circle cx="253" cy="70" r="34" fill="#fff7de"/><circle cx="253" cy="70" r="29" fill="#174c3d"/>
+  <g transform="translate(242 54) scale(.215)" fill="#fff7de" stroke="none"><path fill-rule="evenodd" d="M0 50a50 50 0 1 0 100 0a50 50 0 1 0-100 0ZM18 47a29 29 0 1 0 58 0a29 29 0 1 0-58 0Z"/><path d="M76 0H100V135.6L76 150Z"/></g>
+  <path d="M75 329q-5-21 7-40m0 27-20-36m19 42 25-37m-18 35 3-41" />
+  <use href="#leaf" transform="translate(77 300) rotate(-34)"/><use href="#leaf" transform="translate(83 296) rotate(3)"/><use href="#leaf" transform="translate(92 307) rotate(39)"/><use href="#leaf" transform="translate(79 322) rotate(-60)"/><use href="#leaf" transform="translate(84 321) rotate(62)"/>
+  <path d="M59 333h50l-7 50H67z" fill="#dc8052"/><path d="M56 324h56v12H56z" fill="#faa36e"/><path d="m70 342 5 34m4-34 3 34" stroke="#9a5436"/>
+  <path d="M407 381h52l-8-75h-52z" fill="#e9ba78"/><path d="M389 385h51l11-79h-51Z" fill="#f8d396"/><path d="M398 372h36l8-58h-36Z" fill="#204d40"/>
+  <path d="M413 349h15m-16 6h13m-6-30v12m-6-6h12" stroke="#f6e7c1"/>
+  <path d="M218 411h52m-22 7h42m-92-7h9m-75-9h-14" stroke-width="1.4"/>
+ </g>
+</svg>
+</main>
+<footer>
+ <div class="note"><svg width="16" height="17" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="8" width="14" height="10" rx="2"/><path d="M5 8V6a4 4 0 0 1 8 0v2M9 12v2"/></svg><span class="en">Keep your setup link private.</span><span class="zh">请勿分享你的安装链接。</span></div>
+ <a href="https://merqa.app/" rel="noreferrer">merqa.app ↗</a>
+</footer>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const token = new URLSearchParams(location.hash.slice(1)).get('token');
+history.replaceState(null, '', '/');
+const languageKey = 'merqa.setup.language';
+const choices = document.querySelectorAll('[data-lang]');
+const copy = new Map();
+
+function translate(id, en, zh) {
+  copy.set(id, {en, 'zh-CN': zh});
+  el(id).textContent = copy.get(id)[document.documentElement.lang];
+}
+
+function chooseLanguage(lang) {
+  if (lang !== 'en' && lang !== 'zh-CN') lang = 'en';
+  document.documentElement.lang = lang;
+  document.title = lang === 'en' ? 'Store setup · Merqa' : '店铺设置 · Merqa';
+  for (const button of choices) {
+    button.setAttribute('aria-pressed', String(button.dataset.lang === lang));
+  }
+  document.querySelector('input[name="lang"]').value = lang;
+  for (const [id, pair] of copy) el(id).textContent = pair[lang];
+}
+
+let preferred;
+try { preferred = localStorage.getItem(languageKey); } catch {}
+chooseLanguage(preferred);
+for (const button of choices) {
+  button.addEventListener('click', () => {
+    chooseLanguage(button.dataset.lang);
+    try { localStorage.setItem(languageKey, button.dataset.lang); } catch {}
+  });
+}
+
+let returning = false, timer, busy = false, current, shop;
+function message(en = '', zh = '', error = false) {
+  el('status').classList.toggle('error', error);
+  translate('status', en, zh);
+}
+
+function view(name, heading, description) {
+  clearTimeout(timer);
+  returning = false;
+  current = name;
+  message();
+  const steps = ['start', 'connect', 'ready', 'complete'];
+  for (const id of steps) el(id).hidden = name !== id;
+  el('edit').hidden = !['connect', 'ready'].includes(name);
+  const n = steps.indexOf(name) + 1;
+  if (n > 0 && n <= 3) translate('step', 'Step ' + n + ' of 3', '第 ' + n + ' 步，共 3 步');
+  else translate('step', 'Store setup', '店铺设置');
+  translate('heading', ...heading);
+  translate('intro', ...description);
+  el('heading').focus({preventScroll: true});
+}
+
+function start() {
+  if (!token) {
+    view('missing', ['Open your private link', '请打开专属安装链接'],
+      ['Copy the full link from the window where you started the installer, including everything after the #. Open it in a new tab.',
+       '回到运行安装命令的窗口，复制完整链接，包括 # 后面的内容，然后在新标签页打开。']);
+    return;
+  }
+  view('start', ['Choose a domain', '选择店铺域名'],
+    ['Enter a domain you own. We’ll set up a separate address for your dashboard too.',
+     '输入你已有的域名。我们还会为管理后台设置一个独立地址。']);
+}
+
+function waitForDNS(data) {
+  el('cloudShop').value = shop;
+  for (const k of ['shop', 'admin']) {
+    el(k + 'Name').textContent = data[k];
+    el(k + 'Value').textContent = (data.ip.includes(':') ? 'AAAA' : 'A') + ' → ' + data.ip;
+  }
+  if (current !== 'connect') {
+    view('connect', ['Connect your domain', '连接域名'],
+      ['Approve the connection for ' + shop + ' in the new tab, then return here. We’ll check automatically.',
+       '请在新标签页授权连接 ' + shop + '，然后回到这里。我们会自动检查连接。']);
+  }
+  if (!data.pending) return;
+  const pending = data.pending.join(' · ');
+  message('Waiting for ' + pending, '等待以下地址生效：' + pending);
+  timer = setTimeout(() => request('check', true), 6000);
+}
+
+async function request(action, poll = false) {
+  if (busy) return;
+  busy = true;
+  clearTimeout(timer);
+  const install = action === 'install';
+  const controls = ['next', 'check', 'install', 'edit', 'sample', 'shop'];
+  for (const id of controls) el(id).disabled = true;
+  if (install) message('Installing… Keep this page open. This can take several minutes.', '正在安装，可能需要几分钟。请保持此页面打开。');
+  else if (!poll) message('Checking addresses…', '正在检查域名…');
+  try {
+    const res = await fetch('/api/' + action, {
+      method: 'POST',
+      headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({shop, empty: !el('sample').checked})
+    });
+    if (res.status === 403) {
+      message('This link is invalid or expired. Run the installer again for a new link.', '链接无效或已过期。请重新运行安装命令，获取新链接。', true);
+      return;
+    }
+    if (res.status === 400) {
+      message('Enter a domain such as example.com without a page path.', '请输入域名，例如 example.com，无需填写页面路径。', true);
+      return;
+    }
+    if (!res.ok) throw Error();
+    const data = await res.json();
+    if (data.links) {
+      view('complete', ['Your store is ready', '店铺已就绪'],
+        ['Create your owner account now. Keep these links private.', '请立即创建店主账号。这些链接仅供你本人使用。']);
+      el('owner').href = data.links.admin;
+      el('visit').href = data.links.shop;
+      return;
+    }
+    shop = data.shop;
+    if (action === 'plan' || data.pending.length) {
+      waitForDNS(data);
+      return;
+    }
+    el('storeAddress').textContent = shop;
+    el('adminAddress').textContent = data.admin;
+    view('ready', ['Ready to install', '可以安装了'],
+      ['Both addresses are connected. Check them before you install.', '两个地址均已连接，请核对后开始安装。']);
+  } catch {
+    if (install) message('Check the installation window for progress and your private links before retrying.', '请先在服务器安装窗口查看进度和专属链接，再决定是否重试。', true);
+    else message('Could not check your domain. Try checking again.', '暂时无法检查域名，请重试。', true);
+  } finally {
+    busy = false;
+    for (const id of controls) el(id).disabled = false;
+  }
+}
+
+el('start').onsubmit = event => {
+  event.preventDefault();
+  shop = el('shop').value;
+  request('plan');
+};
+document.querySelector('#connect form').onsubmit = () => { returning = true; };
+window.addEventListener('focus', () => {
+  if (current === 'connect' && returning && !busy) {
+    returning = false;
+    request('check');
+  }
+});
+el('check').onclick = () => request('check');
+el('edit').onclick = start;
+el('install').onclick = () => request('install');
+start();
+</script>
+</body>
+</html>

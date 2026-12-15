@@ -1,0 +1,78 @@
+{%- liquid
+  case block.settings.size
+    when 'wide'
+      assign w = 2
+      assign h = 1
+    when 'tall'
+      assign w = 1
+      assign h = 2
+    when 'large'
+      assign w = 2
+      assign h = 2
+    when 'full'
+      assign w = 4
+      assign h = 1
+    when 'feature'
+      assign w = 2
+      assign h = 3
+    else
+      assign w = 1
+      assign h = 1
+  endcase
+  assign w_sm = 1
+  if w > 1 or section.settings.columns == '3'
+    assign w_sm = 2
+  endif
+  assign promo_name = block.settings.link_label | default: ''
+  for child in block.blocks
+    if child.type == 'heading' and child.settings.heading != blank
+      assign promo_name = child.settings.heading
+      break
+    endif
+  endfor
+-%}
+<div class="merqa-block tile tile-overlay" data-size="{{ block.settings.size | escape }}" data-align="{{ block.settings.alignment | default: 'start' | escape }}" style="--w: {{ w }}; --w-sm: {{ w_sm }}; --h: {{ h }}" {{ block.editor_attributes }} data-merqa-promotion-id="{{ section.id }}-{{ block.id }}" data-merqa-promotion-name="{% render 'copy', value: promo_name %}" data-merqa-promotion-creative="media-grid">
+  <div class="media h-full" style="--ratio: auto; --overlay: {{ block.settings.overlay | default: 25 | divided_by: 100.0 }}">
+    {%- if block.settings.video_link != blank -%}
+      <template data-consent-media>
+      <video data-background-video muted loop playsinline preload="none"{% if block.settings.image %} poster="{{ block.settings.image | image_url: width: 1600 }}"{% endif %} aria-hidden="true"><source src="{{ block.settings.video_link | escape }}" type="video/mp4"></video>
+      </template>
+    {%- elsif block.settings.image -%}
+      {{ block.settings.image | image_url: width: 1600 | image_tag: sizes: '(min-width: 768px) 50vw, 100vw', widths: '600, 900, 1200, 1600', loading: 'lazy' }}
+    {%- else -%}
+      <div class="placeholder">{{ 'lifestyle-1' | placeholder_svg_tag }}</div>
+    {%- endif -%}
+  </div>
+  <div class="tile-caption stack" style="--stack-gap: 0.375rem">
+    {%- content_for 'blocks' -%}
+    {%- if block.settings.link != blank -%}
+      {%- if promo_name == blank -%}{%- assign promo_name = 'general.explore' | t -%}{%- endif -%}
+      <a class="pcard-title sr-only" href="{{ block.settings.link | escape }}">{% render 'copy', value: promo_name %}</a>
+    {%- endif -%}
+  </div>
+</div>
+{% schema %}
+{
+  "name": "t:names.media_tile",
+  "tag": null,
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "image_picker", "id": "image", "label": "t:labels.image", "info": "t:info.also_the_videos_cover" },
+    { "type": "url", "id": "video_link", "label": "t:labels.video_file_link", "info": "t:info.mp4_muted_and_looping" },
+    { "type": "select", "id": "size", "label": "t:labels.size", "default": "square", "options": [{ "value": "square", "label": "t:options.1_1" }, { "value": "wide", "label": "t:options.2_1" }, { "value": "tall", "label": "t:options.1_2" }, { "value": "large", "label": "t:options.2_2" }, { "value": "feature", "label": "t:options.2_3" }, { "value": "full", "label": "t:options.full_row" }] },
+    { "type": "range", "id": "overlay", "label": "t:labels.overlay", "min": 0, "max": 70, "step": 5, "unit": "%", "default": 25 },
+    { "type": "select", "id": "alignment", "label": "t:labels.text_alignment", "default": "start", "options": [{ "value": "start", "label": "t:options.bottom_start" }, { "value": "center", "label": "t:options.center" }] },
+    { "type": "url", "id": "link", "label": "t:labels.tile_link" },
+    { "type": "text", "id": "link_label", "label": "t:labels.accessible_link_label", "default": "Explore" }
+  ],
+  "presets": [
+    {
+      "name": "t:names.media_tile",
+      "blocks": {
+        "heading": { "type": "heading", "settings": { "heading": "Featured collection", "size": "h3", "tag": "h3" } }
+      },
+      "block_order": ["heading"]
+    }
+  ]
+}
+{% endschema %}

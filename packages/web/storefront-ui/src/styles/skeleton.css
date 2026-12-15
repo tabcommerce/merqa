@@ -1,0 +1,86 @@
+/*
+ * Placeholders are a 6% wash with a soft white sheen drifting across, slow
+ * enough to read as "loading" without pulling the eye. The sheen is a
+ * lightening, not a darker band, so it stays quiet on white and on the rail.
+ */
+.loom-Skeleton,
+.loom-SkeletonText__Line,
+.loom-SkeletonDisplayText {
+  --loom-skeleton-surface: var(--p-color-bg-fill-secondary, rgba(0, 0, 0, 0.06));
+  --loom-skeleton-shimmer: color-mix(in srgb, var(--p-color-bg-surface, #ffffff) 55%, transparent);
+
+  position: relative;
+  overflow: hidden;
+  background: var(--loom-skeleton-surface);
+}
+
+.loom-Skeleton::after,
+.loom-SkeletonText__Line::after,
+.loom-SkeletonDisplayText::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--loom-skeleton-shimmer),
+    transparent
+  );
+  content: "";
+  transform: translateX(-100%);
+  animation: loom-skeleton-shimmer 1.8s var(--p-motion-ease, cubic-bezier(0.25, 0.1, 0.25, 1)) infinite;
+}
+
+.loom-Skeleton {
+  display: block;
+  width: 100%;
+  height: var(--p-space-300, 0.75rem);
+  border-radius: var(--p-border-radius-100, 0.25rem);
+}
+
+.loom-Skeleton--radius100 {
+  border-radius: var(--p-border-radius-100, 0.25rem);
+}
+
+.loom-Skeleton--radius200 {
+  border-radius: var(--p-border-radius-200, 0.5rem);
+}
+
+.loom-Skeleton--radiusFull {
+  border-radius: var(--p-border-radius-full, 9999px);
+}
+
+.loom-SkeletonText {
+  width: 100%;
+}
+
+.loom-SkeletonText__Line {
+  display: block;
+  width: 100%;
+  height: var(--p-space-200, 0.5rem);
+  border-radius: var(--p-border-radius-100, 0.25rem);
+}
+
+.loom-SkeletonText__Line + .loom-SkeletonText__Line {
+  margin-top: var(--p-space-300, 0.75rem);
+}
+
+.loom-SkeletonText__Line--last {
+  width: 80%;
+}
+
+.loom-SkeletonDisplayText {
+  width: 100%;
+  max-width: var(--loom-skeleton-display-max-width, 7.5rem);
+  height: var(--p-font-line-height-800, 2rem);
+  border-radius: var(--p-border-radius-100, 0.25rem);
+}
+
+.loom-SkeletonDisplayText--sizeMedium {
+  height: var(--p-font-line-height-800, 2rem);
+}
+
+@keyframes loom-skeleton-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}

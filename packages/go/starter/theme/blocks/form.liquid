@@ -1,0 +1,10 @@
+{% render 'native-form', form_id: block.settings.form %}
+{% schema %}
+{
+  "name": "t:labels.form",
+  "settings": [
+    { "type": "form", "id": "form", "label": "t:labels.form" }
+  ],
+  "presets": [{ "name": "t:labels.form" }]
+}
+{% endschema %}

@@ -1,0 +1,58 @@
+{%- assign messages = section.blocks.size -%}
+{%- if messages > 0 and section.settings.layout_type == 'scroll' -%}
+  {%- capture group -%}{%- content_for 'blocks' -%}{%- endcapture -%}
+  <div class="announcement section-padding" data-style="scroll" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}" role="region" aria-label="{{ 'sections.announcement.label' | t }}">
+    <div class="announcement-marquee" style="--marquee-duration: {{ section.settings.speed | times: messages | times: 2 }}s">
+      <div class="announcement-marquee-track">
+        <div class="announcement-marquee-group">{{ group }}</div>
+        <div class="announcement-marquee-group" aria-hidden="true" inert>{{ group }}</div>
+        <div class="announcement-marquee-group" aria-hidden="true" inert>{{ group }}</div>
+        <div class="announcement-marquee-group" aria-hidden="true" inert>{{ group }}</div>
+      </div>
+    </div>
+  </div>
+{%- elsif messages > 0 -%}
+  <div class="announcement section-padding" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}" role="region" aria-label="{{ 'sections.announcement.label' | t }}">
+    <merqa-announcements class="shell announcement-inner" data-width="{{ section.settings.section_width | escape }}"{% if section.settings.autoplay and messages > 1 %} data-autoplay="{{ section.settings.speed | escape }}"{% endif %}>
+      {%- if messages > 1 -%}
+        <button type="button" class="icon-btn btn-sm" data-announcement-prev aria-label="{{ 'general.previous' | t }}">{% render 'icon', name: 'chevron-left', class: 'icon-sm icon-flip' %}</button>
+      {%- endif -%}
+      <div class="announcement-track">
+        {%- content_for 'blocks' -%}
+      </div>
+      {%- if messages > 1 -%}
+        <button type="button" class="icon-btn btn-sm" data-announcement-next aria-label="{{ 'general.next' | t }}">{% render 'icon', name: 'chevron-right', class: 'icon-sm icon-flip' %}</button>
+        {%- if section.settings.autoplay -%}
+          <button type="button" class="icon-btn btn-sm" data-announcement-pause aria-pressed="false" aria-label="{{ 'general.pause_rotation' | t }}">{% render 'icon', name: 'pause', class: 'icon-sm' %}</button>
+        {%- endif -%}
+      {%- endif -%}
+    </merqa-announcements>
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.announcement_bar",
+  "class": "section-announcement",
+  "enabled_on": { "groups": ["header"] },
+  "blocks": [{ "type": "_announcement" }],
+  "settings": [
+    { "type": "select", "id": "layout_type", "label": "t:labels.type", "default": "rotate", "options": [{ "value": "rotate", "label": "t:options.one_message_at_a_time" }, { "value": "scroll", "label": "t:options.scrolling_line" }] },
+    { "type": "checkbox", "id": "autoplay", "label": "t:labels.rotate_messages", "default": true, "visible_if": "{{ section.settings.layout_type == 'rotate' }}" },
+    { "type": "range", "id": "speed", "label": "t:labels.speed", "info": "t:info.seconds_per_message", "min": 3, "max": 12, "step": 1, "unit": "s", "default": 6 },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }], "visible_if": "{{ section.settings.layout_type == 'rotate' }}" },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-3" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 0 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 0 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.announcement_bar",
+      "category": "t:categories.header",
+      "blocks": { "welcome": { "type": "_announcement", "settings": { "text": "Welcome to our store" } } },
+      "block_order": ["welcome"]
+    }
+  ]
+}
+{% endschema %}

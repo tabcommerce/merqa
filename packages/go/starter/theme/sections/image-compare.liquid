@@ -1,0 +1,70 @@
+{%- liquid
+  assign start = section.settings.start_position
+  assign vertical = false
+  if section.settings.direction == 'vertical'
+    assign vertical = true
+  endif
+-%}
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell stack" data-width="{% if section.settings.section_width == 'full-width' %}full-width{% else %}page-width{% endif %}" style="--stack-gap: var(--section-gap, 2rem)">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    <merqa-compare class="compare media media-rounded{% if vertical %} compare--vertical{% endif %}" data-width="{% if section.settings.section_width == 'narrow' %}narrow{% else %}page{% endif %}" style="--ratio: {{ section.settings.ratio | escape }}; --pos: {{ start }}%" data-reveal-item>
+      <div class="compare-layer">
+        {%- if section.settings.image_after -%}
+          {{ section.settings.image_after | image_url: width: 2400 | image_tag: sizes: '(min-width: 1280px) 1200px, 100vw', widths: '600, 900, 1200, 1800, 2400', loading: 'lazy' }}
+        {%- else -%}
+          <div class="placeholder">{{ 'lifestyle-2' | placeholder_svg_tag }}</div>
+        {%- endif -%}
+        {%- if section.settings.label_after != blank -%}<span class="compare-label compare-label--after">{{ section.settings.label_after | escape }}</span>{%- endif -%}
+      </div>
+      <div class="compare-layer compare-before">
+        {%- if section.settings.image_before -%}
+          {{ section.settings.image_before | image_url: width: 2400 | image_tag: sizes: '(min-width: 1280px) 1200px, 100vw', widths: '600, 900, 1200, 1800, 2400', loading: 'lazy' }}
+        {%- else -%}
+          <div class="placeholder">{{ 'lifestyle-1' | placeholder_svg_tag }}</div>
+        {%- endif -%}
+        {%- if section.settings.label_before != blank -%}<span class="compare-label">{{ section.settings.label_before | escape }}</span>{%- endif -%}
+      </div>
+      <span class="compare-handle" aria-hidden="true">{% render 'icon', name: 'chevrons-left-right', class: 'icon-sm' %}</span>
+      <input class="compare-range" type="range" min="0" max="100" step="1" value="{{ start }}" aria-label="{{ 'sections.image_compare.label' | t | escape }}"{% if vertical %} aria-orientation="vertical"{% endif %}>
+    </merqa-compare>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.image_compare",
+  "class": "section-image-compare",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "image_picker", "id": "image_before", "label": "t:labels.before_image" },
+    { "type": "text", "id": "label_before", "label": "t:labels.before_label", "default": "Before" },
+    { "type": "image_picker", "id": "image_after", "label": "t:labels.after_image" },
+    { "type": "text", "id": "label_after", "label": "t:labels.after_label", "default": "After" },
+    { "type": "select", "id": "direction", "label": "t:labels.divider", "default": "horizontal", "options": [{ "value": "horizontal", "label": "t:options.moves_left_and_right" }, { "value": "vertical", "label": "t:options.moves_up_and_down" }] },
+    { "type": "range", "id": "start_position", "label": "t:labels.start_position", "min": 10, "max": 90, "step": 5, "unit": "%", "default": 50 },
+    { "type": "select", "id": "ratio", "label": "t:labels.image_shape", "default": "5/3", "options": [{ "value": "5/3", "label": "t:options.wide" }, { "value": "16/9", "label": "t:options.landscape" }, { "value": "4/3", "label": "t:options.classic" }, { "value": "1/1", "label": "t:options.square" }, { "value": "4/5", "label": "t:options.portrait" }] },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "narrow", "options": [{ "value": "narrow", "label": "t:options.narrow" }, { "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 32 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.image_compare",
+      "category": "t:categories.media",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "See the difference" } } },
+          "block_order": ["header_heading"]
+        }
+      }
+    }
+  ]
+}
+{% endschema %}

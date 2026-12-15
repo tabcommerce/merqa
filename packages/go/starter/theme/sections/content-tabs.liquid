@@ -1,0 +1,67 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}" data-align="{% if section.settings.horizontal_alignment == 'center' %}center{% else %}start{% endif %}">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    <merqa-tabs class="tabs" data-align="{% if section.settings.horizontal_alignment == 'center' %}center{% else %}start{% endif %}">
+      <div class="tabs-list" data-tabs-list hidden>
+        {%- for block in section.blocks -%}
+          <button type="button" class="tabs-tab" id="tab-{{ section.id }}-{{ block.id }}" aria-controls="panel-{{ section.id }}-{{ block.id }}" data-tab>{{ block.settings.title | escape }}</button>
+        {%- endfor -%}
+      </div>
+      {%- content_for 'blocks' -%}
+    </merqa-tabs>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.content_tabs",
+  "class": "section-content-tabs",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "narrow", "options": [{ "value": "narrow", "label": "t:options.narrow" }, { "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "select", "id": "horizontal_alignment", "label": "t:labels.alignment", "default": "center", "options": [{ "value": "flex-start", "label": "t:options.left" }, { "value": "center", "label": "t:options.center" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "_tab" }],
+  "presets": [
+    {
+      "name": "t:names.content_tabs",
+      "category": "t:categories.stories",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Good to know" } } },
+          "block_order": ["header_heading"]
+        },
+        "a": {
+          "type": "_tab",
+          "settings": { "title": "Materials" },
+          "blocks": {
+            "t1": { "type": "text", "settings": { "text": "<p>Every piece is made from materials chosen to last.</p>" } }
+          },
+          "block_order": ["t1"]
+        },
+        "b": {
+          "type": "_tab",
+          "settings": { "title": "Care" },
+          "blocks": { "t2": { "type": "text", "settings": { "text": "<p>Wipe clean with a soft, dry cloth.</p>" } } },
+          "block_order": ["t2"]
+        },
+        "c": {
+          "type": "_tab",
+          "settings": { "title": "Shipping" },
+          "blocks": { "t3": { "type": "text", "settings": { "text": "<p>Delivery options and costs are shown at checkout.</p>" } } },
+          "block_order": ["t3"]
+        }
+      },
+      "block_order": ["a", "b", "c"]
+    }
+  ]
+}
+{% endschema %}

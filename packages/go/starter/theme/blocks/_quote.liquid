@@ -1,0 +1,25 @@
+<div class="merqa-block press-item" role="group" aria-roledescription="{{ 'sections.slideshow.slide_role' | t | escape }}" {{ block.editor_attributes }}>
+  <figure class="stack" style="--stack-gap: 1.5rem">
+    <blockquote class="press-quote t-h3">{{ block.settings.quote }}</blockquote>
+    <figcaption class="stack items-center" style="--stack-gap: 0.5rem">
+      {%- if block.settings.logo -%}
+        <span class="press-logo" style="--logo-width: {{ block.settings.logo_width | default: 120 | escape }}px">{{ block.settings.logo | image_url: width: 320 | image_tag: loading: 'lazy', alt: block.settings.author }}</span>
+      {%- elsif block.settings.author != blank -%}
+        <span class="t-small font-semibold">{{ block.settings.author | escape }}</span>
+      {%- endif -%}
+    </figcaption>
+  </figure>
+</div>
+{% schema %}
+{
+  "name": "t:names.press_quote",
+  "tag": null,
+  "settings": [
+    { "type": "richtext", "id": "quote", "label": "t:labels.quote", "default": "<p>Simple, thoughtful and built to last.</p>" },
+    { "type": "text", "id": "author", "label": "t:labels.publication", "default": "Design Weekly" },
+    { "type": "image_picker", "id": "logo", "label": "t:labels.publication_logo" },
+    { "type": "range", "id": "logo_width", "label": "t:labels.logo_width", "min": 60, "max": 200, "step": 10, "unit": "px", "default": 120 }
+  ],
+  "presets": [{ "name": "t:names.press_quote" }]
+}
+{% endschema %}

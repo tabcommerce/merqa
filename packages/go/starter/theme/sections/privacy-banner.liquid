@@ -1,0 +1,43 @@
+{%- comment -%}
+  Tracking choice for first-party measurement (packages/contracts/analytics.md).
+{%- endcomment -%}
+<merqa-privacy class="privacy-banner" data-scheme="{{ section.settings.color_scheme | escape }}" data-position="{{ section.settings.position | escape }}" hidden role="region" aria-label="{{ 'sections.privacy.label' | t | escape }}">
+  <div class="stack" style="--stack-gap: 0.5rem">
+    {%- content_for 'blocks' -%}
+  </div>
+  <div class="cluster" style="--cluster-gap: 0.5rem">
+    <button type="button" class="btn btn-sm" data-privacy="accept">{{ 'sections.privacy.accept' | t }}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-privacy="decline">{{ 'sections.privacy.decline' | t }}</button>
+  </div>
+</merqa-privacy>
+{% schema %}
+{
+  "name": "t:names.privacy_banner",
+  "class": "section-privacy-banner",
+  "enabled_on": { "groups": ["overlay", "footer"] },
+  "settings": [
+    { "type": "select", "id": "position", "label": "t:labels.position", "default": "start", "options": [{ "value": "start", "label": "t:options.bottom_corner" }, { "value": "bar", "label": "t:options.bar_across_the_bottom" }] },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" }
+  ],
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "presets": [
+    {
+      "name": "t:names.privacy_banner",
+      "category": "t:categories.overlays",
+      "blocks": {
+        "heading": { "type": "heading", "settings": { "heading": "Your privacy", "size": "h4", "tag": "p" } },
+        "text": {
+          "type": "text",
+          "settings": {
+            "text": "<p>We measure visits to improve the store. Choose whether we may do so.</p>",
+            "size": "small",
+            "muted": true
+          }
+        }
+      },
+      "block_order": ["heading", "text"]
+    }
+  ]
+}
+{% endschema %}

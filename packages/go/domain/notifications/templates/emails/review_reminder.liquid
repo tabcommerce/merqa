@@ -1,0 +1,15 @@
+<!-- subject -->
+Still thinking about your order?
+<!-- preheader -->
+A quick review helps other shoppers.
+<!-- meta -->
+<!-- content -->
+{% assign heading = 'Still thinking about your order?' %}
+{% capture intro %}{{ message | escape | newline_to_br }}{% endcapture %}
+{% assign button_url = review_url %}
+{% assign button_label = 'Write a review' %}
+{% capture fine_print -%}
+  This is the only reminder we send.
+  {%- if unsubscribe_url != blank %} <a href="{{ unsubscribe_url | escape }}" style="color:#71717a;">Stop review emails</a>{% endif %}
+{%- endcapture %}
+<!-- part:hero -->

@@ -1,0 +1,14 @@
+{%- assign card_product = closest.product -%}
+{%- if card_product -%}
+  <a class="merqa-block pcard-title" href="{{ card_product.url }}" {{ block.editor_attributes }}>{{ card_product.title | escape }}</a>
+{%- else -%}
+  <span class="merqa-block pcard-title" {{ block.editor_attributes }}>{{ 'products.placeholder_title' | t }}</span>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.product_title",
+  "tag": null,
+  "settings": [],
+  "presets": [{ "name": "t:names.product_title" }]
+}
+{% endschema %}

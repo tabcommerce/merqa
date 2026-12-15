@@ -1,0 +1,131 @@
+{%- comment -%}
+  Withdrawal from a contract (packages/contracts/withdrawal.md): the statement, its review and the receipt, driven by
+  the platform's /__merqa/withdrawal.js (keep the element ids it reads). Strings are the locale's withdrawal.* group,
+  which the platform passes as withdrawal.labels.
+
+  The platform renders this file twice: as the theme's page (with settings, inside layout/theme.liquid, with the
+  store's header and footer when it could read the store), and as the stock form for a password-protected store or
+  an older theme, with only withdrawal.* and no theme files. Then it prints its own document and a compact fallback
+  style, headed by the store's name (withdrawal.shop_name) linking home (withdrawal.home_url).
+{%- endcomment -%}
+{%- liquid
+  assign l = withdrawal.labels
+  assign standalone = true
+  if settings
+    assign standalone = false
+  endif
+-%}
+{%- if standalone -%}
+<!doctype html>
+<html lang="{{ withdrawal.language | escape }}" dir="{{ withdrawal.direction | escape }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{ l.entry | escape }}</title>
+<style>
+*,::before,::after{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#111;background:#fff;-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+.section{padding-block:clamp(2rem,1.5rem + 2vw,3.5rem)}
+.shell-narrow{max-width:36rem;margin-inline:auto;padding-inline:1.25rem}
+.stack{display:flex;flex-direction:column;gap:var(--stack-gap,1rem)}
+.cluster{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cluster-gap,.75rem)}
+fieldset{margin:0;padding:0;border:0;min-width:0}
+h1,h2,p,dl,dd{margin:0}
+.t-h1{font-size:clamp(1.5rem,1.3rem + 1vw,2rem);font-weight:500;line-height:1.15;letter-spacing:-.02em}
+.t-h3{font-size:1.125rem;font-weight:500;line-height:1.3}
+.field{display:flex;flex-direction:column;gap:.375rem}
+.label{font-size:.875rem;font-weight:500}
+.hint,.text-muted{color:#5c5c5c;font-size:.875rem}
+.input,.textarea{width:100%;min-height:2.625rem;padding:.5rem .875rem;border:1px solid #c8c8c8;border-radius:6px;background:#fff;color:inherit;font:inherit;font-size:max(16px,1rem)}
+.textarea{min-height:6rem;resize:vertical}
+.input:focus,.textarea:focus{outline:none;border-color:#111}
+[aria-invalid=true]{border-color:#b42318}
+.form-status{font-size:.875rem}
+.form-status[data-state=error]{color:#b42318}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:2.625rem;padding:.5625rem 1.25rem;border:1px solid #111;border-radius:6px;background:#111;color:#fff;font:inherit;font-size:.875rem;font-weight:500;text-decoration:none;cursor:pointer}
+.btn-secondary{background:transparent;color:#111;border-color:#c8c8c8}
+.btn:disabled{opacity:.6;cursor:default}
+.btn:focus-visible,a:focus-visible,[tabindex="-1"]:focus-visible{outline:2px solid #111;outline-offset:2px}
+.panel{padding:clamp(1.25rem,1rem + .8vw,1.75rem);background:#f5f5f5;border-radius:8px}
+.link-quiet{color:inherit;font-size:.875rem;text-decoration:none}
+.link-quiet:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+{%- if withdrawal.shop_name != blank %}
+<header class="shell-narrow" style="padding-block:1.25rem;border-block-end:1px solid #e5e5e5;max-width:none"><a href="{{ withdrawal.home_url | default: '../' | escape }}" style="color:inherit;font-weight:600;text-decoration:none">{{ withdrawal.shop_name | escape }}</a></header>
+{%- endif %}
+<main id="main">
+{%- endif %}
+<style>
+.merqa-withdrawal dl{display:grid;gap:.75rem}
+.merqa-withdrawal dt{font-size:.875rem;font-weight:500}
+.merqa-withdrawal dd{overflow-wrap:anywhere;white-space:pre-line}
+.merqa-withdrawal [tabindex="-1"]:focus{outline:none}
+@media print{.merqa-withdrawal [data-print-hide]{display:none!important}.merqa-withdrawal .panel{background:none;padding:0}}
+</style>
+<div class="merqa-withdrawal section">
+  <div class="shell-narrow stack" style="--stack-gap: 1.5rem">
+    <p data-print-hide><a class="link-quiet" href="{{ withdrawal.home_url | default: '../' | escape }}">{{ l.home | escape }}</a></p>
+    <h1 class="t-h1" data-print-hide>{{ l.entry | escape }}</h1>
+
+    <form method="post" novalidate data-market="{{ withdrawal.market | escape }}" data-locale="{{ withdrawal.locale | escape }}" data-retry="{{ l.retry | escape }}" data-rate-limited="{{ l.rate_limited | escape }}">
+      <fieldset class="stack" style="--stack-gap: 1.25rem">
+        <div class="field">
+          <label class="label" for="withdrawal-name">{{ l.name | escape }}</label>
+          <input class="input" id="withdrawal-name" name="name" autocomplete="name" required maxlength="100" aria-describedby="withdrawal-name-error">
+          <p class="form-status" data-state="error" id="withdrawal-name-error" data-error-for="name" data-message="{{ l.name_missing | escape }}" hidden></p>
+        </div>
+        <div class="field">
+          <label class="label" for="withdrawal-reference">{{ l.reference | escape }}</label>
+          <input class="input" id="withdrawal-reference" name="order_reference" required maxlength="160" value="{{ withdrawal.order_reference | escape }}" aria-describedby="withdrawal-reference-error">
+          <p class="form-status" data-state="error" id="withdrawal-reference-error" data-error-for="order_reference" data-message="{{ l.reference_missing | escape }}" hidden></p>
+        </div>
+        <div class="field">
+          <label class="label" for="withdrawal-email">{{ l.email | escape }}</label>
+          <input class="input" id="withdrawal-email" name="email" type="email" autocomplete="email" required maxlength="254" spellcheck="false" aria-describedby="withdrawal-email-error">
+          <p class="form-status" data-state="error" id="withdrawal-email-error" data-error-for="email" data-message="{{ l.email_invalid | escape }}" hidden></p>
+        </div>
+        <div class="field">
+          <label class="label" for="withdrawal-part">{{ l.part | escape }}</label>
+          <textarea class="textarea" id="withdrawal-part" name="part" maxlength="2000" rows="3" aria-describedby="withdrawal-part-hint"></textarea>
+          <p class="hint" id="withdrawal-part-hint">{{ l.part_hint | escape }}</p>
+        </div>
+        <div data-consent-keep><button class="btn" type="submit">{{ l.review | escape }}</button></div>
+      </fieldset>
+    </form>
+
+    <section class="panel stack" id="statement" aria-labelledby="statement-title" hidden>
+      <h2 class="t-h3" id="statement-title" tabindex="-1">{{ l.review | escape }}</h2>
+      <h2 class="t-h3" id="receipt-title" tabindex="-1" hidden>{{ l.receipt | escape }}</h2>
+      <p>{{ l.declaration | escape }}</p>
+      <dl>
+        <div><dt>{{ l.name | escape }}</dt><dd data-field="name"></dd></div>
+        <div><dt>{{ l.reference | escape }}</dt><dd data-field="order_reference"></dd></div>
+        <div><dt>{{ l.email | escape }}</dt><dd data-field="email"></dd></div>
+        <div><dt>{{ l.items | default: l.part | escape }}</dt><dd data-field="part" data-whole="{{ l.whole | escape }}"></dd></div>
+        <div id="time-row" hidden><dt id="time-label">{{ l.received_at | escape }}</dt><dd data-field="received_at"></dd></div>
+      </dl>
+      <p class="text-muted" id="email-sent" hidden>{{ l.email_sent | escape }}</p>
+    </section>
+
+    <div class="cluster" id="actions" data-consent-keep hidden>
+      <button class="btn" id="confirm" type="button">{{ l.confirm | escape }}</button>
+      <button class="btn btn-secondary" id="edit" type="button">{{ l.edit | escape }}</button>
+    </div>
+    <div class="cluster" id="keep" data-print-hide hidden>
+      <button class="btn btn-secondary" id="print" type="button">{{ l.print | escape }}</button>
+      <a class="btn btn-secondary" id="save" download="withdrawal.txt" hidden>{{ l.save | escape }}</a>
+    </div>
+    <p class="form-status" data-state="error" id="error" role="alert" data-print-hide></p>
+  </div>
+</div>
+{% if withdrawal.direct_proof %}<script src="/__merqa/challenge/client.js" data-action="form" defer></script>{% endif %}
+<script src="/__merqa/withdrawal.js" defer></script>
+{%- if standalone %}
+</main>
+</body>
+</html>
+{%- endif -%}

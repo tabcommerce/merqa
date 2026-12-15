@@ -1,0 +1,26 @@
+<div class="media media-rounded" style="--ratio: {{ block.settings.ratio | default: '16 / 9' | escape }}">
+  {%- if block.settings.video != blank -%}
+    {%- if block.settings.video.type == 'youtube' or block.settings.video.type == 'vimeo' -%}
+      <template data-consent-media>
+      {{ block.settings.video | external_video_tag: class: 'w-full h-full' }}
+      </template>
+    {%- else -%}
+      <template data-consent-media>{{ block.settings.video | video_tag: controls: true, playsinline: true, poster: block.settings.cover }}</template>
+    {%- endif -%}
+  {%- elsif block.settings.cover -%}
+    {{ block.settings.cover | image_url: width: 1600 | image_tag: loading: 'lazy', sizes: '(min-width: 1024px) 60vw, 100vw', widths: '600, 1000, 1600' }}
+  {%- else -%}
+    <div class="placeholder">{{ 'lifestyle-1' | placeholder_svg_tag }}</div>
+  {%- endif -%}
+</div>
+{% schema %}
+{
+  "name": "t:names.video",
+  "settings": [
+    { "type": "video_url", "id": "video", "label": "t:labels.video_url", "accept": ["youtube", "vimeo"] },
+    { "type": "image_picker", "id": "cover", "label": "t:labels.cover_image" },
+    { "type": "select", "id": "ratio", "label": "t:labels.aspect_ratio", "default": "16 / 9", "options": [{ "value": "16 / 9", "label": "t:options.wide_16_9" }, { "value": "4 / 3", "label": "t:options.standard_4_3" }, { "value": "1 / 1", "label": "t:options.square_1_1" }] }
+  ],
+  "presets": [{ "name": "t:names.video" }]
+}
+{% endschema %}

@@ -1,0 +1,471 @@
+-- The store's own orders as the Admin and the public API read and change them. Amounts are computed in Go and
+-- arrive as decimals; every write that changes what an order is bumps its version in the same statement or
+-- transaction. Multi-row work is one set-based statement over a JSON document.
+
+-- name: AdminOrders :many
+-- One page of orders, newest first, with each order's payment and fulfilment state. An empty status lists
+-- every order except the Admin's unfinished drafts; disputed keeps the orders a payment dispute holds.
+-- The newest count_limit matching orders are found first: the page is cut from them and total counts them,
+-- so neither grows with the orders behind them. Item counts and shipments are read for the page's orders
+-- only, and for every candidate only when the fulfilment filter needs them. The plan depends on which
+-- filters are set: the caller runs this unprepared so that it is planned for them.
+WITH matched AS MATERIALIZED (
+    SELECT o.id, o.created_at
+    FROM commerce.orders o
+    WHERE ((sqlc.arg(status)::text = '' AND o.order_state IS DISTINCT FROM 'checkout-draft') OR o.order_state = sqlc.arg(status)::text)
+      AND (sqlc.arg(customer_id)::bigint = 0 OR o.customer_id = sqlc.arg(customer_id)::bigint)
+      AND (sqlc.narg(created_from)::timestamptz IS NULL OR o.created_at >= sqlc.narg(created_from)::timestamptz)
+      AND (sqlc.narg(created_before)::timestamptz IS NULL OR o.created_at < sqlc.narg(created_before)::timestamptz)
+      AND (NOT sqlc.arg(disputed)::boolean OR 'dispute' = ANY(o.fulfillment_holds))
+      AND (sqlc.arg(search)::text = '' OR o.number = sqlc.arg(search)::text OR o.id::text = sqlc.arg(search)::text
+           OR lower(concat_ws(' ', o.billing_address->>'first_name', o.billing_address->>'last_name', o.billing_address->>'email',
+                              o.billing_address->>'company')) LIKE sqlc.arg(search_pattern)::text)
+      AND (sqlc.arg(payment)::text = '' OR sqlc.arg(payment)::text =
+           (CASE WHEN o.order_state = 'failed' THEN 'failed'
+                 WHEN o.funds_state IN ('paid', 'captured') THEN 'paid'
+                 WHEN o.funds_state IN ('partially_refunded', 'refunded') THEN o.funds_state
+                 WHEN o.order_state = 'on-hold' THEN 'pending'
+                 ELSE 'unpaid' END))
+      AND (sqlc.arg(fulfillment)::text = '' OR sqlc.arg(fulfillment)::text = (
+           SELECT CASE WHEN n.shippable <= 0 THEN 'not_required'
+                       WHEN s.shipped <= 0 THEN 'unfulfilled'
+                       WHEN s.shipped >= n.shippable THEN 'fulfilled'
+                       ELSE 'partially_fulfilled' END
+           FROM (SELECT COALESCE(sum(GREATEST(COALESCE(l.quantity, 0) - COALESCE(l.refunded_qty, 0), 0)) FILTER (WHERE NOT COALESCE(l.virtual, false)), 0)::int AS shippable
+                 FROM commerce.order_lines l WHERE l.order_id = o.id) n
+           CROSS JOIN (SELECT COALESCE(sum((i->>'quantity')::int), 0)::int AS shipped
+                       FROM commerce.order_fulfillments f CROSS JOIN LATERAL jsonb_array_elements(COALESCE(f.items, '[]'::jsonb)) i
+                       WHERE f.order_id = o.id) s))
+    ORDER BY o.created_at DESC, o.id DESC
+    LIMIT sqlc.arg(count_limit)::int
+), page AS (
+    SELECT m.id FROM matched m ORDER BY m.created_at DESC, m.id DESC
+    LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(start_at)::int
+)
+SELECT o.id, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_state, '')::text AS order_state,
+       COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.source, '')::text AS source,
+       COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
+       COALESCE(o.total_amount, 0)::text AS total_amount,
+       COALESCE(o.billing_address, '{}'::jsonb)::jsonb AS billing_address,
+       COALESCE(o.payment_method_title, '')::text AS payment_method_title,
+       COALESCE(o.fulfillment_holds, '{}')::text[] AS fulfillment_holds,
+       o.version, o.created_at, o.updated_at, n.item_count,
+       (CASE WHEN o.order_state = 'failed' THEN 'failed'
+             WHEN o.funds_state IN ('paid', 'captured') THEN 'paid'
+             WHEN o.funds_state IN ('partially_refunded', 'refunded') THEN o.funds_state
+             WHEN o.order_state = 'on-hold' THEN 'pending'
+             ELSE 'unpaid' END)::text AS payment,
+       (CASE WHEN n.shippable <= 0 THEN 'not_required'
+             WHEN s.shipped <= 0 THEN 'unfulfilled'
+             WHEN s.shipped >= n.shippable THEN 'fulfilled'
+             ELSE 'partially_fulfilled' END)::text AS fulfillment,
+       (SELECT count(*) FROM matched) AS total
+FROM page
+JOIN commerce.orders o ON o.id = page.id
+CROSS JOIN LATERAL (
+    SELECT COALESCE(sum(l.quantity), 0)::int AS item_count,
+           COALESCE(sum(GREATEST(COALESCE(l.quantity, 0) - COALESCE(l.refunded_qty, 0), 0)) FILTER (WHERE NOT COALESCE(l.virtual, false)), 0)::int AS shippable
+    FROM commerce.order_lines l WHERE l.order_id = o.id) n
+CROSS JOIN LATERAL (
+    SELECT COALESCE(sum((i->>'quantity')::int), 0)::int AS shipped
+    FROM commerce.order_fulfillments f CROSS JOIN LATERAL jsonb_array_elements(COALESCE(f.items, '[]'::jsonb)) i
+    WHERE f.order_id = o.id) s
+ORDER BY o.created_at DESC, o.id DESC;
+
+-- name: AdminDisputedOrders :many
+-- The newest orders a payment dispute holds, and how many there are.
+SELECT o.id, COALESCE(o.number, o.id::text)::text AS number, o.updated_at, count(*) OVER () AS total
+FROM commerce.orders o
+WHERE 'dispute' = ANY(o.fulfillment_holds) AND o.order_state IS DISTINCT FROM 'checkout-draft'
+ORDER BY o.created_at DESC, o.id DESC
+LIMIT sqlc.arg(page_size)::int;
+
+-- name: AdminOrdersByID :many
+-- The named orders, for one detail read, a packing slip or a shipment preview.
+SELECT o.id, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
+       COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.source, '')::text AS source,
+       COALESCE(o.order_state, '')::text AS order_state, COALESCE(o.funds_state, '')::text AS funds_state,
+       COALESCE(o.stock_state, '')::text AS stock_state, COALESCE(o.fulfillment_holds, '{}')::text[] AS fulfillment_holds,
+       COALESCE(o.market_id, '')::text AS market_id, COALESCE(o.currency, '')::text AS currency,
+       COALESCE(o.price_decimals, 2)::int AS price_decimals, COALESCE(o.prices_include_tax, false)::boolean AS prices_include_tax,
+       COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(o.payment_method_title, '')::text AS payment_method_title,
+       COALESCE(o.provider_reference, '')::text AS provider_reference,
+       COALESCE(o.billing_address, '{}'::jsonb)::jsonb AS billing_address, COALESCE(o.shipping_address, '{}'::jsonb)::jsonb AS shipping_address,
+       COALESCE(o.pickup_point, 'null'::jsonb)::jsonb AS pickup_point,
+       COALESCE(o.subtotal_amount, 0)::text AS subtotal_amount, COALESCE(o.discount_total, 0)::text AS discount_total,
+       COALESCE(o.shipping_total, 0)::text AS shipping_total, COALESCE(o.shipping_tax, 0)::text AS shipping_tax,
+       COALESCE(o.tax_total, 0)::text AS tax_total, COALESCE(o.total_amount, 0)::text AS total_amount,
+       COALESCE(o.refunded_total, 0)::text AS refunded_total, COALESCE(o.location_needed, false)::boolean AS location_needed,
+       COALESCE(o.customer_note, '')::text AS customer_note, o.version, o.paid_at, o.completed_at, o.cancelled_at, o.created_at, o.updated_at
+FROM commerce.orders o
+WHERE o.id = ANY(sqlc.arg(ids)::bigint[])
+ORDER BY o.id;
+
+-- name: AdminLockOrder :one
+-- The order's row lock: every Admin write to one order runs behind it.
+SELECT o.id FROM commerce.orders o WHERE o.id = sqlc.arg(id) FOR UPDATE;
+
+-- name: AdminOrderLines :many
+SELECT l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
+       COALESCE(l.owner_id, 0)::bigint AS owner_id, COALESCE(l.title, '')::text AS title, COALESCE(l.variant_title, '')::text AS variant_title,
+       COALESCE(l.sku, '')::text AS sku, COALESCE(l.image_url, '')::text AS image_url, COALESCE(l.quantity, 0)::int AS quantity,
+       COALESCE(l.virtual, false)::boolean AS virtual,
+       COALESCE(l.subtotal_net, 0)::text AS subtotal_net, COALESCE(l.total_net, 0)::text AS total_net,
+       COALESCE(l.total_tax, 0)::text AS total_tax, COALESCE(l.taxes_by_rate, '[]'::jsonb)::jsonb AS taxes_by_rate,
+       COALESCE(l.refunded_qty, 0)::int AS refunded_qty, COALESCE(l.refunded_net, 0)::text AS refunded_net,
+       COALESCE(l.refunded_tax, 0)::text AS refunded_tax, COALESCE(l.deducted_qty, 0)::int AS deducted_qty
+FROM commerce.order_lines l
+WHERE l.order_id = ANY(sqlc.arg(order_ids)::bigint[])
+ORDER BY l.order_id, l.id;
+
+-- name: AdminOrderShippingLines :many
+SELECT s.order_id, s.id, COALESCE(s.method_title, '')::text AS method_title, COALESCE(s.amount, 0)::text AS amount, COALESCE(s.tax, 0)::text AS tax,
+       COALESCE(s.refunded_total, 0)::text AS refunded_total, COALESCE(s.refunded_tax, 0)::text AS refunded_tax,
+       COALESCE(s.taxes_by_rate, '{}'::jsonb)::jsonb AS taxes_by_rate
+FROM commerce.order_shipping_lines s
+WHERE s.order_id = ANY(sqlc.arg(order_ids)::bigint[])
+ORDER BY s.order_id, s.id;
+
+-- name: AdminOrderDiscounts :many
+SELECT d.id, COALESCE(d.code, '')::text AS code, COALESCE(d.title, '')::text AS title, COALESCE(d.discount_amount, 0)::text AS discount_amount
+FROM commerce.order_discounts d
+WHERE d.order_id = sqlc.arg(order_id)
+ORDER BY d.id;
+
+-- name: AdminOrderRefunds :many
+-- A refund the payment ledger confirmed carries its command; its lines are the ledger's and are not yet on the order's lines.
+SELECT r.order_id, r.id, COALESCE(r.kind, '')::text AS kind, COALESCE(r.reason, '')::text AS reason, COALESCE(r.amount, 0)::text AS amount,
+       COALESCE(r.lines, '[]'::jsonb)::jsonb AS lines, (r.ledger_refund_id IS NOT NULL)::boolean AS ledgered, r.created_at
+FROM commerce.order_refunds r
+WHERE r.order_id = ANY(sqlc.arg(order_ids)::bigint[])
+ORDER BY r.order_id, r.created_at, r.id LIMIT 5000;
+
+-- name: AdminOrderNotes :many
+-- The order's timeline, newest first; a note that records a sent email names its envelope, never its body.
+SELECT n.id, coalesce(n.kind,'')::text AS kind, n.params, COALESCE(n.author_kind, '')::text AS author_kind, COALESCE(n.author_name, '')::text AS author_name,
+       COALESCE(n.customer_visible, false)::boolean AS customer_visible, COALESCE(n.body, '')::text AS body,
+       COALESCE(n.email_meta, 'null'::jsonb)::jsonb AS email_meta, n.created_at
+FROM commerce.order_notes n
+WHERE n.order_id = sqlc.arg(order_id)
+ORDER BY n.created_at DESC, n.id DESC LIMIT 500;
+
+-- name: AdminOrderNoteEmail :one
+SELECT COALESCE(n.email_meta, 'null'::jsonb)::jsonb AS email_meta, COALESCE(n.email_html, '')::text AS email_html
+FROM commerce.order_notes n
+WHERE n.order_id = sqlc.arg(order_id) AND n.id = sqlc.arg(id);
+
+-- name: AdminOrderFulfillments :many
+SELECT f.order_id, f.id, f.location_id, COALESCE(f.status, '')::text AS status, COALESCE(f.tracking_company, '')::text AS tracking_company,
+       COALESCE(f.tracking_number, '')::text AS tracking_number, COALESCE(f.tracking_url, '')::text AS tracking_url,
+       COALESCE(f.items, '[]'::jsonb)::jsonb AS items, f.created_at
+FROM commerce.order_fulfillments f
+WHERE f.order_id = ANY(sqlc.arg(order_ids)::bigint[])
+ORDER BY f.order_id, f.created_at, f.id;
+
+-- name: AdminOrderPlan :many
+-- Where each line's units ship from, in plan order, with what is known of the location.
+SELECT p.position, p.line_id, COALESCE(p.owner_id, 0)::bigint AS owner_id, COALESCE(p.location_id, 0)::bigint AS location_id,
+       COALESCE(p.quantity, 0)::int AS quantity, COALESCE(p.backorder, false)::boolean AS backorder,
+       COALESCE(l.country_code, '')::text AS country_code,
+       COALESCE(l.address_fields->>'state', '')::text AS state,
+       COALESCE(l.address_fields->>'city', '')::text AS city,
+       COALESCE(l.address_fields->>'postcode', '')::text AS postcode,
+       COALESCE(l.address_fields->>'address', '')::text AS address,
+       COALESCE(l.address_fields->>'phone', '')::text AS phone,
+       CASE WHEN coalesce(p.location_id,0)=0 THEN 'Unassigned' ELSE coalesce(nullif(l.name,''),(SELECT name FROM stores WHERE singleton),'') END::text AS location_name
+FROM commerce.order_fulfillment_plans p
+LEFT JOIN commerce.stock_locations l ON l.location_id=p.location_id
+WHERE p.order_id = sqlc.arg(order_id)
+ORDER BY p.position;
+
+-- name: AdminOrderReturnLines :many
+-- Every line of the orders' returns; a return without lines still answers one row with line_id 0.
+SELECT r.order_id, r.id, COALESCE(r.status, '')::text AS status, COALESCE(r.reason, '')::text AS reason,
+       COALESCE(r.replacement_order_id, 0)::bigint AS replacement_order_id, r.created_at,
+       COALESCE(l.line_id, 0)::bigint AS line_id, COALESCE(l.authorized_qty, 0)::int AS authorized_qty,
+       COALESCE(l.received_qty, 0)::int AS received_qty, COALESCE(l.restocked_qty, 0)::int AS restocked_qty
+FROM commerce.order_returns r
+LEFT JOIN commerce.order_return_lines l ON l.return_id = r.id
+WHERE r.order_id = ANY(sqlc.arg(order_ids)::bigint[])
+ORDER BY r.order_id, r.created_at, r.id, l.line_id LIMIT 5000;
+
+-- name: AdminOrderReceipt :one
+-- What an idempotent command answered the first time.
+SELECT r.order_id, COALESCE(r.action, '')::text AS action, COALESCE(r.intent_digest, ''::bytea)::bytea AS intent_digest,
+       COALESCE(r.status, '')::text AS status, COALESCE(r.response, 'null'::jsonb)::jsonb AS response
+FROM commerce.order_operation_receipts r
+WHERE r.intent_key = sqlc.arg(intent_key);
+
+-- name: AdminInsertOrderReceipt :exec
+INSERT INTO commerce.order_operation_receipts(order_id, intent_key, action, intent_digest, status, response)
+VALUES (sqlc.arg(order_id), sqlc.arg(intent_key), sqlc.arg(action)::text, sqlc.arg(intent_digest)::bytea, sqlc.arg(status)::text,
+        sqlc.arg(response)::jsonb);
+
+-- name: AdminReviewOrderReceipt :execrows
+UPDATE commerce.order_operation_receipts
+SET status = 'reviewed', review_note = sqlc.arg(review_note)::text, updated_at = now()
+WHERE order_id = sqlc.arg(order_id) AND intent_key = sqlc.arg(intent_key);
+
+-- name: AdminAppShipmentReceipt :one
+-- The receipt of the installation's shipment, by the fulfilment it made.
+SELECT r.intent_key
+FROM commerce.order_operation_receipts r
+WHERE r.order_id = sqlc.arg(order_id) AND r.action = 'order.app_shipment'
+  AND r.response->>'fulfillment_id' = sqlc.arg(fulfillment_id)::text AND r.response->>'installation_id' = sqlc.arg(installation_id)::text
+LIMIT 1;
+
+-- name: AdminDeleteOrderReceipt :exec
+DELETE FROM commerce.order_operation_receipts
+WHERE order_id = sqlc.arg(order_id) AND intent_key = sqlc.arg(intent_key);
+
+-- name: AdminSetOrderState :execrows
+-- A status change: the caller has locked the order and decided the transition.
+UPDATE commerce.orders
+SET order_state = sqlc.arg(order_state)::text, stock_state = sqlc.arg(stock_state)::text,
+    completed_at = CASE WHEN sqlc.arg(order_state)::text = 'completed' THEN COALESCE(completed_at, sqlc.arg(at)::timestamptz) ELSE completed_at END,
+    cancelled_at = CASE WHEN sqlc.arg(order_state)::text = 'cancelled' THEN sqlc.arg(at)::timestamptz ELSE cancelled_at END,
+    updated_at = sqlc.arg(at)::timestamptz, version = version + 1
+WHERE id = sqlc.arg(id);
+
+-- name: AdminSetOrderCustomerNote :execrows
+UPDATE commerce.orders
+SET customer_note = sqlc.arg(customer_note)::text, updated_at = sqlc.arg(at)::timestamptz, version = version + 1
+WHERE id = sqlc.arg(id);
+
+-- name: AdminTouchOrder :execrows
+-- A change to the order's shipments: the order itself is as it was, but its version moves.
+UPDATE commerce.orders SET updated_at = sqlc.arg(at)::timestamptz, version = version + 1
+WHERE id = sqlc.arg(id);
+
+-- name: AdminMarkOrderPaid :execrows
+-- The merchant records a payment received outside a payment provider.
+UPDATE commerce.orders
+SET funds_state = 'paid', paid_at = COALESCE(paid_at, sqlc.arg(at)::timestamptz), order_state = sqlc.arg(order_state)::text,
+    payment_method = CASE WHEN COALESCE(payment_method, '') = '' THEN 'manual' ELSE payment_method END,
+    payment_method_title = CASE WHEN COALESCE(payment_method_title, '') = '' THEN 'Manual payment' ELSE payment_method_title END,
+    updated_at = sqlc.arg(at)::timestamptz, version = version + 1
+WHERE id = sqlc.arg(id) AND funds_state = 'unpaid';
+
+-- name: AdminCompleteOrderConversion :many
+-- The order's first paid transition completes the conversion context checkout left pending, once: the
+-- returned keys are the UUIDs of the order.conversion events to publish in the same transaction.
+UPDATE commerce.order_operation_receipts
+SET status = 'completed', updated_at = now()
+WHERE order_id = sqlc.arg(order_id) AND action = 'order.conversion' AND status = 'pending'
+RETURNING intent_key;
+
+-- name: AdminInsertOrderNote :one
+-- One note; with an event key, the same event is recorded once and answers the note it made.
+WITH made AS (
+    INSERT INTO commerce.order_notes(order_id, author_kind, author_name, customer_visible, body, event_key,kind,params)
+    SELECT sqlc.arg(order_id), sqlc.arg(author_kind)::text, sqlc.arg(author_name)::text, sqlc.arg(customer_visible)::boolean,
+           sqlc.arg(body)::text, sqlc.narg(event_key)::text,nullif(@kind::text,''),@params::jsonb
+    WHERE sqlc.narg(event_key)::text IS NULL OR NOT EXISTS (
+        SELECT FROM commerce.order_notes e
+        WHERE e.order_id = sqlc.arg(order_id) AND e.event_key = sqlc.narg(event_key)::text)
+    RETURNING id
+)
+SELECT COALESCE((SELECT id FROM made), 0)::bigint AS id;
+
+-- name: AdminInsertFulfillment :one
+INSERT INTO commerce.order_fulfillments(order_id, location_id, status, tracking_company, tracking_number, tracking_url, items, notify_customer,
+    created_at, updated_at)
+VALUES (sqlc.arg(order_id), sqlc.narg(location_id)::bigint, 'fulfilled', sqlc.arg(tracking_company)::text, sqlc.arg(tracking_number)::text,
+    sqlc.arg(tracking_url)::text, sqlc.arg(items)::jsonb, sqlc.arg(notify_customer)::boolean, sqlc.arg(at)::timestamptz, sqlc.arg(at)::timestamptz)
+RETURNING id;
+
+-- name: AdminUpdateFulfillment :execrows
+-- A shipment is replaced whole; the day it shipped stays.
+UPDATE commerce.order_fulfillments
+SET location_id = sqlc.narg(location_id)::bigint, tracking_company = sqlc.arg(tracking_company)::text, tracking_number = sqlc.arg(tracking_number)::text,
+    tracking_url = sqlc.arg(tracking_url)::text, items = sqlc.arg(items)::jsonb, notify_customer = sqlc.arg(notify_customer)::boolean,
+    updated_at = sqlc.arg(at)::timestamptz
+WHERE order_id = sqlc.arg(order_id) AND id = sqlc.arg(id);
+
+-- name: AdminDeleteFulfillment :execrows
+DELETE FROM commerce.order_fulfillments
+WHERE order_id = sqlc.arg(order_id) AND id = sqlc.arg(id);
+
+-- name: AdminInsertOrderRefund :one
+INSERT INTO commerce.order_refunds(order_id, kind, reason, amount, tax_amount, refund_shipping, lines, shipping_lines, restocked, created_at)
+VALUES (sqlc.arg(order_id), sqlc.arg(kind)::text, sqlc.arg(reason)::text, (sqlc.arg(amount)::text)::numeric, (sqlc.arg(tax_amount)::text)::numeric,
+    sqlc.arg(refund_shipping)::boolean, sqlc.arg(lines)::jsonb, sqlc.arg(shipping_lines)::jsonb, sqlc.arg(restocked)::boolean, sqlc.arg(at)::timestamptz)
+RETURNING id;
+
+-- name: AdminRefundOrderLines :exec
+-- Each refunded line's share, added to what the line already gave back.
+UPDATE commerce.order_lines l
+SET refunded_qty = COALESCE(l.refunded_qty, 0) + r.quantity, refunded_net = COALESCE(l.refunded_net, 0) + r.net,
+    refunded_tax = COALESCE(l.refunded_tax, 0) + r.tax
+FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS r(line_id bigint, quantity int, net numeric, tax numeric)
+WHERE l.order_id = sqlc.arg(order_id) AND l.id = r.line_id;
+
+-- name: AdminRefundShippingLines :exec
+UPDATE commerce.order_shipping_lines s
+SET refunded_total = COALESCE(s.refunded_total, 0) + r.net, refunded_tax = COALESCE(s.refunded_tax, 0) + r.tax
+FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS r(line_id bigint, net numeric, tax numeric)
+WHERE s.order_id = sqlc.arg(order_id) AND s.id = r.line_id;
+
+-- name: AdminSetOrderRefunded :execrows
+UPDATE commerce.orders
+SET refunded_total = (sqlc.arg(refunded_total)::text)::numeric, funds_state = sqlc.arg(funds_state)::text,
+    updated_at = sqlc.arg(at)::timestamptz, version = version + 1
+WHERE id = sqlc.arg(id);
+
+-- name: AdminStockLocations :many
+-- The store's active locations that fulfil online orders, best rank first.
+SELECT l.location_id, l.rank
+FROM commerce.stock_locations l
+WHERE l.active AND l.fulfills_online
+ORDER BY l.rank, l.location_id;
+
+-- name: AdminLockStockBalances :many
+-- The balances an order may draw from or return to, locked in owner and location order (the order checkout
+-- locks them in) so two orders cannot deadlock.
+SELECT b.owner_id, b.location_id, b.quantity
+FROM commerce.stock_balances b
+JOIN commerce.stock_locations l ON l.location_id = b.location_id
+WHERE b.owner_id = ANY(sqlc.arg(owner_ids)::bigint[]) AND l.active AND l.fulfills_online
+ORDER BY b.owner_id, b.location_id
+FOR UPDATE OF b;
+
+-- name: AdminDecrementStock :many
+-- Conditional: a balance that no longer covers its units changes nothing and returns no row.
+UPDATE commerce.stock_balances b
+SET quantity = b.quantity - w.quantity
+FROM jsonb_to_recordset(sqlc.arg(wanted)::jsonb) AS w(owner_id bigint, location_id bigint, quantity bigint)
+WHERE b.owner_id = w.owner_id AND b.location_id = w.location_id
+  AND w.quantity > 0 AND b.quantity >= w.quantity
+RETURNING b.owner_id, b.location_id, (b.quantity + w.quantity)::bigint AS before_balance, b.quantity AS after_balance;
+
+-- name: AdminRestoreStock :many
+-- Returns units to the balances they were taken from (a cancellation, a restocked refund, a replaced draft).
+UPDATE commerce.stock_balances b
+SET quantity = b.quantity + w.quantity
+FROM jsonb_to_recordset(sqlc.arg(returned)::jsonb) AS w(owner_id bigint, location_id bigint, quantity bigint)
+WHERE b.owner_id = w.owner_id AND b.location_id = w.location_id AND w.quantity > 0
+RETURNING b.owner_id, b.location_id, (b.quantity - w.quantity)::bigint AS before_balance, b.quantity AS after_balance;
+
+-- name: AdminOwnerStockTotals :many
+SELECT b.owner_id, sum(b.quantity)::bigint AS total
+FROM commerce.stock_balances b
+WHERE b.owner_id = ANY(sqlc.arg(owner_ids)::bigint[])
+GROUP BY b.owner_id ORDER BY b.owner_id;
+
+-- name: AdminInsertStockMovements :exec
+-- The ledger of every balance change.
+INSERT INTO commerce.stock_movements(owner_id, location_id, before_balance, after_balance, owner_total, delta, reason, reference_kind, reference_id)
+SELECT w.owner_id, w.location_id, w.before_balance, w.after_balance, w.owner_total, w.delta,
+       sqlc.arg(reason)::text, 'order', sqlc.arg(reference_id)::text
+FROM jsonb_to_recordset(sqlc.arg(movements)::jsonb) AS w(owner_id bigint, location_id bigint, before_balance int, after_balance int, owner_total int, delta int)
+ORDER BY w.owner_id, w.location_id;
+
+-- name: AdminReleaseDeducted :exec
+-- Units a line no longer holds out of stock.
+UPDATE commerce.order_lines l
+SET deducted_qty = GREATEST(COALESCE(l.deducted_qty, 0) - r.quantity, 0)
+FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS r(line_id bigint, quantity int)
+WHERE l.order_id = sqlc.arg(order_id) AND l.id = r.line_id;
+
+-- name: AdminOrderSettings :one
+-- The store's name and the commerce settings an order is priced and printed with.
+SELECT s.name, COALESCE(t.currency, 'USD')::text AS currency, COALESCE(t.price_decimals, 2)::int AS price_decimals,
+       COALESCE(t.base_country, '')::text AS base_country, COALESCE(t.base_state, '')::text AS base_state,
+       COALESCE(t.base_city, '')::text AS base_city, COALESCE(t.base_postcode, '')::text AS base_postcode,
+       COALESCE(t.base_address, '')::text AS base_address, COALESCE(t.prices_include_tax, false)::boolean AS prices_include_tax,
+       COALESCE(t.tax_based_on, 'shipping')::text AS tax_based_on, COALESCE(t.shipping_tax_class, 'inherit')::text AS shipping_tax_class,
+       COALESCE(t.checkout_settings, '{}'::jsonb)::jsonb AS checkout_settings
+FROM stores s LEFT JOIN commerce.store_settings t ON true
+WHERE s.singleton;
+
+-- name: AdminOrderTaxRates :many
+-- The store's whole rate table: Go matches the address and class.
+SELECT r.id, COALESCE(r.country_code, '')::text AS country_code, COALESCE(r.state_code, '')::text AS state_code,
+       COALESCE(r.postcode_pattern, '')::text AS postcode_pattern, COALESCE(r.city_pattern, '')::text AS city_pattern,
+       COALESCE(r.tax_class, '')::text AS tax_class, COALESCE(r.name, '')::text AS name, COALESCE(r.rate::text, '0')::text AS rate,
+       COALESCE(r.priority, 1)::int AS priority, COALESCE(r.compound, false)::boolean AS compound, COALESCE(r.shipping, true)::boolean AS shipping
+FROM commerce.tax_rates r
+ORDER BY r.priority, r.position, r.id LIMIT 5001;
+
+-- name: AdminOrderProducts :many
+-- What a manual order needs of the items it names: the product, and the variant when one is named.
+SELECT w.product_id::bigint AS wanted_product_id, w.variant_id::bigint AS wanted_variant_id, p.title, p.product_kind,
+       (v.id IS NOT NULL)::boolean AS variant_found, COALESCE(v.title, '')::text AS variant_title,
+       COALESCE(NULLIF(v.sku, ''), p.sku, '')::text AS sku,
+       COALESCE(CASE WHEN v.id IS NULL THEN p.regular_price ELSE v.regular_price END::text, '')::text AS regular_price,
+       COALESCE(CASE WHEN v.id IS NULL THEN p.sale_price ELSE v.sale_price END::text, '')::text AS sale_price,
+       (CASE WHEN COALESCE(v.manage_stock, false) THEN v.id WHEN COALESCE(p.manage_stock, false) THEN p.id ELSE 0 END)::bigint AS owner_id,
+       COALESCE(CASE WHEN COALESCE(v.manage_stock, false) THEN v.backorders ELSE p.backorders END, 'no')::text AS backorders,
+       COALESCE(CASE WHEN v.id IS NULL THEN p.virtual ELSE COALESCE(v.virtual, p.virtual) END, false)::boolean AS virtual,
+       COALESCE(p.tax_status, 'taxable')::text AS tax_status, COALESCE(p.tax_class, '')::text AS tax_class,
+       COALESCE(v.image->>'src', p.images->0->>'src', '')::text AS image_url
+FROM jsonb_to_recordset(sqlc.arg(wanted)::jsonb) AS w(product_id bigint, variant_id bigint)
+JOIN commerce.products p ON p.id = w.product_id
+LEFT JOIN commerce.product_variants v ON v.product_id = p.id AND v.id = w.variant_id AND w.variant_id > 0
+WHERE p.status <> 'archived';
+
+-- name: AdminOrderCustomer :one
+SELECT c.id, COALESCE(c.email, '')::text AS email FROM commerce.customers c
+WHERE c.id = sqlc.arg(id);
+
+-- name: AdminInsertOrder :one
+-- A manual order. The number shoppers and staff see is the order's own id, as for a checkout order.
+INSERT INTO commerce.orders(order_key, customer_id, source, order_state, funds_state, stock_state, fulfillment_holds, market_id, locale,
+    currency, price_decimals, exchange_rate, prices_include_tax, payment_method, payment_method_title, provider_reference, billing_address,
+    shipping_address, subtotal_amount, discount_total, discount_tax, shipping_total, shipping_tax, tax_total, total_amount, refunded_total,
+    location_needed, customer_note, created_at, updated_at)
+VALUES (sqlc.arg(order_key)::text, sqlc.narg(customer_id)::bigint, 'admin', sqlc.arg(order_state)::text, 'unpaid', sqlc.arg(stock_state)::text, '{}', '', '',
+    sqlc.arg(currency)::text, sqlc.arg(price_decimals)::smallint, '1', sqlc.arg(prices_include_tax)::boolean, '', '', '', sqlc.arg(billing_address)::jsonb,
+    sqlc.arg(shipping_address)::jsonb, (sqlc.arg(subtotal_amount)::text)::numeric, 0, 0, (sqlc.arg(shipping_total)::text)::numeric, (sqlc.arg(shipping_tax)::text)::numeric,
+    (sqlc.arg(tax_total)::text)::numeric, (sqlc.arg(total_amount)::text)::numeric, 0, false, sqlc.arg(customer_note)::text, sqlc.arg(at)::timestamptz, sqlc.arg(at)::timestamptz)
+RETURNING id;
+
+-- name: AdminUpdateDraftOrder :execrows
+-- A draft is replaced whole while it is still the Admin's draft at the version the merchant saw.
+UPDATE commerce.orders
+SET customer_id = sqlc.narg(customer_id)::bigint, order_state = sqlc.arg(order_state)::text, stock_state = sqlc.arg(stock_state)::text,
+    currency = sqlc.arg(currency)::text, price_decimals = sqlc.arg(price_decimals)::smallint, prices_include_tax = sqlc.arg(prices_include_tax)::boolean,
+    billing_address = sqlc.arg(billing_address)::jsonb, shipping_address = sqlc.arg(shipping_address)::jsonb,
+    subtotal_amount = (sqlc.arg(subtotal_amount)::text)::numeric, shipping_total = (sqlc.arg(shipping_total)::text)::numeric,
+    shipping_tax = (sqlc.arg(shipping_tax)::text)::numeric, tax_total = (sqlc.arg(tax_total)::text)::numeric, total_amount = (sqlc.arg(total_amount)::text)::numeric,
+    customer_note = sqlc.arg(customer_note)::text, updated_at = sqlc.arg(at)::timestamptz, version = version + 1
+WHERE id = sqlc.arg(id) AND order_state = 'checkout-draft' AND source = 'admin' AND version = sqlc.arg(expected_version)::bigint;
+
+-- name: AdminDeleteOrderPlan :exec
+DELETE FROM commerce.order_fulfillment_plans WHERE order_id = sqlc.arg(order_id);
+
+-- name: AdminDeleteOrderLines :exec
+DELETE FROM commerce.order_lines WHERE order_id = sqlc.arg(order_id);
+
+-- name: AdminDeleteOrderShippingLines :exec
+DELETE FROM commerce.order_shipping_lines WHERE order_id = sqlc.arg(order_id);
+
+-- name: AdminInsertOrderLines :many
+-- Lines are numbered in the order given, so the returned ids sorted ascending are the lines in order.
+INSERT INTO commerce.order_lines(order_id, product_id, variant_id, owner_id, title, variant_title, sku, image_url, quantity, virtual,
+    backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax, taxes_by_rate, refunded_qty, refunded_net, refunded_tax, deducted_qty)
+SELECT sqlc.arg(order_id), l.product_id, NULLIF(l.variant_id, 0), NULLIF(l.owner_id, 0), l.title, l.variant_title, l.sku, l.image_url,
+       l.quantity, l.virtual, l.backorders, l.unit_price, l.subtotal_net, l.total_net, l.subtotal_tax, l.total_tax, l.taxes_by_rate, 0, 0, 0, l.deducted_qty
+FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS l(position int, product_id bigint, variant_id bigint, owner_id bigint, title text, variant_title text,
+    sku text, image_url text, quantity int, virtual boolean, backorders text, unit_price numeric, subtotal_net numeric, total_net numeric,
+    subtotal_tax numeric, total_tax numeric, taxes_by_rate jsonb, deducted_qty int)
+ORDER BY l.position
+RETURNING id;
+
+-- name: AdminInsertOrderShippingLines :exec
+INSERT INTO commerce.order_shipping_lines(order_id, rate_id, method_title, amount, tax, taxes_by_rate, shipments, refunded_total, refunded_tax)
+SELECT sqlc.arg(order_id), 'manual', l.method_title, l.amount, l.tax, COALESCE(l.taxes_by_rate, '{}'::jsonb), '[]'::jsonb, 0, 0
+FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS l(position int, method_title text, amount numeric, tax numeric, taxes_by_rate jsonb)
+ORDER BY l.position;
+
+-- name: AdminInsertOrderPlan :exec
+INSERT INTO commerce.order_fulfillment_plans(order_id, position, line_id, owner_id, location_id, quantity, backorder)
+SELECT sqlc.arg(order_id), p.position, p.line_id, NULLIF(p.owner_id, 0), NULLIF(p.location_id, 0), p.quantity, p.backorder
+FROM jsonb_to_recordset(sqlc.arg(plan)::jsonb) AS p(position int, line_id bigint, owner_id bigint, location_id bigint, quantity int, backorder boolean);
+
+-- name: AdminOrderLineWeights :many
+-- One unit's weight per named item: the variant's own, else its product's.
+SELECT w.product_id::bigint AS product_id, w.variant_id::bigint AS variant_id, COALESCE(COALESCE(v.weight, p.weight)::text, '')::text AS weight
+FROM jsonb_to_recordset(sqlc.arg(wanted)::jsonb) AS w(product_id bigint, variant_id bigint)
+JOIN commerce.products p ON p.id = w.product_id
+LEFT JOIN commerce.product_variants v ON v.product_id = p.id AND v.id = w.variant_id AND w.variant_id > 0;

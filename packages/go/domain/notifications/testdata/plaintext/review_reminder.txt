@@ -1,0 +1,18 @@
+Northwind Goods (https://example.test)
+
+Still thinking about your order?
+================================
+
+Name: Sam Rivera
+Email: sam@example.test
+
+Do you ship to Canada, and how long does it usually take?
+
+Write a review: https://example.test/review
+
+This is the only reminder we send. Stop review emails
+(https://example.test/unsubscribe)
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Northwind Goods (https://example.test)

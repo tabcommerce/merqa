@@ -1,0 +1,58 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="{% if section.settings.section_width == 'full-width' %}shell-full{% else %}shell{% endif %} stack" style="--stack-gap: var(--section-gap, 1.5rem)">
+    {%- if section.settings.section_width == 'full-width' -%}<div class="shell">{%- endif -%}
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    {%- if section.settings.section_width == 'full-width' -%}</div>{%- endif -%}
+    <div class="media{% if section.settings.section_width != 'full-width' %} media-rounded{% endif %}" style="--ratio: 16 / 9" data-video>
+      {%- if section.settings.video and section.settings.video.invalid != true -%}
+        <template data-video-embed>{{ section.settings.video | external_video_tag: autoplay: true }}</template>
+        <button type="button" class="video-play" data-video-play aria-label="{{ 'sections.video.play' | t }}">
+          {%- if section.settings.cover -%}
+            {{ section.settings.cover | image_url: width: 2000 | image_tag: sizes: '100vw', widths: '800, 1200, 1600, 2000', loading: 'lazy', alt: '', class: 'absolute inset-0 w-full h-full object-cover' }}
+          {%- else -%}
+            <div class="placeholder absolute inset-0">{{ 'lifestyle-2' | placeholder_svg_tag }}</div>
+          {%- endif -%}
+          <span class="relative">{% render 'icon', name: 'play' %}</span>
+        </button>
+      {%- elsif section.settings.cover -%}
+        {{ section.settings.cover | image_url: width: 2000 | image_tag: sizes: '100vw', widths: '800, 1200, 1600, 2000', loading: 'lazy', alt: '', class: 'absolute inset-0 w-full h-full object-cover' }}
+        <span class="video-play" aria-hidden="true"><span class="relative">{% render 'icon', name: 'play' %}</span></span>
+      {%- else -%}
+        <div class="placeholder">{{ 'lifestyle-2' | placeholder_svg_tag }}</div>
+      {%- endif -%}
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.video",
+  "class": "section-video",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "video_url", "id": "video", "label": "t:labels.youtube_or_vimeo_link", "accept": ["youtube", "vimeo"], "info": "t:info.the_video_loads_only_when_a_customer_presses_play" },
+    { "type": "image_picker", "id": "cover", "label": "t:labels.cover_image" },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.video",
+      "category": "t:categories.media",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Watch the story" } } },
+          "block_order": ["header_heading"]
+        }
+      }
+    }
+  ]
+}
+{% endschema %}

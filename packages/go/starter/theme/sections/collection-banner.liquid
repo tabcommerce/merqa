@@ -1,0 +1,66 @@
+{%- liquid
+  assign has_image = false
+  if section.settings.show_image and collection.image.src != blank
+    assign has_image = true
+  endif
+  assign align = 'left'
+  if section.settings.horizontal_alignment == 'center'
+    assign align = 'center'
+  endif
+  # The catalog of every product carries the engine's English name: say it in the shop's language.
+  assign collection_title = collection.title
+  if collection.handle == 'all'
+    assign collection_title = 'collections.all_title' | t
+  endif
+  assign vpos = 'bottom'
+  if section.settings.vertical_alignment == 'center'
+    assign vpos = 'middle'
+  endif
+-%}
+{%- capture extra_blocks -%}{%- content_for 'blocks' -%}{%- endcapture -%}
+{%- if has_image -%}
+  <section class="hero" data-scheme="{{ section.settings.color_scheme | escape }}" data-height="banner" data-media data-tone="light" data-position="{{ vpos | escape }}" data-align="{{ align | escape }}"{% if section.settings.allow_transparent_header %} data-allow-transparent-header{% endif %} style="--overlay: {{ section.settings.overlay | divided_by: 100.0 }}; {% render 'hero-position', alignment: align, position: vpos %}">
+    <div class="hero-media">{{ collection.image | image_url: width: 2400 | image_tag: sizes: '100vw', widths: '800, 1200, 1600, 2400', preload: true, alt: '' }}</div>
+    <div class="shell hero-content" data-width="{{ section.settings.section_width | escape }}">
+      <div class="hero-copy stack" style="--stack-gap: 0.75rem">
+        {% render 'breadcrumb', collection: collection, class: 'breadcrumb--media' %}
+        <h1 class="t-banner">{{ collection_title | escape }}</h1>
+        {%- if section.settings.show_description and collection.description != blank -%}<div class="rte banner-text">{{ collection.description }}</div>{%- endif -%}
+        {{ extra_blocks }}
+      </div>
+    </div>
+  </section>
+{%- else -%}
+  <section class="section-tight" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+    <div class="shell stack{% if align == 'center' %} items-center text-center{% endif %}" data-width="{{ section.settings.section_width | escape }}" style="--stack-gap: 0.625rem">
+      {% render 'breadcrumb', collection: collection %}
+      <h1 class="t-h1">{{ collection_title | escape }}</h1>
+      {%- if section.settings.show_description and collection.description != blank -%}<div class="rte t-muted max-w-prose">{{ collection.description }}</div>{%- endif -%}
+      {{ extra_blocks }}
+    </div>
+  </section>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.collection_banner",
+  "class": "section-collection-banner",
+  "enabled_on": { "templates": ["collection"] },
+  "settings": [
+    { "type": "checkbox", "id": "show_image", "label": "t:labels.show_collection_image", "default": true },
+    { "type": "checkbox", "id": "show_description", "label": "t:labels.show_collection_description", "default": true },
+    { "type": "range", "id": "overlay", "label": "t:labels.image_overlay", "min": 0, "max": 80, "step": 5, "unit": "%", "default": 35, "visible_if": "{{ section.settings.show_image }}" },
+    { "type": "header", "content": "t:content.layout" },
+    { "type": "select", "id": "horizontal_alignment", "label": "t:labels.alignment", "default": "flex-start", "options": [{ "value": "flex-start", "label": "t:options.left" }, { "value": "center", "label": "t:options.center" }] },
+    { "type": "select", "id": "vertical_alignment", "label": "t:labels.position", "default": "flex-end", "options": [{ "value": "center", "label": "t:options.center" }, { "value": "flex-end", "label": "t:options.bottom" }], "visible_if": "{{ section.settings.show_image }}" },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "checkbox", "id": "allow_transparent_header", "label": "t:labels.allow_a_transparent_header", "default": true },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20, "info": "t:info.applies_when_the_banner_shows_no_image" },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+  ],
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "presets": [{ "name": "t:names.collection_banner", "category": "t:categories.banners" }]
+}
+{% endschema %}

@@ -1,0 +1,152 @@
+/*
+ * A status band in Affect's calm register: the message is ink — title at
+ * full strength, body at secondary — and the tone lives in the icon. Info and
+ * success sit on the quiet secondary surface with a hairline; only warning and
+ * critical, which ask for attention, keep a light tint of their tone. Actions
+ * are raised secondary buttons, never the solid primary: the page's primary
+ * action stays the only ink chip on screen. The icon sits in a box one text
+ * line tall so it centres on the first line. The dismiss is a quiet square in
+ * the top-right corner that surfaces when the banner is hovered or focused.
+ */
+.loom-Banner {
+  --loom-banner-bg: var(--p-color-bg-surface-secondary, #fafafa);
+  --loom-banner-ring: var(--p-color-border, rgba(0, 0, 0, 0.08));
+  --loom-banner-color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  --loom-banner-body-color: var(--p-color-text-secondary, rgba(0, 0, 0, 0.61));
+  --loom-banner-icon-color: var(--p-color-icon-info, #2f7cf0);
+  --loom-banner-dismiss-color: var(--p-color-icon-secondary, rgba(0, 0, 0, 0.45));
+
+  position: relative;
+  display: flex;
+  gap: var(--p-space-200, 0.5rem);
+  align-items: flex-start;
+  width: 100%;
+  /* 16px inline, the card's content inset, so a banner's icon lines up with
+     the card titles stacked above and below it. */
+  padding: var(--p-space-300, 0.75rem) var(--p-space-400, 1rem);
+  color: var(--loom-banner-color);
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-325, 0.8125rem);
+  font-weight: var(--p-font-weight-regular, 400);
+  line-height: var(--p-font-line-height-500, 1.25rem);
+  background: var(--loom-banner-bg);
+  border: 0;
+  border-radius: var(--p-border-radius-popover, 0.625rem);
+  box-shadow: inset 0 0 0 1px var(--loom-banner-ring);
+  /* A banner appears in place, so it rises in like any other inline
+     content. */
+  animation: tabui-rise-in var(--tabui-duration-enter, 180ms) var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.loom-Banner:focus {
+  outline: none;
+}
+
+.loom-Banner:focus-visible {
+  outline: 2px solid var(--tabui-focus-ring, rgba(0, 96, 226, 0.35));
+  outline-offset: 1px;
+}
+
+.loom-Banner__Icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--tabui-icon-size, 1rem);
+  height: var(--p-font-line-height-500, 1.25rem);
+  color: var(--loom-banner-icon-color);
+}
+
+.loom-Banner__Icon svg {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+}
+
+.loom-Banner__Body {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--p-space-050, 0.125rem);
+  min-width: 0;
+}
+
+.loom-Banner__Title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: inherit;
+  font-size: var(--p-font-size-325, 0.8125rem);
+  font-weight: var(--p-font-weight-semibold, 600);
+  letter-spacing: 0;
+  line-height: var(--p-font-line-height-500, 1.25rem);
+}
+
+.loom-Banner__Content {
+  min-width: 0;
+  color: var(--loom-banner-body-color);
+}
+
+/* Without a title the content is the message, so it takes the full ink. */
+.loom-Banner--inline .loom-Banner__Content {
+  color: var(--loom-banner-color);
+}
+
+.loom-Banner__Content > :first-child {
+  margin-top: 0;
+}
+
+.loom-Banner__Content > :last-child {
+  margin-bottom: 0;
+}
+
+/* Links stay in the banner's ink with a faint 1px underline that inks on
+   hover, so they read as links without a second colour on the tint. */
+.loom-Banner__Content a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  border-radius: var(--p-border-radius-100, 0.25rem);
+  transition: text-decoration-color var(--tabui-duration-fast, 140ms) ease;
+}
+
+.loom-Banner__Content a:hover {
+  text-decoration-color: currentColor;
+  transition-duration: var(--tabui-duration-hover, 90ms);
+}
+
+.loom-Banner__Content a:focus-visible {
+  outline: 2px solid var(--tabui-focus-ring, rgba(0, 96, 226, 0.35));
+  outline-offset: 1px;
+}
+
+.loom-Banner__Actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--p-space-200, 0.5rem);
+  align-items: center;
+  margin-top: var(--p-space-200, 0.5rem);
+}
+
+.loom-Banner--toneInfo {
+  --loom-banner-icon-color: var(--p-color-icon-info, #2f7cf0);
+}
+
+/* Warning banners take the caution palette; its amber icon holds 3:1 on the
+   caution surface, so the icon can stay in tone rather than in the ink. */
+.loom-Banner--toneWarning {
+  --loom-banner-bg: var(--p-color-bg-surface-caution, #fff6e8);
+  --loom-banner-ring: var(--p-color-border-caution, #fde9c8);
+  --loom-banner-icon-color: var(--p-color-icon-caution, #b17700);
+}
+
+/* The critical border token is a full-strength red for field errors; the
+   banner ring takes its translucent sibling so it sits at the same weight as
+   the other tones. */
+.loom-Banner--toneCritical {
+  --loom-banner-bg: var(--p-color-bg-surface-critical, #fef1f1);
+  --loom-banner-ring: var(--p-color-border-critical-secondary, rgba(229, 72, 77, 0.32));
+  --loom-banner-icon-color: var(--p-color-icon-critical, #e5484d);
+}

@@ -1,0 +1,21 @@
+<!-- subject -->
+Payment failed for order #{{ order.number }}
+<!-- preheader -->
+The payment for order #{{ order.number | escape }} didn't go through.
+<!-- meta -->
+Order #{{ order.number | escape }}
+<!-- content -->
+{% assign staff = true %}
+{% capture heading %}Payment failed for order #{{ order.number | escape }}{% endcapture %}
+{% capture intro -%}
+  The payment from {{ customer.name | default: 'a customer' | escape }} for
+  {{ order.total_formatted | escape }} didn't go through, so the order is marked as failed. The
+  customer can retry from their order.
+{%- endcapture %}
+{% assign button_url = order.admin_url %}
+{% assign button_label = 'View order' %}
+<!-- part:hero -->
+<!-- part:order_summary -->
+<!-- part:customer_info -->
+<!-- footer -->
+<!-- part:footer_staff -->

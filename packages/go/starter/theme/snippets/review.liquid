@@ -1,0 +1,41 @@
+{%- comment -%}
+  One review row. reviews.js builds the same structure for pages loaded on the
+  client (renderItem), so keep the two in step.
+{%- endcomment -%}
+<article class="merqa-rev-item">
+  <div class="merqa-rev-item-meta">
+    <span class="merqa-rev-stars" style="--merqa-rev-rating: {{ item.rating }};" role="img" aria-label="{{ 'products.rating' | t: rating: item.rating | escape }}"></span>
+    {%- if item.created_at != blank -%}
+      <time class="merqa-rev-date" datetime="{{ item.created_at | escape }}">{{ item.created_at | date: '%b %-d, %Y' }}</time>
+    {%- endif -%}
+  </div>
+  <p class="merqa-rev-author">
+    <span class="merqa-rev-author-name">{{ item.reviewer | escape }}</span>
+    {%- if item.verified -%}
+      <span class="merqa-rev-verified"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="m5.6 8.1 1.6 1.6 3.2-3.3" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>{{ 'reviews.verified' | t }}</span>
+    {%- endif -%}
+  </p>
+  {%- if item.title != blank -%}<p class="merqa-rev-title">{{ item.title | escape }}</p>{%- endif -%}
+  <p class="merqa-rev-body">{{ item.text | escape }}</p>
+  {%- if item.media.size > 0 -%}
+    <div class="merqa-rev-media">
+      {%- for media in item.media -%}
+        {%- if media.url != blank -%}
+          {%- if media.mime_type contains 'video/' -%}
+            <video class="merqa-rev-thumb" src="{{ media.url | escape }}" controls preload="metadata"></video>
+          {%- else -%}
+            <button type="button" class="merqa-rev-thumb" data-merqa-rev-lightbox="{{ media.url | escape }}" aria-label="{{ 'reviews.open_photo' | t | escape }}">
+              <img src="{{ media.url | escape }}" alt="{{ media.name | escape }}" loading="lazy">
+            </button>
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+  {%- endif -%}
+  {%- for reply in item.replies -%}
+    <div class="merqa-rev-reply">
+      <p class="merqa-rev-reply-author">{{ 'reviews.reply_from' | t: name: reply.reviewer | escape }}</p>
+      <p class="merqa-rev-reply-body">{{ reply.text | escape }}</p>
+    </div>
+  {%- endfor -%}
+</article>

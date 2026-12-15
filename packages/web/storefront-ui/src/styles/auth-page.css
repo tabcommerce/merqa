@@ -1,0 +1,129 @@
+.loom-AuthPage {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: var(--p-space-800, 2rem) var(--p-space-400, 1rem);
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  background: var(--tabui-color-canvas, #f5f5f5);
+}
+
+/* 400px: wide enough for an email address, narrow enough to read as one task. */
+.loom-AuthPage__Column {
+  display: grid;
+  gap: var(--p-space-600, 1.5rem);
+  width: min(100%, 25rem);
+}
+
+.loom-AuthPage__Logo {
+  display: flex;
+  justify-content: center;
+}
+
+/*
+ * The card's own hairline ring, plus one long, soft lift: alone on the canvas
+ * with nothing beside it, the card needs a little more depth than a card in a
+ * row of cards to read as the thing to act on.
+ */
+.loom-AuthPage__Card {
+  box-shadow: var(
+    --loom-auth-page-shadow,
+    0 0 0 1px rgba(0, 0, 0, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 12px 32px -16px rgba(0, 0, 0, 0.12)
+  );
+}
+
+.loom-AuthPage__Body {
+  display: grid;
+  gap: var(--p-space-500, 1.25rem);
+  padding: var(--p-space-800, 2rem) var(--p-space-600, 1.5rem);
+}
+
+.loom-AuthPage__Header {
+  display: grid;
+  gap: var(--p-space-100, 0.25rem);
+  text-align: center;
+}
+
+/*
+ * Larger than an account page's title on purpose: there is no chrome around it,
+ * so the heading is the only thing saying where the user is.
+ */
+.loom-AuthPage__Title {
+  margin: 0;
+  font-size: var(--p-font-size-450, 1.125rem);
+  font-weight: var(--p-font-weight-semibold, 600);
+  letter-spacing: -0.01em;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.loom-AuthPage__Description {
+  margin: 0;
+  color: var(--p-color-text-secondary, rgba(0, 0, 0, 0.61));
+  font-size: var(--p-font-size-325, 0.8125rem);
+  line-height: var(--p-font-line-height-500, 1.25rem);
+  overflow-wrap: anywhere;
+}
+
+.loom-AuthPage__Form {
+  display: grid;
+  gap: var(--p-space-400, 1rem);
+}
+
+.loom-AuthPage__Footer {
+  display: grid;
+  gap: var(--p-space-200, 0.5rem);
+  color: var(--p-color-text-secondary, rgba(0, 0, 0, 0.61));
+  font-size: var(--p-font-size-325, 0.8125rem);
+  line-height: var(--p-font-line-height-500, 1.25rem);
+  text-align: center;
+}
+
+.loom-AuthPage__Footer p {
+  margin: 0;
+}
+
+.loom-AuthPage__Footer a {
+  color: var(--p-color-text-link, #0060e2);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--p-color-border-tertiary, rgba(0, 0, 0, 0.16));
+  text-underline-offset: 3px;
+  transition:
+    color var(--tabui-duration-fast, 140ms) ease,
+    text-decoration-color var(--tabui-duration-fast, 140ms) ease;
+}
+
+.loom-AuthPage__Footer a:hover {
+  color: var(--p-color-text-link-hover, #0052c2);
+  text-decoration-color: currentColor;
+}
+
+.loom-AuthPage__Footer a:focus-visible {
+  outline: 2px solid var(--tabui-focus-ring, rgba(0, 96, 226, 0.35));
+  outline-offset: 1px;
+  border-radius: var(--p-border-radius-100, 0.25rem);
+}
+
+/* A phone has no canvas to spare: the card becomes the page. */
+@media (max-width: 30rem) {
+  .loom-AuthPage {
+    place-items: start stretch;
+    padding: var(--p-space-400, 1rem) 0 var(--p-space-800, 2rem);
+    background: var(--p-color-bg-surface, #ffffff);
+  }
+
+  .loom-AuthPage__Column {
+    width: 100%;
+  }
+
+  .loom-AuthPage__Card {
+    box-shadow: none;
+  }
+
+  .loom-AuthPage__Body {
+    padding-inline: var(--p-space-400, 1rem);
+  }
+}

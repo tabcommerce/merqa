@@ -1,0 +1,17 @@
+Northwind Goods (https://example.test)
+
+A withdrawal statement was received
+===================================
+
+Matched to a WooCommerce order.
+
+I withdraw from the contract identified below.
+
+Name                   Alex Chen
+Contract reference     1001
+Scope                  Linen shirt, size M
+Acknowledgement email  alex@example.test
+Received (UTC)         2026-11-29T12:30:01Z
+
+You're receiving this because you're on the Northwind Goods team. Who gets
+store emails is set in WooCommerce.

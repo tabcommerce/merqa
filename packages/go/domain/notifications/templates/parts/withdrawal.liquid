@@ -1,0 +1,28 @@
+{%- comment -%} The withdrawal statement as received (withdrawal.md): one row of the email's table. {%- endcomment -%}
+<tr>
+  <td style="padding:36px 0;border-bottom:1px solid #e4e4e7;font-size:14px;line-height:22px;color:#52525b;">
+    <p style="margin:0 0 20px;color:#18181b;">[[withdrawal.statement]]</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:22px;color:#52525b;">
+      <tr>
+        <td style="padding:0 16px 12px 0;vertical-align:top;font-weight:600;color:#18181b;">[[withdrawal.name]]</td>
+        <td style="padding:0 0 12px;vertical-align:top;">{{ withdrawal.name | escape }}</td>
+      </tr>
+      <tr>
+        <td style="padding:0 16px 12px 0;vertical-align:top;font-weight:600;color:#18181b;">[[withdrawal.contract_reference]]</td>
+        <td style="padding:0 0 12px;vertical-align:top;">{{ withdrawal.order_reference | escape }}</td>
+      </tr>
+      <tr>
+        <td style="padding:0 16px 12px 0;vertical-align:top;font-weight:600;color:#18181b;">[[withdrawal.scope]]</td>
+        <td style="padding:0 0 12px;vertical-align:top;">{{ withdrawal.part | default: '[[withdrawal.whole_contract]]' | escape | newline_to_br }}</td>
+      </tr>
+      <tr>
+        <td style="padding:0 16px 12px 0;vertical-align:top;font-weight:600;color:#18181b;">[[withdrawal.acknowledgement_email]]</td>
+        <td style="padding:0 0 12px;vertical-align:top;">{{ withdrawal.email | escape }}</td>
+      </tr>
+      <tr>
+        <td style="padding:0 16px 0 0;vertical-align:top;font-weight:600;color:#18181b;">[[withdrawal.received_utc]]</td>
+        <td style="padding:0 0 0;vertical-align:top;">{{ withdrawal.received_at | escape }}</td>
+      </tr>
+    </table>
+  </td>
+</tr>

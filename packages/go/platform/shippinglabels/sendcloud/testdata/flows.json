@@ -1,0 +1,97 @@
+{
+  "/api/v3/shipments/announce": {
+    "data": {
+      "id": "s1",
+      "external_reference_id": "merqa-k",
+      "parcels": [
+        {
+          "id": 2,
+          "status": {
+            "code": "READY_TO_SEND"
+          },
+          "documents": [
+            {
+              "type": "label",
+              "link": "https://panel.sendcloud.sc/label"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "/api/v3/shipments/s1/cancel": {
+    "data": {
+      "status": "cancelled"
+    }
+  },
+  "/api/v3/service-points": {
+    "data": {
+      "results": [
+        {
+          "id": 2,
+          "name": "Station",
+          "carrier": {
+            "code": "dhl",
+            "name": "DHL"
+          },
+          "address": {
+            "street": "Bahnstrasse",
+            "city": "Berlin",
+            "country_code": "DE"
+          }
+        }
+      ]
+    }
+  },
+  "/api/v3/shipping-options": {
+    "data": [
+      {
+        "code": "dhl:pickup",
+        "carrier": {
+          "code": "dhl",
+          "name": "DHL"
+        },
+        "functionalities": {
+          "last_mile": "service_point"
+        }
+      },
+      {
+        "code": "carrier:parcel",
+        "name": "Parcel",
+        "carrier": {
+          "name": "Carrier"
+        },
+        "quotes": [
+          {
+            "price": {
+              "total": {
+                "value": "2.49",
+                "currency": "EUR"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "/api/v3/service-points/2": {
+    "data": {
+      "id": 2,
+      "name": "Station",
+      "carrier": {
+        "code": "dhl",
+        "name": "DHL"
+      },
+      "address": {
+        "street": "Bahnstrasse",
+        "city": "Berlin",
+        "country_code": "DE"
+      }
+    }
+  },
+  "/api/v3/service-points/2/check-availability": {
+    "data": {
+      "is_available": true
+    }
+  }
+}

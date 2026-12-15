@@ -1,0 +1,31 @@
+{
+  "sections": {
+    "banner": {
+      "type": "collection-banner",
+      "settings": {
+        "color_scheme": "scheme-1"
+      }
+    },
+    "main": {
+      "type": "main-collection",
+      "settings": {
+        "columns": 4,
+        "show_header": false
+      },
+      "blocks": {
+        "product-card": {
+          "type": "_product-card",
+          "static": true,
+          "blocks": {
+            "media": { "type": "_product-card-media" },
+            "title": { "type": "_product-card-title" },
+            "price": { "type": "_product-card-price" },
+            "swatches": { "type": "_product-card-swatches" }
+          },
+          "block_order": ["media", "title", "price", "swatches"]
+        }
+      }
+    }
+  },
+  "order": ["banner", "main"]
+}

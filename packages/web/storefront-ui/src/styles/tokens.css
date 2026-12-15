@@ -1,0 +1,192 @@
+/*
+ * The values the parts draw with. The account center sets its store's colours and
+ * fonts over them (customer-account's styles.css); every rule also carries the same
+ * value as its fallback. Declared on [data-tabui-theme] as well as :root, so the
+ * aliases resolve again where a subtree changes a value.
+ */
+:root,
+[data-tabui-theme] {
+  color-scheme: light;
+  --p-color-bg-inverse: #0a0a0a;
+  --p-color-bg-backdrop: rgba(0, 0, 0, 0.32);
+
+  --p-color-bg-surface: #ffffff;
+  --p-color-bg-surface-hover: #f7f7f7;
+  --p-color-bg-surface-disabled: rgba(0, 0, 0, 0.03);
+  --p-color-bg-surface-secondary: #fafafa;
+  --p-color-bg-surface-tertiary: #f5f5f5;
+  --p-color-bg-surface-inverse: #1c1c1e;
+
+  --p-color-bg-surface-critical: #fef1f1;
+  --p-color-bg-surface-caution: #fef9e7;
+  --p-color-bg-surface-success: #edfaf3;
+  --p-color-bg-surface-info: #eef3ff;
+  --p-color-bg-fill: rgba(0, 0, 0, 0.04);
+  --p-color-bg-fill-hover: rgba(0, 0, 0, 0.06);
+  --p-color-bg-fill-active: rgba(0, 0, 0, 0.1);
+  --p-color-bg-fill-secondary: rgba(0, 0, 0, 0.06);
+  --p-color-bg-fill-secondary-active: rgba(0, 0, 0, 0.1);
+  --p-color-bg-fill-tertiary: rgba(0, 0, 0, 0.08);
+  --p-color-bg-fill-brand: #1f1f1f;
+  --p-color-bg-fill-brand-hover: #333333;
+  --p-color-bg-fill-brand-active: #0a0a0a;
+  --p-color-bg-fill-transparent-hover: rgba(0, 0, 0, 0.05);
+  --p-color-bg-fill-transparent-selected: rgba(0, 0, 0, 0.06);
+
+  --p-color-bg-fill-critical: #e5484d;
+  --p-color-bg-fill-critical-hover: #dc3e42;
+  --p-color-bg-fill-critical-active: #cd2b31;
+  --p-color-bg-fill-critical-secondary: rgba(229, 72, 77, 0.08);
+  --p-color-bg-fill-critical-secondary-hover: rgba(229, 72, 77, 0.12);
+  --p-color-bg-fill-critical-secondary-active: rgba(229, 72, 77, 0.18);
+  --p-color-text: rgba(0, 0, 0, 0.88);
+  --p-color-text-secondary: rgba(0, 0, 0, 0.68);
+  --p-color-text-tertiary: rgba(0, 0, 0, 0.55);
+  --p-color-text-disabled: rgba(0, 0, 0, 0.27);
+  --p-color-text-inverse: rgba(255, 255, 255, 0.9);
+  --p-color-text-inverse-secondary: rgba(255, 255, 255, 0.62);
+  --p-color-text-brand-on-bg-fill: #fcfcfc;
+
+  --p-color-text-link: #0060e2;
+  --p-color-text-link-hover: #0052c2;
+  --p-color-text-link-active: #0046a6;
+
+  --p-color-text-critical: #ce2c31;
+  --p-color-text-critical-secondary: #b8262b;
+  --p-color-text-success: #15803d;
+  --p-color-text-caution: #8a5a00;
+  --p-color-text-info: #2558d9;
+  --p-color-icon: rgba(0, 0, 0, 0.72);
+  --p-color-icon-hover: rgba(0, 0, 0, 0.88);
+  --p-color-icon-secondary: rgba(0, 0, 0, 0.45);
+  --p-color-icon-secondary-hover: rgba(0, 0, 0, 0.72);
+  --p-color-icon-critical: #e5484d;
+  --p-color-icon-success: #1a9a52;
+  --p-color-icon-caution: #b88200;
+  --p-color-icon-info: #2f7cf0;
+  --p-color-border: rgba(0, 0, 0, 0.08);
+  --p-color-border-hover: rgba(0, 0, 0, 0.14);
+  --p-color-border-secondary: rgba(0, 0, 0, 0.06);
+  --p-color-border-tertiary: rgba(0, 0, 0, 0.16);
+  --p-color-border-focus: rgba(0, 96, 226, 0.55);
+  --p-color-border-critical: #e5484d;
+  --p-color-border-critical-secondary: rgba(229, 72, 77, 0.32);
+  --p-color-border-success: #d5f2e2;
+  --p-color-border-caution: #f6e2a4;
+  --p-color-border-info: #dce6ff;
+
+  --p-color-input-bg-surface: #ffffff;
+  --p-color-input-bg-surface-hover: #ffffff;
+  --p-color-input-bg-surface-active: #ffffff;
+  --p-color-input-border: rgba(0, 0, 0, 0.1);
+  --p-color-input-border-hover: rgba(0, 0, 0, 0.16);
+  --p-font-family-sans: "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC",
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, sans-serif;
+
+  --p-font-weight-regular: 400;
+  --p-font-weight-medium: 500;
+  --p-font-weight-semibold: 600;
+  --p-font-size-300: 0.75rem;
+  --p-font-size-325: 0.8125rem;
+  --p-font-size-350: 0.875rem;
+  --p-font-size-400: 1rem;
+  --p-font-size-450: 1.125rem;
+
+  --p-font-line-height-400: 1rem;
+  --p-font-line-height-500: 1.25rem;
+  --p-font-line-height-600: 1.5rem;
+  --p-font-line-height-800: 2rem;
+  --p-font-size-body-small: 0.75rem;
+  --p-font-line-height-body-small: 1rem;
+  --p-font-size-body-medium: 0.8125rem;
+  --p-font-line-height-body-medium: 1.25rem;
+  --p-font-size-heading-medium: 0.8125rem;
+  --p-font-line-height-heading-medium: 1.25rem;
+  --p-font-weight-heading-medium: 600;
+  --p-font-size-heading-large: 0.9375rem;
+  --p-font-line-height-heading-large: 1.375rem;
+  --p-font-weight-heading-large: 600;
+  --p-space-025: 0.0625rem;
+  --p-space-050: 0.125rem;
+  --p-space-100: 0.25rem;
+  --p-space-150: 0.375rem;
+  --p-space-200: 0.5rem;
+  --p-space-300: 0.75rem;
+  --p-space-400: 1rem;
+  --p-space-500: 1.25rem;
+  --p-space-600: 1.5rem;
+  --p-space-800: 2rem;
+  --p-height-800: 2rem;
+  --p-height-1100: 2.75rem;
+  --p-height-2400: 6rem;
+  --p-width-2400: 6rem;
+  --p-border-radius-100: 0.25rem;
+  --p-border-radius-150: 0.375rem;
+  --p-border-radius-200: 0.5rem;
+  --p-border-radius-300: 0.75rem;
+  --p-border-radius-full: 9999px;
+  --p-border-radius-tag: 0.375rem;
+  --p-border-radius-element: 0.375rem;
+  --p-border-radius-action: 0.375rem;
+  --p-border-radius-control: 0.5rem;
+  --p-border-radius-popover: 0.625rem;
+  --p-border-radius-container: 0.75rem;
+  --p-border-radius-dialog: 0.875rem;
+  --p-border-width-025: 0.0625rem;
+  --p-border-width-050: 0.125rem;
+  --p-shadow-100: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+  --p-shadow-300: 0 0 0 1px rgba(0, 0, 0, 0.06),
+    0 2px 6px 0 rgba(0, 0, 0, 0.05), 0 4px 42px 0 rgba(0, 0, 0, 0.06);
+  --p-shadow-600: 0 0 0 0.5px rgba(0, 0, 0, 0.08),
+    0 24px 56px -16px rgba(0, 0, 0, 0.24), 0 2px 4px 0 rgba(0, 0, 0, 0.04);
+  --p-shadow-input: 0 0 0 1px var(--p-color-input-border);
+  --p-shadow-input-hover: 0 0 0 1px var(--p-color-input-border-hover);
+  --p-shadow-input-focus: 0 0 0 1px var(--p-color-border-focus),
+    0 0 0 3px var(--tabui-color-accent-soft);
+  --p-shadow-input-error: 0 0 0 1px var(--p-color-border-critical);
+  --p-shadow-input-error-focus: 0 0 0 1px var(--p-color-border-critical),
+    0 0 0 3px var(--p-color-bg-fill-critical-secondary);
+  --p-shadow-input-disabled: 0 0 0 1px var(--p-color-border-secondary);
+  --p-shadow-popover: var(--p-shadow-300);
+  --p-motion-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --p-z-index-10: 512;
+  --p-z-index-11: 513;
+  --p-z-index-12: 520;
+  --tabui-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --tabui-ease-snap: cubic-bezier(0.25, 0.9, 0.3, 1);
+  --tabui-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --tabui-duration-hover: 90ms;
+  --tabui-duration-fast: 140ms;
+  --tabui-duration-press: 160ms;
+  --tabui-duration-indicator: 200ms;
+  --tabui-duration-enter: 180ms;
+  --tabui-duration-exit: 140ms;
+  --tabui-press-scale: 0.97;
+  --tabui-menu-item-height: 2rem;
+  --tabui-menu-item-padding-inline: 0.5rem;
+  --tabui-menu-item-gap: 0.5rem;
+  --tabui-menu-search-height: 2.25rem;
+  --tabui-icon-size: 1rem;
+
+  --tabui-color-canvas: var(--p-color-bg-surface-tertiary);
+  --tabui-color-wash: rgba(0, 0, 0, 0.03);
+  --tabui-color-accent: rgba(0, 96, 226, 0.765);
+  --tabui-color-accent-soft: rgba(0, 96, 226, 0.08);
+  --tabui-color-critical-on-inverse: #ff7b7f;
+  --tabui-focus-ring: rgba(0, 96, 226, 0.35);
+  --tabui-color-neutral-text: #525252;
+  --tabui-color-neutral-ring: #ebebeb;
+  --tabui-color-placeholder: rgba(0, 0, 0, 0.36);
+
+  --tabui-font-sans: var(--p-font-family-sans);
+  --tabui-shadow-btn-default: inset 0 0 0 1px var(--p-color-border);
+  --tabui-shadow-btn-default-hover: inset 0 0 0 1px var(--p-color-border-hover);
+  --tabui-shadow-btn-default-active: inset 0 0 0 1px var(--p-color-border-hover);
+  --tabui-shadow-btn-primary: none;
+  --tabui-shadow-btn-primary-hover: none;
+  --tabui-shadow-btn-primary-active: none;
+  --tabui-shadow-btn-critical: none;
+  --tabui-shadow-btn-critical-hover: none;
+  --tabui-shadow-btn-critical-active: none;
+}

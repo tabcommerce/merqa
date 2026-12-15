@@ -1,0 +1,15 @@
+{
+  "name": "@project-w/starter-styles",
+  "private": true,
+  "type": "module",
+  "description": "Builds the Base starter theme stylesheet (packages/go/starter/theme/assets/theme.css) with Tailwind CSS.",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check",
+    "test": "node --test styles.test.mjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.2.4",
+    "tailwindcss": "^4.2.4"
+  }
+}

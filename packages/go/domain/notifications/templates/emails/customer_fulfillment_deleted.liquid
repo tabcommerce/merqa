@@ -1,0 +1,19 @@
+<!-- subject -->
+[[fulfillment_deleted.subject]]
+<!-- preheader -->
+[[fulfillment_deleted.preheader]]
+<!-- meta -->
+[[order.header_number]]
+<!-- content -->
+{% assign heading = '[[fulfillment_deleted.heading]]' %}
+{% capture intro -%}
+  [[fulfillment_deleted.intro]]
+{%- endcapture %}
+{% assign fine_print = "[[fulfillment_deleted.fine_print]]" %}
+{% assign button_url = order.url %}
+{% assign button_label = '[[button.view_your_order]]' %}
+{% assign summary_heading = '[[summary.items_in_the_cancelled_shipment]]' %}
+{% assign summary_items = shipment.items %}
+{% assign hide_totals = true %}
+<!-- part:hero -->
+<!-- part:order_summary -->

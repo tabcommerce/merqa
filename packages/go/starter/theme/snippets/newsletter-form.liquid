@@ -1,0 +1,18 @@
+{%- comment -%}
+  Native newsletter consent (packages/contracts/storefront-forms.md): same-origin
+  JSON to forms/subscribe with explicit consent; forms.js submits it and never
+  in the theme preview. Success always means "check your email".
+{%- endcomment -%}
+<form class="stack" style="--stack-gap: 0.625rem" action="/api/storefront/v1/forms/subscribe" method="post" data-native-form="subscribe" data-label-sending="{{ 'forms.sending' | t | escape }}" data-label-success="{{ 'forms.subscribe_success' | t | escape }}" data-label-error="{{ 'forms.error' | t | escape }}" data-label-unknown="{{ 'forms.unknown' | t | escape }}" data-label-preview="{{ 'forms.preview' | t | escape }}" novalidate>
+  <div class="newsletter-form{% if compact %} newsletter-form--compact{% endif %}">
+    <label class="visually-hidden" for="newsletter-email-{{ id }}">{{ 'forms.email' | t }}</label>
+    <input class="input" id="newsletter-email-{{ id }}" type="email" name="subscribe_email" autocomplete="email" required maxlength="254" placeholder="{{ 'forms.email' | t }}">
+    {%- if compact -%}
+      <button class="newsletter-form__arrow" type="submit" aria-label="{{ 'forms.subscribe' | t | escape }}">{% render 'icon', name: 'arrow', class: 'icon-sm icon-flip' %}</button>
+    {%- else -%}
+      <button class="btn" type="submit">{{ 'forms.subscribe' | t }}</button>
+    {%- endif -%}
+  </div>
+  <label class="check t-small text-start"><input type="checkbox" name="consent" value="true" required> <span>{{ 'forms.consent' | t }}</span></label>
+  <p class="form-status" data-form-status role="status"></p>
+</form>

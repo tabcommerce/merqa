@@ -1,0 +1,13 @@
+{%- comment -%}
+  One custom field value for blocks/_product-metafield and _product-specifications: a reference
+  target links to its page by title, a date reads in the blog date format, anything else prints as
+  escaped text. A reference without a title or an address has nothing to show.
+{%- endcomment -%}
+{%- if type contains '_reference' -%}
+  {%- if value.title != blank and value.url != blank -%}<a class="link" href="{{ value.url | escape }}">{{ value.title | escape }}</a>{%- else -%}{{ value.title | escape }}{%- endif -%}
+{%- elsif type == 'date' -%}
+  {%- assign date_format = 'blogs.date_format' | t -%}
+  <time datetime="{{ value | escape }}">{{ value | date: date_format }}</time>
+{%- else -%}
+  {{ value | escape }}
+{%- endif -%}

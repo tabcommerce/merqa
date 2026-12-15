@@ -1,0 +1,31 @@
+<!-- subject -->
+{% if order.bank_transfer_state == 'expired' %}[[failed_order.subject]]{% else %}[[failed_order.subject_alternate]]{% endif %}
+<!-- preheader -->
+{% if order.bank_transfer_state == 'expired' -%}
+  [[failed_order.preheader]]
+{%- else -%}
+  [[failed_order.preheader_alternate]]
+{%- endif %}
+<!-- meta -->
+[[order.header_number]]
+<!-- content -->
+{% if order.bank_transfer_state == 'expired' %}
+  {% assign heading = "[[failed_order.heading]]" %}
+  {% capture intro -%}
+    [[failed_order.intro]]
+  {%- endcapture %}
+  {% assign button_label = '[[button.pay_another_way]]' %}
+{% else %}
+  {% assign heading = "[[failed_order.heading_alternate]]" %}
+  {% capture intro -%}
+    [[failed_order.intro_alternate]]
+  {%- endcapture %}
+  {% assign button_label = '[[button.complete_your_payment]]' %}
+{% endif %}
+{% assign button_url = order.payment_url %}
+{% if order.needs_payment == false %}
+  {% assign button_url = shop.url %}
+  {% assign button_label = '[[button.visit_our_store]]' %}
+{% endif %}
+<!-- part:hero -->
+<!-- part:order_summary -->

@@ -1,0 +1,39 @@
+{%- comment -%}
+  @font-face rules for one bundled family (DESIGN.md "Fonts"): latin and
+  latin-ext subsets, loaded from theme assets. Pass font: one of geist,
+  inter, instrument-sans, fraunces, newsreader.
+{%- endcomment -%}
+{%- if font == 'barlow' -%}
+  {%- comment -%}Barlow ships as static weights.{%- endcomment -%}
+  {%- for weight in (4..7) -%}
+    {%- assign w = weight | times: 100 -%}
+    {%- assign latin = 'barlow-' | append: w | append: '-latin.woff2' | asset_url -%}
+    {%- assign latin_ext = 'barlow-' | append: w | append: '-latin-ext.woff2' | asset_url -%}
+@font-face{font-family:"Barlow";font-style:normal;font-weight:{{ w }};font-display:swap;src:url("{{ latin_ext }}") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Barlow";font-style:normal;font-weight:{{ w }};font-display:swap;src:url("{{ latin }}") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  {%- endfor -%}
+{%- else -%}
+{%- liquid
+  case font
+    when 'inter'
+      assign family = 'Inter'
+      assign weights = '100 900'
+    when 'instrument-sans'
+      assign family = 'Instrument Sans'
+      assign weights = '400 700'
+    when 'fraunces'
+      assign family = 'Fraunces'
+      assign weights = '100 900'
+    when 'newsreader'
+      assign family = 'Newsreader'
+      assign weights = '200 800'
+    else
+      assign family = 'Geist'
+      assign weights = '100 900'
+  endcase
+  assign latin = font | append: '-latin.woff2' | asset_url
+  assign latin_ext = font | append: '-latin-ext.woff2' | asset_url
+-%}
+@font-face{font-family:"{{ family }}";font-style:normal;font-weight:{{ weights }};font-display:swap;src:url("{{ latin_ext }}") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"{{ family }}";font-style:normal;font-weight:{{ weights }};font-display:swap;src:url("{{ latin }}") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+{%- endif -%}

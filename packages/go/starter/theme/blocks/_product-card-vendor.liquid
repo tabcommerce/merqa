@@ -1,0 +1,12 @@
+{%- assign card_product = closest.product -%}
+{%- if card_product and card_product.vendor != blank -%}
+  <span class="merqa-block pcard-vendor" {{ block.editor_attributes }}>{{ card_product.vendor | escape }}</span>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.brand",
+  "tag": null,
+  "settings": [],
+  "presets": [{ "name": "t:names.brand" }]
+}
+{% endschema %}

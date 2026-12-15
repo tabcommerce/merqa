@@ -1,0 +1,49 @@
+{%- comment -%}
+  One icon, as in Horizon's icon block: a drawn icon from the shared list or
+  an uploaded image, a width, an optional link and a colour. "Icons with
+  text" is a composition (group > icon + heading + text), not a block.
+{%- endcomment -%}
+{%- capture glyph -%}
+  {%- if block.settings.image_upload -%}
+    {{ block.settings.image_upload | image_url: width: 400 | image_tag: loading: 'lazy', alt: '' }}
+  {%- elsif block.settings.icon != 'none' and block.settings.icon != blank -%}
+    {% render 'icon', name: block.settings.icon %}
+  {%- endif -%}
+{%- endcapture -%}
+{%- if glyph != blank -%}
+<span class="merqa-block icon-block" {{ block.editor_attributes }} style="--icon-size: {{ block.settings.width | escape }}px;{% if block.settings.icon_color != blank %} --icon-color: {{ block.settings.icon_color | escape }};{% endif %}">
+  {%- if block.settings.link != blank -%}
+    <a href="{{ block.settings.link | escape }}"{% if block.settings.open_in_new_tab %} target="_blank" rel="noopener"{% endif %}{% if block.settings.link_label != blank %} aria-label="{{ block.settings.link_label | escape }}"{% endif %}>{{ glyph }}</a>
+  {%- else -%}
+    {{ glyph }}
+  {%- endif -%}
+</span>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.icon",
+  "tag": null,
+  "settings": [
+    { "type": "select", "id": "icon", "label": "t:labels.icon", "default": "price_tag", "options": [
+      { "value": "none", "label": "t:options.none" }, { "value": "apple", "label": "t:options.apple" }, { "value": "arrow", "label": "t:options.arrow" }, { "value": "award", "label": "t:options.award" }, { "value": "banana", "label": "t:options.banana" }, { "value": "bottle", "label": "t:options.bottle" },
+      { "value": "box", "label": "t:options.box" }, { "value": "calendar", "label": "t:options.calendar" }, { "value": "carrot", "label": "t:options.carrot" }, { "value": "chat_bubble", "label": "t:options.chat_bubble" }, { "value": "check", "label": "t:options.check_mark" }, { "value": "check_box", "label": "t:options.check_box" },
+      { "value": "clipboard", "label": "t:options.clipboard" }, { "value": "clock", "label": "t:options.clock" }, { "value": "credit-card", "label": "t:options.credit_card" }, { "value": "dairy", "label": "t:options.dairy" }, { "value": "dairy_free", "label": "t:options.dairy_free" }, { "value": "dryer", "label": "t:options.dryer" },
+      { "value": "mail", "label": "t:options.email" }, { "value": "eye", "label": "t:options.eye" }, { "value": "fire", "label": "t:options.fire" }, { "value": "gift", "label": "t:options.gift" }, { "value": "globe", "label": "t:options.globe" }, { "value": "gluten_free", "label": "t:options.gluten_free" },
+      { "value": "heart", "label": "t:options.heart" }, { "value": "iron", "label": "t:options.iron" }, { "value": "leaf", "label": "t:options.leaf" }, { "value": "leather", "label": "t:options.leather" }, { "value": "lightning_bolt", "label": "t:options.lightning_bolt" }, { "value": "lipstick", "label": "t:options.lipstick" },
+      { "value": "lock", "label": "t:options.lock" }, { "value": "map_pin", "label": "t:options.map_pin" }, { "value": "nut_free", "label": "t:options.nut_free" }, { "value": "pants", "label": "t:options.pants" }, { "value": "paw_print", "label": "t:options.paw_print" }, { "value": "pepper", "label": "t:options.pepper" },
+      { "value": "percent", "label": "t:options.percent" }, { "value": "perfume", "label": "t:options.perfume" }, { "value": "phone", "label": "t:options.phone" }, { "value": "plane", "label": "t:options.plane" }, { "value": "plant", "label": "t:options.plant" }, { "value": "price_tag", "label": "t:options.price_tag" },
+      { "value": "question_mark", "label": "t:options.question_mark" }, { "value": "recycle", "label": "t:options.recycle" }, { "value": "return", "label": "t:options.return" }, { "value": "ruler", "label": "t:options.ruler" }, { "value": "serving_dish", "label": "t:options.serving_dish" }, { "value": "shield", "label": "t:options.shield" },
+      { "value": "shirt", "label": "t:options.shirt" }, { "value": "shoe", "label": "t:options.shoe" }, { "value": "silhouette", "label": "t:options.silhouette" }, { "value": "snowflake", "label": "t:options.snowflake" }, { "value": "sparkle", "label": "t:options.sparkle" }, { "value": "star", "label": "t:options.star" },
+      { "value": "stopwatch", "label": "t:options.stopwatch" }, { "value": "store", "label": "t:options.store" }, { "value": "thumbs-up", "label": "t:options.thumbs_up" }, { "value": "truck", "label": "t:options.truck" }, { "value": "washing", "label": "t:options.washing" }, { "value": "facebook", "label": "t:options.facebook" },
+      { "value": "instagram", "label": "t:options.instagram" }, { "value": "linkedin", "label": "t:options.linkedin" }, { "value": "pinterest", "label": "t:options.pinterest" }, { "value": "tiktok", "label": "t:options.tiktok" }, { "value": "x", "label": "t:options.x" }, { "value": "youtube", "label": "t:options.youtube" }
+    ] },
+    { "type": "image_picker", "id": "image_upload", "label": "t:labels.custom_icon", "info": "t:info.replaces_the_icon_above" },
+    { "type": "range", "id": "width", "label": "t:labels.width", "min": 12, "max": 200, "step": 2, "unit": "px", "default": 24 },
+    { "type": "url", "id": "link", "label": "t:labels.link" },
+    { "type": "checkbox", "id": "open_in_new_tab", "label": "t:labels.open_in_a_new_tab", "default": false, "visible_if": "{{ block.settings.link != blank }}" },
+    { "type": "text", "id": "link_label", "label": "t:labels.link_label", "info": "t:info.for_screen_readers", "visible_if": "{{ block.settings.link != blank }}" },
+    { "type": "color", "id": "icon_color", "label": "t:labels.color" }
+  ],
+  "presets": [{ "name": "t:names.icon", "settings": { "icon": "price_tag" } }]
+}
+{% endschema %}

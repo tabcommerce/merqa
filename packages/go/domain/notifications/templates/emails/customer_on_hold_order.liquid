@@ -1,0 +1,29 @@
+<!-- subject -->
+{% if order.bank_transfer.iban != blank %}[[on_hold_order.subject]]{% else %}[[on_hold_order.subject_alternate]]{% endif %}
+<!-- preheader -->
+{% if order.bank_transfer.iban != blank -%}
+  [[on_hold_order.preheader]]
+{%- else -%}
+  [[on_hold_order.preheader_alternate]]
+{%- endif %}
+<!-- meta -->
+[[order.header_number]]
+<!-- content -->
+{% if order.bank_transfer.iban != blank %}
+  {% assign heading = '[[on_hold_order.heading]]' %}
+  {% capture intro -%}
+    [[on_hold_order.intro]]
+  {%- endcapture %}
+{% else %}
+  {% assign heading = '[[on_hold_order.heading_alternate]]' %}
+  {% capture intro -%}
+    [[on_hold_order.intro_alternate]]
+  {%- endcapture %}
+{% endif %}
+{% assign button_url = order.url %}
+{% assign button_label = '[[button.view_your_order]]' %}
+<!-- part:hero -->
+<!-- part:payment_details -->
+<!-- part:order_summary -->
+<!-- part:customer_info -->
+<!-- part:checkout_policies -->

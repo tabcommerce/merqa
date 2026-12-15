@@ -1,0 +1,19 @@
+<!-- subject -->
+Welcome to {{ shop.name }}
+<!-- preheader -->
+Your {{ shop.name | escape }} account is ready.
+<!-- meta -->
+<!-- content -->
+{% capture heading %}Welcome to {{ shop.name | escape }}{% endcapture %}
+{% capture intro -%}
+  Hi {{ customer.first_name | default: 'there' | escape }}, your account is ready. Sign in to
+  track your orders and check out faster next time.
+{%- endcapture %}
+{% if set_password_url != blank %}
+  {% assign button_url = set_password_url %}
+  {% assign button_label = 'Set your password' %}
+{% else %}
+  {% assign button_url = shop.url %}
+  {% assign button_label = 'Visit our store' %}
+{% endif %}
+<!-- part:hero -->

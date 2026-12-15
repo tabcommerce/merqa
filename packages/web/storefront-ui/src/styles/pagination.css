@@ -1,0 +1,130 @@
+/* =========================================================================
+   Pagination: 28px page buttons and arrows at the action radius. The
+   current page is one pill that slides between numbers, so changing page
+   reads as movement, not a flash.
+   ========================================================================= */
+
+.loom-Pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--p-space-300, 0.75rem);
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-325, 0.8125rem);
+}
+
+.loom-Pagination {
+  justify-content: flex-end;
+}
+
+.loom-Pagination__Pages {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--p-space-050, 0.125rem);
+}
+
+.loom-Pagination__Page,
+.loom-Pagination__Arrow {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 var(--p-space-150, 0.375rem);
+  color: var(--p-color-text-secondary, rgba(0, 0, 0, 0.61));
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 0;
+  border-radius: var(--p-border-radius-action, 0.375rem);
+  cursor: pointer;
+  transition:
+    background-color var(--tabui-duration-fast, 140ms) ease,
+    color var(--tabui-duration-fast, 140ms) ease,
+    transform var(--tabui-duration-press, 160ms) var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.loom-Pagination__Page:hover:not(.loom-Pagination__Page--current),
+.loom-Pagination__Arrow:hover:not(:disabled) {
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  background: var(--tabui-color-wash, rgba(0, 0, 0, 0.03));
+  transition-duration: var(--tabui-duration-hover, 90ms);
+}
+
+.loom-Pagination__Arrow:active:not(:disabled),
+.loom-Pagination__Page:active {
+  transform: scale(var(--tabui-press-scale, 0.97));
+}
+
+.loom-Pagination__Page:focus-visible,
+.loom-Pagination__Arrow:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--tabui-focus-ring, rgba(0, 96, 226, 0.35));
+  outline-offset: 1px;
+}
+
+.loom-Pagination__Arrow:disabled {
+  color: var(--p-color-text-disabled, rgba(0, 0, 0, 0.27));
+  cursor: default;
+}
+
+.loom-Pagination__Arrow svg {
+  width: var(--tabui-icon-size, 1rem);
+  height: var(--tabui-icon-size, 1rem);
+}
+
+.loom-Pagination__Page--current {
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-weight: var(--p-font-weight-medium, 500);
+  /* The fallback mark until the sliding pill is measured into place. */
+  background: var(--p-color-bg-fill-transparent-selected, rgba(0, 0, 0, 0.06));
+  cursor: default;
+}
+
+.loom-Pagination__Pages[data-indicator] .loom-Pagination__Page--current {
+  background: transparent;
+}
+
+.loom-Pagination__Gap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  color: var(--p-color-text-tertiary, rgba(0, 0, 0, 0.55));
+  user-select: none;
+}
+
+.loom-Pagination__Indicator {
+  position: absolute;
+  z-index: 0;
+  top: var(--loom-indicator-y, 0);
+  right: calc(100% - var(--loom-indicator-x, 0px) - var(--loom-indicator-width, 0px));
+  left: var(--loom-indicator-x, 0);
+  height: var(--loom-indicator-height, 0);
+  background: var(--p-color-bg-fill-transparent-selected, rgba(0, 0, 0, 0.06));
+  border-radius: var(--p-border-radius-action, 0.375rem);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loom-Pagination__Pages[data-indicator] .loom-Pagination__Indicator {
+  opacity: 1;
+}
+
+.loom-Pagination__Pages[data-indicator="animated"] .loom-Pagination__Indicator {
+  transition:
+    left var(--tabui-duration-indicator, 200ms) var(--tabui-ease-snap, cubic-bezier(0.25, 0.9, 0.3, 1)),
+    right var(--tabui-duration-indicator, 200ms) var(--tabui-ease-snap, cubic-bezier(0.25, 0.9, 0.3, 1)),
+    opacity 120ms ease;
+}
+
+.loom-Pagination__Pages[data-indicator="animated"] .loom-Pagination__Indicator[data-direction="forward"] {
+  transition-duration: 220ms, 160ms, 120ms;
+}
+
+.loom-Pagination__Pages[data-indicator="animated"] .loom-Pagination__Indicator[data-direction="backward"] {
+  transition-duration: 160ms, 220ms, 120ms;
+}

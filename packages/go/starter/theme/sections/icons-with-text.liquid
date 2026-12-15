@@ -1,0 +1,117 @@
+{%- if section.blocks.size > 0 -%}
+<section class="section-tight" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    {%- comment -%} One column per item up to six; more items wrap onto a new row. {%- endcomment -%}
+    <div class="trust" style="--cols: {{ section.blocks.size | at_most: 6 }}; --cols-mobile: {% if section.blocks.size > 1 %}2{% else %}1{% endif %}">
+      {%- content_for 'blocks' -%}
+    </div>
+  </div>
+</section>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.icons_with_text",
+  "class": "section-icons-with-text",
+  "disabled_on": { "groups": ["header"] },
+  "settings": [
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 24 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+  ],
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "presets": [
+    {
+      "name": "t:names.icons_with_text",
+      "category": "t:categories.text",
+      "blocks": {
+        "a": {
+          "type": "group",
+          "settings": { "direction": "row", "stack_mobile": false, "gap": 12 },
+          "blocks": {
+            "a_icon": { "type": "icon", "settings": { "icon": "truck", "width": 24 } },
+            "a_copy": {
+              "type": "group",
+              "settings": { "gap": 4 },
+              "blocks": {
+                "a_title": { "type": "heading", "settings": { "heading": "Free delivery", "size": "h4", "tag": "p" } },
+                "a_text": {
+                  "type": "text",
+                  "settings": { "text": "<p>On orders over a set amount</p>", "size": "small", "muted": true }
+                }
+              },
+              "block_order": ["a_title", "a_text"]
+            }
+          },
+          "block_order": ["a_icon", "a_copy"]
+        },
+        "b": {
+          "type": "group",
+          "settings": { "direction": "row", "stack_mobile": false, "gap": 12 },
+          "blocks": {
+            "b_icon": { "type": "icon", "settings": { "icon": "return", "width": 24 } },
+            "b_copy": {
+              "type": "group",
+              "settings": { "gap": 4 },
+              "blocks": {
+                "b_title": { "type": "heading", "settings": { "heading": "Returns", "size": "h4", "tag": "p" } },
+                "b_text": {
+                  "type": "text",
+                  "settings": { "text": "<p>See our returns policy</p>", "size": "small", "muted": true }
+                }
+              },
+              "block_order": ["b_title", "b_text"]
+            }
+          },
+          "block_order": ["b_icon", "b_copy"]
+        },
+        "c": {
+          "type": "group",
+          "settings": { "direction": "row", "stack_mobile": false, "gap": 12 },
+          "blocks": {
+            "c_icon": { "type": "icon", "settings": { "icon": "shield", "width": 24 } },
+            "c_copy": {
+              "type": "group",
+              "settings": { "gap": 4 },
+              "blocks": {
+                "c_title": { "type": "heading", "settings": { "heading": "Secure checkout", "size": "h4", "tag": "p" } },
+                "c_text": {
+                  "type": "text",
+                  "settings": { "text": "<p>Encrypted payments</p>", "size": "small", "muted": true }
+                }
+              },
+              "block_order": ["c_title", "c_text"]
+            }
+          },
+          "block_order": ["c_icon", "c_copy"]
+        },
+        "d": {
+          "type": "group",
+          "settings": { "direction": "row", "stack_mobile": false, "gap": 12 },
+          "blocks": {
+            "d_icon": { "type": "icon", "settings": { "icon": "chat_bubble", "width": 24 } },
+            "d_copy": {
+              "type": "group",
+              "settings": { "gap": 4 },
+              "blocks": {
+                "d_title": { "type": "heading", "settings": { "heading": "Support", "size": "h4", "tag": "p" } },
+                "d_text": {
+                  "type": "text",
+                  "settings": { "text": "<p>Questions? Get in touch</p>", "size": "small", "muted": true }
+                }
+              },
+              "block_order": ["d_title", "d_text"]
+            }
+          },
+          "block_order": ["d_icon", "d_copy"]
+        }
+      },
+      "block_order": ["a", "b", "c", "d"]
+    }
+  ]
+}
+{% endschema %}

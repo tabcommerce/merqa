@@ -1,0 +1,208 @@
+[
+  {
+    "method": "GET",
+    "path": "orders?status=processing",
+    "body": "",
+    "status": 200,
+    "fields": [
+      "id",
+      "number",
+      "status",
+      "currency",
+      "customer_id",
+      "billing",
+      "shipping",
+      "total",
+      "total_tax",
+      "line_items",
+      "date_created",
+      "date_modified_gmt"
+    ],
+    "list": true
+  },
+  {
+    "method": "GET",
+    "path": "orders/710",
+    "body": "",
+    "status": 200,
+    "fields": [
+      "id",
+      "number",
+      "status",
+      "currency",
+      "customer_id",
+      "billing",
+      "shipping",
+      "total",
+      "total_tax",
+      "line_items",
+      "date_created",
+      "date_modified_gmt"
+    ],
+    "list": false
+  },
+  {
+    "method": "PUT",
+    "path": "orders/710",
+    "body": "{\"status\": \"completed\"}",
+    "status": 200,
+    "fields": [
+      "id",
+      "number",
+      "status",
+      "currency",
+      "customer_id",
+      "billing",
+      "shipping",
+      "total",
+      "total_tax",
+      "line_items",
+      "date_created",
+      "date_modified_gmt"
+    ],
+    "list": false
+  },
+  {
+    "method": "POST",
+    "path": "orders/710/notes",
+    "body": "{\"note\": \"Packed\"}",
+    "status": 201,
+    "fields": [
+      "id",
+      "note",
+      "date_created",
+      "customer_note"
+    ],
+    "list": false
+  },
+  {
+    "method": "POST",
+    "path": "orders/710/shipment-trackings",
+    "body": "{\"tracking_provider\": \"DHL\", \"tracking_number\": \"ABC123\"}",
+    "status": 201,
+    "fields": [
+      "tracking_id",
+      "tracking_number",
+      "tracking_provider",
+      "tracking_link",
+      "date_shipped"
+    ],
+    "list": false
+  },
+  {
+    "method": "GET",
+    "path": "orders/710/shipment-trackings",
+    "body": "",
+    "status": 200,
+    "fields": [
+      "tracking_id",
+      "tracking_number",
+      "tracking_provider",
+      "tracking_link",
+      "date_shipped"
+    ],
+    "list": true
+  },
+  {
+    "method": "GET",
+    "path": "products",
+    "body": "",
+    "status": 200,
+    "fields": [
+      "id",
+      "name",
+      "slug",
+      "type",
+      "sku",
+      "price",
+      "regular_price",
+      "sale_price",
+      "manage_stock",
+      "stock_quantity",
+      "stock_status",
+      "categories",
+      "variations"
+    ],
+    "list": true
+  },
+  {
+    "method": "GET",
+    "path": "products/810",
+    "body": "",
+    "status": 200,
+    "fields": [
+      "id",
+      "name",
+      "slug",
+      "type",
+      "sku",
+      "price",
+      "regular_price",
+      "sale_price",
+      "manage_stock",
+      "stock_quantity",
+      "stock_status",
+      "categories",
+      "variations"
+    ],
+    "list": false
+  },
+  {
+    "method": "PUT",
+    "path": "products/810",
+    "body": "{\"stock_quantity\": 3}",
+    "status": 200,
+    "fields": [
+      "id",
+      "name",
+      "slug",
+      "type",
+      "sku",
+      "price",
+      "regular_price",
+      "sale_price",
+      "manage_stock",
+      "stock_quantity",
+      "stock_status",
+      "categories",
+      "variations"
+    ],
+    "list": false
+  },
+  {
+    "method": "GET",
+    "path": "products/811/variations",
+    "body": "",
+    "status": 200,
+    "fields": [
+      "id",
+      "attributes",
+      "sku",
+      "price",
+      "regular_price",
+      "sale_price",
+      "manage_stock",
+      "stock_quantity",
+      "stock_status"
+    ],
+    "list": true
+  },
+  {
+    "method": "PUT",
+    "path": "products/811/variations/812",
+    "body": "{\"regular_price\": \"7\"}",
+    "status": 200,
+    "fields": [
+      "id",
+      "attributes",
+      "sku",
+      "price",
+      "regular_price",
+      "sale_price",
+      "manage_stock",
+      "stock_quantity",
+      "stock_status"
+    ],
+    "list": false
+  }
+]

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="{{.Lang}}" dir="{{.Dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Newsletter subscription · {{.ShopName}}</title>
+{{if .IconURL}}<link rel="icon" href="{{.IconURL}}">{{end}}
+<link rel="stylesheet" href="/__merqa/subscriptions.css">
+<style nonce="{{.Nonce}}">{{.BrandCSS}}</style>
+</head>
+<body>
+<header class="merqa-sb-header">
+  <div class="merqa-sb-header__inner">
+    <a class="merqa-sb-shop" href="{{.HomeURL}}">{{if .Logo}}<img class="merqa-sb-logo" src="{{.Logo.Src}}" width="{{.Logo.Width}}"{{if .Logo.Height}} height="{{.Logo.Height}}"{{end}} alt="{{.ShopName}}">{{else}}{{.ShopName}}{{end}}</a>
+  </div>
+</header>
+<main class="merqa-sb-main">
+  <section class="merqa-sb-card">
+    <div class="merqa-sb-icon" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+    </div>
+    <h1>Newsletter subscription</h1>
+    <p id="status" class="merqa-sb-status" role="status" aria-live="polite">Open the link in your subscription email to continue.</p>
+    <div class="merqa-sb-actions">
+      <button id="action" class="merqa-sb-btn" type="button" hidden></button>
+      <a class="merqa-sb-link" href="{{.HomeURL}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back to store</span></a>
+    </div>
+  </section>
+</main>
+{{if .Policies}}<footer class="merqa-sb-footer"><nav aria-label="Store policies"><ul>{{range .Policies}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul></nav></footer>{{end}}
+<script src="/__merqa/subscriptions.js" defer></script>
+</body>
+</html>

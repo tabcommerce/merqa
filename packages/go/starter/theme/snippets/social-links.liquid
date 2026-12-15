@@ -1,0 +1,24 @@
+{%- comment -%}Each network: the theme's link, else the store's Brand link (Settings › Brand).{%- endcomment -%}
+{%- liquid
+  assign networks = 'instagram,facebook,tiktok,youtube,pinterest,x,linkedin' | split: ','
+  assign names = 'Instagram,Facebook,TikTok,YouTube,Pinterest,X,LinkedIn' | split: ','
+  assign any = false
+  for network in networks
+    assign key = 'social_' | append: network
+    assign url = settings[key] | default: shop.brand.social_links[network]
+    if url != blank
+      assign any = true
+    endif
+  endfor
+-%}
+{%- if any -%}
+  <ul class="social" role="list">
+    {%- for network in networks -%}
+      {%- assign key = 'social_' | append: network -%}
+      {%- assign url = settings[key] | default: shop.brand.social_links[network] -%}
+      {%- if url != blank -%}
+        <li><a href="{{ url | escape }}" rel="noopener" target="_blank">{% render 'icon', name: network, label: names[forloop.index0] %}</a></li>
+      {%- endif -%}
+    {%- endfor -%}
+  </ul>
+{%- endif -%}

@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<policymap>
+  <policy domain="resource" name="width" value="8192"/>
+  <policy domain="resource" name="height" value="8192"/>
+  <policy domain="resource" name="list-length" value="64"/>
+  <policy domain="resource" name="memory" value="256MiB"/>
+  <policy domain="resource" name="map" value="0"/>
+  <policy domain="resource" name="disk" value="0"/>
+  <policy domain="resource" name="thread" value="1"/>
+  <policy domain="resource" name="time" value="7"/>
+  <policy domain="system" name="max-memory-request" value="256MiB"/>
+  <policy domain="system" name="max-profile-size" value="4MiB"/>
+  <policy domain="system" name="max-profile-count" value="16"/>
+  <policy domain="delegate" rights="none" pattern="*"/>
+  <policy domain="filter" rights="none" pattern="*"/>
+  <policy domain="module" rights="none" pattern="*"/>
+  <policy domain="module" rights="read|write" pattern="{JPEG,PNG,WEBP,GIF,HEIC}"/>
+  <policy domain="coder" rights="none" pattern="*"/>
+  <policy domain="coder" rights="read|write" pattern="{JPEG,PNG,WEBP,GIF,AVIF}"/>
+  <policy domain="path" rights="none" pattern="*"/>
+  <policy domain="path" rights="read" pattern="{{SOURCE}}"/>
+  <policy domain="path" rights="write" pattern="-"/>
+</policymap>

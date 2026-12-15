@@ -1,0 +1,17 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: ../../../../../db/schema.sql
+    queries: queries.sql
+    gen:
+      go:
+        package: catalogstock
+        out: "."
+        omit_unused_structs: true
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: pg_catalog.timestamptz
+            go_type: time.Time

@@ -1,0 +1,54 @@
+{%- comment -%} Addresses, shipping and payment. Staff emails set staff to add the customer's contact details and note. {%- endcomment -%}
+<tr>
+  <td style="padding:36px 0;border-bottom:1px solid #e4e4e7;">
+    <h2 style="margin:0 0 20px;font-size:15px;font-weight:600;color:#18181b;">
+      {%- if staff %}[[customer_info.customer]]{% else %}[[customer_info.customer_information]]{% endif -%}
+    </h2>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:22px;color:#52525b;">
+      {% if staff %}
+        <tr>
+          <td class="half" width="50%" style="padding:0 16px 24px 0;vertical-align:top;">
+            <div style="margin:0 0 4px;font-size:13px;font-weight:600;color:#18181b;">[[customer_info.contact]]</div>
+            {{ customer.name | escape }}<br>
+            {% if customer.email != blank %}<a href="mailto:{{ customer.email | escape }}" style="color:#52525b;">{{ customer.email | escape }}</a><br>{% endif %}
+            {{ customer.phone | escape }}
+          </td>
+          <td class="half" width="50%" style="padding:0 0 24px;vertical-align:top;">
+            {% if order.customer_note != blank %}
+              <div style="margin:0 0 4px;font-size:13px;font-weight:600;color:#18181b;">[[customer_info.note_from_customer]]</div>
+              {{ order.customer_note | escape | newline_to_br }}
+            {% endif %}
+          </td>
+        </tr>
+      {% endif %}
+      <tr>
+        <td class="half" width="50%" style="padding:0 16px 24px 0;vertical-align:top;">
+          {% if order.shipping_address != blank %}
+            <div style="margin:0 0 4px;font-size:13px;font-weight:600;color:#18181b;">{% if order.pickup_point != blank %}[[customer_info.pickup_point]]{% else %}[[customer_info.shipping_address]]{% endif %}</div>
+            {{ order.shipping_address | escape | newline_to_br }}
+          {% endif %}
+        </td>
+        <td class="half" width="50%" style="padding:0 0 24px;vertical-align:top;">
+          {% if order.billing_address != blank %}
+            <div style="margin:0 0 4px;font-size:13px;font-weight:600;color:#18181b;">[[customer_info.billing_address]]</div>
+            {{ order.billing_address | escape | newline_to_br }}
+          {% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td class="half" width="50%" style="padding:0 16px 0 0;vertical-align:top;">
+          {% if order.shipping_method != blank %}
+            <div style="margin:0 0 4px;font-size:13px;font-weight:600;color:#18181b;">[[customer_info.shipping_method]]</div>
+            {{ order.shipping_method | escape }}
+          {% endif %}
+        </td>
+        <td class="half" width="50%" style="padding:0;vertical-align:top;">
+          {% if order.payment_method != blank %}
+            <div style="margin:0 0 4px;font-size:13px;font-weight:600;color:#18181b;">[[customer_info.payment_method]]</div>
+            {{ order.payment_method | escape }}
+          {% endif %}
+        </td>
+      </tr>
+    </table>
+  </td>
+</tr>

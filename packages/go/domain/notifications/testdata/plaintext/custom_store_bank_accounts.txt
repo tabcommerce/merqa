@@ -1,0 +1,63 @@
+Köln Kaffee  Order #10483
+
+Your order is on hold
+=====================
+
+Hi Jürgen, we've received your order. We'll start preparing it as soon as your
+payment is confirmed.
+
+View your order: https://kaffee.example/mein-konto/bestellungen/10483
+
+How to pay
+----------
+
+Use your order number as the payment reference.
+Your order ships once the money arrives.
+
+Account name
+Köln Kaffee GmbH
+Bank
+Sparkasse KölnBonn
+IBAN
+DE89 3704 0044 0532 0130 00
+BIC
+COLSDE33
+
+Order summary
+-------------
+
+Siebträgermaschine Classic × 1  219,90 €
+Edelstahl
+
+Espresso Röstung „Ehrenfeld“ × 1  20,00 €
+500 g · ganze Bohne
+
+Subtotal  239,90 €
+Shipping  10,00 €
+Taxes     39,90 €
+Total     EUR 249,90 €
+
+Customer information
+--------------------
+
+Shipping address
+Jürgen Groß
+Venloer Straße 210
+50823 Köln
+Deutschland
+
+Billing address
+Jürgen Groß
+Venloer Straße 210
+50823 Köln
+Deutschland
+
+Shipping method
+DHL Paket
+
+Payment method
+Banküberweisung
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Köln Kaffee (https://kaffee.example)

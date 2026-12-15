@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="{{.Lang}}" dir="{{.Dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Review your purchase · {{.ShopName}}</title>
+{{if .IconURL}}<link rel="icon" href="{{.IconURL}}">{{end}}
+<link rel="stylesheet" href="/__merqa/reviews.css">
+<style nonce="{{.Nonce}}">{{.BrandCSS}}</style>
+</head>
+<body>
+<header class="merqa-rv-header">
+  <div class="merqa-rv-header__inner">
+    <a class="merqa-rv-shop" href="{{.HomeURL}}">{{if .Logo}}<img class="merqa-rv-logo" src="{{.Logo.Src}}" width="{{.Logo.Width}}"{{if .Logo.Height}} height="{{.Logo.Height}}"{{end}} alt="{{.ShopName}}">{{else}}{{.ShopName}}{{end}}</a>
+    <a class="merqa-rv-back" href="{{.HomeURL}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back to store</span></a>
+  </div>
+</header>
+<main class="merqa-rv-main">
+  <div class="merqa-rv-head">
+    <p class="merqa-rv-eyebrow">Verified purchase review</p>
+    <h1>Review your purchase</h1>
+    <p class="merqa-rv-lead">Help the next customer choose with confidence.</p>
+  </div>
+  <p id="notice" class="merqa-rv-notice" role="status" aria-live="polite">Loading your purchases…</p>
+  <section id="unsubscribe" class="merqa-rv-card" hidden>
+    <button type="button" class="merqa-rv-btn">Unsubscribe</button>
+  </section>
+  <section id="identity" class="merqa-rv-card" hidden>
+    <h2>Find your purchase</h2>
+    <p class="merqa-rv-sub"><a href="{{.HomeURL}}account/login">Sign in to your account</a>, or request a private review link by email.</p>
+    <form id="link-form" class="merqa-rv-form">
+      <div class="merqa-rv-grid">
+        <label class="merqa-rv-field"><span>Order number</span><input name="order" type="text" required maxlength="64" autocomplete="off" placeholder="e.g. 1042"></label>
+        <label class="merqa-rv-field"><span>Email used at checkout</span><input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></label>
+      </div>
+      <button type="submit" class="merqa-rv-btn">Send review link</button>
+    </form>
+  </section>
+  <section id="compose" class="merqa-rv-card" hidden>
+    <label class="merqa-rv-field"><span>Purchased product</span><select id="product"></select></label>
+    <form id="review-form" class="merqa-rv-form">
+      <fieldset class="merqa-rv-fieldset">
+        <legend>Your rating</legend>
+        <div class="rating">
+          <label class="star" aria-label="5 stars"><input type="radio" name="rating" value="5"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></label>
+          <label class="star" aria-label="4 stars"><input type="radio" name="rating" value="4"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></label>
+          <label class="star" aria-label="3 stars"><input type="radio" name="rating" value="3"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></label>
+          <label class="star" aria-label="2 stars"><input type="radio" name="rating" value="2"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></label>
+          <label class="star" aria-label="1 star"><input type="radio" name="rating" value="1" required><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></label>
+        </div>
+      </fieldset>
+      <label class="merqa-rv-field"><span>Your review</span><textarea name="text" rows="5" maxlength="5000" required placeholder="What did you like? What would you tell someone considering this product?"></textarea></label>
+      <div class="merqa-rv-upload">
+        <label class="merqa-rv-upload__label" for="files">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+          <span>Add photos or a video</span>
+        </label>
+        <input id="files" class="merqa-rv-file-input" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm">
+        <p class="hint">Up to 5 photos (5 MB each) and 1 video (20 MB, 60 seconds). MP4 H.264 or WebM VP8/VP9.</p>
+      </div>
+      <ul id="media"></ul>
+      <p class="hint">Photos and videos appear publicly after review. Editing a published review sends it back for approval.</p>
+      <button id="save" type="submit" class="merqa-rv-btn">Submit review</button>
+    </form>
+  </section>
+</main>
+{{if .Policies}}<footer class="merqa-rv-footer"><nav aria-label="Store policies"><ul>{{range .Policies}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul></nav></footer>{{end}}
+<script type="module" src="/__merqa/reviews.js"></script>
+</body>
+</html>

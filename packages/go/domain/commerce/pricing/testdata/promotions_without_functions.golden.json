@@ -1,0 +1,1234 @@
+[
+  {
+    "name": "no rules",
+    "applied": [],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3656149977,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 292491998
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 49358025
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 913580247,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 73086420
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 12333333
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 9144947417,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 731595793
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 123456790
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3656,
+        914,
+        9145
+      ],
+      "RateTax": {
+        "1": 1097,
+        "2": 184
+      },
+      "Tax": 1281,
+      "Total": 14996,
+      "DiscountNetMicros": 0,
+      "DiscountTaxMicros": 0,
+      "MerchandiseNet": 13715
+    }
+  },
+  {
+    "name": "order percent 12.5",
+    "applied": [
+      {
+        "id": 1,
+        "class": "order",
+        "line_minor": [
+          500,
+          125,
+          1249
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 1874
+      }
+    ],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3198902606,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 255912209
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 43185185
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 799268405,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 63941472
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 10790123
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 8002743484,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 640219479
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 108037037
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3199,
+        799,
+        8003
+      ],
+      "RateTax": {
+        "1": 960,
+        "2": 162
+      },
+      "Tax": 1122,
+      "Total": 13123,
+      "DiscountNetMicros": 1713763145,
+      "DiscountTaxMicros": 160236855,
+      "MerchandiseNet": 12001
+    },
+    "native_net": {
+      "1": 1714
+    }
+  },
+  {
+    "name": "collection percent with a fixed cart amount",
+    "applied": [
+      {
+        "id": 1,
+        "class": "product",
+        "line_minor": [
+          399,
+          0,
+          0
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 399
+      },
+      {
+        "id": 2,
+        "class": "order",
+        "line_minor": [
+          123,
+          34,
+          343
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 500
+      }
+    ],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3178783722,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 254302698
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 42913580
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 882487426,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 70598994
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 11913580
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 8831275720,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 706502058
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 119222222
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3179,
+        882,
+        8831
+      ],
+      "RateTax": {
+        "1": 1032,
+        "2": 174
+      },
+      "Tax": 1206,
+      "Total": 14098,
+      "DiscountNetMicros": 822130772,
+      "DiscountTaxMicros": 76869228,
+      "MerchandiseNet": 12892
+    },
+    "native_net": {
+      "1": 365,
+      "2": 457
+    }
+  },
+  {
+    "name": "best product discount per line",
+    "applied": [
+      {
+        "id": 2,
+        "class": "product",
+        "line_minor": [
+          1332,
+          0,
+          0
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 1332
+      },
+      {
+        "id": 1,
+        "class": "product",
+        "line_minor": [
+          0,
+          450,
+          0
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 450
+      }
+    ],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 2438042981,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 195043439
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 32913580
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 502057613,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 40164609
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 6777778
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 9144947417,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 731595793
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 123456790
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        2438,
+        502,
+        9145
+      ],
+      "RateTax": {
+        "1": 967,
+        "2": 163
+      },
+      "Tax": 1130,
+      "Total": 13215,
+      "DiscountNetMicros": 1629629629,
+      "DiscountTaxMicros": 152370371,
+      "MerchandiseNet": 12085
+    },
+    "native_net": {
+      "1": 412,
+      "2": 1218
+    }
+  },
+  {
+    "name": "subtotal tiers below the last step",
+    "applied": [
+      {
+        "id": 4,
+        "class": "order",
+        "line_minor": [
+          240,
+          60,
+          600
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 900
+      }
+    ],
+    "progress": [
+      {
+        "title": "Rule",
+        "kind": "tier",
+        "basis": "subtotal",
+        "remaining": 5003,
+        "benefit_minor": 2100
+      }
+    ],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3436671239,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 274933699
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 46395062
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 858710562,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 68696845
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 11592593
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 8596250571,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 687700046
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 116049383
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3437,
+        859,
+        8596
+      ],
+      "RateTax": {
+        "1": 1032,
+        "2": 174
+      },
+      "Tax": 1206,
+      "Total": 14098,
+      "DiscountNetMicros": 823045267,
+      "DiscountTaxMicros": 76954733,
+      "MerchandiseNet": 12892
+    },
+    "native_net": {
+      "4": 823
+    }
+  },
+  {
+    "name": "repeat per quantity",
+    "applied": [
+      {
+        "id": 5,
+        "class": "order",
+        "line_minor": [
+          89,
+          22,
+          222
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 333
+      }
+    ],
+    "progress": [
+      {
+        "title": "Rule",
+        "kind": "repeat",
+        "basis": "quantity",
+        "remaining": 2,
+        "benefit_minor": 444
+      }
+    ],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3574759945,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 285980796
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 48259259
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 893461363,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 71476909
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 12061728
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 8941929584,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 715354367
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 120716049
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3575,
+        893,
+        8942
+      ],
+      "RateTax": {
+        "1": 1072,
+        "2": 181
+      },
+      "Tax": 1253,
+      "Total": 14663,
+      "DiscountNetMicros": 304526748,
+      "DiscountTaxMicros": 28473252,
+      "MerchandiseNet": 13410
+    },
+    "native_net": {
+      "5": 305
+    }
+  },
+  {
+    "name": "buy two get one half off",
+    "applied": [
+      {
+        "id": 6,
+        "class": "product",
+        "line_minor": [
+          0,
+          333,
+          0
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 333
+      }
+    ],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3656149977,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 292491998
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 49358025
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 609053498,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 48724280
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 8222222
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 9144947417,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 731595793
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 123456790
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3656,
+        609,
+        9145
+      ],
+      "RateTax": {
+        "1": 1073,
+        "2": 180
+      },
+      "Tax": 1253,
+      "Total": 14663,
+      "DiscountNetMicros": 304526749,
+      "DiscountTaxMicros": 28473251,
+      "MerchandiseNet": 13410
+    },
+    "native_net": {
+      "6": 305
+    }
+  },
+  {
+    "name": "free gift in stock",
+    "applied": [
+      {
+        "id": 7,
+        "class": "product",
+        "line_minor": [
+          0,
+          0,
+          0
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 77,
+        "gift_quantity": 2,
+        "gift_minor": 900,
+        "benefit_minor": 900
+      }
+    ],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3656149977,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 292491998
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 49358025
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 913580247,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 73086420
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 12333333
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 9144947417,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 731595793
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 123456790
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3656,
+        914,
+        9145
+      ],
+      "RateTax": {
+        "1": 1097,
+        "2": 184
+      },
+      "Tax": 1281,
+      "Total": 14996,
+      "DiscountNetMicros": 0,
+      "DiscountTaxMicros": 0,
+      "MerchandiseNet": 13715
+    },
+    "native_net": {
+      "7": 0
+    }
+  },
+  {
+    "name": "free shipping with an order percent",
+    "applied": [
+      {
+        "id": 9,
+        "class": "order",
+        "line_minor": [
+          200,
+          50,
+          499
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 749
+      },
+      {
+        "id": 8,
+        "class": "shipping",
+        "line_minor": [
+          0,
+          0,
+          0
+        ],
+        "order_minor": 0,
+        "shipping_minor": 795,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 795
+      }
+    ],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3473251029,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 277860082
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 46888889
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 867855510,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 69428441
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 11716049
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 8688614541,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 695089163
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 117296296
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3473,
+        868,
+        8689
+      ],
+      "RateTax": {
+        "1": 1042,
+        "2": 176
+      },
+      "Tax": 1218,
+      "Total": 14248,
+      "DiscountNetMicros": 684956561,
+      "DiscountTaxMicros": 64043439,
+      "MerchandiseNet": 13030
+    },
+    "native_net": {
+      "8": 0,
+      "9": 685
+    }
+  },
+  {
+    "name": "entered code before an exclusive automatic",
+    "applied": [
+      {
+        "id": 11,
+        "class": "order",
+        "line_minor": [
+          329,
+          82,
+          823
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 1234
+      }
+    ],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3355281207,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 268422497
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 45296296
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 838591678,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 67087334
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 11320988
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 8392318244,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 671385460
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 113296296
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3355,
+        839,
+        8392
+      ],
+      "RateTax": {
+        "1": 1006,
+        "2": 169
+      },
+      "Tax": 1175,
+      "Total": 13761,
+      "DiscountNetMicros": 1128486510,
+      "DiscountTaxMicros": 105513490,
+      "MerchandiseNet": 12586
+    },
+    "native_net": {
+      "11": 1128
+    }
+  },
+  {
+    "name": "sequential percents",
+    "applied": [
+      {
+        "id": 12,
+        "class": "product",
+        "line_minor": [
+          999,
+          0,
+          0
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 999
+      },
+      {
+        "id": 13,
+        "class": "order",
+        "line_minor": [
+          300,
+          100,
+          999
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 1399
+      }
+    ],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 2468221307,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 197457705
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 33320988
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 822130773,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 65770462
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 11098765
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 8231367169,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 658509374
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 111123457
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        2468,
+        822,
+        8231
+      ],
+      "RateTax": {
+        "1": 922,
+        "2": 155
+      },
+      "Tax": 1077,
+      "Total": 12598,
+      "DiscountNetMicros": 2192958390,
+      "DiscountTaxMicros": 205041610,
+      "MerchandiseNet": 11521
+    },
+    "native_net": {
+      "12": 914,
+      "13": 1279
+    }
+  },
+  {
+    "name": "sale items excluded",
+    "applied": [
+      {
+        "id": 14,
+        "class": "product",
+        "line_minor": [
+          600,
+          0,
+          1499
+        ],
+        "order_minor": 0,
+        "shipping_minor": 0,
+        "gift_product": 0,
+        "gift_quantity": 0,
+        "gift_minor": 0,
+        "benefit_minor": 2099
+      }
+    ],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3107453132,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 248596251
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 41950617
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 913580247,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 73086420
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 12333333
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 7774119799,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 621929584
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 104950617
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3107,
+        914,
+        7774
+      ],
+      "RateTax": {
+        "1": 944,
+        "2": 159
+      },
+      "Tax": 1103,
+      "Total": 12898,
+      "DiscountNetMicros": 1919524463,
+      "DiscountTaxMicros": 179475537,
+      "MerchandiseNet": 11795
+    },
+    "native_net": {
+      "14": 1920
+    }
+  },
+  {
+    "name": "other market",
+    "applied": [],
+    "progress": [],
+    "declined_gifts": [],
+    "native": {
+      "Lines": [
+        {
+          "Subtotal": 3656149977,
+          "Total": 3656149977,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 292491998,
+              "Total": 292491998
+            },
+            {
+              "ID": 2,
+              "Subtotal": 49358025,
+              "Total": 49358025
+            }
+          ]
+        },
+        {
+          "Subtotal": 913580247,
+          "Total": 913580247,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 73086420,
+              "Total": 73086420
+            },
+            {
+              "ID": 2,
+              "Subtotal": 12333333,
+              "Total": 12333333
+            }
+          ]
+        },
+        {
+          "Subtotal": 9144947417,
+          "Total": 9144947417,
+          "Rates": [
+            {
+              "ID": 1,
+              "Subtotal": 731595793,
+              "Total": 731595793
+            },
+            {
+              "ID": 2,
+              "Subtotal": 123456790,
+              "Total": 123456790
+            }
+          ]
+        }
+      ],
+      "LineNet": [
+        3656,
+        914,
+        9145
+      ],
+      "RateTax": {
+        "1": 1097,
+        "2": 184
+      },
+      "Tax": 1281,
+      "Total": 14996,
+      "DiscountNetMicros": 0,
+      "DiscountTaxMicros": 0,
+      "MerchandiseNet": 13715
+    }
+  },
+  {
+    "name": "unknown membership refuses the quote",
+    "error": "promotion inputs unavailable",
+    "applied": [],
+    "progress": [],
+    "declined_gifts": []
+  }
+]

@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { gzipSync } from 'node:zlib'
+
+import { OUT, bundle, differences, listFiles } from './build.mjs'
+
+// The gate, not a goal. React 19 is most of account.js. Measured 2026-12-13 with the
+// pages' own kit (@project-w/storefront-ui): 129.8 KiB and 16.1 KiB gzip.
+const BUDGET = { 'account.js': 140 * 1024, 'account.css': 18 * 1024 }
+
+test('bundle is fresh and within budget', async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'merqa-account-test-'))
+  try {
+    await bundle(temp)
+    assert.deepEqual(differences(OUT, temp), [])
+    assert.deepEqual(listFiles(temp), ['account.css', 'account.js'], 'two files, no extra assets (fonts come from the theme stack)')
+    for (const [file, limit] of Object.entries(BUDGET)) {
+      const size = gzipSync(readFileSync(join(temp, file))).length
+      assert.ok(size <= limit, `${file} is ${(size / 1024).toFixed(1)}K gzip, over ${limit / 1024}K`)
+    }
+  } finally {
+    rmSync(temp, { recursive: true, force: true })
+  }
+})
+
+// In an editor preview the account center talks to the editor only through the editor bridge's
+// port (protocol 3); it never reads or posts editor messages on the window, which any script could forge.
+test('bundle carries no window messaging with the editor', () => {
+  const source = readFileSync(join(OUT, 'account.js'), 'utf8')
+  for (const banned of ['merqa-editor', 'merqa-preview', 'parent.postMessage']) assert.ok(!source.includes(banned), `account.js contains ${banned}`)
+})

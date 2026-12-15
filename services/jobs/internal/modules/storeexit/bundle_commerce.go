@@ -1,0 +1,164 @@
+package storeexit
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"time"
+
+	"github.com/google/uuid"
+	"tabcommerce.io/jobs/internal/persistence/postgres/exitrestore"
+	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
+)
+
+type commerceRow struct {
+	Section string          `json:"section"`
+	RowKey  json.RawMessage `json:"row_key"`
+	Fact    json.RawMessage `json:"fact"`
+}
+
+func writeCommerceSections(w io.Writer, sections []string, fetch func(string, json.RawMessage) ([]commerceRow, error)) (int64, error) {
+	var after json.RawMessage
+	return writeRows(w, func() ([]commerceRow, error) {
+		for len(sections) > 0 {
+			page, err := fetch(sections[0], after)
+			if err != nil {
+				return nil, err
+			}
+			if len(page) > 0 {
+				after = page[len(page)-1].RowKey
+				return page, nil
+			}
+			sections = sections[1:]
+			after = nil
+		}
+		return nil, nil
+	})
+}
+func restoreCommerceRows(r io.Reader, n int64, insert func([]byte) (int64, error)) error {
+	return restoreRows(r, n, func(row commerceRow) bool { return row.Section != "" }, func(batch []byte, count int) error {
+		wrote, err := insert(batch)
+		if err == nil && wrote != int64(count) {
+			return ErrInvalidBundle
+		}
+		return err
+	})
+}
+
+func writeInventory(ctx context.Context, q *sqlc.Queries, store uuid.UUID, _ time.Time, w io.Writer) (int64, error) {
+	return writeCommerceSections(w, []string{"stock_locations", "stock_owners", "stock_balances", "stock_commands"}, func(section string, after json.RawMessage) ([]commerceRow, error) {
+		rows, err := q.ExitInventoryPage(ctx, sqlc.ExitInventoryPageParams{Section: section, AfterKey: after})
+		page := make([]commerceRow, len(rows))
+		for i, r := range rows {
+			page[i] = commerceRow{section, r.RowKey, r.Fact}
+		}
+		return page, err
+	})
+}
+
+func restoreInventory(ctx context.Context, q *exitrestore.Queries, store uuid.UUID, _ time.Time, r io.Reader, n int64) error {
+	return restoreCommerceRows(r, n, func(entries []byte) (int64, error) {
+		return q.RestoreExitInventory(ctx, entries)
+	})
+}
+
+func writeCatalogs(ctx context.Context, q *sqlc.Queries, store uuid.UUID, _ time.Time, w io.Writer) (int64, error) {
+	return writeCommerceSections(w, []string{"catalog_settings", "catalog_prices", "collection_publications"}, func(section string, after json.RawMessage) ([]commerceRow, error) {
+		rows, err := q.ExitCatalogsPage(ctx, sqlc.ExitCatalogsPageParams{Section: section, AfterKey: after})
+		page := make([]commerceRow, len(rows))
+		for i, r := range rows {
+			page[i] = commerceRow{section, r.RowKey, r.Fact}
+		}
+		return page, err
+	})
+}
+
+func restoreCatalogs(ctx context.Context, q *exitrestore.Queries, store uuid.UUID, _ time.Time, r io.Reader, n int64) error {
+	return restoreCommerceRows(r, n, func(entries []byte) (int64, error) {
+		return q.RestoreExitCatalogs(ctx, entries)
+	})
+}
+
+func writePriceHistory(ctx context.Context, q *sqlc.Queries, store uuid.UUID, _ time.Time, w io.Writer) (int64, error) {
+	return writeCommerceSections(w, []string{"price_intervals"}, func(section string, after json.RawMessage) ([]commerceRow, error) {
+		rows, err := q.ExitPriceHistoryPage(ctx, sqlc.ExitPriceHistoryPageParams{Section: section, AfterKey: after})
+		page := make([]commerceRow, len(rows))
+		for i, r := range rows {
+			page[i] = commerceRow{section, r.RowKey, r.Fact}
+		}
+		return page, err
+	})
+}
+
+func restorePriceHistory(ctx context.Context, q *exitrestore.Queries, store uuid.UUID, _ time.Time, r io.Reader, n int64) error {
+	return restoreCommerceRows(r, n, func(entries []byte) (int64, error) {
+		return q.RestoreExitPriceHistory(ctx, entries)
+	})
+}
+
+func writePayments(ctx context.Context, q *sqlc.Queries, store uuid.UUID, _ time.Time, w io.Writer) (int64, error) {
+	return writeCommerceSections(w, []string{"connections", "captures", "refunds", "checkout_attempts", "checkout_commands", "cart_commits"}, func(section string, after json.RawMessage) ([]commerceRow, error) {
+		rows, err := q.ExitPaymentsPage(ctx, sqlc.ExitPaymentsPageParams{Section: section, AfterKey: after})
+		page := make([]commerceRow, len(rows))
+		for i, r := range rows {
+			page[i] = commerceRow{section, r.RowKey, r.Fact}
+		}
+		return page, err
+	})
+}
+
+func restorePayments(ctx context.Context, q *exitrestore.Queries, store uuid.UUID, _ time.Time, r io.Reader, n int64) error {
+	return restoreCommerceRows(r, n, func(entries []byte) (int64, error) {
+		return q.RestoreExitPayments(ctx, entries)
+	})
+}
+
+func writeNativeCommerce(ctx context.Context, q *sqlc.Queries, store uuid.UUID, _ time.Time, w io.Writer) (int64, error) {
+	return writeCommerceSections(w, []string{
+		"store_settings",
+		"tax_rates",
+		"products",
+		"product_options",
+		"product_option_values",
+		"product_variants",
+		"variant_option_values",
+		"product_brands",
+		"product_brand_links",
+		"product_tags",
+		"product_tag_links",
+		"collections",
+		"collection_products",
+		"content_entries",
+		"menus",
+		"media_files",
+		"customers",
+		"customer_addresses",
+		"stock_movements",
+		"stock_documents",
+		"stock_document_lines",
+		"orders",
+		"order_lines",
+		"order_shipping_lines",
+		"order_discounts",
+		"order_fulfillment_plans",
+		"order_fulfillments",
+		"order_returns",
+		"order_refunds",
+		"order_notes",
+		"withdrawal_receipts",
+		"order_return_lines",
+	}, func(section string, after json.RawMessage) ([]commerceRow, error) {
+		rows, err := q.ExitNativeCommercePage(ctx, sqlc.ExitNativeCommercePageParams{Section: section, AfterKey: after})
+		page := make([]commerceRow, len(rows))
+		for i, r := range rows {
+			page[i] = commerceRow{section, r.RowKey, r.Fact}
+		}
+		return page, err
+	})
+}
+
+func restoreNativeCommerce(ctx context.Context, q *exitrestore.Queries, store uuid.UUID, _ time.Time, r io.Reader, n int64) error {
+	return restoreCommerceRows(r, n, func(entries []byte) (int64, error) {
+		return q.RestoreExitNativeCommerce(ctx, entries)
+	})
+}

@@ -1,0 +1,59 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    <merqa-look class="look" data-image="{% if section.settings.media_position == 'right' %}end{% else %}start{% endif %}">
+      <div class="look-media media media-rounded" style="--ratio: {{ section.settings.ratio | escape }}" data-reveal-item>
+        {%- if section.settings.image -%}
+          {{ section.settings.image | image_url: width: 2000 | image_tag: sizes: '(min-width: 1024px) 55vw, 100vw', widths: '600, 900, 1200, 1600, 2000', loading: 'lazy' }}
+        {%- else -%}
+          <div class="placeholder">{{ 'lifestyle-1' | placeholder_svg_tag }}</div>
+        {%- endif -%}
+        {%- for block in section.blocks -%}
+          <button type="button" class="hotspot-dot look-dot" style="--x: {{ block.settings.x | escape }}%; --y: {{ block.settings.y | escape }}%" data-look-item="{{ block.id }}" aria-label="{{ block.settings.product.title | default: forloop.index | escape }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}"><span aria-hidden="true">{{ forloop.index }}</span></button>
+        {%- endfor -%}
+      </div>
+      <ul class="look-products" role="list" data-reveal-item>
+        {%- content_for 'blocks' -%}
+      </ul>
+    </merqa-look>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.product_hotspots",
+  "class": "section-product-hotspots",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "image_picker", "id": "image", "label": "t:labels.image" },
+    { "type": "select", "id": "ratio", "label": "t:labels.image_shape", "default": "1/1", "options": [{ "value": "4/5", "label": "t:options.portrait" }, { "value": "1/1", "label": "t:options.square" }, { "value": "4/3", "label": "t:options.classic" }] },
+    { "type": "select", "id": "media_position", "label": "t:labels.image_position", "default": "left", "options": [{ "value": "left", "label": "t:options.left" }, { "value": "right", "label": "t:options.right" }] },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "_look-item" }],
+  "max_blocks": 6,
+  "presets": [
+    {
+      "name": "t:names.product_hotspots",
+      "category": "t:categories.products",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Shop the look" } } },
+          "block_order": ["header_heading"]
+        },
+        "a": { "type": "_look-item", "settings": { "x": 38, "y": 30 } },
+        "b": { "type": "_look-item", "settings": { "x": 60, "y": 62 } }
+      },
+      "block_order": ["a", "b"]
+    }
+  ]
+}
+{% endschema %}

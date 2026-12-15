@@ -1,0 +1,19 @@
+{%- liquid
+  assign item = closest.product
+  assign current_variant = item.selected_or_first_available_variant
+-%}
+<div class="merqa-block text-xl" {{ block.editor_attributes }} data-product-price data-variant-region="price">
+  {%- if item -%}
+    {% render 'price', product: item, variant: current_variant %}
+  {%- else -%}
+    <span class="price"><span class="price-current">{{ 1900 | money }}</span></span>
+  {%- endif -%}
+</div>
+{% schema %}
+{
+  "name": "t:names.price",
+  "tag": null,
+  "settings": [],
+  "presets": [{ "name": "t:names.price" }]
+}
+{% endschema %}

@@ -1,0 +1,11 @@
+{%- comment -%}
+  One menu link. WordPress menus use "#" (or no address) for an item that only
+  groups others; it renders as text, never as a link to the top of the page.
+  Pass link and class; optional content (HTML, default the escaped title).
+{%- endcomment -%}
+{%- capture inner -%}{%- if content != blank -%}{{ content }}{%- else -%}{{ link.title | escape }}{%- endif -%}{%- endcapture -%}
+{%- if link.url == '#' or link.url == blank -%}
+  <span{% if class != blank %} class="{{ class }}"{% endif %}>{{ inner }}</span>
+{%- else -%}
+  <a{% if class != blank %} class="{{ class }}"{% endif %} href="{{ link.url | escape }}"{% if link.active %} aria-current="page"{% endif %}>{{ inner }}</a>
+{%- endif -%}

@@ -1,0 +1,37 @@
+{
+  "type": "overlay",
+  "name": "t:names.overlays",
+  "sections": {
+    "cart-drawer": {
+      "type": "cart-drawer",
+      "settings": {}
+    },
+    "newsletter-popup": {
+      "type": "newsletter-popup",
+      "disabled": true,
+      "settings": {},
+      "blocks": {
+        "eyebrow": { "type": "heading", "settings": { "heading": "t:sections.defaults.popup.eyebrow", "size": "eyebrow", "tag": "p" } },
+        "heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.popup.heading", "size": "h2", "tag": "h2" } },
+        "text": { "type": "text", "settings": { "text": "t:sections.defaults.popup.text_html", "muted": true } },
+        "form": { "type": "email-signup" }
+      },
+      "block_order": ["eyebrow", "heading", "text", "form"]
+    },
+    "privacy-banner": {
+      "type": "privacy-banner",
+      "disabled": true,
+      "settings": {},
+      "blocks": {
+        "heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.privacy.heading", "size": "h4", "tag": "p" } },
+        "text": { "type": "text", "settings": { "text": "t:sections.defaults.privacy.text_html", "size": "small", "muted": true } }
+      },
+      "block_order": ["heading", "text"]
+    }
+  },
+  "order": [
+    "cart-drawer",
+    "newsletter-popup",
+    "privacy-banner"
+  ]
+}

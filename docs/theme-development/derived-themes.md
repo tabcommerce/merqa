@@ -1,0 +1,9 @@
+# Following a Base release
+
+In the derivative, `docs/theme-development/base-version.md` contains exactly the Base release number (for example `2.12.1`) on one line. Contract v1 includes Markdown there as non-rendered development files. `theme_info.theme_version` remains the derivative's own release. Do not infer ancestry from that field or a repository README.
+
+Run `node scripts/dev/theme-drift.mjs packages/go/starter/theme /path/to/theme` in this repository. Use a local Base checkout with its adjacent `releases.json`. The JSON report counts intervening **published releases** in registry order, not semver increments. A missing or unknown declaration yields `releasesBehind: null`; declaration age alone is advisory. Exit 0 means no protected content drift, 1 means drift, 2 means invalid inputs or a stale Base manifest. The script does not install, change, or run a theme.
+
+The [manifest](../../packages/go/starter/theme/docs/theme-development/sync.md) names byte-identical files and protocol fragments, required per-file contract tokens and the locale rule; everything else is free. Preserve the protocol fragments when restyling the cart. Text checks do not establish that tokens are on reachable code paths, translations are correct, or that a banner works: check and walk the derivative before updating its declaration.
+
+When releasing Base, review changed and new paths for classification. Update tokens/regions for changed contracts, then set the protected fingerprint printed by the checker (`node scripts/dev/theme-drift.mjs packages/go/starter/theme packages/go/starter/theme`). It covers full Base bytes, even in contract files, including locale catalogs. Set the manifest version before calculating the normal starter release digest. `node --test scripts/dev/theme-drift.test.mjs` checks the real manifest offline as part of `pnpm verify`.

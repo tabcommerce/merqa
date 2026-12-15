@@ -1,0 +1,30 @@
+{%- assign card_product = closest.product -%}
+<article class="merqa-block pcard" {{ block.editor_attributes }}{% if block.settings.padding > 0 %} style="padding: {{ block.settings.padding | escape }}px"{% endif %}>
+  {%- if block.blocks.size > 0 -%}
+    {%- content_for 'blocks' -%}
+  {%- else -%}
+    {%- render 'product-card', product: card_product -%}
+  {%- endif -%}
+</article>
+{% schema %}
+{
+  "name": "t:names.product_card",
+  "tag": null,
+  "blocks": [
+    { "type": "_product-card-media" },
+    { "type": "_product-card-badges" },
+    { "type": "_product-card-vendor" },
+    { "type": "_product-card-title" },
+    { "type": "_product-card-price" },
+    { "type": "_product-card-rating" },
+    { "type": "_product-card-swatches" },
+    { "type": "_product-card-quick-add" },
+    { "type": "text" },
+    { "type": "spacer" },
+    { "type": "@app" }
+  ],
+  "settings": [
+    { "type": "range", "id": "padding", "label": "t:labels.inner_padding", "min": 0, "max": 24, "step": 4, "unit": "px", "default": 0 }
+  ]
+}
+{% endschema %}

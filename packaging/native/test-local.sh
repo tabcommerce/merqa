@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+sh "$1"
+cd merqa
+port=$(python3 -c 'import json;print(json.load(open("settings.json"))["port"])')
+./merqa status
+curl -fsS http://localhost:$port/readyz
+curl -fsS http://127.0.0.1:$port/sign-up >/dev/null
+./merqa stop
+test ! -e postgres-data/postmaster.pid
+mv data/run data/run.before-restart
+./merqa start
+test -S data/run/memory.sock
+./merqa backup backup
+./merqa restore backup
+./merqa status
+mkdir -m700 corrupt
+cp backup/keys.json corrupt/
+head -c 100000 backup/store.zip >corrupt/store.zip
+if ./merqa restore corrupt; then exit 1; fi
+./merqa status
+test -z "$(find data -maxdepth 1 -name 'tmp*')"
+
+# Connections left by a trial stopped moments ago do not hold its ports.
+./merqa stop
+cd ..
+merqa/merqa uninstall --purge
+sh "$1"
+merqa/merqa status
+merqa/merqa uninstall --purge
+
+# A program that really holds a port is reported by number.
+python3 -c '
+import socket, subprocess, sys
+with socket.create_server(("127.0.0.1", 8094)):
+    r = subprocess.run(["sh", sys.argv[1]], capture_output=True, text=True)
+sys.exit(r.returncode == 0 or "Port 8094" not in r.stderr)
+' "$1"
+test ! -e merqa

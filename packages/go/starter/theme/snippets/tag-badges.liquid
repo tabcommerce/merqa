@@ -1,0 +1,11 @@
+{%- comment -%}
+  Merchant badges from product tags written "badge:Text" (for example
+  "badge:New" shows "New"). Pass product.
+{%- endcomment -%}
+{%- for tag in product.tags -%}
+  {%- assign tag_prefix = tag | slice: 0, 6 | downcase -%}
+  {%- if tag_prefix == 'badge:' -%}
+    {%- assign badge_text = tag | slice: 6, 60 | strip -%}
+    {%- if badge_text != blank -%}<span class="badge badge-tag">{{ badge_text | escape }}</span>{%- endif -%}
+  {%- endif -%}
+{%- endfor -%}

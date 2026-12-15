@@ -1,0 +1,7 @@
+{%- for filter in filters -%}
+  {%- for value in filter.values -%}
+    {%- if value.active -%}<input type="hidden" name="{{ filter.param_name | escape }}" value="{{ value.value | escape }}">{%- endif -%}
+  {%- endfor -%}
+  {%- if filter.selected_min != blank -%}<input type="hidden" name="{{ filter.min_name | escape }}" value="{{ filter.selected_min | escape }}">{%- endif -%}
+  {%- if filter.selected_max != blank -%}<input type="hidden" name="{{ filter.max_name | escape }}" value="{{ filter.selected_max | escape }}">{%- endif -%}
+{%- endfor -%}

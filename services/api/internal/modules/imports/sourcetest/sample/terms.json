@@ -1,0 +1,123 @@
+[
+ {
+  "id": "110",
+  "term_id": "10",
+  "name": "Clothing",
+  "slug": "clothing",
+  "taxonomy": "product_cat",
+  "description": "",
+  "parent": "0",
+  "path": "/product-category/clothing/",
+  "image_id": 301
+ },
+ {
+  "id": "111",
+  "term_id": "11",
+  "name": "Men",
+  "slug": "men",
+  "taxonomy": "product_cat",
+  "description": "",
+  "parent": "10",
+  "path": "/product-category/men/",
+  "image_id": 0
+ },
+ {
+  "id": "112",
+  "term_id": "12",
+  "name": "Shirts",
+  "slug": "shirts",
+  "taxonomy": "product_cat",
+  "description": "",
+  "parent": "11",
+  "path": "/product-category/clothing/men/shirts/",
+  "image_id": 0
+ },
+ {
+  "id": "113",
+  "term_id": "13",
+  "name": "Women",
+  "slug": "women",
+  "taxonomy": "product_cat",
+  "description": "",
+  "parent": "10",
+  "path": "/product-category/women/",
+  "image_id": 0
+ },
+ {
+  "id": "114",
+  "term_id": "14",
+  "name": "Shirts",
+  "slug": "shirts-women",
+  "taxonomy": "product_cat",
+  "description": "",
+  "parent": "13",
+  "path": "/product-category/clothing/women/shirts-women/",
+  "image_id": 0
+ },
+ {
+  "id": "115",
+  "term_id": "15",
+  "name": "Accessories",
+  "slug": "accessories",
+  "taxonomy": "product_cat",
+  "description": "",
+  "parent": "0",
+  "path": "/product-category/accessories/",
+  "image_id": 0
+ },
+ {
+  "id": "116",
+  "term_id": "16",
+  "name": "Sale",
+  "slug": "sale",
+  "taxonomy": "product_cat",
+  "description": "",
+  "parent": "0",
+  "path": "/product-category/sale/",
+  "image_id": 0
+ },
+ {
+  "id": "120",
+  "term_id": "20",
+  "name": "Sale",
+  "slug": "sale",
+  "taxonomy": "product_tag",
+  "description": "",
+  "parent": "0",
+  "path": "/product-tag/sale/",
+  "image_id": 0
+ },
+ {
+  "id": "121",
+  "term_id": "21",
+  "name": "Acme",
+  "slug": "acme",
+  "taxonomy": "product_brand",
+  "description": "",
+  "parent": "0",
+  "path": "/brand/acme/",
+  "image_id": 0
+ },
+ {
+  "id": "130",
+  "term_id": "30",
+  "name": "Green",
+  "slug": "green",
+  "taxonomy": "pa_color",
+  "description": "",
+  "parent": "0",
+  "path": null,
+  "image_id": 0
+ },
+ {
+  "id": "131",
+  "term_id": "31",
+  "name": "Sale",
+  "slug": "sale",
+  "taxonomy": "pa_color",
+  "description": "",
+  "parent": "0",
+  "path": null,
+  "image_id": 0
+ }
+]

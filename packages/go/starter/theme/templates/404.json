@@ -1,0 +1,16 @@
+{
+  "sections": {
+    "main": {
+      "type": "main-404",
+      "settings": { "show_search": true },
+      "blocks": {
+        "eyebrow": { "type": "heading", "settings": { "heading": "404", "size": "eyebrow", "tag": "p" } },
+        "heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.not_found.heading", "size": "h1", "tag": "h1" } },
+        "text": { "type": "text", "settings": { "text": "t:sections.defaults.not_found.text_html", "muted": true } },
+        "button": { "type": "button", "settings": { "label": "t:sections.defaults.not_found.button", "style": "primary", "link": "/collections/all" } }
+      },
+      "block_order": ["eyebrow", "heading", "text", "button"]
+    }
+  },
+  "order": ["main"]
+}

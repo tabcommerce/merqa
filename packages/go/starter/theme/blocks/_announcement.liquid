@@ -1,0 +1,18 @@
+<p class="merqa-block" data-announcement {{ block.editor_attributes }} data-merqa-promotion-id="{{ section.id }}-{{ block.id }}" data-merqa-promotion-name="{% render 'copy', value: block.settings.text %}" data-merqa-promotion-creative="announcement-bar">
+  {%- if block.settings.link != blank -%}
+    <a href="{{ block.settings.link | escape }}">{% render 'copy', value: block.settings.text %}</a>
+  {%- else -%}
+    {% render 'copy', value: block.settings.text %}
+  {%- endif -%}
+</p>
+{% schema %}
+{
+  "name": "t:names.announcement",
+  "tag": null,
+  "settings": [
+    { "type": "text", "id": "text", "label": "t:labels.message", "default": "Welcome to our store" },
+    { "type": "url", "id": "link", "label": "t:labels.link" }
+  ],
+  "presets": [{ "name": "t:names.announcement" }]
+}
+{% endschema %}

@@ -1,0 +1,65 @@
+Northwind Goods  Order #1001
+
+Transfer the amount to complete your order
+==========================================
+
+Hi Alex, we've received your order. Transfer the amount below with this
+reference so we can match your payment. We'll start preparing your order once
+the money arrives.
+
+View your order: https://example.test/orders/1001
+
+Bank transfer details
+---------------------
+
+Amount
+€121.70
+Reference
+RF12-3456-7890-1234
+Account holder
+Stichting Mollie Payments & Co
+IBAN
+NL53 ABNA 0627 5355 77
+BIC
+ABNANL2A
+
+Order summary
+-------------
+
+Linen shirt × 1  €68.00
+Size: M · Color: Sand
+
+Canvas tote × 2  €48.00
+Natural
+
+Subtotal  €116.00
+Discount  −€11.60
+Shipping  €8.00
+Taxes     €9.30
+Total     EUR €121.70
+You saved €11.60
+
+Customer information
+--------------------
+
+Shipping address
+Alex Chen
+123 Market Street
+San Francisco, CA 94105
+United States
+
+Billing address
+Alex Chen
+123 Market Street
+San Francisco, CA 94105
+United States
+
+Shipping method
+Standard shipping
+
+Payment method
+Bank transfer
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Northwind Goods (https://example.test)

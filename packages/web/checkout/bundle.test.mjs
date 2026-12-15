@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { gzipSync } from 'node:zlib'
+
+import { OUT, bundle, differences, listFiles } from './build.mjs'
+
+// The hand-written checkout was ~24K gzip for model, engine and page; Preact and Signals add ~10K; the pickup point
+// picker (its rules, list and words in English and German) ~6.5K, 2026-11-29.
+// ponytail: the budget is the gate, not a goal. checkout.js 40K -> 41K (2026-11-30): every fixed Bridge payment refusal
+// in the shopper's language, English and German built in (docs/plan/2026-11-29-stripe-local-methods-2.md, Task 13);
+// with the picker 41K -> 48K.
+// ponytail: checkout-payment.js 30K -> 31K (2026-12-01): shownMessage and validator-text suppression
+// (+0.3K gzip, docs/plan/2026-12-01-unified-error-system.md).
+// ponytail: checkout.js 48K -> 49K (2026-12-01): F5 variant whole-value rule, offline CTA, coupon copy, named field errors, early stop-sales and saved-country handling (+0.4K gzip, docs/plan/2026-12-01-f5-storefront-checkout-account-editor.md).
+const BUDGET = { 'receipt.js': 20 * 1024, 'checkout.js': 49 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 31 * 1024, 'checkout-payment.css': 12 * 1024 }
+
+test('bundles are fresh and within budget', async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'merqa-checkout-test-'))
+  try {
+    await bundle(temp)
+    assert.deepEqual(differences(OUT, temp), [])
+    assert.deepEqual(listFiles(temp), Object.keys(BUDGET).sort(), 'one script and one stylesheet per entry, no extra assets')
+    for (const [file, limit] of Object.entries(BUDGET)) {
+      const size = gzipSync(readFileSync(join(temp, file))).length
+      assert.ok(size <= limit, `${file} is ${(size / 1024).toFixed(1)}K gzip, over ${limit / 1024}K`)
+    }
+  } finally {
+    rmSync(temp, { recursive: true, force: true })
+  }
+})
+
+// In an editor preview the shell talks to the editor only through the editor bridge's port
+// (protocol 3); it never reads or posts editor messages on the window, which any script could forge.
+test('bundles carry no window messaging with the editor', () => {
+  for (const file of ['checkout.js', 'receipt.js']) {
+    const source = readFileSync(join(OUT, file), 'utf8')
+    for (const banned of ['merqa-editor', 'merqa-preview', 'postMessage', 'addEventListener("message"']) assert.ok(!source.includes(banned), `${file} contains ${banned}`)
+  }
+})

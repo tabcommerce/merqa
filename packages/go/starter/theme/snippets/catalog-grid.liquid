@@ -1,0 +1,27 @@
+{%- comment -%}
+  Product grid for a collection or search, with optional promotion tiles from
+  the section's "promo" blocks at their positions. Pass products, columns, blocks (the section's) and section_id.
+{%- endcomment -%}
+{%- assign sizes = '(min-width: 1024px) calc(75vw / ' | append: columns | append: '), (min-width: 768px) 33vw, 50vw' -%}
+<ul class="grid-auto" role="list" style="--cols: {{ columns }}; --cols-tablet: {{ columns | at_most: 3 }}">
+  {%- for product in products -%}
+    {%- for block in blocks -%}
+      {%- if block.type == 'promo' and block.settings.position == forloop.parentloop.index -%}
+        <li class="col-span-2" {{ block.editor_attributes }}>
+          <a class="tile tile-overlay h-full" data-align="{{ block.settings.alignment | default: 'start' | escape }}" href="{{ block.settings.link | default: '#' | escape }}" data-merqa-promotion-id="{{ section_id }}-{{ block.id }}" data-merqa-promotion-name="{{ block.settings.heading | escape }}" data-merqa-promotion-creative="collection-promo">
+            <div class="media h-full" style="--ratio: auto; min-height: 16rem">
+              {%- if block.settings.image -%}{{ block.settings.image | image_url: width: 1200 | image_tag: sizes: '50vw', widths: '600, 900, 1200', loading: 'lazy', alt: '' }}{%- else -%}<div class="placeholder">{{ 'lifestyle-2' | placeholder_svg_tag }}</div>{%- endif -%}
+            </div>
+            <div class="tile-caption stack" style="--stack-gap: 0.25rem">
+              {%- if block.settings.heading != blank -%}<span class="t-h3">{{ block.settings.heading | escape }}</span>{%- endif -%}
+              {%- if block.settings.text != blank -%}<span class="t-small">{{ block.settings.text | escape }}</span>{%- endif -%}
+              {%- if block.settings.link_label != blank -%}<span class="link-arrow">{{ block.settings.link_label | escape }}{% render 'icon', name: 'arrow', class: 'icon-sm icon-flip' %}</span>{%- endif -%}
+            </div>
+          </a>
+        </li>
+      {%- endif -%}
+    {%- endfor -%}
+    {%- assign eager = false -%}{%- if forloop.index <= 4 -%}{%- assign eager = true -%}{%- endif -%}
+    <li>{% render 'product-card', product: product, sizes: sizes, eager: eager %}</li>
+  {%- endfor -%}
+</ul>

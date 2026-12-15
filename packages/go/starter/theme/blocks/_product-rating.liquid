@@ -1,0 +1,30 @@
+{%- comment -%}
+  The product's star rating. It links to the reviews list (blocks/_product-reviews prints id="reviews-<product id>")
+  and, unless the merchant shows it for unreviewed products too, renders nothing without reviews.
+{%- endcomment -%}
+{%- assign item = closest.product -%}
+{%- if item -%}
+  {%- capture rating_markup -%}{% render 'rating', product: item, compact: block.settings.compact, star_color: block.settings.star_color %}{%- endcapture -%}
+  {%- if rating_markup != blank -%}
+    {%- if block.settings.link_to_reviews == false -%}
+      <span class="merqa-block rating" data-review-summary data-swap="rating" {{ block.editor_attributes }}>{{ rating_markup }}</span>
+    {%- else -%}
+      <a class="merqa-block rating link-quiet" href="#reviews-{{ item.id }}" data-review-summary data-swap="rating" {{ block.editor_attributes }}>{{ rating_markup }}</a>
+    {%- endif -%}
+  {%- elsif block.settings.hide_when_empty == false -%}
+    <span class="merqa-block rating" data-review-summary data-review-empty data-swap="rating" {{ block.editor_attributes }}>{{ 'reviews.none' | t }}</span>
+  {%- endif -%}
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.rating",
+  "tag": null,
+  "settings": [
+    { "type": "checkbox", "id": "compact", "label": "t:labels.compact_style", "default": false, "info": "t:info.shows_4_6_instead_of_five_stars" },
+    { "type": "checkbox", "id": "hide_when_empty", "label": "t:labels.hide_without_reviews", "default": true },
+    { "type": "checkbox", "id": "link_to_reviews", "label": "t:labels.link_to_the_reviews", "default": true },
+    { "type": "color", "id": "star_color", "label": "t:labels.star_color", "info": "t:info.leave_empty_to_use_the_text_color" }
+  ],
+  "presets": [{ "name": "t:names.rating" }]
+}
+{% endschema %}

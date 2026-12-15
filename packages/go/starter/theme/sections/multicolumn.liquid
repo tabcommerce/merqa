@@ -1,0 +1,82 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    <div class="grid-auto" style="--cols: {{ section.settings.columns | escape }}; --cols-tablet: {{ section.settings.columns | at_most: 3 }}; --cols-mobile: 1; --col-items: {% if section.settings.horizontal_alignment == 'center' %}center{% else %}flex-start{% endif %}; --col-align: {% if section.settings.horizontal_alignment == 'center' %}center{% else %}start{% endif %}">
+      {%- content_for 'blocks' -%}
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.multicolumn",
+  "class": "section-multicolumn",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "blocks": [{ "type": "_column" }],
+  "settings": [
+    { "type": "range", "id": "columns", "label": "t:labels.columns_on_desktop", "min": 2, "max": 4, "step": 1, "default": 3 },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "select", "id": "horizontal_alignment", "label": "t:labels.column_alignment", "default": "flex-start", "options": [{ "value": "flex-start", "label": "t:options.left" }, { "value": "center", "label": "t:options.center" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.multicolumn",
+      "category": "t:categories.text",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Why shop with us" } } },
+          "block_order": ["header_heading"]
+        },
+        "col1": {
+          "type": "_column",
+          "settings": { "surface": "card" },
+          "blocks": {
+            "item_1_icon": { "type": "icon", "settings": { "icon": "truck", "width": 24 } },
+            "item_1_title": { "type": "heading", "settings": { "heading": "Delivery", "size": "h4", "tag": "h3" } },
+            "item_1_text": {
+              "type": "text",
+              "settings": { "text": "<p>Delivery options and costs are shown at checkout.</p>", "size": "small", "muted": true }
+            }
+          },
+          "block_order": ["item_1_icon", "item_1_title", "item_1_text"]
+        },
+        "col2": {
+          "type": "_column",
+          "settings": { "surface": "card" },
+          "blocks": {
+            "item_2_icon": { "type": "icon", "settings": { "icon": "return", "width": 24 } },
+            "item_2_title": { "type": "heading", "settings": { "heading": "Returns", "size": "h4", "tag": "h3" } },
+            "item_2_text": {
+              "type": "text",
+              "settings": { "text": "<p>Our returns policy explains how returns work.</p>", "size": "small", "muted": true }
+            }
+          },
+          "block_order": ["item_2_icon", "item_2_title", "item_2_text"]
+        },
+        "col3": {
+          "type": "_column",
+          "settings": { "surface": "card" },
+          "blocks": {
+            "item_3_icon": { "type": "icon", "settings": { "icon": "shield", "width": 24 } },
+            "item_3_title": { "type": "heading", "settings": { "heading": "Secure checkout", "size": "h4", "tag": "h3" } },
+            "item_3_text": {
+              "type": "text",
+              "settings": { "text": "<p>Encrypted, secure payments.</p>", "size": "small", "muted": true }
+            }
+          },
+          "block_order": ["item_3_icon", "item_3_title", "item_3_text"]
+        }
+      },
+      "block_order": ["col1", "col2", "col3"]
+    }
+  ]
+}
+{% endschema %}

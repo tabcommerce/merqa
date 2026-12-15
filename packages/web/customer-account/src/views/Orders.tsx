@@ -1,0 +1,96 @@
+import { Button, Card, Empty, Pagination } from '@project-w/storefront-ui'
+import { useState } from 'react'
+import type * as React from 'react'
+
+import type { OrderRow } from '../api'
+import { useApp } from '../context'
+import { date, money } from '../format'
+import { href } from '../routes'
+import { OrdersSkeleton } from '../skeletons'
+import { LoadError, StatusLine, Thumbs, useLoad, useTitle } from '../ui'
+import { statusLabel } from '../order-state'
+
+/** Orders: one card per order, newest first, as on Shopify's customer accounts. */
+export function OrdersView({ page }: { page: number }) {
+  const { config, t, api, navigate } = useApp()
+  const load = useLoad(() => api.orders(page), [page])
+  useTitle(t('account.orders'))
+  return (
+    <div className="merqa-ac-stack">
+      <h1 className="merqa-ac-title">{t('account.orders')}</h1>
+      {load.loading && !load.data ? (
+        <OrdersSkeleton />
+      ) : load.error ? (
+        <LoadError error={load.error} onRetry={load.reload} />
+      ) : !load.data!.orders.length ? (
+        <Card>
+          <Empty heading={t('account.no_orders')} action={{ content: t('account.start_shopping'), url: config.home_url }} />
+        </Card>
+      ) : (
+        <>
+          <ul className="merqa-ac-orders">
+            {load.data!.orders.map((o, i) => <OrderCard key={o.id} order={o} index={i} />)}
+          </ul>
+          {load.data!.pages > 1 ? (
+            <div className="merqa-ac-pages">
+              <Pagination page={load.data!.page} pageCount={load.data!.pages} onPageChange={(n) => navigate(href({ name: 'orders', page: n }, config.prefix))} />
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
+  )
+}
+
+function OrderCard({ order: o, index }: { order: OrderRow; index: number }) {
+  const { config, t } = useApp()
+  const view = href({ name: 'order', id: o.id }, config.prefix)
+  const items = o.item_count === 1 ? t('account.item') : t('account.items', { count: o.item_count })
+  const label = statusLabel(o.status, o.status_name, o.shipment_state, t)
+  return (
+    <li className="merqa-ac-order-card" style={{ '--i': Math.min(index, 8) } as React.CSSProperties}>
+      <div className="merqa-ac-order-card__head">
+        <StatusLine status={o.status} label={label} shipping={o.shipment_state} />
+        <span className="merqa-ac-meta">{date(o.created_at, config.locale)}</span>
+      </div>
+      <a className="merqa-ac-order-card__thumbs" href={view} aria-label={t('order.title', { name: '#' + o.number })}>
+        <Thumbs items={o.items} total={o.item_count} />
+      </a>
+      <div className="merqa-ac-order-card__body">
+        <a className="merqa-ac-order-card__number" href={view}>{t('order.title', { name: '#' + o.number })}</a>
+        <span className="merqa-ac-meta">{items} · <span className="merqa-ac-num">{money(o.total, o.currency, o.currency_decimals, config.locale)}</span></span>
+      </div>
+      <div className="merqa-ac-order-card__actions">
+        {o.pay_url ? <Button variant="primary" fullWidth asChild><a href={o.pay_url}>{t('order.pay_now')}</a></Button> : <BuyAgain orderId={o.id} />}
+      </div>
+    </li>
+  )
+}
+
+/** BuyAgain puts the order's items back in the cart and opens it. */
+export function BuyAgain({ orderId, lines }: { orderId: string; lines?: { product_id: number; variation_id: number; quantity: number }[] }) {
+  const { config, t, api } = useApp()
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    setFailed(false)
+    try {
+      const items = lines ?? (await api.order(orderId)).line_items
+      const added = await api.buyAgain(items)
+      if (added > 0) {
+        if (!config.preview) window.location.assign(config.cart_url)
+      } else setFailed(true)
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="merqa-ac-buy-again">
+      <Button fullWidth onClick={run} loading={busy}>{t('order.buy_again')}</Button>
+      {failed ? <p className="merqa-ac-error" role="alert">{t('order.buy_again_failed')}</p> : null}
+    </div>
+  )
+}

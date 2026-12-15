@@ -1,0 +1,52 @@
+{%- comment -%}
+  The cart drawer (packages/contracts/storefront-shopping.md), in the Overlays
+  group. What the cart shows (recommendations, free-shipping progress, the
+  empty-cart link) is in Theme settings › Cart, shared with the cart page;
+  this section holds only how the drawer looks. Without the drawer (cart type
+  Page, or the section removed) the cart button opens the cart page.
+  In the theme editor the drawer opens while this section is selected.
+{%- endcomment -%}
+{%- if settings.cart_type == 'drawer' and template.name != 'cart' -%}
+{%- assign empty_link = settings.empty_cart_button_link | default: routes.all_products_url -%}
+<dialog class="drawer cart-drawer" data-shopping-dialog data-cart-drawer data-scheme="{{ section.settings.color_scheme | escape }}" aria-labelledby="drawer-title">
+  <section class="cart-drawer__inner" data-cart data-label-gift="{{ 'cart.gift' | t | escape }}" data-label-quantity="{{ 'cart.quantity' | t | escape }}" data-label-remove="{{ 'cart.remove' | t | escape }}" data-label-automatic="{{ 'cart.automatic' | t | escape }}" data-label-discount="{{ 'cart.discount' | t | escape }}">
+    <header class="cart-drawer__head">
+      <h2 class="cart-drawer__title" id="drawer-title">{{ 'cart.title' | t }}</h2>
+      <button class="icon-btn" type="button" data-dialog-close aria-label="{{ 'general.close' | t }}">{% render 'icon', name: 'close' %}</button>
+    </header>
+    <p class="visually-hidden" data-cart-loading role="status"></p>
+    <div class="cart-drawer__status">
+      <p class="notice" data-tone="error" data-cart-error role="alert" hidden></p>
+      <button type="button" class="btn btn-secondary btn-sm self-start" data-cart-reload hidden>{{ 'cart.reload' | t }}</button>
+    </div>
+    {% render 'cart-skeleton' %}
+    <div class="cart-drawer__empty" data-cart-empty hidden>
+      <p class="t-h4">{{ 'cart.empty' | t }}</p>
+      <a class="btn btn-lg" href="{{ empty_link | escape }}">{{ 'cart.continue' | t }}</a>
+    </div>
+    <div class="cart-drawer__content" data-cart-content hidden>
+      <div class="cart-drawer__scroll">
+        {% render 'free-shipping' %}
+        <ul class="cart-lines-list" data-cart-items aria-label="{{ 'cart.title' | t }}" role="list"></ul>
+        {% render 'cart-upsell' %}
+      </div>
+      <footer class="cart-drawer__foot">
+        {% render 'cart-summary', id: 'drawer', full: false %}
+      </footer>
+    </div>
+  </section>
+</dialog>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.cart_drawer",
+  "class": "section-cart-drawer",
+  "limit": 1,
+  "enabled_on": { "groups": ["overlay"] },
+  "settings": [
+    { "type": "paragraph", "content": "t:content.more_cart_options_theme_settings_cart" },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" }
+  ],
+  "presets": [{ "name": "t:names.cart_drawer", "category": "t:categories.overlays" }]
+}
+{% endschema %}

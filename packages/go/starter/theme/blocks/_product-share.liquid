@@ -1,0 +1,15 @@
+{%- assign item = closest.product -%}
+{%- if item -%}
+  <div class="merqa-block" {{ block.editor_attributes }}>
+    <button type="button" class="share-button" data-share data-share-url="{{ item.url }}" data-share-title="{{ item.title | escape }}" data-label-copied="{{ 'products.link_copied' | t | escape }}">{% render 'icon', name: 'share', class: 'icon-sm' %}{{ 'products.share' | t }}</button>
+    <span class="t-small t-muted" data-share-status role="status"></span>
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.share",
+  "tag": null,
+  "settings": [],
+  "presets": [{ "name": "t:names.share" }]
+}
+{% endschema %}

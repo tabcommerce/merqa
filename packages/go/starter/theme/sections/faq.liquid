@@ -1,0 +1,88 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    <div class="faq" data-boxed="{{ section.settings.boxed | escape }}">
+      <div class="split" style="--split: {% if section.settings.boxed %}1fr 1fr{% else %}2fr 3fr{% endif %}; align-items: start">
+        <div class="stack" style="--stack-gap: 1rem">
+          {%- content_for 'block', type: '_section-header', id: 'header' -%}
+          {%- if section.settings.support_image or section.settings.support_text != blank -%}
+            <div class="faq-support stack" style="--stack-gap: 0.5rem">
+              {%- if section.settings.support_image -%}
+                <span class="faq-team">{{ section.settings.support_image | image_url: width: 320 | image_tag: sizes: '160px', widths: '160, 320', loading: 'lazy', alt: '' }}</span>
+              {%- endif -%}
+              {%- if section.settings.support_text != blank -%}<div class="rte t-small">{{ section.settings.support_text }}</div>{%- endif -%}
+              {%- if section.settings.answer_time != blank -%}<p class="t-small t-muted">{{ section.settings.answer_time | escape }}</p>{%- endif -%}
+            </div>
+          {%- endif -%}
+        </div>
+        <div class="faq-list">
+          {%- content_for 'blocks' -%}
+        </div>
+      </div>
+    </div>
+  </div>
+  {%- if section.settings.structured_data and section.blocks.size > 0 -%}
+    {%- capture faq_json -%}
+      {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{%- for block in section.blocks -%}{"@type":"Question","name":{{ block.settings.heading | json }},"acceptedAnswer":{"@type":"Answer","text":{{ block.settings.content | strip_html | json }}}}{% unless forloop.last %},{% endunless %}{%- endfor -%}]}
+    {%- endcapture -%}
+    <script type="application/ld+json">{{ faq_json }}</script>
+  {%- endif -%}
+</section>
+{% schema %}
+{
+  "name": "t:names.faq",
+  "class": "section-faq",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "checkbox", "id": "boxed", "label": "t:labels.show_on_a_card", "default": false },
+    { "type": "header", "content": "t:content.support" },
+    { "type": "image_picker", "id": "support_image", "label": "t:labels.team_image", "info": "t:info.a_small_image_such_as_your_teams_faces" },
+    { "type": "richtext", "id": "support_text", "label": "t:labels.support_text" },
+    { "type": "text", "id": "answer_time", "label": "t:labels.response_time", "info": "t:info.for_example_average_answer_time_24h" },
+    { "type": "checkbox", "id": "structured_data", "label": "t:labels.mark_up_as_faq_for_search_engines", "default": true, "info": "t:info.use_once_per_page_for_questions_the_store_answers" },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "accordion" }],
+  "presets": [
+    {
+      "name": "t:names.faq",
+      "category": "t:categories.stories",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Frequently asked questions" } } },
+          "block_order": ["header_heading"]
+        },
+        "a": {
+          "type": "accordion",
+          "settings": {
+            "heading": "How long does delivery take?",
+            "content": "<p>Delivery options and times are shown at checkout, before you pay.</p>"
+          }
+        },
+        "b": {
+          "type": "accordion",
+          "settings": {
+            "heading": "Can I return an item?",
+            "content": "<p>Our returns policy explains how and when you can return an item.</p>"
+          }
+        },
+        "c": {
+          "type": "accordion",
+          "settings": {
+            "heading": "Do you ship internationally?",
+            "content": "<p>We ship to many countries. Shipping costs are shown at checkout.</p>"
+          }
+        }
+      },
+      "block_order": ["a", "b", "c"]
+    }
+  ]
+}
+{% endschema %}

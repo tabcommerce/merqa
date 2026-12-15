@@ -1,0 +1,14 @@
+<small class="merqa-block" {{ block.editor_attributes }}>&copy; {{ 'now' | date: '%Y' }} <a class="link-quiet" href="{{ routes.root_url }}">{{ shop.name | escape }}</a>
+  {%- if block.settings.show_powered_by -%}, {{ 'sections.footer.powered_by' | t }}{%- endif -%}
+</small>
+{% schema %}
+{
+  "name": "t:names.copyright",
+  "tag": null,
+  "settings": [
+    { "type": "checkbox", "id": "show_powered_by", "label": "t:labels.show_powered_by_merqa", "default": false },
+    { "type": "paragraph", "content": "t:content.the_store_name_comes_from_settings_store_details" }
+  ],
+  "presets": [{ "name": "t:names.copyright", "category": "t:categories.footer" }]
+}
+{% endschema %}

@@ -1,0 +1,2449 @@
+[
+  {
+    "name": "int64 max",
+    "type": "number_integer",
+    "value": "9223372036854775807",
+    "valid": true
+  },
+  {
+    "name": "int64 overflow",
+    "type": "number_integer",
+    "value": "9223372036854775808",
+    "valid": false
+  },
+  {
+    "name": "int64 min",
+    "type": "number_integer",
+    "value": "-9223372036854775808",
+    "valid": true
+  },
+  {
+    "name": "number wire must be string",
+    "type": "number_integer",
+    "value": 12,
+    "valid": false
+  },
+  {
+    "name": "decimal exact precision",
+    "type": "number_decimal",
+    "value": "99999999999999999999999999.123456789012",
+    "valid": true
+  },
+  {
+    "name": "decimal overflow",
+    "type": "number_decimal",
+    "value": "1.1234567890123",
+    "valid": false
+  },
+  {
+    "name": "decimal exponent rejected",
+    "type": "number_decimal",
+    "value": "1e3",
+    "valid": false
+  },
+  {
+    "name": "invalid leap date",
+    "type": "date",
+    "value": "2025-02-29",
+    "valid": false
+  },
+  {
+    "name": "valid leap date",
+    "type": "date",
+    "value": "2024-02-29",
+    "valid": true
+  },
+  {
+    "name": "timezone required",
+    "type": "date_time",
+    "value": "2025-01-01T00:00:00",
+    "valid": false
+  },
+  {
+    "name": "normalize timezone",
+    "type": "date_time",
+    "value": "2025-01-01T08:00:00+08:00",
+    "valid": true,
+    "normalized": "2025-01-01T00:00:00Z"
+  },
+  {
+    "name": "short color",
+    "type": "color",
+    "value": "#aBc",
+    "valid": true,
+    "normalized": "#aabbcc"
+  },
+  {
+    "name": "boolean false",
+    "type": "boolean",
+    "value": false,
+    "valid": true
+  },
+  {
+    "name": "boolean string rejected",
+    "type": "boolean",
+    "value": "false",
+    "valid": false
+  },
+  {
+    "name": "boolean list rejected",
+    "type": "boolean",
+    "list": true,
+    "value": [
+      true
+    ],
+    "valid": false
+  },
+  {
+    "name": "JSON null",
+    "type": "json",
+    "value": null,
+    "valid": true
+  },
+  {
+    "name": "newline text rejected",
+    "type": "single_line_text_field",
+    "value": "a\nb",
+    "valid": false
+  },
+  {
+    "name": "script url rejected",
+    "type": "url",
+    "value": "javascript:alert(1)",
+    "valid": false
+  },
+  {
+    "name": "valid link",
+    "type": "link",
+    "value": {
+      "text": "Site",
+      "url": "https://example.test/"
+    },
+    "valid": true
+  },
+  {
+    "name": "money precision",
+    "type": "money",
+    "value": {
+      "amount": "1.001",
+      "currency_code": "USD"
+    },
+    "valid": false
+  },
+  {
+    "name": "rating range",
+    "type": "rating",
+    "value": {
+      "value": "6",
+      "scale_min": "1",
+      "scale_max": "5"
+    },
+    "validations": {
+      "scale_min": "1",
+      "scale_max": "5"
+    },
+    "valid": false
+  },
+  {
+    "name": "measurement",
+    "type": "weight",
+    "value": {
+      "value": "2.5",
+      "unit": "kilograms"
+    },
+    "valid": true
+  },
+  {
+    "name": "wrong measurement unit",
+    "type": "weight",
+    "value": {
+      "value": "2.5",
+      "unit": "meters"
+    },
+    "valid": false
+  },
+  {
+    "name": "rich text safe",
+    "type": "rich_text_field",
+    "value": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "Hello"
+            }
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "name": "rich text script",
+    "type": "rich_text_field",
+    "value": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "script",
+          "text": "alert(1)"
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "name": "area unit square_millimeters",
+    "type": "area",
+    "value": {
+      "value": "2.5",
+      "unit": "square_millimeters"
+    },
+    "valid": true
+  },
+  {
+    "name": "area unit square_centimeters",
+    "type": "area",
+    "value": {
+      "value": "2.5",
+      "unit": "square_centimeters"
+    },
+    "valid": true
+  },
+  {
+    "name": "area unit square_meters",
+    "type": "area",
+    "value": {
+      "value": "2.5",
+      "unit": "square_meters"
+    },
+    "valid": true
+  },
+  {
+    "name": "area unit square_kilometers",
+    "type": "area",
+    "value": {
+      "value": "2.5",
+      "unit": "square_kilometers"
+    },
+    "valid": true
+  },
+  {
+    "name": "area unit square_inches",
+    "type": "area",
+    "value": {
+      "value": "2.5",
+      "unit": "square_inches"
+    },
+    "valid": true
+  },
+  {
+    "name": "area unit square_feet",
+    "type": "area",
+    "value": {
+      "value": "2.5",
+      "unit": "square_feet"
+    },
+    "valid": true
+  },
+  {
+    "name": "area unit square_yards",
+    "type": "area",
+    "value": {
+      "value": "2.5",
+      "unit": "square_yards"
+    },
+    "valid": true
+  },
+  {
+    "name": "area unit acres",
+    "type": "area",
+    "value": {
+      "value": "2.5",
+      "unit": "acres"
+    },
+    "valid": true
+  },
+  {
+    "name": "area unit hectares",
+    "type": "area",
+    "value": {
+      "value": "2.5",
+      "unit": "hectares"
+    },
+    "valid": true
+  },
+  {
+    "name": "area unknown unit",
+    "type": "area",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "dimension unit millimeters",
+    "type": "dimension",
+    "value": {
+      "value": "2.5",
+      "unit": "millimeters"
+    },
+    "valid": true
+  },
+  {
+    "name": "dimension unit centimeters",
+    "type": "dimension",
+    "value": {
+      "value": "2.5",
+      "unit": "centimeters"
+    },
+    "valid": true
+  },
+  {
+    "name": "dimension unit meters",
+    "type": "dimension",
+    "value": {
+      "value": "2.5",
+      "unit": "meters"
+    },
+    "valid": true
+  },
+  {
+    "name": "dimension unit inches",
+    "type": "dimension",
+    "value": {
+      "value": "2.5",
+      "unit": "inches"
+    },
+    "valid": true
+  },
+  {
+    "name": "dimension unit feet",
+    "type": "dimension",
+    "value": {
+      "value": "2.5",
+      "unit": "feet"
+    },
+    "valid": true
+  },
+  {
+    "name": "dimension unit yards",
+    "type": "dimension",
+    "value": {
+      "value": "2.5",
+      "unit": "yards"
+    },
+    "valid": true
+  },
+  {
+    "name": "dimension unknown unit",
+    "type": "dimension",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "distance unit millimeters",
+    "type": "distance",
+    "value": {
+      "value": "2.5",
+      "unit": "millimeters"
+    },
+    "valid": true
+  },
+  {
+    "name": "distance unit centimeters",
+    "type": "distance",
+    "value": {
+      "value": "2.5",
+      "unit": "centimeters"
+    },
+    "valid": true
+  },
+  {
+    "name": "distance unit meters",
+    "type": "distance",
+    "value": {
+      "value": "2.5",
+      "unit": "meters"
+    },
+    "valid": true
+  },
+  {
+    "name": "distance unit kilometers",
+    "type": "distance",
+    "value": {
+      "value": "2.5",
+      "unit": "kilometers"
+    },
+    "valid": true
+  },
+  {
+    "name": "distance unit inches",
+    "type": "distance",
+    "value": {
+      "value": "2.5",
+      "unit": "inches"
+    },
+    "valid": true
+  },
+  {
+    "name": "distance unit feet",
+    "type": "distance",
+    "value": {
+      "value": "2.5",
+      "unit": "feet"
+    },
+    "valid": true
+  },
+  {
+    "name": "distance unit yards",
+    "type": "distance",
+    "value": {
+      "value": "2.5",
+      "unit": "yards"
+    },
+    "valid": true
+  },
+  {
+    "name": "distance unit miles",
+    "type": "distance",
+    "value": {
+      "value": "2.5",
+      "unit": "miles"
+    },
+    "valid": true
+  },
+  {
+    "name": "distance unknown unit",
+    "type": "distance",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "duration unit milliseconds",
+    "type": "duration",
+    "value": {
+      "value": "2.5",
+      "unit": "milliseconds"
+    },
+    "valid": true
+  },
+  {
+    "name": "duration unit seconds",
+    "type": "duration",
+    "value": {
+      "value": "2.5",
+      "unit": "seconds"
+    },
+    "valid": true
+  },
+  {
+    "name": "duration unit minutes",
+    "type": "duration",
+    "value": {
+      "value": "2.5",
+      "unit": "minutes"
+    },
+    "valid": true
+  },
+  {
+    "name": "duration unit hours",
+    "type": "duration",
+    "value": {
+      "value": "2.5",
+      "unit": "hours"
+    },
+    "valid": true
+  },
+  {
+    "name": "duration unit days",
+    "type": "duration",
+    "value": {
+      "value": "2.5",
+      "unit": "days"
+    },
+    "valid": true
+  },
+  {
+    "name": "duration unit weeks",
+    "type": "duration",
+    "value": {
+      "value": "2.5",
+      "unit": "weeks"
+    },
+    "valid": true
+  },
+  {
+    "name": "duration unknown unit",
+    "type": "duration",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "volume unit milliliters",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "milliliters"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit centiliters",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "centiliters"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit liters",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "liters"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit cubic_meters",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "cubic_meters"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit cubic_inches",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "cubic_inches"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit cubic_feet",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "cubic_feet"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit us_fluid_ounces",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "us_fluid_ounces"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit us_pints",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "us_pints"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit us_quarts",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "us_quarts"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit us_gallons",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "us_gallons"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit imperial_fluid_ounces",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "imperial_fluid_ounces"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit imperial_pints",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "imperial_pints"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit imperial_quarts",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "imperial_quarts"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unit imperial_gallons",
+    "type": "volume",
+    "value": {
+      "value": "2.5",
+      "unit": "imperial_gallons"
+    },
+    "valid": true
+  },
+  {
+    "name": "volume unknown unit",
+    "type": "volume",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "weight unit milligrams",
+    "type": "weight",
+    "value": {
+      "value": "2.5",
+      "unit": "milligrams"
+    },
+    "valid": true
+  },
+  {
+    "name": "weight unit grams",
+    "type": "weight",
+    "value": {
+      "value": "2.5",
+      "unit": "grams"
+    },
+    "valid": true
+  },
+  {
+    "name": "weight unit kilograms",
+    "type": "weight",
+    "value": {
+      "value": "2.5",
+      "unit": "kilograms"
+    },
+    "valid": true
+  },
+  {
+    "name": "weight unit metric_tons",
+    "type": "weight",
+    "value": {
+      "value": "2.5",
+      "unit": "metric_tons"
+    },
+    "valid": true
+  },
+  {
+    "name": "weight unit ounces",
+    "type": "weight",
+    "value": {
+      "value": "2.5",
+      "unit": "ounces"
+    },
+    "valid": true
+  },
+  {
+    "name": "weight unit pounds",
+    "type": "weight",
+    "value": {
+      "value": "2.5",
+      "unit": "pounds"
+    },
+    "valid": true
+  },
+  {
+    "name": "weight unknown unit",
+    "type": "weight",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "mass_flow_rate unit grams_per_second",
+    "type": "mass_flow_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "grams_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "mass_flow_rate unit kilograms_per_second",
+    "type": "mass_flow_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "kilograms_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "mass_flow_rate unit kilograms_per_hour",
+    "type": "mass_flow_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "kilograms_per_hour"
+    },
+    "valid": true
+  },
+  {
+    "name": "mass_flow_rate unit pounds_per_hour",
+    "type": "mass_flow_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "pounds_per_hour"
+    },
+    "valid": true
+  },
+  {
+    "name": "mass_flow_rate unknown unit",
+    "type": "mass_flow_rate",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "volumetric_flow_rate unit milliliters_per_minute",
+    "type": "volumetric_flow_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "milliliters_per_minute"
+    },
+    "valid": true
+  },
+  {
+    "name": "volumetric_flow_rate unit liters_per_minute",
+    "type": "volumetric_flow_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "liters_per_minute"
+    },
+    "valid": true
+  },
+  {
+    "name": "volumetric_flow_rate unit liters_per_second",
+    "type": "volumetric_flow_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "liters_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "volumetric_flow_rate unit cubic_meters_per_hour",
+    "type": "volumetric_flow_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "cubic_meters_per_hour"
+    },
+    "valid": true
+  },
+  {
+    "name": "volumetric_flow_rate unit cubic_feet_per_minute",
+    "type": "volumetric_flow_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "cubic_feet_per_minute"
+    },
+    "valid": true
+  },
+  {
+    "name": "volumetric_flow_rate unit us_gallons_per_minute",
+    "type": "volumetric_flow_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "us_gallons_per_minute"
+    },
+    "valid": true
+  },
+  {
+    "name": "volumetric_flow_rate unknown unit",
+    "type": "volumetric_flow_rate",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "speed unit meters_per_second",
+    "type": "speed",
+    "value": {
+      "value": "2.5",
+      "unit": "meters_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "speed unit kilometers_per_hour",
+    "type": "speed",
+    "value": {
+      "value": "2.5",
+      "unit": "kilometers_per_hour"
+    },
+    "valid": true
+  },
+  {
+    "name": "speed unit miles_per_hour",
+    "type": "speed",
+    "value": {
+      "value": "2.5",
+      "unit": "miles_per_hour"
+    },
+    "valid": true
+  },
+  {
+    "name": "speed unit feet_per_second",
+    "type": "speed",
+    "value": {
+      "value": "2.5",
+      "unit": "feet_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "speed unit knots",
+    "type": "speed",
+    "value": {
+      "value": "2.5",
+      "unit": "knots"
+    },
+    "valid": true
+  },
+  {
+    "name": "speed unknown unit",
+    "type": "speed",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "rotational_speed unit revolutions_per_minute",
+    "type": "rotational_speed",
+    "value": {
+      "value": "2.5",
+      "unit": "revolutions_per_minute"
+    },
+    "valid": true
+  },
+  {
+    "name": "rotational_speed unit revolutions_per_second",
+    "type": "rotational_speed",
+    "value": {
+      "value": "2.5",
+      "unit": "revolutions_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "rotational_speed unit radians_per_second",
+    "type": "rotational_speed",
+    "value": {
+      "value": "2.5",
+      "unit": "radians_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "rotational_speed unknown unit",
+    "type": "rotational_speed",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "temperature unit celsius",
+    "type": "temperature",
+    "value": {
+      "value": "2.5",
+      "unit": "celsius"
+    },
+    "valid": true
+  },
+  {
+    "name": "temperature unit fahrenheit",
+    "type": "temperature",
+    "value": {
+      "value": "2.5",
+      "unit": "fahrenheit"
+    },
+    "valid": true
+  },
+  {
+    "name": "temperature unit kelvin",
+    "type": "temperature",
+    "value": {
+      "value": "2.5",
+      "unit": "kelvin"
+    },
+    "valid": true
+  },
+  {
+    "name": "temperature unknown unit",
+    "type": "temperature",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "pressure unit pascals",
+    "type": "pressure",
+    "value": {
+      "value": "2.5",
+      "unit": "pascals"
+    },
+    "valid": true
+  },
+  {
+    "name": "pressure unit kilopascals",
+    "type": "pressure",
+    "value": {
+      "value": "2.5",
+      "unit": "kilopascals"
+    },
+    "valid": true
+  },
+  {
+    "name": "pressure unit megapascals",
+    "type": "pressure",
+    "value": {
+      "value": "2.5",
+      "unit": "megapascals"
+    },
+    "valid": true
+  },
+  {
+    "name": "pressure unit bars",
+    "type": "pressure",
+    "value": {
+      "value": "2.5",
+      "unit": "bars"
+    },
+    "valid": true
+  },
+  {
+    "name": "pressure unit millibars",
+    "type": "pressure",
+    "value": {
+      "value": "2.5",
+      "unit": "millibars"
+    },
+    "valid": true
+  },
+  {
+    "name": "pressure unit psi",
+    "type": "pressure",
+    "value": {
+      "value": "2.5",
+      "unit": "psi"
+    },
+    "valid": true
+  },
+  {
+    "name": "pressure unit atmospheres",
+    "type": "pressure",
+    "value": {
+      "value": "2.5",
+      "unit": "atmospheres"
+    },
+    "valid": true
+  },
+  {
+    "name": "pressure unit torr",
+    "type": "pressure",
+    "value": {
+      "value": "2.5",
+      "unit": "torr"
+    },
+    "valid": true
+  },
+  {
+    "name": "pressure unknown unit",
+    "type": "pressure",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "concentration unit percent",
+    "type": "concentration",
+    "value": {
+      "value": "2.5",
+      "unit": "percent"
+    },
+    "valid": true
+  },
+  {
+    "name": "concentration unit parts_per_million",
+    "type": "concentration",
+    "value": {
+      "value": "2.5",
+      "unit": "parts_per_million"
+    },
+    "valid": true
+  },
+  {
+    "name": "concentration unit parts_per_billion",
+    "type": "concentration",
+    "value": {
+      "value": "2.5",
+      "unit": "parts_per_billion"
+    },
+    "valid": true
+  },
+  {
+    "name": "concentration unit milligrams_per_liter",
+    "type": "concentration",
+    "value": {
+      "value": "2.5",
+      "unit": "milligrams_per_liter"
+    },
+    "valid": true
+  },
+  {
+    "name": "concentration unit moles_per_liter",
+    "type": "concentration",
+    "value": {
+      "value": "2.5",
+      "unit": "moles_per_liter"
+    },
+    "valid": true
+  },
+  {
+    "name": "concentration unknown unit",
+    "type": "concentration",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "voltage unit microvolts",
+    "type": "voltage",
+    "value": {
+      "value": "2.5",
+      "unit": "microvolts"
+    },
+    "valid": true
+  },
+  {
+    "name": "voltage unit millivolts",
+    "type": "voltage",
+    "value": {
+      "value": "2.5",
+      "unit": "millivolts"
+    },
+    "valid": true
+  },
+  {
+    "name": "voltage unit volts",
+    "type": "voltage",
+    "value": {
+      "value": "2.5",
+      "unit": "volts"
+    },
+    "valid": true
+  },
+  {
+    "name": "voltage unit kilovolts",
+    "type": "voltage",
+    "value": {
+      "value": "2.5",
+      "unit": "kilovolts"
+    },
+    "valid": true
+  },
+  {
+    "name": "voltage unknown unit",
+    "type": "voltage",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "electric_current unit microamperes",
+    "type": "electric_current",
+    "value": {
+      "value": "2.5",
+      "unit": "microamperes"
+    },
+    "valid": true
+  },
+  {
+    "name": "electric_current unit milliamperes",
+    "type": "electric_current",
+    "value": {
+      "value": "2.5",
+      "unit": "milliamperes"
+    },
+    "valid": true
+  },
+  {
+    "name": "electric_current unit amperes",
+    "type": "electric_current",
+    "value": {
+      "value": "2.5",
+      "unit": "amperes"
+    },
+    "valid": true
+  },
+  {
+    "name": "electric_current unknown unit",
+    "type": "electric_current",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "electrical_resistance unit milliohms",
+    "type": "electrical_resistance",
+    "value": {
+      "value": "2.5",
+      "unit": "milliohms"
+    },
+    "valid": true
+  },
+  {
+    "name": "electrical_resistance unit ohms",
+    "type": "electrical_resistance",
+    "value": {
+      "value": "2.5",
+      "unit": "ohms"
+    },
+    "valid": true
+  },
+  {
+    "name": "electrical_resistance unit kiloohms",
+    "type": "electrical_resistance",
+    "value": {
+      "value": "2.5",
+      "unit": "kiloohms"
+    },
+    "valid": true
+  },
+  {
+    "name": "electrical_resistance unit megaohms",
+    "type": "electrical_resistance",
+    "value": {
+      "value": "2.5",
+      "unit": "megaohms"
+    },
+    "valid": true
+  },
+  {
+    "name": "electrical_resistance unknown unit",
+    "type": "electrical_resistance",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "capacitance unit picofarads",
+    "type": "capacitance",
+    "value": {
+      "value": "2.5",
+      "unit": "picofarads"
+    },
+    "valid": true
+  },
+  {
+    "name": "capacitance unit nanofarads",
+    "type": "capacitance",
+    "value": {
+      "value": "2.5",
+      "unit": "nanofarads"
+    },
+    "valid": true
+  },
+  {
+    "name": "capacitance unit microfarads",
+    "type": "capacitance",
+    "value": {
+      "value": "2.5",
+      "unit": "microfarads"
+    },
+    "valid": true
+  },
+  {
+    "name": "capacitance unit millifarads",
+    "type": "capacitance",
+    "value": {
+      "value": "2.5",
+      "unit": "millifarads"
+    },
+    "valid": true
+  },
+  {
+    "name": "capacitance unit farads",
+    "type": "capacitance",
+    "value": {
+      "value": "2.5",
+      "unit": "farads"
+    },
+    "valid": true
+  },
+  {
+    "name": "capacitance unknown unit",
+    "type": "capacitance",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "inductance unit microhenries",
+    "type": "inductance",
+    "value": {
+      "value": "2.5",
+      "unit": "microhenries"
+    },
+    "valid": true
+  },
+  {
+    "name": "inductance unit millihenries",
+    "type": "inductance",
+    "value": {
+      "value": "2.5",
+      "unit": "millihenries"
+    },
+    "valid": true
+  },
+  {
+    "name": "inductance unit henries",
+    "type": "inductance",
+    "value": {
+      "value": "2.5",
+      "unit": "henries"
+    },
+    "valid": true
+  },
+  {
+    "name": "inductance unknown unit",
+    "type": "inductance",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "energy unit joules",
+    "type": "energy",
+    "value": {
+      "value": "2.5",
+      "unit": "joules"
+    },
+    "valid": true
+  },
+  {
+    "name": "energy unit kilojoules",
+    "type": "energy",
+    "value": {
+      "value": "2.5",
+      "unit": "kilojoules"
+    },
+    "valid": true
+  },
+  {
+    "name": "energy unit megajoules",
+    "type": "energy",
+    "value": {
+      "value": "2.5",
+      "unit": "megajoules"
+    },
+    "valid": true
+  },
+  {
+    "name": "energy unit watt_hours",
+    "type": "energy",
+    "value": {
+      "value": "2.5",
+      "unit": "watt_hours"
+    },
+    "valid": true
+  },
+  {
+    "name": "energy unit kilowatt_hours",
+    "type": "energy",
+    "value": {
+      "value": "2.5",
+      "unit": "kilowatt_hours"
+    },
+    "valid": true
+  },
+  {
+    "name": "energy unit calories",
+    "type": "energy",
+    "value": {
+      "value": "2.5",
+      "unit": "calories"
+    },
+    "valid": true
+  },
+  {
+    "name": "energy unit kilocalories",
+    "type": "energy",
+    "value": {
+      "value": "2.5",
+      "unit": "kilocalories"
+    },
+    "valid": true
+  },
+  {
+    "name": "energy unknown unit",
+    "type": "energy",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "power unit milliwatts",
+    "type": "power",
+    "value": {
+      "value": "2.5",
+      "unit": "milliwatts"
+    },
+    "valid": true
+  },
+  {
+    "name": "power unit watts",
+    "type": "power",
+    "value": {
+      "value": "2.5",
+      "unit": "watts"
+    },
+    "valid": true
+  },
+  {
+    "name": "power unit kilowatts",
+    "type": "power",
+    "value": {
+      "value": "2.5",
+      "unit": "kilowatts"
+    },
+    "valid": true
+  },
+  {
+    "name": "power unit megawatts",
+    "type": "power",
+    "value": {
+      "value": "2.5",
+      "unit": "megawatts"
+    },
+    "valid": true
+  },
+  {
+    "name": "power unit mechanical_horsepower",
+    "type": "power",
+    "value": {
+      "value": "2.5",
+      "unit": "mechanical_horsepower"
+    },
+    "valid": true
+  },
+  {
+    "name": "power unknown unit",
+    "type": "power",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "thermal_power unit watts",
+    "type": "thermal_power",
+    "value": {
+      "value": "2.5",
+      "unit": "watts"
+    },
+    "valid": true
+  },
+  {
+    "name": "thermal_power unit kilowatts",
+    "type": "thermal_power",
+    "value": {
+      "value": "2.5",
+      "unit": "kilowatts"
+    },
+    "valid": true
+  },
+  {
+    "name": "thermal_power unit btu_per_hour",
+    "type": "thermal_power",
+    "value": {
+      "value": "2.5",
+      "unit": "btu_per_hour"
+    },
+    "valid": true
+  },
+  {
+    "name": "thermal_power unit tons_of_refrigeration",
+    "type": "thermal_power",
+    "value": {
+      "value": "2.5",
+      "unit": "tons_of_refrigeration"
+    },
+    "valid": true
+  },
+  {
+    "name": "thermal_power unknown unit",
+    "type": "thermal_power",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "battery_charge_capacity unit milliampere_hours",
+    "type": "battery_charge_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "milliampere_hours"
+    },
+    "valid": true
+  },
+  {
+    "name": "battery_charge_capacity unit ampere_hours",
+    "type": "battery_charge_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "ampere_hours"
+    },
+    "valid": true
+  },
+  {
+    "name": "battery_charge_capacity unit coulombs",
+    "type": "battery_charge_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "coulombs"
+    },
+    "valid": true
+  },
+  {
+    "name": "battery_charge_capacity unknown unit",
+    "type": "battery_charge_capacity",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "battery_energy_capacity unit milliwatt_hours",
+    "type": "battery_energy_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "milliwatt_hours"
+    },
+    "valid": true
+  },
+  {
+    "name": "battery_energy_capacity unit watt_hours",
+    "type": "battery_energy_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "watt_hours"
+    },
+    "valid": true
+  },
+  {
+    "name": "battery_energy_capacity unit kilowatt_hours",
+    "type": "battery_energy_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "kilowatt_hours"
+    },
+    "valid": true
+  },
+  {
+    "name": "battery_energy_capacity unknown unit",
+    "type": "battery_energy_capacity",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "illuminance unit lux",
+    "type": "illuminance",
+    "value": {
+      "value": "2.5",
+      "unit": "lux"
+    },
+    "valid": true
+  },
+  {
+    "name": "illuminance unit foot_candles",
+    "type": "illuminance",
+    "value": {
+      "value": "2.5",
+      "unit": "foot_candles"
+    },
+    "valid": true
+  },
+  {
+    "name": "illuminance unknown unit",
+    "type": "illuminance",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "luminous_flux unit lumens",
+    "type": "luminous_flux",
+    "value": {
+      "value": "2.5",
+      "unit": "lumens"
+    },
+    "valid": true
+  },
+  {
+    "name": "luminous_flux unknown unit",
+    "type": "luminous_flux",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "sound_level unit decibels_spl",
+    "type": "sound_level",
+    "value": {
+      "value": "2.5",
+      "unit": "decibels_spl"
+    },
+    "valid": true
+  },
+  {
+    "name": "sound_level unit decibels_a",
+    "type": "sound_level",
+    "value": {
+      "value": "2.5",
+      "unit": "decibels_a"
+    },
+    "valid": true
+  },
+  {
+    "name": "sound_level unknown unit",
+    "type": "sound_level",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "antenna_gain unit dbi",
+    "type": "antenna_gain",
+    "value": {
+      "value": "2.5",
+      "unit": "dbi"
+    },
+    "valid": true
+  },
+  {
+    "name": "antenna_gain unit dbd",
+    "type": "antenna_gain",
+    "value": {
+      "value": "2.5",
+      "unit": "dbd"
+    },
+    "valid": true
+  },
+  {
+    "name": "antenna_gain unknown unit",
+    "type": "antenna_gain",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "frequency unit hertz",
+    "type": "frequency",
+    "value": {
+      "value": "2.5",
+      "unit": "hertz"
+    },
+    "valid": true
+  },
+  {
+    "name": "frequency unit kilohertz",
+    "type": "frequency",
+    "value": {
+      "value": "2.5",
+      "unit": "kilohertz"
+    },
+    "valid": true
+  },
+  {
+    "name": "frequency unit megahertz",
+    "type": "frequency",
+    "value": {
+      "value": "2.5",
+      "unit": "megahertz"
+    },
+    "valid": true
+  },
+  {
+    "name": "frequency unit gigahertz",
+    "type": "frequency",
+    "value": {
+      "value": "2.5",
+      "unit": "gigahertz"
+    },
+    "valid": true
+  },
+  {
+    "name": "frequency unknown unit",
+    "type": "frequency",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "data_storage_capacity unit bits",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "bits"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_storage_capacity unit bytes",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "bytes"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_storage_capacity unit kilobytes",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "kilobytes"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_storage_capacity unit megabytes",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "megabytes"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_storage_capacity unit gigabytes",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "gigabytes"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_storage_capacity unit terabytes",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "terabytes"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_storage_capacity unit kibibytes",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "kibibytes"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_storage_capacity unit mebibytes",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "mebibytes"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_storage_capacity unit gibibytes",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "gibibytes"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_storage_capacity unit tebibytes",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "2.5",
+      "unit": "tebibytes"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_storage_capacity unknown unit",
+    "type": "data_storage_capacity",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "data_transfer_rate unit bits_per_second",
+    "type": "data_transfer_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "bits_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_transfer_rate unit kilobits_per_second",
+    "type": "data_transfer_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "kilobits_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_transfer_rate unit megabits_per_second",
+    "type": "data_transfer_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "megabits_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_transfer_rate unit gigabits_per_second",
+    "type": "data_transfer_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "gigabits_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_transfer_rate unit bytes_per_second",
+    "type": "data_transfer_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "bytes_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_transfer_rate unit megabytes_per_second",
+    "type": "data_transfer_rate",
+    "value": {
+      "value": "2.5",
+      "unit": "megabytes_per_second"
+    },
+    "valid": true
+  },
+  {
+    "name": "data_transfer_rate unknown unit",
+    "type": "data_transfer_rate",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "display_density unit pixels_per_inch",
+    "type": "display_density",
+    "value": {
+      "value": "2.5",
+      "unit": "pixels_per_inch"
+    },
+    "valid": true
+  },
+  {
+    "name": "display_density unit pixels_per_centimeter",
+    "type": "display_density",
+    "value": {
+      "value": "2.5",
+      "unit": "pixels_per_centimeter"
+    },
+    "valid": true
+  },
+  {
+    "name": "display_density unknown unit",
+    "type": "display_density",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "resolution unit pixels",
+    "type": "resolution",
+    "value": {
+      "value": "2.5",
+      "unit": "pixels"
+    },
+    "valid": true
+  },
+  {
+    "name": "resolution unit megapixels",
+    "type": "resolution",
+    "value": {
+      "value": "2.5",
+      "unit": "megapixels"
+    },
+    "valid": true
+  },
+  {
+    "name": "resolution unknown unit",
+    "type": "resolution",
+    "value": {
+      "value": "1",
+      "unit": "not_a_unit"
+    },
+    "valid": false
+  },
+  {
+    "name": "single_line_text_field valid",
+    "type": "single_line_text_field",
+    "value": "中文🙂",
+    "valid": true
+  },
+  {
+    "name": "multi_line_text_field valid",
+    "type": "multi_line_text_field",
+    "value": "a\nb",
+    "valid": true
+  },
+  {
+    "name": "id valid",
+    "type": "id",
+    "value": "unique-id",
+    "valid": true
+  },
+  {
+    "name": "language valid",
+    "type": "language",
+    "value": "en_US",
+    "valid": true
+  },
+  {
+    "name": "money valid",
+    "type": "money",
+    "value": {
+      "amount": "2",
+      "currency_code": "JPY"
+    },
+    "valid": true
+  },
+  {
+    "name": "rating valid",
+    "type": "rating",
+    "value": {
+      "value": "3",
+      "scale_min": "1",
+      "scale_max": "5"
+    },
+    "valid": true,
+    "validations": {
+      "scale_min": "1",
+      "scale_max": "5"
+    }
+  },
+  {
+    "name": "url valid",
+    "type": "url",
+    "value": "mailto:test@example.test",
+    "valid": true
+  },
+  {
+    "name": "rich_text_field valid",
+    "type": "rich_text_field",
+    "value": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph"
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "name": "product_reference wire",
+    "type": "product_reference",
+    "value": {
+      "kind": "product",
+      "id": "123"
+    },
+    "valid": true
+  },
+  {
+    "name": "product_reference wrong kind",
+    "type": "product_reference",
+    "value": {
+      "kind": "wrong",
+      "id": "123"
+    },
+    "valid": false
+  },
+  {
+    "name": "product_reference duplicate list",
+    "type": "product_reference",
+    "list": true,
+    "value": [
+      {
+        "kind": "product",
+        "id": "123"
+      },
+      {
+        "kind": "product",
+        "id": "123"
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "variant_reference wire",
+    "type": "variant_reference",
+    "value": {
+      "kind": "variant",
+      "id": "123"
+    },
+    "valid": true
+  },
+  {
+    "name": "variant_reference wrong kind",
+    "type": "variant_reference",
+    "value": {
+      "kind": "wrong",
+      "id": "123"
+    },
+    "valid": false
+  },
+  {
+    "name": "variant_reference duplicate list",
+    "type": "variant_reference",
+    "list": true,
+    "value": [
+      {
+        "kind": "variant",
+        "id": "123"
+      },
+      {
+        "kind": "variant",
+        "id": "123"
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "collection_reference wire",
+    "type": "collection_reference",
+    "value": {
+      "kind": "collection",
+      "id": "123"
+    },
+    "valid": true
+  },
+  {
+    "name": "collection_reference wrong kind",
+    "type": "collection_reference",
+    "value": {
+      "kind": "wrong",
+      "id": "123"
+    },
+    "valid": false
+  },
+  {
+    "name": "collection_reference duplicate list",
+    "type": "collection_reference",
+    "list": true,
+    "value": [
+      {
+        "kind": "collection",
+        "id": "123"
+      },
+      {
+        "kind": "collection",
+        "id": "123"
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "page_reference wire",
+    "type": "page_reference",
+    "value": {
+      "kind": "page",
+      "id": "123"
+    },
+    "valid": true
+  },
+  {
+    "name": "page_reference wrong kind",
+    "type": "page_reference",
+    "value": {
+      "kind": "wrong",
+      "id": "123"
+    },
+    "valid": false
+  },
+  {
+    "name": "page_reference duplicate list",
+    "type": "page_reference",
+    "list": true,
+    "value": [
+      {
+        "kind": "page",
+        "id": "123"
+      },
+      {
+        "kind": "page",
+        "id": "123"
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "article_reference wire",
+    "type": "article_reference",
+    "value": {
+      "kind": "article",
+      "id": "123"
+    },
+    "valid": true
+  },
+  {
+    "name": "article_reference wrong kind",
+    "type": "article_reference",
+    "value": {
+      "kind": "wrong",
+      "id": "123"
+    },
+    "valid": false
+  },
+  {
+    "name": "article_reference duplicate list",
+    "type": "article_reference",
+    "list": true,
+    "value": [
+      {
+        "kind": "article",
+        "id": "123"
+      },
+      {
+        "kind": "article",
+        "id": "123"
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "file_reference wire",
+    "type": "file_reference",
+    "value": {
+      "kind": "file",
+      "id": "123"
+    },
+    "valid": true
+  },
+  {
+    "name": "file_reference wrong kind",
+    "type": "file_reference",
+    "value": {
+      "kind": "wrong",
+      "id": "123"
+    },
+    "valid": false
+  },
+  {
+    "name": "file_reference duplicate list",
+    "type": "file_reference",
+    "list": true,
+    "value": [
+      {
+        "kind": "file",
+        "id": "123"
+      },
+      {
+        "kind": "file",
+        "id": "123"
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "customer_reference wire",
+    "type": "customer_reference",
+    "value": {
+      "kind": "customer",
+      "id": "123"
+    },
+    "valid": true
+  },
+  {
+    "name": "customer_reference wrong kind",
+    "type": "customer_reference",
+    "value": {
+      "kind": "wrong",
+      "id": "123"
+    },
+    "valid": false
+  },
+  {
+    "name": "customer_reference duplicate list",
+    "type": "customer_reference",
+    "list": true,
+    "value": [
+      {
+        "kind": "customer",
+        "id": "123"
+      },
+      {
+        "kind": "customer",
+        "id": "123"
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "order_reference wire",
+    "type": "order_reference",
+    "value": {
+      "kind": "order",
+      "id": "123"
+    },
+    "valid": true
+  },
+  {
+    "name": "order_reference wrong kind",
+    "type": "order_reference",
+    "value": {
+      "kind": "wrong",
+      "id": "123"
+    },
+    "valid": false
+  },
+  {
+    "name": "order_reference duplicate list",
+    "type": "order_reference",
+    "list": true,
+    "value": [
+      {
+        "kind": "order",
+        "id": "123"
+      },
+      {
+        "kind": "order",
+        "id": "123"
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "metaobject_reference wire",
+    "type": "metaobject_reference",
+    "value": {
+      "kind": "metaobject",
+      "id": "123"
+    },
+    "valid": true
+  },
+  {
+    "name": "metaobject_reference wrong kind",
+    "type": "metaobject_reference",
+    "value": {
+      "kind": "wrong",
+      "id": "123"
+    },
+    "valid": false
+  },
+  {
+    "name": "metaobject_reference duplicate list",
+    "type": "metaobject_reference",
+    "list": true,
+    "value": [
+      {
+        "kind": "metaobject",
+        "id": "123"
+      },
+      {
+        "kind": "metaobject",
+        "id": "123"
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "mixed_reference wire",
+    "type": "mixed_reference",
+    "value": {
+      "kind": "metaobject",
+      "id": "123"
+    },
+    "valid": true
+  },
+  {
+    "name": "mixed_reference wrong kind",
+    "type": "mixed_reference",
+    "value": {
+      "kind": "wrong",
+      "id": "123"
+    },
+    "valid": false
+  },
+  {
+    "name": "mixed_reference duplicate list",
+    "type": "mixed_reference",
+    "list": true,
+    "value": [
+      {
+        "kind": "metaobject",
+        "id": "123"
+      },
+      {
+        "kind": "metaobject",
+        "id": "123"
+      }
+    ],
+    "valid": false
+  },
+  {
+    "name": "Unicode codepoint limit",
+    "type": "single_line_text_field",
+    "value": "中文🙂",
+    "valid": true,
+    "validations": {
+      "max_length": 3
+    }
+  },
+  {
+    "name": "Unicode limit exceeded",
+    "type": "single_line_text_field",
+    "value": "中文🙂",
+    "valid": false,
+    "validations": {
+      "max_length": 2
+    }
+  },
+  {
+    "name": "decimal exact range outside",
+    "type": "number_decimal",
+    "value": "99999999999999999999999999.123456789012",
+    "valid": false,
+    "validations": {
+      "max": "99999999999999999999999999.123456789011"
+    }
+  },
+  {
+    "name": "datetime rejects normalized invalid day",
+    "type": "date_time",
+    "value": "2025-02-29T00:00:00Z",
+    "valid": false
+  },
+  {
+    "name": "datetime midnight invalid",
+    "type": "date_time",
+    "value": "2025-01-01T24:00:00Z",
+    "valid": false
+  },
+  {
+    "name": "URL credentials rejected",
+    "type": "url",
+    "value": "https://user:password@example.test/",
+    "valid": false
+  },
+  {
+    "name": "rich text event handler rejected",
+    "type": "rich_text_field",
+    "value": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "attrs": {
+            "onclick": "alert(1)"
+          }
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "name": "rich text script link rejected",
+    "type": "rich_text_field",
+    "value": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "click",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "javascript:alert(1)"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "name": "rich text script image rejected",
+    "type": "rich_text_field",
+    "value": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "image",
+          "attrs": {
+            "src": "data:image/svg+xml,foo"
+          }
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "name": "rating scale required",
+    "type": "rating",
+    "value": {
+      "value": "1",
+      "scale_min": "0",
+      "scale_max": "5"
+    },
+    "valid": false
+  },
+  {
+    "name": "json object and list remain distinct",
+    "type": "json",
+    "value": {
+      "object": {},
+      "array": [],
+      "null": null
+    },
+    "normalized": {
+      "object": {},
+      "array": [],
+      "null": null
+    },
+    "valid": true
+  },
+  {
+    "name": "unknown validation rejected",
+    "type": "single_line_text_field",
+    "value": "abc",
+    "valid": false,
+    "validations": {
+      "unknown": 1
+    }
+  },
+  {
+    "name": "list bounds checked",
+    "type": "number_integer",
+    "list": true,
+    "value": [
+      "1"
+    ],
+    "valid": false,
+    "validations": {
+      "list_min": 2
+    }
+  },
+  {
+    "name": "measurement bounds require unit normalization",
+    "type": "weight",
+    "value": {
+      "value": "1000",
+      "unit": "grams"
+    },
+    "validations": {
+      "min": "1"
+    },
+    "valid": false
+  }
+]

@@ -1,0 +1,15 @@
+name: Merqa
+tags: [Website]
+title: Merqa 单店电商引擎
+description: 每个实例独立运行一家店铺。
+additionalProperties:
+  key: merqa
+  name: Merqa
+  tags: [Website]
+  shortDescZh: 独立单店电商引擎
+  shortDescEn: Self-hosted single-store commerce engine
+  description: {en: Single-store commerce engine, zh: 独立单店电商引擎}
+  type: website
+  crossVersionUpdate: false
+  limit: 1
+  architectures: [amd64, arm64]

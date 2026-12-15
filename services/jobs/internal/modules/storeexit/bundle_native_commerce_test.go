@@ -1,0 +1,213 @@
+package storeexit
+
+import (
+	"bytes"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"tabcommerce.io/jobs/internal/persistence/postgres/exitrestore"
+	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
+	"tabcommerce.io/platform/pgtest"
+)
+
+func TestNativeCommerceRoundTrip(t *testing.T) {
+	db := pgtest.PristinePool(t)
+	ctx := t.Context()
+	store, other := pgtest.Store(t, db), pgtest.Store(t, db)
+	{
+		if _, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,status,product_kind,regular_price) SELECT n, 'Résumé', n::text, 'active', 'simple', 19.123456 FROM generate_series(1000,1256) n`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, `WITH o AS (INSERT INTO commerce.product_options(product_id,name,position) VALUES(1256,'Size',1) RETURNING id),
+ x AS (INSERT INTO commerce.product_option_values(id,option_id,name,position) SELECT 4100,id,'L',1 FROM o RETURNING id,option_id),
+ v AS (INSERT INTO commerce.product_variants(id,product_id,sku,status,metadata) VALUES (9,1256,'last','private','{"size":"L"}') RETURNING id)
+ INSERT INTO commerce.variant_option_values SELECT v.id,x.option_id,x.id FROM v,x`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO commerce.withdrawal_receipts(request_key,intent,statement,locale,market,matched,customer_event,merchant_event) VALUES('withdrawal','digest','{"email":"buyer@example.test"}','fr','fr',false,gen_random_uuid(),gen_random_uuid())`); err != nil {
+		t.Fatal(err)
+	}
+	export := func() []byte {
+		t.Helper()
+		var out bytes.Buffer
+		n, err := writeNativeCommerce(ctx, sqlc.New(db), store, time.Time{}, &out)
+		if err != nil || n != 262 {
+			t.Fatalf("exported %d rows: %v", n, err)
+		}
+		return out.Bytes()
+	}
+	data := export()
+	restore := func(id uuid.UUID) error {
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+			return restoreNativeCommerce(ctx, exitrestore.New(tx), id, time.Time{}, bytes.NewReader(data), 262)
+		})
+	}
+	if err := restore(other); err == nil {
+		t.Fatal("accepted rows belonging to another store")
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM commerce.products`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "DELETE FROM commerce.withdrawal_receipts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore(store); err != nil {
+		t.Fatal(err)
+	}
+	var preserved bool
+	if err := db.QueryRow(ctx, `SELECT commerce.variant_selected_options(9)='[{"name":"Size","value":"L"}]' AND status='private' AND metadata='{"size":"L"}'::jsonb FROM commerce.product_variants WHERE id=9`).Scan(&preserved); err != nil || !preserved {
+		t.Fatalf("restored variant lost status or metadata: %v", err)
+	}
+	if !bytes.Equal(data, export()) {
+		t.Fatal("native product and variant facts changed after restore")
+	}
+	var next int64
+	if err := db.QueryRow(ctx, `SELECT nextval('commerce.product_option_values_id_seq')`).Scan(&next); err != nil || next <= 4100 {
+		t.Fatalf("next option value id %d: %v", next, err)
+	}
+	if err := db.QueryRow(ctx, `INSERT INTO commerce.products(title,slug,status,product_kind) VALUES ('New', 'new', 'draft', 'simple') RETURNING id`).Scan(&next); err != nil || next <= 1256 {
+		t.Fatalf("next product id %d: %v", next, err)
+	}
+}
+
+func TestRestorePreservesSharedProductAndVariantSequence(t *testing.T) {
+	db := pgtest.PristinePool(t)
+	ctx := t.Context()
+	store := pgtest.Store(t, db)
+	if _, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES (10, 'Test', 'test', 'active', 'simple')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO commerce.product_variants(id,product_id) VALUES (11, 10)`); err != nil {
+		t.Fatal(err)
+	}
+	var archive bytes.Buffer
+	count, err := writeNativeCommerce(ctx, sqlc.New(db), store, time.Time{}, &archive)
+	if err != nil || count != 2 {
+		t.Fatalf("exported %d rows: %v", count, err)
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM commerce.products`); err != nil {
+		t.Fatal(err)
+	}
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return restoreNativeCommerce(ctx, exitrestore.New(tx), store, time.Time{}, &archive, count)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var next int64
+	if err := db.QueryRow(ctx, `INSERT INTO commerce.products(title,slug,status,product_kind) VALUES ('Next', 'next', 'draft', 'simple') RETURNING id`).Scan(&next); err != nil || next != 12 {
+		t.Fatalf("next product ID = %d, want 12: %v", next, err)
+	}
+}
+
+// A store's collections and its source category mapping leave and return together
+// (packages/contracts/catalog-collections.md §2.1): after a restore every source
+// category still names the same collection, with the same members and old path.
+func TestCollectionsAndCategoryMappingRoundTrip(t *testing.T) {
+	db := pgtest.PristinePool(t)
+	ctx := t.Context()
+	store, other, source := pgtest.Store(t, db), pgtest.Store(t, db), uuid.New()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	{
+		exec(`INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES (1, 'Desk', 'desk', 'active', 'simple'), (2, 'Stool', 'stool', 'active', 'simple')`)
+		exec(`INSERT INTO commerce.collections(id,title,slug,mode,storefront_visible,sort_order,sources) VALUES (10, 'Furniture', 'furniture', 'manual', true, 'title_asc', '[{"product_ids":[1,2],"excluded_product_ids":[]}]'), (11, 'Chairs', 'chairs', 'manual', true, 'title_asc', '[{"product_ids":[2],"excluded_product_ids":[]}]'), (12, 'Chairs', 'chairs-2', 'manual', false, 'title_asc', '[{"product_ids":[],"excluded_product_ids":[]}]')`)
+		exec(`INSERT INTO commerce.collection_products(collection_id,product_id,position,manual) VALUES (10, 1, 1, true), (10, 2, 2, true), (11, 2, 1, true)`)
+		exec(`INSERT INTO commerce.conversion_receipts(source_id,category_id,collection_id,original_path) VALUES ($1, 5, 10, '/product-category/furniture/'), ($1, 6, 11, '/product-category/furniture/chairs/'), ($1, 7, 12, '/product-category/furniture/chairs/chairs/')`, source)
+	}
+	const facts = `SELECT coalesce(jsonb_agg(jsonb_build_array(r.category_id,r.collection_id,r.original_path,c.title,c.slug,c.storefront_visible,c.sources,
+		(SELECT coalesce(jsonb_agg(l.product_id ORDER BY l.position),'[]') FROM commerce.collection_products l WHERE l.collection_id=c.id)) ORDER BY r.category_id),'[]')::text
+		FROM commerce.conversion_receipts r JOIN commerce.collections c ON c.id=r.collection_id WHERE r.source_id=$1`
+	read := func(id uuid.UUID) string {
+		t.Helper()
+		var out string
+		if err := db.QueryRow(ctx, facts, source).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	before, untouched := read(store), read(other)
+	var commerce, receipts bytes.Buffer
+	rows, err := writeNativeCommerce(ctx, sqlc.New(db), store, time.Time{}, &commerce)
+	if err != nil || rows != 8 {
+		t.Fatalf("exported %d commerce rows: %v", rows, err)
+	}
+	mapped, err := writeConversions(ctx, sqlc.New(db), store, time.Time{}, &receipts)
+	if err != nil || mapped != 3 {
+		t.Fatalf("exported %d receipts: %v", mapped, err)
+	}
+	if bytes.Contains(commerce.Bytes(), []byte("product_categor")) {
+		t.Fatal("the bundle still carries a product category section")
+	}
+	exec(`DELETE FROM commerce.conversion_receipts`)
+	exec(`DELETE FROM commerce.collections`)
+	exec(`DELETE FROM commerce.products`)
+	if got := read(store); got != "[]" {
+		t.Fatalf("fixture not cleared: %s", got)
+	}
+	if err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		q := exitrestore.New(tx)
+		if err := restoreNativeCommerce(ctx, q, store, time.Time{}, bytes.NewReader(commerce.Bytes()), rows); err != nil {
+			return err
+		}
+		return restoreConversions(ctx, q, store, time.Time{}, bytes.NewReader(receipts.Bytes()), mapped)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(store); got != before {
+		t.Fatalf("mapping after restore:\n%s\nwant:\n%s", got, before)
+	}
+	if got := read(other); got != untouched {
+		t.Fatalf("another store changed:\n%s", got)
+	}
+	// A bundle of another store restores nothing here.
+	if err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return restoreConversions(ctx, exitrestore.New(tx), other, time.Time{}, bytes.NewReader(receipts.Bytes()), mapped)
+	}); err == nil {
+		t.Fatal("accepted another store's mapping")
+	}
+	// A section of the removed category tables is refused, not skipped.
+	old := bytes.Replace(commerce.Bytes(), []byte(`"section":"collection_products"`), []byte(`"section":"product_category_links"`), 1)
+	if bytes.Equal(old, commerce.Bytes()) {
+		t.Fatal("fixture: no collection_products row to rewrite")
+	}
+	exec(`DELETE FROM commerce.conversion_receipts`)
+	exec(`DELETE FROM commerce.collections`)
+	exec(`DELETE FROM commerce.products`)
+	if err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		return restoreNativeCommerce(ctx, exitrestore.New(tx), store, time.Time{}, bytes.NewReader(old), rows)
+	}); err == nil {
+		t.Fatal("restored a bundle with a product category section")
+	}
+}
+
+// An archive row written while stock_status could be missing, or could hold an import source's
+// own word, restores as in stock, which is how every reader showed it; a known status is kept.
+func TestRestoreSettlesAMissingStockStatus(t *testing.T) {
+	db := pgtest.PristinePool(t)
+	ctx := t.Context()
+	pgtest.Store(t, db)
+	entries := `[
+		{"section":"products","fact":{"id":20,"title":"Old","slug":"old","status":"active","product_kind":"variable","version":1,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
+		{"section":"products","fact":{"id":21,"title":"Out","slug":"out","status":"active","product_kind":"simple","stock_status":"outofstock","version":1,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
+		{"section":"product_variants","fact":{"id":22,"product_id":20,"stock_status":"preorder","version":1,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
+		{"section":"product_variants","fact":{"id":23,"product_id":20,"stock_status":"onbackorder","version":1,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
+		{"section":"product_variants","fact":{"id":24,"product_id":20,"version":1,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}}]`
+	if _, err := exitrestore.New(db).RestoreExitNativeCommerce(ctx, []byte(entries)); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := db.QueryRow(ctx, `SELECT string_agg(id||'='||stock_status, ' ' ORDER BY id) FROM (
+		SELECT id,stock_status FROM commerce.products UNION ALL SELECT id,stock_status FROM commerce.product_variants) rows`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "20=instock 21=outofstock 22=instock 23=onbackorder 24=instock"; got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}

@@ -1,0 +1,26 @@
+<div class="merqa-block tabs-panel stack" style="--stack-gap: 1rem" id="panel-{{ section.id }}-{{ block.id }}" data-tab-panel {{ block.editor_attributes }}>
+  <h3 class="t-h3 tabs-fallback-title">{{ block.settings.title | escape }}</h3>
+  {%- content_for 'blocks' -%}
+</div>
+{% schema %}
+{
+  "name": "t:names.tab",
+  "tag": null,
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "text", "id": "title", "label": "t:labels.tab_label", "default": "Overview" }
+  ],
+  "presets": [
+    {
+      "name": "t:names.tab",
+      "blocks": {
+        "text": {
+          "type": "text",
+          "settings": { "text": "<p>Add details, care instructions, specifications or sizing notes for this tab.</p>" }
+        }
+      },
+      "block_order": ["text"]
+    }
+  ]
+}
+{% endschema %}

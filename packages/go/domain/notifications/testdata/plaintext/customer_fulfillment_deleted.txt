@@ -1,0 +1,21 @@
+Northwind Goods (https://example.test)  Order #1001
+
+A shipment was cancelled
+========================
+
+Hi Alex, a shipment from your order was cancelled. We'll send new tracking
+details when these items ship.
+
+View your order: https://example.test/orders/1001
+
+Questions about this change? Reply to this email and we'll help.
+
+Items in the cancelled shipment
+-------------------------------
+
+Linen shirt × 1  $68.00
+Size: M · Color: Sand
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Northwind Goods (https://example.test)

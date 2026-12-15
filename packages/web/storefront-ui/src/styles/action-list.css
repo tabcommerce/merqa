@@ -1,0 +1,107 @@
+.loom-ActionList {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+}
+
+.loom-ActionList__Section {
+  display: flex;
+  flex-direction: column;
+}
+
+.loom-ActionList__Section + .loom-ActionList__Section {
+  padding-top: 4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--p-color-border-secondary, rgba(0, 0, 0, 0.06));
+}
+
+.loom-ActionList__Actions {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.loom-ActionList__Item {
+  display: flex;
+  width: 100%;
+}
+
+.loom-ActionList__ItemAction {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--tabui-menu-item-gap, 0.5rem);
+  width: 100%;
+  min-height: var(--tabui-menu-item-height, 2rem);
+  padding: 0.375rem var(--tabui-menu-item-padding-inline, 0.5rem);
+  border-radius: var(--p-border-radius-element, 0.375rem);
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  cursor: pointer;
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-325, 0.8125rem);
+  font-weight: var(--p-font-weight-regular, 400);
+  letter-spacing: 0;
+  line-height: var(--p-font-line-height-500, 1.25rem);
+  outline: none;
+  text-align: start;
+  text-decoration: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* The hover fill lets go over 140ms, so sweeping the pointer down a list
+     leaves a short trail instead of a flicker. */
+  transition:
+    background-color var(--tabui-duration-fast, 140ms) ease,
+    color var(--tabui-duration-fast, 140ms) ease;
+}
+
+/* ...and arrives in 90ms, so the row under the pointer is always the most
+   solid one. */
+.loom-ActionList__ItemAction:hover:not(:disabled) {
+  background-color: var(--p-color-bg-fill-hover, rgba(0, 0, 0, 0.06));
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  text-decoration: none;
+  transition-duration: var(--tabui-duration-hover, 90ms);
+}
+
+.loom-ActionList__ItemAction:active:not(:disabled) {
+  background-color: var(--p-color-bg-fill-tertiary, rgba(0, 0, 0, 0.08));
+}
+
+/* The current item is a settled fill and a heavier label, distinct from the
+   transient hover. */
+.loom-ActionList__ItemAction--active {
+  background-color: var(--p-color-bg-fill-transparent-selected, rgba(0, 0, 0, 0.06));
+  font-weight: var(--p-font-weight-medium, 500);
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+}
+
+.loom-ActionList__ItemAction:disabled {
+  color: var(--p-color-text-disabled, rgba(0, 0, 0, 0.27));
+  cursor: default;
+  pointer-events: none;
+}
+
+.loom-ActionList__Content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.loom-ActionList__Text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* These are plain buttons, not a Radix menu with a highlighted row, so the
+   keyboard needs the kit's focus ring. */
+.loom-ActionList__ItemAction:focus-visible {
+  outline: 2px solid var(--tabui-focus-ring, rgba(0, 96, 226, 0.35));
+  outline-offset: 1px;
+}

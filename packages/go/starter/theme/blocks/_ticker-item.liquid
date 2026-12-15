@@ -1,0 +1,14 @@
+<span class="merqa-block ticker-item" {{ block.editor_attributes }}>
+  {%- if block.settings.link != blank -%}<a href="{{ block.settings.link | escape }}">{{ block.settings.text | escape }}</a>{%- else -%}{{ block.settings.text | escape }}{%- endif -%}
+</span>
+{% schema %}
+{
+  "name": "t:names.text",
+  "tag": null,
+  "settings": [
+    { "type": "text", "id": "text", "label": "t:labels.text", "default": "New arrivals" },
+    { "type": "url", "id": "link", "label": "t:labels.link" }
+  ],
+  "presets": [{ "name": "t:names.text" }]
+}
+{% endschema %}

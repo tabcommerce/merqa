@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>{{ shop.name | escape }}</title>
+  <style>.button { background: #000; }</style>
+  <!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
+</head>
+<body>
+  <span class="preheader" style="display: none !important; mso-hide: all;">Danke für Ihre Bestellung #{{ order.number | escape }}&zwnj;&nbsp;&zwnj;&nbsp;</span>
+  <center>
+    <table role="presentation" width="600">
+      <tr>
+        <td>
+          <a href="{{ shop.url | escape }}"><img src="https://cdn.example.test/kaffee/logo.png" alt="{{ shop.name | escape }}" width="120"></a>
+        </td>
+        <td align="right"><a href="{{ order.url | escape }}">Bestellung&nbsp;#{{ order.number | escape }}</a></td>
+      </tr>
+      <tr>
+        <td colspan="2">
+          <h1>Vielen Dank, {{ customer.first_name | escape }}!</h1>
+          <p>Wir haben Ihre Bestellung erhalten und melden uns, sobald sie <strong>unterwegs</strong> ist. Fragen? Schreiben Sie an <a href="mailto:hallo@kaffee.example">hallo@kaffee.example</a> oder lesen Sie unsere <a href="https://kaffee.example/faq?utm_source=email&amp;utm_medium=order">h&auml;ufigen Fragen</a>.</p>
+          <table role="presentation">
+            <tr>
+              <td class="button" style="border-radius:4px;background:#6b4f3a;">
+                <a class="button" href="{{ order.url | escape }}" style="padding:12px 18px;color:#fff;">Bestellung ansehen</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2">
+          <h2>Ihre Artikel</h2>
+          <table>
+            <thead><tr><th align="left">Artikel</th><th>Menge</th><th align="right">Preis</th></tr></thead>
+            <tbody>
+              {% for item in order.items %}
+              <tr>
+                <td>
+                  <table role="presentation"><tr>
+                    <td><a href="https://kaffee.example/p/{{ forloop.index }}"><img src="{{ item.image_url | escape }}" alt=""></a></td>
+                    <td>{{ item.name | escape }}<br><small>{{ item.variant | escape }}</small></td>
+                  </tr></table>
+                </td>
+                <td align="center">{{ item.quantity }}</td>
+                <td align="right">{{ item.total_formatted | escape }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+            <tfoot>
+              <tr><td colspan="2">Zwischensumme</td><td align="right">{{ order.subtotal_formatted | escape }}</td></tr>
+              <tr><td colspan="2"><b>Gesamt</b></td><td align="right"><b>{{ order.total_formatted | escape }}</b></td></tr>
+            </tfoot>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2">
+          <h3>So geht es weiter</h3>
+          <ol>
+            <li>Wir rösten Ihren Kaffee frisch.</li>
+            <li>Versand innerhalb von 1&ndash;2 Werktagen:
+              <ul>
+                <li>DHL Paket</li>
+                <li>Abholung im Laden <img src="https://cdn.example.test/icons/store.png" alt="Laden-Symbol"></li>
+              </ul>
+            </li>
+            <li>Genießen &amp; bewerten.</li>
+          </ol>
+          <blockquote>Der beste Kaffee, den ich je hatte. &mdash; Jana aus Köln</blockquote>
+          <p>中文客户：您的订单已经确认，我们会在发货时通过电子邮件通知您，并附上包裹追踪编号，方便您随时查询物流状态和预计送达时间。</p>
+          <p dir="rtl" style="text-align:right">عزيزي العميل، تم تأكيد طلبك وسنرسل لك رسالة عند شحنه.</p>
+          <p><a href="javascript:void(0)">Nicht klicken</a> &middot; <a href="#top">Nach oben</a></p>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2" style="font-size:12px;color:#888;">
+          <hr>
+          {{ shop.name | escape }} &middot; Ehrenfeldstraße 12 &middot; 50823 Köln<br>
+          <a href="https://kaffee.example/abmelden?t=abc123" style="color:#888;">Abmelden</a>
+          <img src="https://t.example.test/open/abc123.gif" width="1" height="1" alt="" style="display:block">
+          <!--[if mso]><table><tr><td>Outlook only</td></tr></table><![endif]-->
+        </td>
+      </tr>
+    </table>
+  </center>
+</body>
+</html>

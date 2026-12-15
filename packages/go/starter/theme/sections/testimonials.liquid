@@ -1,0 +1,78 @@
+{%- assign carousel = false -%}
+{%- if section.settings.layout_type == 'carousel' -%}{%- assign carousel = true -%}{%- endif -%}
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {%- if carousel -%}<merqa-carousel class="carousel">{%- endif -%}
+    <div class="section-head">
+      <div>{%- content_for 'block', type: '_section-header', id: 'header' -%}</div>
+      {%- if carousel -%}{% render 'carousel-nav', icons_style: section.settings.icons_style, icons_shape: section.settings.icons_shape %}{%- endif -%}
+    </div>
+    <div class="{% if carousel %}carousel-track{% else %}grid-auto{% endif %}" style="--cols: {{ section.settings.columns | escape }}; --cols-tablet: {{ section.settings.columns | at_most: 2 }}; --cols-mobile: 1; --slide: 88%">
+      {%- content_for 'blocks' -%}
+    </div>
+    {%- if carousel -%}</merqa-carousel>{%- endif -%}
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.testimonials",
+  "class": "section-testimonials",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "select", "id": "layout_type", "label": "t:labels.type", "default": "grid", "options": [{ "value": "grid", "label": "t:options.grid" }, { "value": "carousel", "label": "t:options.carousel" }] },
+    { "type": "range", "id": "columns", "label": "t:labels.columns", "min": 1, "max": 3, "step": 1, "default": 3 },
+    { "type": "checkbox", "id": "show_rating", "label": "t:labels.show_rating", "default": true },
+    { "type": "header", "content": "t:content.carousel_navigation" },
+    { "type": "select", "id": "icons_style", "label": "t:labels.icon", "default": "chevron", "options": [{ "value": "arrow", "label": "t:options.arrows" }, { "value": "chevron", "label": "t:options.chevrons" }, { "value": "arrows_large", "label": "t:options.large_arrows" }, { "value": "chevron_large", "label": "t:options.large_chevrons" }, { "value": "none", "label": "t:options.none" }], "visible_if": "{{ section.settings.layout_type == 'carousel' }}" },
+    { "type": "select", "id": "icons_shape", "label": "t:labels.icon_background", "default": "circle", "options": [{ "value": "none", "label": "t:options.none" }, { "value": "circle", "label": "t:options.circle" }, { "value": "square", "label": "t:options.square" }], "visible_if": "{{ section.settings.icons_style != 'none' and section.settings.layout_type == 'carousel' }}" },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "_testimonial" }],
+  "presets": [
+    {
+      "name": "t:names.testimonials",
+      "category": "t:categories.social_proof",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "What customers say" } } },
+          "block_order": ["header_heading"]
+        },
+        "a": {
+          "type": "_testimonial",
+          "settings": {
+            "quote": "<p>The quality is obvious the moment you open the box. Worth every penny.</p>",
+            "author": "Maya R.",
+            "role": "Verified buyer"
+          }
+        },
+        "b": {
+          "type": "_testimonial",
+          "settings": {
+            "quote": "<p>Fast shipping, thoughtful packaging and a lovely handwritten note.</p>",
+            "author": "Daniel K.",
+            "role": "Verified buyer"
+          }
+        },
+        "c": {
+          "type": "_testimonial",
+          "settings": {
+            "quote": "<p>I bought one as a gift and ended up ordering another for myself.</p>",
+            "author": "Priya S.",
+            "role": "Verified buyer"
+          }
+        }
+      },
+      "block_order": ["a", "b", "c"]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,158 @@
+{%- liquid
+  assign layout = section.settings.filter_layout
+  assign has_filters = false
+  if collection.filters_available and collection.filters.size > 0
+    assign has_filters = true
+  endif
+  assign active_filter_count = 0
+  if has_filters
+    for filter in collection.filters
+      if filter.type == 'number' or filter.type == 'price'
+        if filter.selected_min != blank or filter.selected_max != blank
+          assign active_filter_count = active_filter_count | plus: 1
+        endif
+      else
+        for v in filter.values
+          if v.active
+            assign active_filter_count = active_filter_count | plus: 1
+          endif
+        endfor
+      endif
+    endfor
+  endif
+-%}
+<section class="section-tight" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}" data-catalog="{{ section.id }}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {%- if section.settings.show_header -%}
+      <div class="stack mb-8" style="--stack-gap: 0.75rem">
+        {% render 'breadcrumb', collection: collection %}
+        {%- comment -%} The catalog of every product carries the engine's English name: say it in the shop's language. {%- endcomment -%}
+        {%- assign collection_title = collection.title -%}{%- if collection.handle == 'all' -%}{%- assign collection_title = 'collections.all_title' | t -%}{%- endif -%}
+        <h1 class="t-h1">{{ collection_title | escape }}</h1>
+        {%- if section.settings.show_description and collection.description != blank -%}<div class="rte t-muted max-w-prose">{{ collection.description }}</div>{%- endif -%}
+      </div>
+    {%- endif -%}
+    <div class="catalog-bar" data-catalog-part="bar">
+      <div class="catalog-bar__start">
+        {%- if has_filters -%}
+          {%- if layout == 'sidebar' -%}
+            <span class="catalog-bar__heading hidden lg:inline-flex">
+              {% render 'icon', name: 'filter', class: 'icon-sm' %}
+              <span>{{ 'collections.filters' | t }}</span>
+              {%- if active_filter_count > 0 -%}<span class="facet-badge">{{ active_filter_count }}</span>{%- endif -%}
+            </span>
+          {%- endif -%}
+          <button type="button" class="catalog-filter-trigger{% if layout == 'sidebar' %} lg:hidden{% endif %}" data-dialog-open="filters-{{ section.id }}" aria-haspopup="dialog" aria-expanded="false">
+            {% render 'icon', name: 'filter', class: 'icon-sm' %}
+            <span>{{ 'collections.filters' | t }}</span>
+            {%- if active_filter_count > 0 -%}<span class="facet-badge">{{ active_filter_count }}</span>{%- endif -%}
+          </button>
+          {%- if collection.has_active_filters -%}
+            <a class="link t-small t-muted hidden lg:inline" href="{{ collection.filters_clear_url | escape }}" data-catalog-link>{{ 'collections.clear' | t }}</a>
+          {%- endif -%}
+        {%- elsif section.settings.show_search -%}
+          <form class="toolbar-search" action="{{ collection.url | escape }}" method="get" role="search" data-catalog-form>
+            <label class="visually-hidden" for="collection-search-{{ section.id }}">{{ 'collections.search' | t }}</label>
+            {% render 'icon', name: 'search', class: 'icon-sm' %}
+            <input class="input" id="collection-search-{{ section.id }}" type="search" name="q" value="{{ collection.search | escape }}" maxlength="100" placeholder="{{ 'collections.search' | t }}">
+            {%- if collection.sort_by != collection.default_sort_by -%}<input type="hidden" name="sort_by" value="{{ collection.sort_by | escape }}">{%- endif -%}
+          </form>
+        {%- endif -%}
+      </div>
+      <div class="catalog-bar__end">
+        <p class="catalog-bar__count tabular-nums" data-catalog-count>{% if collection.results_limited and collection.results_limit == 25000 %}{{ 'collections.product_count_more' | t: count: collection.results_limit }}{% else %}{{ 'collections.product_count' | t: count: collection.products_count }}{% endif %}</p>
+        {%- if section.settings.show_sort -%}{% render 'catalog-sort', catalog: collection, terms: collection.search, id: section.id %}{%- endif -%}
+      </div>
+    </div>
+    <div class="catalog" data-filters="{% if has_filters and layout == 'sidebar' %}sidebar{% else %}drawer{% endif %}">
+      {%- if has_filters and layout == 'sidebar' -%}
+        <aside class="catalog-aside hidden lg:block" aria-label="{{ 'collections.filters' | t }}" data-catalog-part="facets-side">
+          {% render 'catalog-filters', catalog: collection, terms: collection.search, prefix: 'side', show_search: section.settings.show_search %}
+        </aside>
+      {%- elsif has_filters -%}
+        <noscript><aside class="catalog-aside" aria-label="{{ 'collections.filters' | t }}">{% render 'catalog-filters', catalog: collection, terms: collection.search, prefix: 'plain', show_search: section.settings.show_search %}</aside></noscript>
+      {%- endif -%}
+      <div class="min-w-0" data-catalog-part="results">
+        {%- capture active_chips -%}{% render 'catalog-chips', catalog: collection %}{%- endcapture -%}
+        {%- if active_chips != blank -%}<div class="stack mb-6" style="--stack-gap: 0.75rem">{{ active_chips }}</div>{%- endif -%}
+        {%- if collection.products.size > 0 -%}
+          <ul class="grid-auto" role="list" style="--cols: {{ section.settings.columns | escape }}; --cols-tablet: {{ section.settings.columns | at_most: 3 }}">
+            {%- for item in collection.products -%}
+              {%- for block in section.blocks -%}
+                {%- if block.type == 'promo' and block.settings.position == forloop.parentloop.index -%}
+                  <li class="col-span-2" {{ block.editor_attributes }}>
+                    <a class="tile tile-overlay h-full" data-align="{{ block.settings.alignment | default: 'start' | escape }}" href="{{ block.settings.link | default: '#' | escape }}" data-merqa-promotion-id="{{ section.id }}-{{ block.id }}" data-merqa-promotion-name="{{ block.settings.heading | escape }}" data-merqa-promotion-creative="collection-promo">
+                      <div class="media h-full" style="--ratio: auto; min-height: 16rem">
+                        {%- if block.settings.image -%}{{ block.settings.image | image_url: width: 1200 | image_tag: sizes: '50vw', widths: '600, 900, 1200', loading: 'lazy', alt: '' }}{%- else -%}<div class="placeholder">{{ 'lifestyle-2' | placeholder_svg_tag }}</div>{%- endif -%}
+                      </div>
+                      <div class="tile-caption stack" style="--stack-gap: 0.25rem">
+                        {%- if block.settings.heading != blank -%}<span class="t-h3">{{ block.settings.heading | escape }}</span>{%- endif -%}
+                        {%- if block.settings.text != blank -%}<span class="t-small">{{ block.settings.text | escape }}</span>{%- endif -%}
+                        {%- if block.settings.link_label != blank -%}<span class="link-arrow">{{ block.settings.link_label | escape }}{% render 'icon', name: 'arrow', class: 'icon-sm icon-flip' %}</span>{%- endif -%}
+                      </div>
+                    </a>
+                  </li>
+                {%- endif -%}
+              {%- endfor -%}
+              <li>{% content_for 'block', type: '_product-card', id: 'product-card', closest.product: item %}</li>
+            {%- endfor -%}
+          </ul>
+          {% render 'pagination', pagination: collection.pagination %}
+        {%- else -%}
+          <div class="panel stack items-center text-center" style="--stack-gap: 1rem">
+            <p>{{ 'collections.empty' | t }}</p>
+            {%- if collection.has_active_filters -%}<a class="btn btn-secondary" href="{{ collection.filters_clear_url | escape }}" data-catalog-link>{{ 'collections.clear' | t }}</a>{%- endif -%}
+          </div>
+        {%- endif -%}
+      </div>
+    </div>
+    <p class="visually-hidden" data-catalog-status role="status"></p>
+  </div>
+  {%- if has_filters -%}
+    <dialog class="drawer" data-side="start" id="filters-{{ section.id }}" aria-label="{{ 'collections.filters' | t }}">
+      <div class="dialog-head">
+        <span class="dialog-title">{{ 'collections.filters' | t }}{%- if active_filter_count > 0 -%}<span class="dialog-count">{{ active_filter_count }}</span>{%- endif -%}</span>
+        <button type="button" class="icon-btn" data-dialog-close aria-label="{{ 'general.close' | t }}">{% render 'icon', name: 'close' %}</button>
+      </div>
+      <div class="dialog-body" data-catalog-part="facets-drawer">
+        {% render 'catalog-filters', catalog: collection, terms: collection.search, prefix: 'drawer', show_search: section.settings.show_search %}
+      </div>
+      <div class="dialog-foot catalog-drawer-foot" data-catalog-part="drawer-foot">
+        {%- if collection.has_active_filters -%}<a class="link t-small" href="{{ collection.filters_clear_url | escape }}" data-catalog-link>{{ 'collections.clear' | t }}</a>{%- else -%}<span></span>{%- endif -%}
+        <button type="button" class="btn btn-sm" data-dialog-close>{% if collection.results_limited and collection.results_limit == 25000 %}{{ 'collections.product_count_more' | t: count: collection.results_limit }}{% else %}{{ 'collections.product_count' | t: count: collection.products_count }}{% endif %}</button>
+      </div>
+    </dialog>
+  {%- endif -%}
+</section>
+{% schema %}
+{
+  "name": "t:names.product_grid",
+  "class": "section-main-collection",
+  "enabled_on": { "templates": ["collection"] },
+  "settings": [
+    { "type": "checkbox", "id": "show_header", "label": "t:labels.show_title", "default": true, "info": "t:info.turn_off_when_the_page_has_a_collection_banner" },
+    { "type": "checkbox", "id": "show_description", "label": "t:labels.show_collection_description", "default": true, "visible_if": "{{ section.settings.show_header }}" },
+    { "type": "range", "id": "columns", "label": "t:labels.columns_on_desktop", "min": 2, "max": 5, "step": 1, "default": 4 },
+    { "type": "checkbox", "id": "show_sort", "label": "t:labels.show_sort", "default": true },
+    { "type": "select", "id": "filter_layout", "label": "t:labels.desktop_filters", "default": "sidebar", "info": "t:info.phones_always_use_a_drawer", "options": [{ "value": "sidebar", "label": "t:options.sidebar" }, { "value": "drawer", "label": "t:options.drawer" }] },
+    { "type": "checkbox", "id": "show_search", "label": "t:labels.search_within_the_collection", "default": false },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+  ],
+  "blocks": [
+    { "type": "promo", "name": "t:names.promotion_tile", "settings": [
+      { "type": "range", "id": "position", "label": "t:labels.before_product_number", "min": 1, "max": 24, "step": 1, "default": 3 },
+      { "type": "image_picker", "id": "image", "label": "t:labels.image" },
+      { "type": "text", "id": "heading", "label": "t:labels.heading", "default": "New season" },
+      { "type": "text", "id": "text", "label": "t:labels.text" },
+      { "type": "url", "id": "link", "label": "t:labels.link" },
+      { "type": "text", "id": "link_label", "label": "t:labels.link_text" },
+      { "type": "select", "id": "alignment", "label": "t:labels.text_position", "default": "start", "options": [{ "value": "start", "label": "t:options.bottom_start" }, { "value": "center", "label": "t:options.center" }] }
+    ] }
+  ]
+}
+{% endschema %}

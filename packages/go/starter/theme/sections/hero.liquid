@@ -1,0 +1,111 @@
+{%- liquid
+  assign has_media = false
+  if section.settings.image
+    assign has_media = true
+  endif
+  assign overlay = section.settings.overlay | default: 40 | divided_by: 100.0
+  assign text_color = section.settings.text_color | default: '#ffffff'
+  assign tone = 'light'
+  assign brightness = text_color | color_brightness
+  if brightness < 128
+    assign tone = 'dark'
+  endif
+  case section.settings.vertical_alignment
+    when 'flex-start'
+      assign position = 'top'
+    when 'center'
+      assign position = 'middle'
+    else
+      assign position = 'bottom'
+  endcase
+  case section.settings.horizontal_alignment
+    when 'center'
+      assign alignment = 'center'
+    when 'flex-end'
+      assign alignment = 'right'
+    else
+      assign alignment = 'left'
+  endcase
+  assign promo_name = ''
+  for child in section.blocks
+    if child.type == 'heading' and child.settings.heading != blank
+      assign promo_name = child.settings.heading
+      break
+    endif
+  endfor
+-%}
+<section class="section-padding{% if section.settings.section_width == 'page-width' %} shell hero-boxed{% endif %}" style="{% render 'section-spacing', values: section.settings %}"{% if section.settings.section_width != 'page-width' and section.settings.allow_transparent_header %} data-allow-transparent-header{% endif %}>
+  <div class="hero" data-scheme="{{ section.settings.color_scheme | escape }}" data-height="{{ section.settings.section_height | default: 'medium' | escape }}" data-position="{{ position | escape }}" data-align="{{ alignment | escape }}"{% if has_media %} data-media{% endif %} data-tone="{{ tone }}" style="--overlay: {{ overlay | escape }}; {% render 'hero-position', alignment: alignment, position: position %}{% if has_media %} --hero-text-color: {{ text_color }};{% endif %}" data-merqa-promotion-id="{{ section.id }}" data-merqa-promotion-name="{% render 'copy', value: promo_name %}" data-merqa-promotion-creative="{{ section.type }}">
+    <div class="hero-media">
+      {%- if has_media -%}
+        {%- assign image_alt = section.settings.image.alt | default: '' -%}
+        {%- if section.settings.image_mobile -%}
+          <picture>
+            <source media="(max-width: 767px)" srcset="{{ section.settings.image_mobile | image_url: width: 900 }}">
+            {{ section.settings.image | image_url: width: 2400 | image_tag: sizes: '100vw', widths: '768, 1200, 1600, 2000, 2400', preload: section.settings.preload, alt: image_alt }}
+          </picture>
+        {%- else -%}
+          {{ section.settings.image | image_url: width: 2400 | image_tag: sizes: '100vw', widths: '768, 1200, 1600, 2000, 2400', preload: section.settings.preload, alt: image_alt }}
+        {%- endif -%}
+      {%- else -%}
+        <div class="hero-empty-art" aria-hidden="true">{{ 'lifestyle-1' | placeholder_svg_tag }}</div>
+      {%- endif -%}
+    </div>
+    <div class="shell hero-content">
+      <div class="hero-copy stack" style="--stack-gap: 1.125rem">
+        {%- content_for 'blocks' -%}
+      </div>
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.hero_banner",
+  "class": "section-hero",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "header", "content": "t:content.media" },
+    { "type": "image_picker", "id": "image", "label": "t:labels.image" },
+    { "type": "image_picker", "id": "image_mobile", "label": "t:labels.image_on_phones", "info": "t:info.optional_a_taller_crop_works_best_on_small_screens" },
+    { "type": "range", "id": "overlay", "label": "t:labels.image_scrim_strength", "min": 0, "max": 80, "step": 5, "unit": "%", "default": 40 },
+    { "type": "color", "id": "text_color", "label": "t:labels.text_color_over_image", "default": "#ffffff" },
+    { "type": "checkbox", "id": "preload", "label": "t:labels.load_image_first", "default": true, "info": "t:info.when_it_is_the_pages_first_section" },
+    { "type": "header", "content": "t:content.layout" },
+    { "type": "select", "id": "horizontal_alignment", "label": "t:labels.alignment", "default": "flex-start", "options": [{ "value": "flex-start", "label": "t:options.left" }, { "value": "center", "label": "t:options.center" }, { "value": "flex-end", "label": "t:options.right" }] },
+    { "type": "select", "id": "vertical_alignment", "label": "t:labels.position", "default": "flex-end", "options": [{ "value": "flex-start", "label": "t:options.top" }, { "value": "center", "label": "t:options.center" }, { "value": "flex-end", "label": "t:options.bottom" }] },
+    { "type": "select", "id": "section_height", "label": "t:labels.height", "default": "medium", "options": [{ "value": "small", "label": "t:options.small" }, { "value": "medium", "label": "t:options.medium" }, { "value": "large", "label": "t:options.large" }, { "value": "auto", "label": "t:options.fit_content" }] },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "full-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-2", "info": "t:info.used_when_no_image_is_selected" },
+    { "type": "checkbox", "id": "allow_transparent_header", "label": "t:labels.allow_a_transparent_header", "default": true, "visible_if": "{{ section.settings.section_width == 'full-width' }}" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 0 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 0 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.hero_banner",
+      "category": "t:categories.banners",
+      "blocks": {
+        "heading_1": {
+          "type": "heading",
+          "settings": { "heading": "Everyday essentials, made to last", "size": "display", "tag": "h2" }
+        },
+        "text_1": {
+          "type": "text",
+          "settings": { "text": "<p>Thoughtfully crafted pieces designed for daily life.</p>", "size": "large" }
+        },
+        "buttons_1": {
+          "type": "button-group",
+          "blocks": {
+            "btn_1": { "type": "button", "settings": { "label": "Shop all", "link": "/collections/all", "size": "large" } }
+          },
+          "block_order": ["btn_1"]
+        }
+      },
+      "block_order": ["heading_1", "text_1", "buttons_1"]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,50 @@
+{%- comment -%}
+  A line item property field (Shopify's properties[Name], Horizon's product-custom-property):
+  the shopper's text or tick goes with this cart line to the order (storefront-shopping.md
+  "Line item properties"). Add to cart reads [data-line-property] fields in its product form.
+{%- endcomment -%}
+{%- liquid
+  assign item = closest.product
+  assign property_name = block.settings.property_key | default: block.settings.heading | default: block.id | strip
+  assign first_char = property_name | slice: 0
+  if first_char == '_'
+    assign property_name = property_name | slice: 1, 50
+  endif
+  assign property_name = property_name | slice: 0, 50
+  assign field_id = 'property-' | append: section.id | append: '-' | append: block.id | handleize
+-%}
+{%- if item -%}
+  <div class="merqa-block field" {{ block.editor_attributes }}>
+    {%- if block.settings.input_type == 'checkbox' -%}
+      {%- if block.settings.heading != blank -%}<p class="label">{{ block.settings.heading | escape }}</p>{%- endif -%}
+      {%- if block.settings.description != blank -%}<p class="hint">{{ block.settings.description | escape }}</p>{%- endif -%}
+      <label class="check"><input type="checkbox" id="{{ field_id }}" value="{{ block.settings.checkbox_label | default: property_name | escape }}" data-line-property="{{ property_name | escape }}"{% if block.settings.required %} required{% endif %}><span>{{ block.settings.checkbox_label | default: property_name | escape }}{% if block.settings.required %} *{% endif %}</span></label>
+    {%- else -%}
+      <label class="label" for="{{ field_id }}">{{ block.settings.heading | default: property_name | escape }}{% if block.settings.required %} *{% endif %}</label>
+      {%- if block.settings.description != blank -%}<p class="hint" id="{{ field_id }}-hint">{{ block.settings.description | escape }}</p>{%- endif -%}
+      {%- if block.settings.max_length > 45 -%}
+        <textarea class="textarea" id="{{ field_id }}" rows="3" maxlength="{{ block.settings.max_length | escape }}" placeholder="{{ block.settings.placeholder | escape }}" data-line-property="{{ property_name | escape }}"{% if block.settings.description != blank %} aria-describedby="{{ field_id }}-hint"{% endif %}{% if block.settings.required %} required{% endif %}></textarea>
+      {%- else -%}
+        <input class="input" type="text" id="{{ field_id }}" maxlength="{{ block.settings.max_length | escape }}" placeholder="{{ block.settings.placeholder | escape }}" data-line-property="{{ property_name | escape }}"{% if block.settings.description != blank %} aria-describedby="{{ field_id }}-hint"{% endif %}{% if block.settings.required %} required{% endif %}>
+      {%- endif -%}
+    {%- endif -%}
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.custom_property",
+  "tag": null,
+  "settings": [
+    { "type": "text", "id": "heading", "label": "t:labels.heading", "default": "Personalization" },
+    { "type": "text", "id": "description", "label": "t:labels.description" },
+    { "type": "text", "id": "property_key", "label": "t:labels.property_name", "default": "Personalization", "info": "t:info.up_to_50_characters_not_starting_with" },
+    { "type": "header", "content": "t:content.shoppers_input" },
+    { "type": "select", "id": "input_type", "label": "t:labels.input", "default": "text", "options": [{ "value": "text", "label": "t:options.text" }, { "value": "checkbox", "label": "t:options.checkbox" }] },
+    { "type": "range", "id": "max_length", "label": "t:labels.character_limit", "min": 25, "max": 250, "step": 5, "default": 100, "info": "t:info.more_than_45_shows_a_multi_line_field", "visible_if": "{{ block.settings.input_type == 'text' }}" },
+    { "type": "text", "id": "checkbox_label", "label": "t:labels.checkbox_label", "default": "Yes, please", "visible_if": "{{ block.settings.input_type == 'checkbox' }}" },
+    { "type": "text", "id": "placeholder", "label": "t:labels.placeholder", "visible_if": "{{ block.settings.input_type == 'text' }}" },
+    { "type": "checkbox", "id": "required", "label": "t:labels.required", "default": false }
+  ],
+  "presets": [{ "name": "t:names.custom_property" }]
+}
+{% endschema %}

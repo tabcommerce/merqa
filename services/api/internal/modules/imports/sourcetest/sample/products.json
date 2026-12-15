@@ -1,0 +1,169 @@
+[
+ {
+  "id": "201",
+  "parent_id": "0",
+  "title": "Oxford shirt",
+  "description": "<p>Soft cotton.</p>",
+  "short_description": "",
+  "slug": "oxford-shirt",
+  "post_status": "publish",
+  "sku": "OX-1",
+  "price": "49.00",
+  "regular_price": "49.00",
+  "sale_price": null,
+  "weight": null,
+  "length": null,
+  "width": null,
+  "height": null,
+  "virtual": "no",
+  "downloadable": "no",
+  "tax_status": "taxable",
+  "tax_class": "",
+  "stock_status": "instock",
+  "manage_stock": "yes",
+  "stock": "4",
+  "backorders": "no",
+  "low_stock_amount": null,
+  "path": "/product/oxford-shirt/",
+  "seo": {
+   "_yoast_wpseo_title": "Oxford shirt | Shop"
+  },
+  "attributes": [],
+  "default_attributes": [],
+  "image_id": 301,
+  "gallery_ids": [
+   302
+  ],
+  "type": "simple",
+  "terms": {
+   "product_cat": [
+    112
+   ],
+   "product_tag": [
+    120
+   ]
+  },
+  "visibility": []
+ },
+ {
+  "id": "202",
+  "parent_id": "0",
+  "title": "Linen shirt",
+  "description": "<p>Soft cotton.</p>",
+  "short_description": "",
+  "slug": "linen-shirt",
+  "post_status": "publish",
+  "sku": "LIN",
+  "price": "59.00",
+  "regular_price": "59.00",
+  "sale_price": null,
+  "weight": null,
+  "length": null,
+  "width": null,
+  "height": null,
+  "virtual": "no",
+  "downloadable": "no",
+  "tax_status": "taxable",
+  "tax_class": "",
+  "stock_status": "instock",
+  "manage_stock": "yes",
+  "stock": "4",
+  "backorders": "no",
+  "low_stock_amount": null,
+  "path": "/product/linen-shirt/",
+  "seo": [],
+  "attributes": {"size":{"name":"Size","value":"M | L","is_variation":1}},
+  "default_attributes": [],
+  "image_id": 0,
+  "gallery_ids": [],
+  "type": "variable",
+  "terms": {
+   "product_cat": [
+    111,
+    112
+   ],
+   "product_tag": [
+    120
+   ]
+  },
+  "visibility": []
+ },
+ {
+  "id": "203",
+  "parent_id": "0",
+  "title": "Unisex shirt",
+  "description": "<p>Soft cotton.</p>",
+  "short_description": "",
+  "slug": "unisex-shirt",
+  "post_status": "publish",
+  "sku": "UNI-1",
+  "price": "39.00",
+  "regular_price": "39.00",
+  "sale_price": null,
+  "weight": null,
+  "length": null,
+  "width": null,
+  "height": null,
+  "virtual": "no",
+  "downloadable": "no",
+  "tax_status": "taxable",
+  "tax_class": "",
+  "stock_status": "instock",
+  "manage_stock": "yes",
+  "stock": "4",
+  "backorders": "no",
+  "low_stock_amount": null,
+  "path": "/product/unisex-shirt/",
+  "seo": [],
+  "attributes": [],
+  "default_attributes": [],
+  "image_id": 0,
+  "gallery_ids": [],
+  "type": "simple",
+  "terms": {
+   "product_cat": [
+    112,
+    114
+   ],
+   "product_tag": [
+    120
+   ]
+  },
+  "visibility": []
+ },
+ {
+  "id": "204",
+  "parent_id": "0",
+  "title": "Winter scarf",
+  "description": "<p>Soft cotton.</p>",
+  "short_description": "",
+  "slug": "winter-scarf",
+  "post_status": "draft",
+  "sku": "SC-1",
+  "price": "19.00",
+  "regular_price": "19.00",
+  "sale_price": null,
+  "weight": null,
+  "length": null,
+  "width": null,
+  "height": null,
+  "virtual": "no",
+  "downloadable": "no",
+  "tax_status": "taxable",
+  "tax_class": "",
+  "stock_status": "instock",
+  "manage_stock": "yes",
+  "stock": "4",
+  "backorders": "no",
+  "low_stock_amount": null,
+  "path": null,
+  "seo": [],
+  "attributes": [],
+  "default_attributes": [],
+  "image_id": 0,
+  "gallery_ids": [],
+  "type": "simple",
+  "terms": [],
+  "visibility": []
+ }
+]

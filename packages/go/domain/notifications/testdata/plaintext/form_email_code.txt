@@ -1,0 +1,15 @@
+Northwind Goods (https://example.test)
+
+Your form verification code
+===========================
+
+Enter this code to confirm the email on your form submission to Northwind
+Goods. It expires in 10 minutes.
+
+482913
+
+If you didn't submit a form, you can ignore this email.
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Northwind Goods (https://example.test)

@@ -1,0 +1,25 @@
+package oauth
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestDiscoveryDocumentNeedsNoDatabase(t *testing.T) {
+	const iss = "https://admin.test:8443"
+	// Construct with only configuration. No session resolver or database is available.
+	h := Discovery(iss + "/")
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", DiscoveryPath, nil)
+	r.Header.Set("Cookie", "merqa_session=unknown")
+	h.ServeHTTP(w, r)
+	var doc map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != 200 || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Cache-Control") != "public, max-age=3600" || doc["issuer"] != iss || doc["authorization_endpoint"] != iss+"/oauth/authorize" || doc["token_endpoint"] != iss+"/api/oauth/token" || doc["revocation_endpoint"] != iss+"/api/oauth/revoke" || strings.Contains(w.Body.String(), "store_id") || !strings.Contains(w.Body.String(), "orders.read") || !strings.Contains(w.Body.String(), `["S256"]`) {
+		t.Fatal(w.Body.String())
+	}
+}

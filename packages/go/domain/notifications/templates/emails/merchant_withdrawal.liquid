@@ -1,0 +1,15 @@
+<!-- subject -->
+A withdrawal statement was received
+<!-- preheader -->
+A withdrawal statement was received.
+<!-- meta -->
+<!-- content -->
+{% assign heading = 'A withdrawal statement was received' %}
+{% capture intro -%}
+  {%- if withdrawal.matched %}Matched to a WooCommerce order.{% else %}Unmatched statement. Verify the contract and contact
+  address, then acknowledge receipt directly.{% endif -%}
+{%- endcapture %}
+<!-- part:hero -->
+<!-- part:withdrawal -->
+<!-- footer -->
+<!-- part:footer_staff -->

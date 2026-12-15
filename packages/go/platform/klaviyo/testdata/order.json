@@ -1,0 +1,1 @@
+{"data":{"type":"event","attributes":{"value":12.30,"value_currency":"EUR","metric":{"data":{"type":"metric","attributes":{"name":"Placed Order"}}},"profile":{"data":{"type":"profile","attributes":{"email":"shopper@example.test"}}},"unique_id":"evt1","time":"2026-12-10T00:00:00Z","properties":{"$event_id":"evt1","OrderId":42,"OrderNumber":"42"}}}}

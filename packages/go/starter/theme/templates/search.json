@@ -1,0 +1,23 @@
+{
+  "sections": {
+    "main": {
+      "type": "main-search",
+      "settings": {
+        "columns": 4
+      },
+      "blocks": {
+        "product-card": {
+          "type": "_product-card",
+          "static": true,
+          "blocks": {
+            "media": { "type": "_product-card-media" },
+            "title": { "type": "_product-card-title" },
+            "price": { "type": "_product-card-price" }
+          },
+          "block_order": ["media", "title", "price"]
+        }
+      }
+    }
+  },
+  "order": ["main"]
+}

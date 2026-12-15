@@ -1,0 +1,40 @@
+{%- liquid
+  case block.settings.tag
+    when 'h1', 'h3', 'h4', 'p'
+      assign tag = block.settings.tag
+    else
+      assign tag = 'h2'
+  endcase
+  case block.settings.size
+    when 'display'
+      assign size = 't-display'
+    when 'h1'
+      assign size = 't-h1'
+    when 'h3'
+      assign size = 't-h3'
+    when 'h4'
+      assign size = 't-h4'
+    when 'eyebrow'
+      assign size = 't-eyebrow'
+    else
+      assign size = 't-h2'
+  endcase
+-%}
+{%- if block.settings.heading != blank -%}
+  <{{ tag }} class="{{ size }}{% if block.settings.align == 'center' %} text-center{% elsif block.settings.align == 'end' %} text-end{% endif %}">{% render 'copy', value: block.settings.heading %}</{{ tag }}>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.heading",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "t:labels.heading", "default": "Heading" },
+    { "type": "select", "id": "size", "label": "t:labels.size", "default": "h2", "info": "t:info.how_large_it_looks", "options": [{ "value": "display", "label": "t:options.display" }, { "value": "h1", "label": "t:options.large" }, { "value": "h2", "label": "t:options.medium" }, { "value": "h3", "label": "t:options.small" }, { "value": "h4", "label": "t:options.extra_small" }, { "value": "eyebrow", "label": "t:options.eyebrow" }] },
+    { "type": "select", "id": "tag", "label": "t:labels.html_tag", "default": "h2", "info": "t:info.for_search_engines_and_screen_readers", "options": [{ "value": "h1", "label": "t:options.h1" }, { "value": "h2", "label": "t:options.h2" }, { "value": "h3", "label": "t:options.h3" }, { "value": "h4", "label": "t:options.h4" }, { "value": "p", "label": "t:options.paragraph" }] },
+    { "type": "select", "id": "align", "label": "t:labels.alignment", "default": "inherit", "options": [{ "value": "inherit", "label": "t:options.inherit" }, { "value": "start", "label": "t:options.start" }, { "value": "center", "label": "t:options.center" }, { "value": "end", "label": "t:options.end" }] }
+  ],
+  "presets": [
+    { "name": "t:names.heading" },
+    { "name": "t:names.eyebrow", "settings": { "heading": "Featured", "size": "eyebrow", "tag": "p" } }
+  ]
+}
+{% endschema %}

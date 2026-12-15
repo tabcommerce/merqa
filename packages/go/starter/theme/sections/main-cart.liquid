@@ -1,0 +1,46 @@
+{%- assign empty_link = settings.empty_cart_button_link | default: routes.all_products_url -%}
+<section class="section cart-page" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}" data-cart data-label-gift="{{ 'cart.gift' | t | escape }}" data-label-quantity="{{ 'cart.quantity' | t | escape }}" data-label-remove="{{ 'cart.remove' | t | escape }}" data-label-automatic="{{ 'cart.automatic' | t | escape }}" data-label-discount="{{ 'cart.discount' | t | escape }}">
+    <header class="cart-page__head">
+      <h1 class="t-h2" tabindex="-1">{{ 'cart.title' | t }}</h1>
+      {% render 'free-shipping' %}
+    </header>
+    <p class="visually-hidden" data-cart-loading role="status"></p>
+    <div class="stack mb-6" style="--stack-gap: 0.5rem">
+      <p class="notice" data-tone="error" data-cart-error role="alert" hidden></p>
+      <button class="btn btn-secondary btn-sm self-center" type="button" data-cart-reload hidden>{{ 'cart.reload' | t }}</button>
+    </div>
+    {% render 'cart-skeleton' %}
+    <div class="stack items-center text-center" style="--stack-gap: 1.5rem" data-cart-empty hidden>
+      <p class="t-lead">{{ 'cart.empty' | t }}</p>
+      <a class="btn btn-lg" href="{{ empty_link | escape }}">{{ 'cart.continue' | t }}</a>
+    </div>
+    <div class="cart-layout" data-cart-content hidden>
+      <div class="cart-lines">
+        <div class="cart-lines__head" aria-hidden="true"><span>{{ 'cart.product' | t }}</span><span>{{ 'cart.quantity' | t }}</span><span>{{ 'cart.line_total' | t }}</span></div>
+        <ul class="cart-lines-list" data-cart-items aria-label="{{ 'cart.title' | t }}" role="list"></ul>
+      </div>
+      <aside class="cart-summary-box stack" style="--stack-gap: 1.25rem" aria-label="{{ 'cart.summary' | t }}">
+        {% render 'cart-summary', id: 'page', full: true %}
+        {%- content_for 'blocks' -%}
+      </aside>
+    </div>
+    <noscript><p class="notice" data-tone="warning">{{ 'cart.noscript' | t }}</p></noscript>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.cart",
+  "class": "section-main-cart",
+  "enabled_on": { "templates": ["cart"] },
+  "settings": [
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }]
+}
+{% endschema %}

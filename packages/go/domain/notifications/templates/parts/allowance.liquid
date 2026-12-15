@@ -1,0 +1,18 @@
+{%- comment -%} The month's orders against the plan's allowance: orders, limit, percent (capped at 100), month. {%- endcomment -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-radius:8px;background-color:#f4f4f5;">
+  <tr>
+    <td style="padding:18px 20px;">
+      <p style="margin:0 0 4px;font-size:13px;line-height:20px;color:#71717a;">Orders in {{ month | escape }}</p>
+      <p style="margin:0 0 12px;font-size:24px;line-height:32px;font-weight:600;color:#18181b;">
+        {{- orders | escape }} <span style="font-size:15px;font-weight:400;color:#71717a;">/ {{ limit | escape }} included</span>
+      </p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr>
+          <td style="height:6px;border-radius:3px;background-color:#e4e4e7;font-size:0;line-height:0;">
+            <div style="width:{{ percent | default: 100 | escape }}%;height:6px;border-radius:3px;background-color:#ea580c;"></div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>

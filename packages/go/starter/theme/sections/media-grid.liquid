@@ -1,0 +1,67 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    <div class="bento" data-columns="{{ section.settings.columns | escape }}" data-rows="{{ section.settings.row_height | escape }}">
+      {%- content_for 'blocks' -%}
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.media_grid",
+  "class": "section-media-grid",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "select", "id": "columns", "label": "t:labels.columns_on_desktop", "default": "4", "options": [{ "value": "3", "label": "t:options.3" }, { "value": "4", "label": "t:options.4" }] },
+    { "type": "select", "id": "row_height", "label": "t:labels.row_height", "default": "medium", "options": [{ "value": "small", "label": "t:options.small" }, { "value": "medium", "label": "t:options.medium" }, { "value": "large", "label": "t:options.large" }] },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "_media-tile" }],
+  "presets": [
+    {
+      "name": "t:names.media_grid",
+      "category": "t:categories.media",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Curated highlights" } } },
+          "block_order": ["header_heading"]
+        },
+        "a": {
+          "type": "_media-tile",
+          "settings": { "size": "large" },
+          "blocks": { "h1": { "type": "heading", "settings": { "heading": "New arrivals", "size": "h3", "tag": "h3" } } },
+          "block_order": ["h1"]
+        },
+        "b": {
+          "type": "_media-tile",
+          "settings": { "size": "wide" },
+          "blocks": { "h2": { "type": "heading", "settings": { "heading": "Best sellers", "size": "h3", "tag": "h3" } } },
+          "block_order": ["h2"]
+        },
+        "c": {
+          "type": "_media-tile",
+          "settings": { "size": "square" },
+          "blocks": { "h3": { "type": "heading", "settings": { "heading": "Gifts", "size": "h3", "tag": "h3" } } },
+          "block_order": ["h3"]
+        },
+        "d": {
+          "type": "_media-tile",
+          "settings": { "size": "square" },
+          "blocks": { "h4": { "type": "heading", "settings": { "heading": "Sale", "size": "h3", "tag": "h3" } } },
+          "block_order": ["h4"]
+        }
+      },
+      "block_order": ["a", "b", "c", "d"]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,7 @@
+services:
+  merqa:
+    environment:
+      MERQA_UPDATE_DIR: /run/merqa-updates
+    volumes:
+      - ./.merqa-updates:/run/merqa-updates:ro
+      - ./.merqa-updates/inbox:/run/merqa-updates/inbox:rw

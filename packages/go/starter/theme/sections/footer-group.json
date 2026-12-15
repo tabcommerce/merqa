@@ -1,0 +1,106 @@
+{
+  "type": "footer",
+  "name": "t:names.footer",
+  "sections": {
+    "footer": {
+      "type": "footer",
+      "settings": {
+        "color_scheme": "scheme-2",
+        "columns": 4,
+        "show_copyright": false,
+        "show_policies": false,
+        "show_localization": false
+      },
+      "blocks": {
+        "brand": {
+          "type": "group",
+          "settings": {
+            "gap": 12
+          },
+          "blocks": {
+            "title": {
+              "type": "heading",
+              "settings": {
+                "heading": "t:sections.defaults.footer.about_heading",
+                "size": "h4",
+                "tag": "p"
+              }
+            },
+            "about": {
+              "type": "text",
+              "settings": {
+                "text": "t:sections.defaults.footer.about_text_html",
+                "size": "small",
+                "muted": true
+              }
+            },
+            "social": {
+              "type": "social-links"
+            }
+          },
+          "block_order": ["title", "about", "social"]
+        },
+        "shop": {
+          "type": "menu",
+          "settings": {
+            "heading": "t:sections.defaults.footer.shop_heading"
+          }
+        },
+        "care": {
+          "type": "group",
+          "settings": {
+            "gap": 12
+          },
+          "blocks": {
+            "care_title": {
+              "type": "heading",
+              "settings": {
+                "heading": "t:sections.defaults.footer.care_heading",
+                "size": "h4",
+                "tag": "p"
+              }
+            },
+            "care_text": {
+              "type": "text",
+              "settings": {
+                "text": "t:sections.defaults.footer.care_text_html",
+                "size": "small",
+                "muted": true
+              }
+            }
+          },
+          "block_order": ["care_title", "care_text"]
+        },
+        "signup": {
+          "type": "email-signup",
+          "settings": {
+            "heading": "t:sections.defaults.footer.signup_heading",
+            "text": "t:sections.defaults.footer.signup_text_html",
+            "compact": true
+          }
+        }
+      },
+      "block_order": ["brand", "shop", "care", "signup"]
+    },
+    "utilities": {
+      "type": "footer-utilities",
+      "settings": {
+        "color_scheme": "scheme-2",
+        "show_divider": true
+      },
+      "blocks": {
+        "copyright": {
+          "type": "footer-copyright"
+        },
+        "policy_list": {
+          "type": "footer-policy-list"
+        }
+      },
+      "block_order": ["copyright", "policy_list"]
+    }
+  },
+  "order": [
+    "footer",
+    "utilities"
+  ]
+}

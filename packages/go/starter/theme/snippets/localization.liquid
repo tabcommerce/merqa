@@ -1,0 +1,42 @@
+{%- comment -%}
+  Market and language selectors with the platform's own links. Native
+  <details> menus work without JavaScript. Renders nothing for a store with
+  one market and one language. Pass placement (down/up) and compact (the
+  header: currency code without the globe) and labelled (the menu drawer:
+  one full-width row per menu, its name on the left and the current choice
+  on the right).
+{%- endcomment -%}
+{%- assign markets_count = localization.available_markets.size | default: 0 -%}
+{%- assign languages_count = localization.available_languages.size | default: 0 -%}
+{%- if markets_count > 1 or languages_count > 1 -%}
+  <nav class="localization" aria-label="{{ 'localization.label' | t }}">
+    {%- if markets_count > 1 -%}
+      <details class="locale-menu">
+        {%- if labelled -%}
+        <summary class="nav-link"><span class="locale-menu__label">{% render 'icon', name: 'globe' %}{{ 'localization.market' | t }}</span><span class="locale-menu__value"><span>{{ localization.market.name | escape }} · {{ localization.market.currency }}</span>{% render 'icon', name: 'chevron-down', class: 'icon-sm' %}</span></summary>
+        {%- else -%}
+        <summary class="nav-link">{% unless compact %}{% render 'icon', name: 'globe', class: 'icon-sm' %}{% endunless %}<span class="visually-hidden">{{ 'localization.market' | t }}: {{ localization.market.name | escape }}, </span>{{ localization.market.currency }}{% render 'icon', name: 'chevron-down', class: 'icon-sm' %}</summary>
+        {%- endif -%}
+        <ul class="dropdown" data-placement="{{ placement | default: 'down' }}">
+          {%- for market in localization.available_markets -%}
+            <li><a href="{{ market.url }}"{% if market.current %} aria-current="true"{% endif %}>{{ market.name | escape }} · {{ market.currency }}</a></li>
+          {%- endfor -%}
+        </ul>
+      </details>
+    {%- endif -%}
+    {%- if languages_count > 1 -%}
+      <details class="locale-menu">
+        {%- if labelled -%}
+        <summary class="nav-link"><span class="locale-menu__label">{% if markets_count > 1 %}<span class="locale-menu__spacer"></span>{% else %}{% render 'icon', name: 'globe' %}{% endif %}{{ 'localization.language' | t }}</span><span class="locale-menu__value"><span>{{ localization.language.name | escape }}</span>{% render 'icon', name: 'chevron-down', class: 'icon-sm' %}</span></summary>
+        {%- else -%}
+        <summary class="nav-link"><span class="visually-hidden">{{ 'localization.language' | t }}: </span>{{ localization.language.name | escape }}{% render 'icon', name: 'chevron-down', class: 'icon-sm' %}</summary>
+        {%- endif -%}
+        <ul class="dropdown" data-placement="{{ placement | default: 'down' }}">
+          {%- for language in localization.available_languages -%}
+            <li><a href="{{ language.url }}" lang="{{ language.iso_code }}" hreflang="{{ language.iso_code }}"{% if language.current %} aria-current="true"{% endif %}>{{ language.name | escape }}</a></li>
+          {%- endfor -%}
+        </ul>
+      </details>
+    {%- endif -%}
+  </nav>
+{%- endif -%}

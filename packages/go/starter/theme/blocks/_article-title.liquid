@@ -1,0 +1,27 @@
+{%- assign post = closest.article -%}
+{%- if post -%}
+  {%- assign date_format = 'blogs.date_format' | t -%}
+  <header class="merqa-block stack" style="--stack-gap: 0.75rem" {{ block.editor_attributes }}>
+    {%- assign show_author = false -%}
+    {%- if block.settings.show_author and post.author != blank -%}{%- assign show_author = true -%}{%- endif -%}
+    {%- if block.settings.show_date or show_author -%}
+      <p class="t-small t-muted">
+        {%- if block.settings.show_date and post.published_at != blank -%}<time datetime="{{ post.published_at }}">{{ post.published_at | date: date_format }}</time>{%- endif -%}
+        {%- if block.settings.show_date and show_author %} &middot; {% endif -%}
+        {%- if show_author -%}<span>{{ 'blogs.by_author' | t: author: post.author | escape }}</span>{%- endif -%}
+      </p>
+    {%- endif -%}
+    <h1 class="t-h1">{{ post.title | escape }}</h1>
+  </header>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.title",
+  "tag": null,
+  "settings": [
+    { "type": "checkbox", "id": "show_date", "label": "t:labels.show_date", "default": true },
+    { "type": "checkbox", "id": "show_author", "label": "t:labels.show_author", "default": true }
+  ],
+  "presets": [{ "name": "t:names.title" }]
+}
+{% endschema %}

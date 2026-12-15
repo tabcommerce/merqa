@@ -1,0 +1,99 @@
+{%- liquid
+  if section.settings.recommendation_type == 'complementary'
+    assign recommended = product.complementary
+  else
+    assign recommended = product.related
+  endif
+  assign shown = recommended.size | at_most: section.settings.max_products
+-%}
+{%- if shown > 0 -%}
+  <section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+    <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+      <merqa-carousel class="carousel">
+        <div class="section-head">
+          <div>{%- content_for 'block', type: '_section-header', id: 'header' -%}</div>
+          {%- if shown > section.settings.columns -%}{% render 'carousel-nav', icons_style: section.settings.icons_style, icons_shape: section.settings.icons_shape %}{%- endif -%}
+        </div>
+        <ul class="carousel-track" role="list" style="--cols: {{ section.settings.columns | escape }}; --carousel-gap: {{ section.settings.columns_gap | escape }}px">
+          {%- for item in recommended limit: section.settings.max_products -%}
+            <li data-discovery-source="{{ product.id }}" data-discovery-target="{{ item.id }}" data-discovery-group="{{ section.settings.recommendation_type | escape }}">{% content_for 'block', type: '_product-card', id: 'product-card', closest.product: item %}</li>
+          {%- endfor -%}
+        </ul>
+      </merqa-carousel>
+    </div>
+  </section>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.product_recommendations",
+  "class": "section-product-recommendations",
+  "enabled_on": { "templates": ["product"] },
+  "settings": [
+    { "type": "select", "id": "recommendation_type", "label": "t:labels.type", "default": "related", "options": [{ "value": "related", "label": "t:options.related_products" }, { "value": "complementary", "label": "t:options.complementary_products" }] },
+    { "type": "paragraph", "content": "t:content.set_recommendations_in_search_and_discovery" },
+    { "type": "range", "id": "max_products", "label": "t:labels.product_count", "min": 2, "max": 10, "step": 1, "default": 4 },
+    { "type": "range", "id": "columns", "label": "t:labels.columns", "min": 1, "max": 8, "step": 1, "default": 4 },
+    { "type": "range", "id": "columns_gap", "label": "t:labels.horizontal_gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 24 },
+    { "type": "header", "content": "t:content.carousel_navigation" },
+    { "type": "select", "id": "icons_style", "label": "t:labels.icon", "default": "chevron", "options": [{ "value": "arrow", "label": "t:options.arrows" }, { "value": "chevron", "label": "t:options.chevrons" }, { "value": "arrows_large", "label": "t:options.large_arrows" }, { "value": "chevron_large", "label": "t:options.large_chevrons" }, { "value": "none", "label": "t:options.none" }] },
+    { "type": "select", "id": "icons_shape", "label": "t:labels.icon_background", "default": "circle", "options": [{ "value": "none", "label": "t:options.none" }, { "value": "circle", "label": "t:options.circle" }, { "value": "square", "label": "t:options.square" }], "visible_if": "{{ section.settings.icons_style != 'none' }}" },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.product_recommendations",
+      "category": "t:categories.products",
+      "settings": { "recommendation_type": "related" },
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "You may also like" } } },
+          "block_order": ["header_heading"]
+        },
+        "product-card": {
+          "type": "_product-card",
+          "static": true,
+          "blocks": {
+            "media": { "type": "_product-card-media" },
+            "title": { "type": "_product-card-title" },
+            "price": { "type": "_product-card-price" }
+          },
+          "block_order": ["media", "title", "price"]
+        }
+      }
+    },
+    {
+      "name": "t:names.complementary_products",
+      "category": "t:categories.products",
+      "settings": { "recommendation_type": "complementary" },
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Pairs well with" } } },
+          "block_order": ["header_heading"]
+        },
+        "product-card": {
+          "type": "_product-card",
+          "static": true,
+          "blocks": {
+            "media": { "type": "_product-card-media" },
+            "title": { "type": "_product-card-title" },
+            "price": { "type": "_product-card-price" }
+          },
+          "block_order": ["media", "title", "price"]
+        }
+      }
+    }
+  ]
+}
+{% endschema %}

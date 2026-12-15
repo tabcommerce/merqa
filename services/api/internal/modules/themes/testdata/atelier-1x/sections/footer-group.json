@@ -1,0 +1,11 @@
+{
+  "type": "footer",
+  "name": "Footer",
+  "sections": {
+    "footer": {
+      "type": "footer",
+      "settings": { "text": "<p>Questions? We reply within one business day.</p>" }
+    }
+  },
+  "order": ["footer"]
+}

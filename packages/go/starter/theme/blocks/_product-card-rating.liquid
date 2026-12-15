@@ -1,0 +1,17 @@
+{%- assign card_product = closest.product -%}
+{%- if card_product -%}
+  {%- capture rating_markup -%}{% render 'rating', product: card_product, compact: block.settings.compact %}{%- endcapture -%}
+  {%- if rating_markup != blank -%}
+    <div class="merqa-block" {{ block.editor_attributes }}>{{ rating_markup }}</div>
+  {%- endif -%}
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.product_rating",
+  "tag": null,
+  "settings": [
+    { "type": "checkbox", "id": "compact", "label": "t:labels.compact_style", "default": true }
+  ],
+  "presets": [{ "name": "t:names.product_rating" }]
+}
+{% endschema %}

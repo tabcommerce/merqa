@@ -1,0 +1,190 @@
+{%- comment -%}
+  Filter form for a collection or search (catalog). Plain GET without
+  JavaScript; catalog.js applies checkbox, dual-handle range slider, and
+  debounced price input changes live in place, so the submit button is only
+  shown when JavaScript is unavailable.
+  Rendered once per place (prefix: "side" for desktop sidebar, "drawer" for
+  mobile/drawer, "plain" for the drawer layout without JavaScript), so inputs carry prefixed ids. They count the filters instead
+  of spelling their names: an option's name can be in any script, and handleize
+  keeps only Latin letters. Pass catalog, terms, prefix, show_search.
+{%- endcomment -%}
+<form class="facet-form" action="{{ catalog.url | escape }}" method="get" data-catalog-form>
+  {%- if show_search -%}
+    <div class="field pb-4">
+      <label class="label" for="{{ prefix }}-catalog-search">{{ 'collections.search' | t }}</label>
+      <input class="input" id="{{ prefix }}-catalog-search" type="search" name="q" value="{{ terms | escape }}" maxlength="100" placeholder="{{ 'search.label' | t }}">
+    </div>
+  {%- elsif terms != blank -%}
+    <input type="hidden" name="q" value="{{ terms | escape }}">
+  {%- endif -%}
+  {%- if catalog.sort_by != blank and catalog.sort_by != catalog.default_sort_by -%}<input type="hidden" name="sort_by" value="{{ catalog.sort_by | escape }}">{%- endif -%}
+  {%- if catalog.filters_available and catalog.filters.size > 0 -%}
+    {%- for filter in catalog.filters -%}
+      {%- assign control_id = prefix | append: '-filter-' | append: forloop.index -%}
+      {%- comment -%} Nothing to choose: no product here has a value for this filter. {%- endcomment -%}
+      {%- if filter.type == 'number' or filter.type == 'price' -%}
+        {%- if filter.active != true and filter.min == blank and filter.max == blank -%}{%- continue -%}{%- endif -%}
+      {%- elsif filter.values.size == 0 -%}
+        {%- continue -%}
+      {%- endif -%}
+      {%- if filter.type == 'boolean' -%}
+        {%- comment -%} One switch for "yes" (value 1). "No" (value 0) only arrives by link; while it applies it shows as a checked box. {%- endcomment -%}
+        {%- liquid
+          assign yes_count = 0
+          assign yes_active = false
+          assign no_active = false
+          for value in filter.values
+            if value.value == '1'
+              assign yes_count = value.count
+              assign yes_active = value.active
+            elsif value.value == '0'
+              assign no_active = value.active
+            endif
+          endfor
+          assign yes_disabled = false
+          if yes_count == 0 and yes_active != true
+            assign yes_disabled = true
+          endif
+        -%}
+        <div class="facet">
+          <label class="facet-toggle{% if yes_disabled %} is-disabled{% endif %}" for="{{ control_id }}">
+            <span class="facet-toggle__label">{{ filter.label | escape }}</span>
+            <span class="facet-count tabular-nums">{{ yes_count }}</span>
+            <input class="switch" type="checkbox" role="switch" id="{{ control_id }}" name="{{ filter.param_name | escape }}" value="1"{% if yes_active %} checked{% endif %}{% if yes_disabled %} disabled{% endif %}>
+          </label>
+          {%- if no_active -%}
+            <div class="facet-list">
+              <label class="check facet-check" for="{{ control_id }}-no">
+                <input type="checkbox" id="{{ control_id }}-no" name="{{ filter.param_name | escape }}" value="0" checked>
+                <span class="flex-1"><span class="visually-hidden">{{ filter.label | escape }}: </span>{{ 'sections.comparison.no' | t }}</span>
+              </label>
+            </div>
+          {%- endif -%}
+        </div>
+        {%- continue -%}
+      {%- endif -%}
+      {%- liquid
+        assign active_count = 0
+        if filter.type == 'number' or filter.type == 'price'
+          if filter.selected_min != blank or filter.selected_max != blank
+            assign active_count = 1
+          endif
+        else
+          for v in filter.values
+            if v.active
+              assign active_count = active_count | plus: 1
+            endif
+          endfor
+        endif
+      -%}
+      <details class="facet"{% if forloop.index <= 3 or filter.active or active_count > 0 %} open{% endif %}>
+        <summary>
+          <span class="facet-label">{{ filter.label | escape }}{%- if active_count > 0 -%}<span class="facet-badge">{{ active_count }}</span>{%- endif -%}</span>
+          {% render 'icon', name: 'chevron-down', class: 'icon-sm facet-chevron' %}
+        </summary>
+        <fieldset class="options">
+          <legend class="visually-hidden">{{ filter.label | escape }}</legend>
+          {%- if filter.type == 'number' or filter.type == 'price' -%}
+            {%- liquid
+              assign range_currency = ''
+              assign currency_symbol = ''
+              if filter.is_price or filter.type == 'price'
+                assign range_currency = localization.market.currency | default: shop.currency
+                case range_currency
+                  when 'USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'MXN'
+                    assign currency_symbol = '$'
+                  when 'EUR'
+                    assign currency_symbol = '€'
+                  when 'GBP'
+                    assign currency_symbol = '£'
+                  when 'JPY', 'CNY'
+                    assign currency_symbol = '¥'
+                  else
+                    assign currency_symbol = range_currency
+                endcase
+              endif
+              assign bound_min = filter.min | plus: 0
+              assign bound_max = filter.max | plus: 0
+              assign step = '1'
+              assign scale = 1.0
+              assign part = bound_min | modulo: 1
+              assign part_max = bound_max | modulo: 1
+              assign span = bound_max | minus: bound_min
+              if part != 0 or part_max != 0
+                if span <= 2
+                  assign step = '0.01'
+                  assign scale = 100.0
+                elsif span <= 20
+                  assign step = '0.1'
+                  assign scale = 10.0
+                endif
+              endif
+              assign bound_min = bound_min | times: scale | round: 4 | floor | divided_by: scale
+              assign bound_max = bound_max | times: scale | round: 4 | ceil | divided_by: scale
+              assign cur_min = filter.selected_min | default: bound_min | plus: 0
+              assign cur_max = filter.selected_max | default: bound_max | plus: 0
+              if cur_min < bound_min
+                assign cur_min = bound_min
+              endif
+              if cur_max > bound_max
+                assign cur_max = bound_max
+              endif
+              if cur_min > cur_max
+                assign cur_min = cur_max
+              endif
+              assign span = bound_max | minus: bound_min
+              if span <= 0
+                assign span = 1
+              endif
+              assign pct_from = cur_min | minus: bound_min | times: 100.0 | divided_by: span
+              assign pct_to = cur_max | minus: bound_min | times: 100.0 | divided_by: span
+            -%}
+            <div class="facet-price-wrap" data-price-range data-min="{{ bound_min }}" data-max="{{ bound_max }}" style="--from: {{ pct_from }}%; --to: {{ pct_to }}%">
+              {%- if bound_max > bound_min -%}
+                <div class="price-slider" aria-hidden="true">
+                  <div class="price-slider__track"><span class="price-slider__fill"></span></div>
+                  <input class="price-slider__input" type="range" min="{{ bound_min }}" max="{{ bound_max }}" step="{{ step }}" value="{{ cur_min }}" data-range-min tabindex="-1">
+                  <input class="price-slider__input" type="range" min="{{ bound_min }}" max="{{ bound_max }}" step="{{ step }}" value="{{ cur_max }}" data-range-max tabindex="-1">
+                </div>
+              {%- endif -%}
+              <div class="facet-price">
+                <div class="facet-price__group">
+                  <label class="facet-price__label" for="{{ control_id }}-from">{{ 'collections.from' | t }}</label>
+                  <div class="facet-price__field">
+                    {%- if currency_symbol != blank -%}<span class="facet-price__prefix" aria-hidden="true">{{ currency_symbol | escape }}</span>{%- endif -%}
+                    <input class="facet-price__input" id="{{ control_id }}-from" name="{{ filter.min_name | escape }}" type="text" inputmode="decimal" maxlength="40" value="{{ filter.selected_min | escape }}" placeholder="{{ filter.min | default: '0' | escape }}" data-price-min>
+                  </div>
+                </div>
+                <span class="facet-price__sep" aria-hidden="true">–</span>
+                <div class="facet-price__group">
+                  <label class="facet-price__label" for="{{ control_id }}-to">{{ 'collections.to' | t }}</label>
+                  <div class="facet-price__field">
+                    {%- if currency_symbol != blank -%}<span class="facet-price__prefix" aria-hidden="true">{{ currency_symbol | escape }}</span>{%- endif -%}
+                    <input class="facet-price__input" id="{{ control_id }}-to" name="{{ filter.max_name | escape }}" type="text" inputmode="decimal" maxlength="40" value="{{ filter.selected_max | escape }}" placeholder="{{ filter.max | escape }}" data-price-max>
+                  </div>
+                </div>
+              </div>
+            </div>
+          {%- else -%}
+            <div class="facet-list">
+              {%- for value in filter.values -%}
+                <label class="check facet-check{% if value.count == 0 and value.active == false %} is-disabled{% endif %}" for="{{ control_id }}-{{ forloop.index }}">
+                  <input type="checkbox" id="{{ control_id }}-{{ forloop.index }}" name="{{ filter.param_name | escape }}" value="{{ value.value | escape }}"{% if value.active %} checked{% endif %}{% if value.count == 0 and value.active == false %} disabled{% endif %}>
+                  <span class="flex-1">{% if value.label == blank %}{{ 'collections.empty_value' | t }}{% else %}{{ value.label | escape }}{% endif %}</span>
+                  <span class="facet-count tabular-nums">{{ value.count }}</span>
+                </label>
+              {%- endfor -%}
+              {%- if filter.truncated -%}<p class="hint">{{ 'collections.filter_limit' | t }}</p>{%- endif -%}
+            </div>
+          {%- endif -%}
+        </fieldset>
+      </details>
+    {%- endfor -%}
+  {%- endif -%}
+  {%- comment -%} The "plain" form already sits in a noscript, which cannot hold another. {%- endcomment -%}
+  {%- if prefix != 'plain' -%}<noscript>{%- endif -%}
+    <div class="cluster pt-4" data-catalog-apply>
+      <button class="btn btn-sm" type="submit">{{ 'collections.apply' | t }}</button>
+    </div>
+  {%- if prefix != 'plain' -%}</noscript>{%- endif -%}
+</form>

@@ -1,0 +1,64 @@
+{%- liquid
+  # A card names a collection that exists or a link the merchant chose. The starter's sample cards name neither and would all
+  # open the full catalog under made-up names, so only chosen cards are drawn and a list without one is left out;
+  # the editor still lists the section and its cards, and choosing a collection brings a card in.
+  assign chosen = false
+  if closest.collection.url != blank
+    assign chosen = true
+  endif
+  for card in section.blocks
+    if card.type == '_collection-card'
+      if card.settings.collection.url != blank or card.settings.link != blank
+        assign chosen = true
+      endif
+    endif
+  endfor
+-%}
+{%- if chosen -%}
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    <div class="grid-auto" style="--cols: {{ section.settings.columns | escape }}; --cols-tablet: {{ section.settings.columns | at_most: 3 }}; --cols-mobile: 2">
+      {%- content_for 'blocks' -%}
+    </div>
+  </div>
+</section>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.collection_list",
+  "class": "section-collection-list",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "blocks": [{ "type": "_collection-card" }],
+  "settings": [
+    { "type": "range", "id": "columns", "label": "t:labels.columns", "min": 1, "max": 8, "step": 1, "default": 4 },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.collection_list",
+      "category": "t:categories.products",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Shop by collection" } } },
+          "block_order": ["header_heading"]
+        },
+        "c1": { "type": "_collection-card", "settings": { "title": "New arrivals" } },
+        "c2": { "type": "_collection-card", "settings": { "title": "Best sellers" } },
+        "c3": { "type": "_collection-card", "settings": { "title": "Essentials" } },
+        "c4": { "type": "_collection-card", "settings": { "title": "Sale" } }
+      },
+      "block_order": ["c1", "c2", "c3", "c4"]
+    }
+  ]
+}
+{% endschema %}

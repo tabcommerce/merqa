@@ -1,0 +1,16 @@
+Northwind Goods (https://example.test)
+
+Confirm your subscription
+=========================
+
+Confirm your email to start getting news, new arrivals and offers from
+Northwind Goods.
+
+Confirm subscription: https://example.test/confirm
+
+If you didn't sign up, ignore this email or cancel the request
+(https://example.test/unsubscribe).
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Northwind Goods (https://example.test)

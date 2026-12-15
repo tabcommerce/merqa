@@ -1,0 +1,75 @@
+/*
+ * A badge is a status tone: a light surface, the tone's ink and an inset 1px
+ * ring a step darker than the surface, so it holds its edge on white, on the
+ * grey rail and on a tinted row alike. Without a tone it is neutral grey.
+ */
+.loom-Badge {
+  --loom-badge-bg: var(--p-color-bg-surface-tertiary, #f5f5f5);
+  --loom-badge-color: var(--tabui-color-neutral-text, #525252);
+  --loom-badge-ring: var(--tabui-color-neutral-ring, #ebebeb);
+  --loom-badge-icon-color: var(--p-color-icon-secondary, rgba(0, 0, 0, 0.45));
+  --loom-badge-horizontal-padding: var(--p-space-150, 0.375rem);
+  --loom-badge-vertical-padding: var(--p-space-050, 0.125rem);
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--p-space-050, 0.125rem);
+  max-width: 100%;
+  padding: var(--loom-badge-vertical-padding)
+    var(--loom-badge-horizontal-padding);
+  color: var(--loom-badge-color);
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-body-small, 0.75rem);
+  font-weight: var(--p-font-weight-medium, 500);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  line-height: var(--p-font-line-height-body-small, 1rem);
+  white-space: nowrap;
+  background-color: var(--loom-badge-bg);
+  border-radius: var(--p-border-radius-tag, 0.375rem);
+  box-shadow: inset 0 0 0 1px var(--loom-badge-ring);
+}
+
+.loom-Badge__Text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loom-Badge--toneInfo {
+  --loom-badge-bg: var(--p-color-bg-surface-info, #eef3ff);
+  --loom-badge-color: var(--p-color-text-info, #2558d9);
+  --loom-badge-ring: var(--p-color-border-info, #dce6ff);
+  --loom-badge-icon-color: var(--p-color-icon-info, #2f7cf0);
+}
+
+.loom-Badge--toneSuccess {
+  --loom-badge-bg: var(--p-color-bg-surface-success, #edfaf3);
+  --loom-badge-color: var(--p-color-text-success, #15803d);
+  --loom-badge-ring: var(--p-color-border-success, #d5f2e2);
+  --loom-badge-icon-color: var(--p-color-icon-success, #1a9a52);
+}
+
+.loom-Badge--toneAttention {
+  --loom-badge-bg: var(--p-color-bg-surface-caution, #fef9e7);
+  --loom-badge-color: var(--p-color-text-caution, #8a5a00);
+  --loom-badge-ring: var(--p-color-border-caution, #f6e2a4);
+  --loom-badge-icon-color: var(--p-color-icon-caution, #b88200);
+}
+
+/* The critical border token is the solid stroke used on fields in error, too
+   heavy for a chip; the translucent secondary step is the chip's ring. */
+.loom-Badge--toneCritical {
+  --loom-badge-bg: var(--p-color-bg-surface-critical, #fef1f1);
+  --loom-badge-color: var(--p-color-text-critical, #ce2c31);
+  --loom-badge-ring: var(--p-color-border-critical-secondary, rgba(229, 72, 77, 0.32));
+  --loom-badge-icon-color: var(--p-color-icon-critical, #e5484d);
+}
+
+@media print {
+  .loom-Badge {
+    border: var(--p-border-width-025, 0.0625rem) solid
+      var(--p-color-border, rgba(0, 0, 0, 0.08));
+  }
+}

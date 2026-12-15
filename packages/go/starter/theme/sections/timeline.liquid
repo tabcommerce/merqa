@@ -1,0 +1,71 @@
+{%- capture header_block -%}{%- content_for 'block', type: '_section-header', id: 'header' -%}{%- endcapture -%}
+{%- capture timeline_blocks -%}{%- content_for 'blocks' -%}{%- endcapture -%}
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {%- if section.settings.layout_type == 'single' -%}
+      <merqa-carousel class="carousel timeline-single" data-single data-label-slide="{{ 'sections.timeline.go_to' | t: label: '%n' | escape }}">
+        {{ header_block }}
+        <div class="carousel-track timeline" data-layout="single">
+          {{ timeline_blocks }}
+        </div>
+        {%- if section.blocks.size > 1 -%}
+          <div class="timeline-nav">
+            <div class="timeline-years" data-carousel-dots></div>
+            {% render 'carousel-nav' %}
+          </div>
+        {%- endif -%}
+      </merqa-carousel>
+    {%- else -%}
+      <merqa-carousel class="carousel">
+        <div class="section-head">
+          <div>{{ header_block }}</div>
+          {%- if section.blocks.size > 1 -%}{% render 'carousel-nav' %}{%- endif -%}
+        </div>
+        <ol class="carousel-track timeline" role="list" style="--cols: {{ section.settings.columns | escape }}; --slide: 82%; --slide-md: calc((100% - 1.5rem) / 2)">
+          {{ timeline_blocks }}
+        </ol>
+      </merqa-carousel>
+    {%- endif -%}
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.timeline",
+  "class": "section-timeline",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "select", "id": "layout_type", "label": "t:labels.type", "default": "row", "options": [{ "value": "row", "label": "t:options.several_in_a_row" }, { "value": "single", "label": "t:options.one_at_a_time_labels_below" }] },
+    { "type": "range", "id": "columns", "label": "t:labels.columns", "min": 2, "max": 4, "step": 1, "default": 3, "visible_if": "{{ section.settings.layout_type == 'row' }}" },
+    { "type": "checkbox", "id": "show_images", "label": "t:labels.show_image_placeholders", "default": true, "info": "t:info.off_milestones_without_an_image_show_text_only" },
+    { "type": "select", "id": "ratio", "label": "t:labels.image_shape", "default": "4/3", "options": [{ "value": "4/3", "label": "t:options.classic" }, { "value": "1/1", "label": "t:options.square" }, { "value": "4/5", "label": "t:options.portrait" }] },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "_milestone" }],
+  "presets": [
+    {
+      "name": "t:names.timeline",
+      "category": "t:categories.stories",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Our journey" } } },
+          "block_order": ["header_heading"]
+        },
+        "a": { "type": "_milestone", "settings": { "label": "2018", "heading": "The first sketch" } },
+        "b": { "type": "_milestone", "settings": { "label": "2020", "heading": "Our first studio" } },
+        "c": { "type": "_milestone", "settings": { "label": "2023", "heading": "Shipping worldwide" } },
+        "d": { "type": "_milestone", "settings": { "label": "2026", "heading": "What comes next" } }
+      },
+      "block_order": ["a", "b", "c", "d"]
+    }
+  ]
+}
+{% endschema %}

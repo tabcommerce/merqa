@@ -1,0 +1,44 @@
+{%- comment -%}
+  The wishlist (customer-account-pages.md "Wishlist"): the signed-in
+  customer's saved products, or a guest's from this browser. theme.js keeps
+  the list and takes a card away when its heart is cleared.
+{%- endcomment -%}
+<div class="shell section account" data-width="{{ section.settings.section_width | escape }}" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}" data-wishlist-page>
+  <div class="account__header">
+    <div>
+      <h1>{{ 'customer.wishlist.title' | t }}</h1>
+      {%- unless wishlist.signed_in -%}
+        <p data-wishlist-guest>{{ 'customer.wishlist.guest' | t }} <a href="{{ routes.account_url }}">{{ 'customer.wishlist.sign_in' | t }}</a></p>
+      {%- endunless -%}
+    </div>
+    {%- if wishlist.signed_in -%}
+      {% render 'account-nav', current: 'wishlist' %}
+    {%- endif -%}
+  </div>
+  {%- if wishlist.products.size > 0 -%}
+    <ul class="grid-auto" style="--cols: 4" data-wishlist-items>
+      {%- for product in wishlist.products -%}
+        <li data-wishlist-item="{{ product.id }}">{% render 'product-card', product: product %}</li>
+      {%- endfor -%}
+    </ul>
+  {%- endif -%}
+  <div class="wishlist__empty" data-wishlist-empty{% if wishlist.products.size > 0 %} hidden{% endif %}>
+    <p>{{ 'customer.wishlist.empty' | t }}</p>
+    <a class="btn" href="{{ routes.all_products_url }}">{{ 'general.continue_shopping' | t }}</a>
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "t:names.wishlist",
+  "class": "section-main-wishlist",
+  "settings": [
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ]
+}
+{% endschema %}

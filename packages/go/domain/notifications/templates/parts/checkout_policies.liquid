@@ -1,0 +1,19 @@
+{%- comment -%}
+  The store policies and ticked checkboxes the order kept at placement (notifications.md "Checkout policy copy in
+  customer confirmations"): one row of the email's table, none without them.
+{%- endcomment -%}
+{% if order.confirmation_policies != blank or order.acknowledgements != blank %}
+<tr>
+  <td style="padding:36px 0;border-bottom:1px solid #e4e4e7;font-size:14px;line-height:22px;color:#52525b;">
+    {% for policy in order.confirmation_policies %}
+      <p style="margin:0 0 8px;"><a href="{{ policy.url | escape }}" style="color:#18181b;text-decoration:underline;">{{ policy.title | escape }}</a></p>
+      {% if policy.text %}
+        <div style="margin:0 0 20px;white-space:pre-wrap;">{{ policy.text | escape | newline_to_br }}</div>
+      {% endif %}
+    {% endfor %}
+    {% for receipt in order.acknowledgements %}
+      <p style="margin:0 0 8px;">{{ receipt.text | escape }}</p>
+    {% endfor %}
+  </td>
+</tr>
+{% endif %}

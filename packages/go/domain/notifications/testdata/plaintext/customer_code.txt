@@ -1,0 +1,14 @@
+Northwind Goods (https://example.test)
+
+Your sign-in code
+=================
+
+Enter this code to sign in to Northwind Goods. It expires in 10 minutes.
+
+482913
+
+If you didn't try to sign in, you can ignore this email.
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Northwind Goods (https://example.test)

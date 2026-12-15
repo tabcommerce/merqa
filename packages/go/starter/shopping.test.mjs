@@ -1,0 +1,426 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+function model() {
+  const window = {};
+  runInNewContext(readFileSync(new URL('./theme/assets/shopping-model.js', import.meta.url), 'utf8'), {window, AbortController, setTimeout, clearTimeout});
+  return window.MerqaShopping;
+}
+const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => {resolve=a;reject=b;}); return {promise,resolve,reject}; };
+test('cart writes are single flight and uncertain results require a read before another write', async () => {
+  const pending = deferred(), calls = [], cart = {items: [{key:'a',quantity:1}],total:1200};
+  const m = model().cart({request: (...args) => {calls.push(args);return calls.length===1?pending.promise:Promise.resolve(cart);}});
+  const first=m.write('cart/items','POST',{id:1,quantity:1});
+  assert.equal(m.state.busy,true);
+  assert.equal(await m.write('cart/items','POST',{id:1,quantity:1}),false);
+  assert.equal(await m.read(),false);
+  pending.reject(new Error('connection lost')); await first;
+  assert.equal(m.state.needsRead,true);assert.equal(m.state.busy,false);
+  assert.equal(await m.write('cart/items','POST',{id:1,quantity:1}),false);assert.equal(calls.length,1);
+  assert.equal(await m.read(),true);assert.equal(m.state.needsRead,false);assert.equal(m.state.data,cart);
+  assert.equal(await m.write('cart/items/a','PUT',{quantity:2}),true);assert.equal(calls.length,3);
+});
+test('a write the server refused (4xx) leaves the cart usable without a reload', async () => {
+  const cart={items:[],discounts:[],total:0};let calls=0;
+  const m=model().cart({request:async(path)=>{calls++;if(path==='cart/coupons'){const e=new Error('Coupon "nope" does not exist.');e.rejected=true;throw e;}return cart;}});
+  assert.equal(await m.write('cart/coupons','POST',{code:'nope'}),false);
+  assert.equal(m.state.needsRead,false);assert.equal(m.state.error.rejected,true);
+  assert.equal(await m.write('cart/items','POST',{id:1,quantity:1}),true);assert.equal(calls,2);assert.equal(m.state.error,null);
+});
+test('preview never calls the cart transport',async()=>{
+  let calls=0;const m=model().cart({preview:true,request:async()=>{calls++;}});
+  await m.read();await m.write('cart/items','POST',{id:1,quantity:1});assert.equal(calls,0);
+});
+test('quick view discards closed and superseded requests and can retry',async()=>{
+  const a=deferred(),b=deferred(),c=deferred(),values=[];const reads=[a,b,c];
+  const m=model().latest({load:()=>reads.shift().promise,change:s=>values.push(s)});
+  const one=m.open('a');const two=m.open('b');a.resolve('old');await one;
+  assert.equal(values.at(-1).status,'loading'); b.resolve('new');await two;assert.equal(values.at(-1).data,'new');
+  const three=m.open('c');m.close();c.resolve('closed');await three;assert.equal(values.at(-1).status,'closed');
+  let fail=true;const r=model().latest({load:async()=>{if(fail)throw new Error('offline');return 'ready';},change:s=>values.push(s)});
+  await r.open('a');assert.equal(values.at(-1).status,'error');fail=false;await r.open('a');assert.equal(values.at(-1).data,'ready');
+});
+test('failed reconciliation keeps writes blocked until an authoritative read succeeds', async () => {
+  let available=false, calls=0;
+  const m=model().cart({request:async()=>{calls++;if(!available)throw new Error('offline');return {items:[],discounts:[],total:0};}});
+  await m.write('cart/items','POST',{id:1,quantity:1});await m.read();
+  assert.equal(m.state.needsRead,true);assert.equal(m.state.busy,false);
+  await m.write('cart/items','POST',{id:1,quantity:1});assert.equal(calls,2);
+  available=true;await m.read();assert.equal(m.state.needsRead,false);assert.equal(m.state.data.total,0);
+});
+test('line controls stay usable while the cart updates, and focus moves to the replacement row', () => {
+  let change;
+  const document={activeElement:null,documentElement:{lang:'en'},body:{dataset:{}},addEventListener(){}};
+  class Element {
+    dataset={};children=[];isConnected=true;hidden=false;
+    set disabled(value){this.off=value;if(value&&document.activeElement===this)document.activeElement=null;}
+    get disabled(){return this.off;}
+    append(...children){this.children.push(...children);}
+    replaceChildren(...children){this.children=children;}
+    setAttribute(){} addEventListener(){} focus(){document.activeElement=this;}
+  }
+  const items=new Element(), nodes=new Map();
+  const checkout=new Element(); checkout.setAttribute=(key,value)=>{checkout[key]=value;};
+  const root=new Element();root.dataset={labelQuantity:'Quantity',labelRemove:'Remove'};
+  const controls=()=>{const out=[];const walk=el=>{if(el?.dataset?.cartKey)out.push(el);(el?.children||[]).forEach(c=>typeof c==='object'&&walk(c));};items.children.forEach(walk);return out;};
+  root.querySelector=s=>s==='[data-cart-items]'?items:(nodes.has(s)?nodes.get(s):(nodes.set(s,new Element()),nodes.get(s)));
+  root.querySelectorAll=s=>s==='[data-cart-key]'?controls():s==='[data-cart-checkout]'?[checkout]:[];
+  document.querySelector=s=>s==='[data-cart]'?root:null;
+  document.querySelectorAll=s=>s.includes('[data-cart] input')?controls().filter(()=>!s.includes(':not([data-cart-key])')):[];
+  document.createElement=()=>new Element();document.createElementNS=()=>new Element();
+  const window={addEventListener(){},MerqaShopping:{...model(),cart(options){change=options.change;return {state:{busy:false},read(){}};}}};
+  runInNewContext(readFileSync(new URL('./theme/assets/cart.js',import.meta.url),'utf8'),{window,document,URLSearchParams,URL,Intl,location:{href:'http://shop.test/'}});
+  const data=quantity=>({items:[{key:'a',title:'Shirt',quantity,total:quantity*100}],discounts:[],currency:'USD',currency_decimals:2,total:quantity*100});
+  change({busy:false,data:data(1)});
+  change({busy:false,data:{...data(1),problems:[{code:'gift_shortfall',message:'Gift unavailable'}]}});
+  assert.equal(checkout['aria-disabled'],'false');
+  change({busy:false,data:{...data(1),problems:[{code:'out_of_stock',message:'Item unavailable'}]}});
+  assert.equal(checkout['aria-disabled'],'true');
+  change({busy:false,data:data(1)});
+  const original=controls().find(el=>el.dataset.cartAction==='increase');assert.ok(original);original.focus();
+  change({busy:true,data:data(1)});assert.equal(document.activeElement,original); // not disabled, so focus stays
+  change({busy:false,data:data(2)});
+  assert.equal(document.activeElement?.dataset.cartAction,'increase');
+  assert.notEqual(document.activeElement,original);
+});
+test('a completed add never closes a newer product quick view', async () => {
+  const pending=deferred(), actions=[];let click;
+  const quick={open:true},drawer={},product={isConnected:true,querySelector:()=>({value:'1',checkValidity:()=>true})};
+  const attrs=new Map();
+  const add={disabled:false,dataset:{variantId:'42'},setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k),closest:s=>s==='[data-product]'?product:s==='[data-quick-view]'?quick:null};
+  const window={addEventListener(){},MerqaShopping:{...model(),cart:()=>({state:{busy:false},write:()=>pending.promise})},MerqaDialogs:{opener:()=>({}),close:()=>actions.push('close'),open:()=>actions.push('open')}};
+  const document={body:{dataset:{}},querySelector:s=>s==='[data-cart-drawer]'?drawer:null,addEventListener:(event,fn)=>{if(event==='click')click=fn;}};
+  runInNewContext(readFileSync(new URL('./theme/assets/cart.js',import.meta.url),'utf8'),{window,document,URLSearchParams});
+  const operation=click({target:{closest:s=>s==='[data-add-to-cart]'?add:null},preventDefault(){}});
+  assert.equal(attrs.get('aria-busy'),'true'); // the pressed button shows it is working
+  product.isConnected=false; // Opening another product replaces the old quick-view content.
+  pending.resolve(true);await operation;
+  assert.deepEqual(actions,[]);
+  assert.equal(attrs.has('aria-busy'),false);
+});
+
+test('preview cart scenarios render isolated fixtures and reject every transport write', async () => {
+  for(const scenario of ['empty','filled','error']) {
+    let calls=0,changed=0;
+    const m=model().cart({preview:true,scenario,request:()=>{calls++;throw new Error('must not call Woo');},change:()=>changed++});
+    assert.equal(await m.read(),true);
+    assert.equal(m.state.data.items.length,scenario==='empty'?0:1);
+    assert.equal(Boolean(m.state.error),scenario==='error');
+    const before=JSON.stringify(m.state.data);
+    assert.equal(await m.write('cart/items','POST',{id:987,quantity:2}),false);
+    assert.equal(JSON.stringify(m.state.data),before);
+    assert.equal(calls,0);assert.equal(changed,1);
+  }
+  const next=model().cart({preview:true,request:()=>{throw new Error('network');}});
+  await next.read();assert.equal(next.state.data.items.length,0);
+});
+
+// The cart renders price disclosures before either consent purpose is granted.
+test('a cart line on sale strikes through its regular price; a full-price line strikes nothing', () => {
+  let change;
+  const document={activeElement:null,documentElement:{lang:'en-US'},body:{dataset:{}},addEventListener(){}};
+  class Element {
+    dataset={};children=[];isConnected=true;hidden=false;
+    constructor(tag){this.tag=tag;}
+    append(...children){this.children.push(...children);}
+    replaceChildren(...children){this.children=children;}
+    setAttribute(){} toggleAttribute(){} addEventListener(){} focus(){}
+  }
+  const items=new Element('ul'), nodes=new Map();
+  const root=new Element('div');root.dataset={labelQuantity:'Quantity',labelRemove:'Remove'};
+  root.querySelector=s=>s==='[data-cart-items]'?items:(nodes.has(s)?nodes.get(s):(nodes.set(s,new Element('div')),nodes.get(s)));
+  root.querySelectorAll=()=>[];
+  const labels = {
+    '[data-shopping-labels]': { dataset: { each: 'each', priorPrice: 'Lowest price' } },
+    '[data-price-notice-labels]': { dataset: { included: 'VAT included', calculated: 'Shipping costs', delivery: 'Delivery time' } },
+  };
+  document.querySelector = s => s === '[data-cart]' ? root : labels[s] || null;
+  document.createTextNode = textContent => ({ textContent });
+  document.querySelectorAll=()=>[];
+  document.createElement=tag=>new Element(tag);
+  document.createElementNS=()=>new Element('svg');
+  const window={addEventListener(){},MerqaShopping:{...model(),cart(options){change=options.change;return {state:{busy:false},read(){}};}}};
+  window.MerqaConsent = { get: () => ({ mode: 'required', analytics: false, marketing: false }) };
+  runInNewContext(readFileSync(new URL('./theme/assets/price-information.js', import.meta.url), 'utf8'), { window, document });
+  runInNewContext(readFileSync(new URL('./theme/assets/cart.js',import.meta.url),'utf8'),{window,document,URLSearchParams,URL,Intl,location:{href:'http://shop.test/'}});
+  change({busy:false,data:{items:[
+    {key:'sale',title:'Shirt',quantity:2,subtotal:3000,compare_at_subtotal:4000,total:3000,
+      unit_price: { amount: 1250, reference: 'kg' }, lowest_prior_price: 1000,
+      tax_shipping_notice: { tax: 'included', shipping: 'calculated', shipping_url: '/shipping/' },
+      delivery_time: { text: '2–3 days' } },
+    {key:'full',title:'Hat',quantity:1,subtotal:2500,total:2500,max_quantity:1},
+  ],discounts:[],currency:'USD',currency_decimals:2,subtotal:5500,discount_total:0,shipping_total:0,tax_total:0,total:5500,problems:[]}});
+  const struck=row=>{const out=[];const walk=el=>{if(el?.tag==='s')out.push(el.textContent);(el?.children||[]).forEach(c=>typeof c==='object'&&walk(c));};walk(row);return out;};
+  const [sale,full]=items.children;
+  assert.deepEqual(struck(sale),['$40.00']); // the line total's original; the unit price shows what is paid
+  assert.deepEqual(struck(full),[]);
+  const texts=row=>{const out=[];const walk=el=>{if(typeof el?.textContent==='string')out.push(el.textContent);(el?.children||[]).forEach(c=>typeof c==='object'&&walk(c));};walk(row);return out;};
+  assert.ok(texts(sale).includes('$15.00 each'),'2 on a line show the unit price');
+  assert.ok(!texts(full).some(t=>t.endsWith(' each')),'a single item shows no unit price');
+  for (const disclosure of ['$12.50 / kg', 'Lowest price $10.00', 'VAT included · ', 'Shipping costs', 'Delivery time 2–3 days']) {
+    assert.ok(texts(sale).includes(disclosure), disclosure);
+  }
+  const link = sale.children.flatMap(child => child.children)
+    .flatMap(child => child.children || []).find(child => child.href === '/shipping/');
+  assert.equal(link?.tag, 'a');
+  const steps=row=>{const out={};const walk=el=>{if(el?.dataset?.cartAction)out[el.dataset.cartAction]=el;(el?.children||[]).forEach(c=>typeof c==='object'&&walk(c));};walk(row);return out;};
+  assert.equal(steps(full).increase.disabled,true,'the stepper stops at the line\'s max_quantity');
+  assert.equal(steps(sale).increase.disabled,false);
+});
+
+test('quantity steps during a write add up to one later write with the last value, then settle once', async () => {
+  const timers=[];const schedule=(fn)=>{timers.push(fn);return timers.length;};const fire=()=>{const t=timers.splice(0);t.forEach(fn=>fn&&fn());};
+  const writes=[];let release;const cart={state:{busy:false}};let settled=0;
+  const q=model().quantities({cart,schedule,cancel:id=>{if(id)timers[id-1]=null;},settled:()=>settled++,write:(key,quantity)=>{writes.push([key,quantity]);cart.state.busy=true;return new Promise(r=>{release=()=>{cart.state.busy=false;r(true);};});}});
+  q.set('a',2);fire();
+  assert.deepEqual(writes,[['a',2]]);assert.equal(q.settling,true);
+  q.set('a',3);q.set('a',4);fire(); // stepped twice while the first write is in flight
+  assert.equal(writes.length,1);assert.equal(q.wanted('a'),4);
+  release();await new Promise(r=>setTimeout(r));
+  assert.deepEqual(writes,[['a',2],['a',4]]);assert.equal(settled,0);
+  release();await new Promise(r=>setTimeout(r));
+  assert.equal(settled,1);assert.equal(q.settling,false);assert.equal(q.wanted('a'),undefined);
+});
+test('a refused quantity write drops that line\'s edits and settles to the server cart', async () => {
+  const cart={state:{busy:false}};let settled=0;
+  const q=model().quantities({cart,schedule:fn=>(fn(),1),cancel(){},settled:()=>settled++,write:async()=>false});
+  q.set('a',9);await new Promise(r=>setTimeout(r));
+  assert.equal(q.wanted('a'),undefined);assert.equal(q.settling,false);assert.equal(settled,1);
+});
+test('a quantity edit waits while another cart request is in flight', async () => {
+  const cart={state:{busy:true}};const writes=[];
+  const q=model().quantities({cart,schedule:fn=>(fn(),1),cancel(){},write:async(k,n)=>{writes.push(n);return true;}});
+  q.set('a',2);assert.deepEqual(writes,[]);assert.equal(q.settling,true);
+  cart.state.busy=false;await q.flush();assert.deepEqual(writes,[2]);
+});
+
+test('refreshing the cart section restores the loaded cart into the new markup without another request', () => {
+  const handlers = new Map();
+  const data = { items: [], discounts: [], total: 0, currency: 'USD', currency_decimals: 2 };
+  const state = { busy: false, data };
+  let reads = 0;
+  const empty = { hidden: true }, content = { hidden: false };
+  const nodes = new Map([
+    ['[data-cart-empty]', empty], ['[data-cart-content]', content],
+    ['[data-cart-items]', { replaceChildren() {} }], ['[data-cart-discounts]', { replaceChildren() {} }],
+  ]);
+  const root = { querySelector: selector => nodes.get(selector), querySelectorAll: () => [], setAttribute() {} };
+  let current = null;
+  const document = {
+    body: { dataset: {} }, documentElement: { lang: 'en' },
+    querySelector: selector => selector === '[data-cart]' ? current : null,
+    querySelectorAll: () => [],
+    addEventListener: (name, fn) => handlers.set(name, fn),
+  };
+  const window = { addEventListener() {}, MerqaShopping: { ...model(), cart: () => ({ state, read() { reads++; } }) } };
+  runInNewContext(readFileSync(new URL('./theme/assets/cart.js', import.meta.url), 'utf8'), { window, document, URLSearchParams, Intl });
+  current = root;
+  handlers.get('merqa:section:load')?.({ target: { querySelector: document.querySelector } });
+  assert.equal(empty.hidden, false);
+  assert.equal(content.hidden, true);
+  assert.equal(reads, 0);
+});
+
+test('a cart update gives focus back to a control it disabled, never to the page', () => {
+  for (const [target, expected] of [['body', 0], ['button', 1]]) {
+    let options = null, focused = 0;
+    const control = { dataset: {}, isConnected: true, disabled: false, focus() { focused++; } };
+    const body = { ...control };
+    const document = {
+      body, activeElement: target === 'body' ? body : control, documentElement: { lang: 'en' },
+      querySelector: () => null, querySelectorAll: () => [], addEventListener() {},
+    };
+    const window = { addEventListener() {}, MerqaShopping: { ...model(), cart: (o) => { options = o; return { state: { data: null }, read() {} }; } } };
+    runInNewContext(readFileSync(new URL('./theme/assets/cart.js', import.meta.url), 'utf8'), { window, document, URLSearchParams, Intl });
+    options.change({ busy: true, data: null });
+    document.activeElement = body; // a disabled control loses focus to the page
+    options.change({ busy: false, data: null });
+    // In the editor's cross-origin preview the browser reports any focus() that the visitor did not start.
+    assert.equal(focused, expected, target);
+  }
+});
+
+test('sample data from `merqa theme dev --data sample` (its merqa-data meta) opens the sample cart instead of reading Woo', () => {
+  for (const [meta, expected] of [['sample', { preview: true, scenario: 'filled' }], ['live', { preview: false, scenario: null }]]) {
+    let options = null;
+    const document = {
+      body: { dataset: {} }, documentElement: { lang: 'en' },
+      querySelector: (selector) => (selector === 'meta[name="merqa-data"]' ? { content: meta } : null),
+      querySelectorAll: () => [], addEventListener() {},
+    };
+    const window = { __MERQA_PREVIEW__: true, addEventListener() {}, MerqaShopping: { ...model(), cart: (o) => { options = o; return { state: { data: null }, read() {} }; } } };
+    runInNewContext(readFileSync(new URL('./theme/assets/cart.js', import.meta.url), 'utf8'), { window, document, URLSearchParams, Intl, location: { search: '' } });
+    assert.equal(options.preview, expected.preview, meta);
+    assert.equal(options.scenario ?? null, expected.scenario, meta);
+  }
+});
+// WEB-11: the note shares the cart's single-flight lane: it waits for a quantity write in flight, then writes through it.
+test('a cart note waits for quantity writes and uses the cart lane', async () => {
+  const pending = deferred(), calls = [], m = model();
+  const reply = body => ({items: [], discounts: [], total: 0, note: body?.note || ''});
+  const cart = m.cart({request: (path, method, body) => {calls.push([path, method, body]); if (calls.length === 1) return pending.promise; if (body?.note === 'refused') {const e = new Error('Too long.'); e.rejected = true; return Promise.reject(e);} return Promise.resolve(reply(body));}});
+  let settling = true;
+  const write = m.serial({cart, busy: () => settling, pause: () => new Promise(r => setTimeout(r, 1))});
+  const first = cart.write('cart/items/a', 'PUT', {quantity: 2});
+  const note = write('cart/note', 'PUT', {note: 'gift'});
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(calls.length, 1, 'the note waited for the quantity write in flight');
+  pending.resolve(reply()); await first;
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(calls.length, 1, 'the note waited while quantity edits were still settling');
+  settling = false;
+  assert.equal(await note, true);
+  assert.deepEqual(calls[1], ['cart/note', 'PUT', {note: 'gift'}]);
+  assert.equal(cart.state.data.note, 'gift', 'the cart holds the saved note');
+  assert.equal(await write('cart/note', 'PUT', {note: 'refused'}), false);
+  assert.equal(cart.state.error.message, 'Too long.');
+});
+// WEB-12: Safari before 17.4 has no AbortSignal.any; older ones no AbortSignal.timeout.
+test('timeout signals work without AbortSignal.any or AbortSignal.timeout', async () => {
+  const window = {};
+  runInNewContext(readFileSync(new URL('./theme/assets/shopping-model.js', import.meta.url), 'utf8'), {window, AbortController, AbortSignal: {}, setTimeout, clearTimeout});
+  const timed = window.MerqaShopping.timeoutSignal(5);
+  assert.equal(timed.aborted, false);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(timed.aborted, true);
+  assert.equal(timed.reason.name, 'TimeoutError', 'a timeout is not mistaken for a superseded request');
+  const outer = new AbortController();
+  const joined = window.MerqaShopping.timeoutSignal(10000, outer.signal);
+  outer.abort();
+  assert.equal(joined.aborted, true);
+  assert.equal(joined.reason.name, 'AbortError');
+  const early = new AbortController(); early.abort();
+  assert.equal(window.MerqaShopping.timeoutSignal(10000, early.signal).aborted, true);
+});
+// WEB-14: theme prices use the store's minor units, as checkout does.
+test('money follows the store currency decimals', () => {
+  const model_ = model(), m = {money: (...args) => model_.money(...args).replace(/\s/g, ' ')};
+  assert.equal(m.money(123456, 'JPY', 0, 'en'), '¥123,456');
+  assert.equal(m.money(1250, 'USD', 2, 'en'), '$12.50');
+  assert.equal(m.money(12345, 'KWD', 3, 'en'), 'KWD 12.345');
+  assert.equal(m.money(1250, 'EUR', 2, 'de'), '12,50 €');
+  assert.equal(m.money(1250, 'NOTACODE!', 2, 'en'), '');
+});
+
+test('a theme dev run that keeps its own sample cart (merqa-cart meta) uses it like a store cart', () => {
+  for (const [metas, search, expected] of [
+    [{ 'merqa-data': 'sample', 'merqa-cart': 'sample' }, '', { preview: false, scenario: null }],
+    [{ 'merqa-data': 'sample', 'merqa-cart': 'sample' }, '?__merqa_scenario=empty', { preview: true, scenario: 'empty' }],
+    [{ 'merqa-data': 'sample' }, '', { preview: true, scenario: 'filled' }],
+  ]) {
+    let options = null;
+    const document = {
+      body: { dataset: {} }, documentElement: { lang: 'en' },
+      querySelector: (selector) => { const name = /meta\[name="([a-z-]+)"\]/.exec(selector)?.[1]; return name && metas[name] ? { content: metas[name] } : null; },
+      querySelectorAll: () => [], addEventListener() {},
+    };
+    const window = { __MERQA_PREVIEW__: true, addEventListener() {}, MerqaShopping: { ...model(), cart: (o) => { options = o; return { state: { data: null }, read() {} }; } } };
+    runInNewContext(readFileSync(new URL('./theme/assets/cart.js', import.meta.url), 'utf8'), { window, document, URLSearchParams, Intl, location: { search } });
+    assert.equal(options.preview, expected.preview, JSON.stringify(metas) + search);
+    assert.equal(options.scenario ?? null, expected.scenario, JSON.stringify(metas) + search);
+  }
+});
+
+test('cart variant text drops only whole values the title carries', () => {
+  const {variantText} = model();
+  const opts = (...values) => values.map((value, i) => ({name: 'o' + i, value}));
+  // The letter S in "Sweater" and M in "Merino" are not the sizes S and M.
+  assert.equal(variantText('Merino Crew Sweater', opts('S', 'Oat')), 'S / Oat');
+  assert.equal(variantText('Merino Crew Sweater', opts('M', 'Oat')), 'M / Oat');
+  // Woo names a variation "Product - Value, Value": those whole values are already said.
+  assert.equal(variantText('Tee - Blue, M', opts('Blue', 'M')), '');
+  assert.equal(variantText('Tee - blue, m', opts('Blue', 'M')), '');
+  assert.equal(variantText('Tee - Blue', opts('Blue', 'M')), 'M');
+  // A value only inside the product name part still shows.
+  assert.equal(variantText('Blue Tee', opts('Blue')), 'Blue');
+  assert.equal(variantText('Tee', []), '');
+  assert.equal(variantText('Tee', undefined), '');
+});
+
+test('a gift line can be removed but not re-counted', async () => {
+  let change; const writes=[];
+  const document={activeElement:null,documentElement:{lang:'en'},body:{dataset:{}},addEventListener(){}};
+  class Element {
+    dataset={};children=[];isConnected=true;hidden=false;listeners={};classList={add(){}};
+    append(...children){this.children.push(...children);}
+    prepend(...children){this.children.unshift(...children);}
+    replaceChildren(...children){this.children=children;}
+    setAttribute(){} removeAttribute(){} toggleAttribute(){} focus(){}
+    addEventListener(type,fn){this.listeners[type]=fn;}
+  }
+  const items=new Element(), nodes=new Map();
+  const root=new Element();root.dataset={labelQuantity:'Quantity',labelRemove:'Remove',labelGift:'Free gift'};
+  root.querySelector=s=>s==='[data-cart-items]'?items:(nodes.has(s)?nodes.get(s):(nodes.set(s,new Element()),nodes.get(s)));
+  root.querySelectorAll=()=>[];
+  document.querySelector=s=>s==='[data-cart]'?root:null;
+  document.querySelectorAll=()=>[];
+  document.createElement=()=>new Element();document.createElementNS=()=>new Element();
+  const window={addEventListener(){},MerqaShopping:{...model(),cart(options){change=options.change;return {state:{busy:false},read(){},write(path,method){writes.push([path,method]);return Promise.resolve();}};}}};
+  runInNewContext(readFileSync(new URL('./theme/assets/cart.js',import.meta.url),'utf8'),{window,document,URLSearchParams,URL,Intl,setTimeout,clearTimeout,location:{href:'http://shop.test/'}});
+  change({busy:false,data:{items:[{key:'paid',title:'Mug',quantity:2,total:5600},{key:'gift',title:'Tote',quantity:1,subtotal:0,total:0,is_gift:true,gift_title:'Welcome gift',gift_value:2400}],discounts:[{code:'',method:'automatic',title:'Welcome gift',amount:0,gift_value:2400}],currency:'USD',currency_decimals:2,total:5600}});
+  const actions=row=>{const out={};const walk=el=>{if(el?.dataset?.cartAction)out[el.dataset.cartAction]=el;(el?.children||[]).forEach(c=>typeof c==='object'&&walk(c));};walk(row);return out;};
+  const text=el=>typeof el==='string'?el:[el.textContent||'',...(el.children||[]).map(text)].join('');
+  const gift=items.children[1];
+  // The gift reads like any sale line: title first, then the Free gift tag with the offer's name (once) and a text
+  // Remove; the price column is $0.00 under its value at today's price, in the normal price styling.
+  assert.equal(gift.children.length,3);
+  const [,info,total]=gift.children;
+  assert.equal(info.children[0].className,'line-title');
+  assert.equal(text(info.children[0]),'Tote');
+  assert.equal(info.children[1].className,'line-gift');
+  assert.deepEqual(info.children[1].children.map(c=>[c.className,text(c)]),[['line-gift__tag','Free gift'],['line-gift__offer','Welcome gift·Remove']]);
+  const remove=info.children[1].children[1].children[2];
+  assert.equal(text(info).split('Welcome gift').length,2);
+  assert.doesNotMatch(text(info),/Quantity/);
+  assert.deepEqual(total.children.map(c=>[c.className,text(c)]),[['line-compare','$24.00'],[undefined,'$0.00']]);
+  // No controls row: declining the offer is the text Remove on the offer line, like a discount code's.
+  assert.ok(!gift.children.some(c=>/line-actions/.test(c.className||'')));
+  assert.deepEqual([remove.className,remove.dataset.cartAction,remove.dataset.cartKey],['link-button','remove','gift']);
+  // The offer takes nothing off the total; its summary row names it with a blank amount, never Free or -$0.00.
+  const summary=nodes.get('[data-cart-discounts]').children[0];
+  assert.equal(text(summary.children[1]),'');
+  // The shopper can decline the gift (its one action); its quantity is the offer's, so there is no stepper.
+  assert.deepEqual(Object.keys(actions(gift)),['remove']);
+  assert.deepEqual(Object.keys(actions(items.children[0])).sort(),['decrease','increase','quantity','remove']);
+  actions(gift).remove.listeners.click();
+  await new Promise(done=>setTimeout(done,20));
+  assert.deepEqual(writes,[['cart/items/gift','DELETE']]);
+  // Without gift_value there is nothing to strike: just $0.00.
+  change({busy:false,data:{items:[{key:'gift',title:'Tote',quantity:1,subtotal:0,total:0,is_gift:true,gift_title:'Welcome gift'}],discounts:[{code:'',method:'automatic',title:'Welcome gift',amount:0}],currency:'USD',currency_decimals:2,total:0}});
+  assert.deepEqual(items.children[0].children[2].children.map(text),['$0.00']);
+});
+// D5 (S6 acceptance): a gift the store ran out of read "Spring offer: 1 gift units are unavailable." in English in
+// every language. The cart words a problem the theme knows by its code, and keeps the store's message otherwise.
+test('cart problems the theme knows read in the shopper\'s language', () => {
+  const words = model().problemText;
+  assert.match(words([{code:'gift_shortfall',params:{amount_minor:1299,currency:'EUR',currency_decimals:2}}], {giftShortfall:'Nicht verfügbar.'}, 'de'), /12,99\s€/);
+  const labels = {giftShortfall: 'Einige Geschenke dieses Angebots sind nicht mehr verfügbar.'};
+  assert.equal(words([{code: 'gift_shortfall', message: 'Spring offer: 1 gift units are unavailable.'}, {code: 'price_changed', message: 'Prices changed.'}], labels),
+    'Einige Geschenke dieses Angebots sind nicht mehr verfügbar. Prices changed.');
+  assert.equal(words([{code: 'gift_shortfall', message: 'Spring offer: 1 gift units are unavailable.'}], {}), 'Spring offer: 1 gift units are unavailable.');
+  assert.equal(words(undefined, labels), '');
+});
+test('money prints the shop money_format exactly as the server does (N-4: "70,21 €" in a German market)', () => {
+  const page = (money) => {
+    const window = {};
+    const document = {getElementById: id => id === 'merqa-config' ? {textContent: JSON.stringify({money})} : null};
+    runInNewContext(readFileSync(new URL('./theme/assets/shopping-model.js', import.meta.url), 'utf8'), {window, document, globalThis: {document}, AbortController, setTimeout, clearTimeout});
+    return window.MerqaShopping;
+  };
+  const de = page({format: '{{amount_with_comma_separator}} €', currency: 'EUR'});
+  assert.equal(de.money(7021, 'EUR', 2, 'de'), '70,21 €');
+  assert.equal(de.money(123450, 'EUR', 2, 'de'), '1.234,50 €');
+  assert.equal(de.money(-590, 'EUR', 2, 'de'), '-5,90 €');
+  assert.equal(de.money(0, 'EUR', 2, 'de'), '0,00 €');
+  // Another currency than the shop's is not put through the shop's symbol.
+  assert.equal(de.money(1250, 'USD', 2, 'de').replace(/\s/g, ' '), '12,50 $');
+  const zh = page({format: '€{{amount}}', currency: 'EUR'});
+  assert.equal(zh.money(7021, 'EUR', 2, 'zh-CN'), '€70.21');
+  const m = page({format: 'x', currency: 'EUR'});
+  assert.equal(m.formatMoney('{{amount_with_space_separator}} €', 123456789, 2), '1 234 567,89 €');
+  assert.equal(m.formatMoney("CHF {{amount_with_apostrophe_separator}}", 123450, 2), "CHF 1'234.50");
+  assert.equal(m.formatMoney('¥{{amount}}', 1250, 0), '¥1,250');
+  assert.equal(m.formatMoney('${{amount_no_decimals}}', 1250, 2), '$13');
+  assert.equal(m.formatMoney('${{amount}}', 5, 2), '$0.05');
+});

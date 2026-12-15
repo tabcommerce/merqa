@@ -1,0 +1,47 @@
+<section class="section-tight" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell stack" data-width="{{ section.settings.section_width | escape }}" style="--stack-gap: var(--section-gap, 2rem)">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    <div class="logos" style="--logo-height: {{ section.settings.logo_height | escape }}px; --logo-gray: {% if section.settings.grayscale %}1{% else %}0{% endif %}">
+      {%- content_for 'blocks' -%}
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.logo_list",
+  "class": "section-logo-list",
+  "disabled_on": { "groups": ["header"] },
+  "settings": [
+    { "type": "range", "id": "logo_height", "label": "t:labels.logo_height", "min": 16, "max": 64, "step": 4, "unit": "px", "default": 28 },
+    { "type": "checkbox", "id": "grayscale", "label": "t:labels.show_logos_in_grayscale", "default": true },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 32 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+  ],
+  "blocks": [{ "type": "_logo" }],
+  "presets": [
+    {
+      "name": "t:names.logo_list",
+      "category": "t:categories.social_proof",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "As featured in" } } },
+          "block_order": ["header_heading"]
+        },
+        "a": { "type": "_logo", "settings": { "name": "Northwind" } },
+        "b": { "type": "_logo", "settings": { "name": "Fieldnote" } },
+        "c": { "type": "_logo", "settings": { "name": "Harbor" } },
+        "d": { "type": "_logo", "settings": { "name": "Meridian" } }
+      },
+      "block_order": ["a", "b", "c", "d"]
+    }
+  ]
+}
+{% endschema %}

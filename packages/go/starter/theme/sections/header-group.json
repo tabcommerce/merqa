@@ -1,0 +1,14 @@
+{
+  "type": "header",
+  "name": "t:names.header",
+  "sections": {
+    "announcement": {
+      "type": "announcement-bar",
+      "settings": { "color_scheme": "scheme-3", "layout_type": "rotate" },
+      "blocks": { "welcome": { "type": "_announcement", "settings": { "text": "t:sections.defaults.announcement" } } },
+      "block_order": ["welcome"]
+    },
+    "header": { "type": "header", "settings": { "color_scheme": "scheme-1", "transparent": false } }
+  },
+  "order": ["announcement", "header"]
+}

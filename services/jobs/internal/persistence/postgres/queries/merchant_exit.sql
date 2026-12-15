@@ -1,0 +1,301 @@
+-- name: ListPendingStoreExits :many
+SELECT i.store_id FROM public.store_identity i CROSS JOIN store_exit e WHERE e.phase='pending';
+
+-- name: LockExitingStore :one
+SELECT i.store_id FROM stores s CROSS JOIN public.store_identity i WHERE i.store_id=$1 FOR NO KEY UPDATE OF s;
+
+-- name: PendingStoreExit :one
+SELECT e.phase, NOT EXISTS(SELECT FROM edge_cache_state WHERE generation<>purged_generation OR followup_at IS NOT NULL) AS edge_ready
+FROM store_exit e;
+
+-- name: RecordStoreExitError :exec
+UPDATE store_exit SET last_error=$1 WHERE phase='pending';
+
+-- name: CompleteStoreExit :exec
+WITH completed AS (
+ UPDATE store_exit SET phase='disconnected',completed_at=now(),last_error='' WHERE phase='pending' RETURNING singleton
+), buffered AS (
+ DELETE FROM session_buffer WHERE EXISTS (SELECT FROM completed)
+), dropped AS (
+ DELETE FROM session_drops WHERE EXISTS (SELECT FROM completed)
+)
+INSERT INTO audit_events(action,resource_type,resource_id,changes,outcome)
+SELECT 'store.disconnected','store',i.store_id::text,'{"after":{"phase":"disconnected"}}','succeeded' FROM completed CROSS JOIN public.store_identity i;
+
+-- name: ExitTrackingSettings :many
+SELECT settings.kind::text, settings.name::text, settings.value::text, settings.id::uuid, settings.funnel_events::text[] FROM (
+  SELECT 'container'::text AS kind, ''::text AS name, g.container_id AS value,
+         '00000000-0000-0000-0000-000000000000'::uuid AS id, NULL::text[] AS funnel_events
+  FROM google_tag_containers g
+  UNION ALL
+  SELECT 'meta', '', m.pixel_id, '00000000-0000-0000-0000-000000000000'::uuid, m.funnel_events
+  FROM meta_conversion_settings m
+  UNION ALL
+  SELECT 'verification', v.name, v.content, v.id, NULL::text[]
+  FROM site_verification_tags v
+) settings ORDER BY settings.kind COLLATE "C", settings.id;
+
+-- name: ExitNativeCommercePage :many
+SELECT page.row_key::jsonb AS row_key, page.fact::jsonb AS fact FROM (
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.store_settings t
+    WHERE @section::text = 'store_settings'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.tax_rates t
+    WHERE @section::text = 'tax_rates'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.products t
+    WHERE @section::text = 'products'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.product_options t
+    WHERE @section::text = 'product_options'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.product_option_values t
+    WHERE @section::text = 'product_option_values'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key,
+        jsonb_build_object('id',t.id,'product_id',t.product_id,'title',t.title,'sku',t.sku,
+            'regular_price',t.regular_price,'sale_price',t.sale_price,'manage_stock',t.manage_stock,
+            'stock_status',t.stock_status,'backorders',t.backorders,'virtual',t.virtual,'weight',t.weight,
+            'length',t.length,'width',t.width,'height',t.height,'image',t.image,
+            'position',t.position,'version',t.version,'created_at',t.created_at,'updated_at',t.updated_at,
+            'status',t.status,'metadata',t.metadata) AS fact
+    FROM commerce.product_variants t
+    WHERE @section::text = 'product_variants'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.product_brands t
+    WHERE @section::text = 'product_brands'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.variant_id, t.option_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.variant_option_values t
+    WHERE @section::text = 'variant_option_values'
+      AND (@after_key::jsonb IS NULL OR (t.variant_id, t.option_id) > ((@after_key::jsonb->>0)::bigint, (@after_key::jsonb->>1)::bigint))
+    ORDER BY t.variant_id, t.option_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.product_id, t.brand_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.product_brand_links t
+    WHERE @section::text = 'product_brand_links'
+      AND (@after_key::jsonb IS NULL OR (t.product_id, t.brand_id) > ((@after_key::jsonb->>0)::bigint, (@after_key::jsonb->>1)::bigint))
+    ORDER BY t.product_id, t.brand_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.product_tags t
+    WHERE @section::text = 'product_tags'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.product_id, t.tag_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.product_tag_links t
+    WHERE @section::text = 'product_tag_links'
+      AND (@after_key::jsonb IS NULL OR (t.product_id, t.tag_id) > ((@after_key::jsonb->>0)::bigint, (@after_key::jsonb->>1)::bigint))
+    ORDER BY t.product_id, t.tag_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.collections t
+    WHERE @section::text = 'collections'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.collection_id, t.product_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.collection_products t
+    WHERE @section::text = 'collection_products'
+      AND (@after_key::jsonb IS NULL OR (t.collection_id, t.product_id) > ((@after_key::jsonb->>0)::bigint, (@after_key::jsonb->>1)::bigint))
+    ORDER BY t.collection_id, t.product_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.content_entries t
+    WHERE @section::text = 'content_entries'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.menus t
+    WHERE @section::text = 'menus'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.media_files t
+    WHERE @section::text = 'media_files'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.customers t
+    WHERE @section::text = 'customers'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.customer_addresses t
+    WHERE @section::text = 'customer_addresses'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.stock_movements t
+    WHERE @section::text = 'stock_movements'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.stock_documents t
+    WHERE @section::text = 'stock_documents'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.document_id, t.owner_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.stock_document_lines t
+    WHERE @section::text = 'stock_document_lines'
+      AND (@after_key::jsonb IS NULL OR (t.document_id, t.owner_id) > ((@after_key::jsonb->>0)::bigint, (@after_key::jsonb->>1)::bigint))
+    ORDER BY t.document_id, t.owner_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.orders t
+    WHERE @section::text = 'orders'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_lines t
+    WHERE @section::text = 'order_lines'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_shipping_lines t
+    WHERE @section::text = 'order_shipping_lines'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_discounts t
+    WHERE @section::text = 'order_discounts'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.order_id, t.position) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_fulfillment_plans t
+    WHERE @section::text = 'order_fulfillment_plans'
+      AND (@after_key::jsonb IS NULL OR (t.order_id, t.position) > ((@after_key::jsonb->>0)::bigint, (@after_key::jsonb->>1)::integer))
+    ORDER BY t.order_id, t.position LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_fulfillments t
+    WHERE @section::text = 'order_fulfillments'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::uuid))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_returns t
+    WHERE @section::text = 'order_returns'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::uuid))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_refunds t
+    WHERE @section::text = 'order_refunds'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_notes t
+    WHERE @section::text = 'order_notes'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.withdrawal_receipts t
+    WHERE @section::text = 'withdrawal_receipts'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.return_id, t.line_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_return_lines t
+    WHERE @section::text = 'order_return_lines'
+      AND (@after_key::jsonb IS NULL OR (t.return_id, t.line_id) > ((@after_key::jsonb->>0)::uuid, (@after_key::jsonb->>1)::bigint))
+    ORDER BY t.return_id, t.line_id LIMIT 256
+)
+) page ORDER BY page.row_key;

@@ -1,0 +1,111 @@
+{%- liquid
+  assign current_variant = product.selected_or_first_available_variant
+  case section.settings.media_ratio
+    when 'square'
+      assign ratio = '1 / 1'
+    when 'landscape'
+      assign ratio = '4 / 3'
+    when 'natural'
+      assign ratio = product.featured_image.aspect_ratio | default: '4 / 5'
+    else
+      assign ratio = '4 / 5'
+  endcase
+  case section.settings.media_width
+    when 'small'
+      assign media_share = '1fr'
+    when 'large'
+      assign media_share = '1.5fr'
+    else
+      assign media_share = '1.15fr'
+  endcase
+-%}
+{%- assign zoom_id = 'zoom-' | append: section.id -%}
+{%- comment -%} One schema.org Product node for search results; it carries the product's rating and first reviews once it has published reviews. {%- endcomment -%}
+{{ product | structured_data }}
+<section class="section-tight" data-product-root data-product-main data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {% render 'breadcrumb', product: product %}
+    <div class="product{% if section.settings.boxed %} product-boxed{% endif %}" style="--media-share: {{ media_share }}">
+      {% render 'product-gallery', product: product, variant: current_variant, ratio: ratio, layout: section.settings.gallery_layout, zoom_id: zoom_id, preload: true %}
+      <div class="product-info" data-product>
+        {%- content_for 'blocks' -%}
+      </div>
+      <script type="application/json" data-product-json data-customization-fields="{{ product.customization_fields | json | escape }}" data-currency="{{ shop.currency }}" data-currency-decimals="{{ shop.currency_decimals }}">{{ product.variants | json }}</script>
+    </div>
+  </div>
+
+  {%- if section.settings.sticky_bar -%}
+    <div class="sticky-buy" data-sticky-buy aria-hidden="true" inert>
+      <div class="shell cluster justify-between" style="--cluster-gap: 1rem">
+        <div class="hidden md:flex items-center gap-3 min-w-0">
+          {%- if product.featured_image -%}<div class="media rounded-control sticky-buy-media" style="--ratio: 1 / 1; width: 2.75rem">{{ product.featured_image | image_url: width: 160 | image_tag: loading: 'lazy', alt: '' }}</div>{%- endif -%}
+          <div class="min-w-0">
+            {%- if product.vendor != blank -%}<p class="t-small t-muted sticky-buy-vendor">{{ product.vendor | escape }}</p>{%- endif -%}
+            <p class="font-medium truncate">{{ product.title | escape }}</p>
+          </div>
+        </div>
+        <div class="cluster flex-1 md:flex-none justify-end" style="--cluster-gap: 1rem">
+          <span class="font-medium" data-sticky-price>{% render 'price', product: product, variant: current_variant %}</span>
+          <button type="button" class="btn" data-sticky-add>{{ 'products.add_to_cart' | t }}</button>
+        </div>
+      </div>
+    </div>
+  {%- endif -%}
+
+  {%- liquid
+    assign zoom_items = product.media
+    if zoom_items.size == 0
+      assign zoom_items = product.images
+    endif
+    assign zoom_count = 0
+    for item in zoom_items
+      if item.media_type == blank or item.media_type == 'image'
+        assign zoom_count = zoom_count | plus: 1
+      endif
+    endfor
+  -%}
+  {%- if zoom_count > 0 -%}
+    <dialog class="modal zoom" id="zoom-{{ section.id }}" aria-label="{{ product.title | escape }}" style="--modal-width: 100vw">
+      <button type="button" class="icon-btn zoom-close" data-dialog-close aria-label="{{ 'general.close' | t }}">{% render 'icon', name: 'close' %}</button>
+      <div class="zoom-track" data-zoom-track tabindex="0" role="region" aria-label="{{ product.title | escape }}">
+        {%- for item in zoom_items -%}
+          {%- unless item.media_type == blank or item.media_type == 'image' -%}{%- continue -%}{%- endunless -%}
+          {%- assign picture = item.preview_image | default: item -%}
+          <figure class="zoom-slide">{%- assign image_alt = item.alt | default: picture.alt | default: product.title -%}{{ picture | image_url: width: 2400 | image_tag: sizes: '100vw', widths: '1200, 1800, 2400', loading: 'lazy', alt: image_alt }}</figure>
+        {%- endfor -%}
+      </div>
+      {%- if zoom_count > 1 -%}
+        <div class="zoom-nav">
+          <button type="button" class="circle-btn" data-zoom-prev aria-label="{{ 'general.previous' | t }}">{% render 'icon', name: 'chevron-left', class: 'icon icon-flip' %}</button>
+          <span class="zoom-count" data-zoom-count aria-live="polite">1 / {{ zoom_count }}</span>
+          <button type="button" class="circle-btn" data-zoom-next aria-label="{{ 'general.next' | t }}">{% render 'icon', name: 'chevron-right', class: 'icon icon-flip' %}</button>
+        </div>
+      {%- endif -%}
+    </dialog>
+  {%- endif -%}
+</section>
+
+{% render 'quick-product-data' %}
+<script type="application/json" data-recent-record>{{ product.url | json }}</script>
+
+{% schema %}
+{
+  "name": "t:names.product_information",
+  "class": "section-main-product",
+  "enabled_on": { "templates": ["product"] },
+  "blocks": [{ "type": "_product-badges" }, { "type": "_product-vendor" }, { "type": "_product-title" }, { "type": "_product-sku" }, { "type": "_product-price" }, { "type": "_product-rating" }, { "type": "_product-variant-picker" }, { "type": "_product-volume-pricing" }, { "type": "_product-inventory" }, { "type": "_product-buy-buttons" }, { "type": "_product-custom-property" }, { "type": "_product-metafield" }, { "type": "_product-specifications" }, { "type": "_product-description" }, { "type": "_product-share" }, { "type": "accordion" }, { "type": "icon" }, { "type": "text" }, { "type": "heading" }, { "type": "divider" }, { "type": "spacer" }, { "type": "group" }, { "type": "popup-link" }, { "type": "custom-liquid" }, { "type": "@app" }],
+  "settings": [
+    { "type": "select", "id": "gallery_layout", "label": "t:labels.desktop_gallery", "default": "thumbs", "info": "t:info.phones_always_show_a_swipeable_gallery", "options": [{ "value": "thumbs", "label": "t:options.main_image_with_thumbnails" }, { "value": "grid", "label": "t:options.grid" }] },
+    { "type": "select", "id": "media_ratio", "label": "t:labels.image_shape", "default": "natural", "options": [{ "value": "portrait", "label": "t:options.portrait_4_5" }, { "value": "square", "label": "t:options.square_1_1" }, { "value": "landscape", "label": "t:options.landscape_4_3" }, { "value": "natural", "label": "t:options.original" }] },
+    { "type": "select", "id": "media_width", "label": "t:labels.gallery_width", "default": "medium", "options": [{ "value": "small", "label": "t:options.half" }, { "value": "medium", "label": "t:options.wide" }, { "value": "large", "label": "t:options.extra_wide" }] },
+    { "type": "checkbox", "id": "sticky_bar", "label": "t:labels.show_add_to_cart_bar_while_scrolling", "default": true },
+    { "type": "checkbox", "id": "boxed", "label": "t:labels.show_on_a_card", "default": false },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+  ]
+}
+{% endschema %}

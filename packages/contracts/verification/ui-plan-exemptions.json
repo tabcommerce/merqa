@@ -1,0 +1,4 @@
+{
+  "_comment": "One-time migration of existing plan contracts. Remove entries when retiring exemptions; never add entries or change fingerprints.",
+  "plans": {}
+}

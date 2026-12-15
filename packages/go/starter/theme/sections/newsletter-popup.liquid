@@ -1,0 +1,47 @@
+<merqa-popup class="popup-host" data-delay="{{ section.settings.delay | escape }}" data-days="{{ section.settings.days | escape }}" data-exit="{{ section.settings.exit_intent | escape }}">
+  <dialog class="modal popup" id="popup-{{ section.id }}" data-scheme="{{ section.settings.color_scheme | escape }}" aria-label="{{ 'sections.newsletter.label' | t | default: 'Newsletter' }}">
+    <div class="popup-layout"{% if section.settings.image %} data-image{% endif %}>
+      {%- if section.settings.image -%}
+        <div class="media popup-media" style="--ratio: auto">
+          {{ section.settings.image | image_url: width: 900 | image_tag: sizes: '(min-width: 768px) 360px, 100vw', widths: '450, 900', loading: 'lazy' }}
+        </div>
+      {%- endif -%}
+      <div class="popup-copy stack" style="--stack-gap: 1rem">
+        {%- content_for 'blocks' -%}
+      </div>
+    </div>
+    <button type="button" class="popup-close icon-btn" data-dialog-close aria-label="{{ 'general.close' | t }}">{% render 'icon', name: 'close' %}</button>
+  </dialog>
+</merqa-popup>
+{% schema %}
+{
+  "name": "t:names.newsletter_popup",
+  "class": "section-newsletter-popup",
+  "enabled_on": { "groups": ["overlay", "footer"] },
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "image_picker", "id": "image", "label": "t:labels.image" },
+    { "type": "range", "id": "delay", "label": "t:labels.open_after", "min": 3, "max": 60, "step": 1, "unit": "s", "default": 8 },
+    { "type": "checkbox", "id": "exit_intent", "label": "t:labels.also_open_when_the_visitor_is_about_to_leave", "default": true, "info": "t:info.desktop_only" },
+    { "type": "range", "id": "days", "label": "t:labels.show_again_after", "min": 1, "max": 90, "step": 1, "unit": "d", "default": 14 },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" }
+  ],
+  "presets": [
+    {
+      "name": "t:names.newsletter_popup",
+      "category": "t:categories.overlays",
+      "blocks": {
+        "eyebrow": { "type": "heading", "settings": { "heading": "Newsletter", "size": "eyebrow", "tag": "p" } },
+        "heading": { "type": "heading", "settings": { "heading": "Get 10% off your first order", "size": "h2", "tag": "h2" } },
+        "text": {
+          "type": "text",
+          "settings": { "text": "<p>Join for new arrivals, restocks and subscriber offers.</p>", "muted": true }
+        },
+        "form": { "type": "email-signup" }
+      },
+      "block_order": ["eyebrow", "heading", "text", "form"]
+    }
+  ]
+}
+{% endschema %}

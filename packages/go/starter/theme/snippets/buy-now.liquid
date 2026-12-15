@@ -1,0 +1,7 @@
+{%- comment -%}
+  "Buy it now": adds the selected variant (cart.js, data-add-to-cart) and goes
+  straight to checkout with the cart. theme.js keeps its variant in step.
+  Pass variant.
+{%- endcomment -%}
+{%- assign buy_label = 'products.buy_now' | t -%}
+<button type="button" class="btn btn-lg btn-secondary w-full" data-add-to-cart data-buy-now data-checkout-url="{{ routes.checkout_url }}" data-variant-id="{{ variant.id }}" data-available="{{ variant.available }}" data-label-available="{{ buy_label }}" data-label-sold-out="{{ buy_label }}" data-label-unavailable="{{ buy_label }}"{% unless variant.available %} disabled{% endunless %}>{{ buy_label }}</button>

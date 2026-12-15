@@ -1,0 +1,629 @@
+// The platform checkout page's state and actions. Components render from these signals; every
+// decision is in model.ts and every call goes through the checkout API in order (serial queue).
+import { batch, computed, effect, signal, untracked } from '@preact/signals'
+
+import { pageApi, pendingKey, sessionStore, sharedStore } from '../api'
+import * as M from '../model'
+import * as P from '../pickup'
+import { flow as makeFlow, pendingMarker, type Action, type Surface } from '../payment/engine'
+import { hosts as hostsOf, providers } from '../payment/providers'
+import { CHECKOUT_SHELL as SHELL, startLiveRefresh } from '../preview-refresh'
+import { pickupDefaults, pickupGerman, translator } from '../strings'
+import type { Address, BlockTarget, Checkout, CheckoutForm, ContentBlock, Field, Order, PaymentMethod } from '../types'
+import { Mounted } from '../ui/PaymentMethods'
+
+export type PayConfig = {
+  key: string
+  state: 'pay' | 'verify_email'
+  failed?: boolean
+  email?: string
+  order?: any
+  payment_methods?: PaymentMethod[]
+  /** Mollie's methods for this order's total, currency and billing country. */
+  mollie_methods?: unknown[]
+}
+
+export type PageConfig = {
+  market?: string
+  locale_code?: string
+  locale?: string
+  prefix?: string
+  home_url: string
+  cart_url: string
+  preview?: (M.Preview & { scenario?: string }) | null
+  /** Content blocks by target (checkout-layout.md). */
+  blocks?: Partial<Record<BlockTarget, ContentBlock[]>>
+  form: CheckoutForm
+  strings?: Record<string, string>
+  pay?: PayConfig
+  newsletter?: boolean
+  /** The page was requested with a customer session: Contact offers no "Sign in". */
+  signed_in?: boolean
+}
+
+export type Group = 'billing_address' | 'shipping_address' | 'additional_fields'
+// still: said by a background save while the shopper types elsewhere; it must not move the page.
+export type Banner = { message: string; kind: 'error' | 'info'; action?: Action; still?: boolean } | null
+const ADDRESS_KEYS = ['country', 'state', 'postcode', 'city', 'address_1']
+
+/**
+ * One package's pickup point picker, in page memory only: the place searched, the points found, the point marked
+ * in the list, the post number typed, and what the store said. `open` shows the list while a point is chosen.
+ */
+export type Picker = {
+  phase: 'idle' | 'loading' | 'results' | 'refused'
+  refusal?: P.Refusal
+  found?: P.Found
+  postcode: string
+  city: string
+  searched?: string
+  auto?: boolean
+  marked: string
+  number: string
+  numberError: string
+  closed: string[]
+  pointError: string
+  notice: string
+  selecting: boolean
+  open: boolean
+  more: boolean
+}
+export const pickerId = (packageId: string) => 'merqa-co-pickup-' + packageId.replace(/[^a-z0-9_-]/gi, '_')
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export function createStore(config: PageConfig) {
+  const t = translator(config.strings, config.locale_code || config.locale, { en: pickupDefaults, de: pickupGerman })
+  const form = M.localizeForm(config.form, t)
+  const api = pageApi(config)
+  const components = providers(t)
+  const hosts = hostsOf(components)
+  const mounted = new Mounted(components)
+  const queue = M.serialQueue()
+  const marker = pendingMarker(pendingKey(config.market, config.locale_code), Boolean(config.preview), sessionStore(), sharedStore())
+
+  // Bumped when an editor preview takes new page config in place.
+  const revision = signal(0)
+  const view = signal<'loading' | 'form' | 'done' | 'empty' | 'failed' | 'pay'>('loading')
+  const checkout = signal<Checkout | null>(null)
+  const doneOrder = signal<Order | null>(null)
+  const values = signal<Record<Group, Record<string, any>>>({ billing_address: {}, shipping_address: {}, additional_fields: {} })
+  const billingSame = signal(true)
+  const payment = signal('')
+  const busy = signal(false)
+  const updating = signal(false)
+  const banner = signal<Banner>(null)
+  const errors = signal<Record<string, string>>({})
+  const note = signal('')
+  const noteOpen = signal(false)
+  const news = signal(false)
+  const coupon = { open: signal(false), text: signal(''), error: signal(''), busy: signal(false) }
+  // The market's legal places (checkout-layout.md): the boxes the shopper checked (their proofs), the line above
+  // the boxes after a stale submit, the line above the button after a change at the final refresh.
+  const checked = signal<string[]>([])
+  const termsNotice = signal('')
+  const pressNotice = signal('')
+  // Back from a bank page: the page asks the server and shows that it is checking until it answers.
+  const checking = signal(false)
+  // Pickup point pickers by package; when each package's point was last verified on this page (never stored).
+  const pickers = signal<Record<string, Picker>>({})
+  const verifiedAt: Record<string, number> = {}
+  const announce = signal('')
+  // Who answers completion and status: the cart's checkout, or an order on the pay page.
+  const ops = {
+    complete: () => api('POST', 'checkout/payment', {}), resume: () => api('POST', 'checkout/payment/resume', {}),
+    status: () => api('GET', 'checkout/status'),
+    pollOutcome: M.pollOutcome as (data: any) => any,
+  }
+
+  const money = (amount: number) => {
+    const c = checkout.value!.cart
+    return M.money(amount, c.currency, c.currency_decimals, config.locale)
+  }
+
+  // ----- Fields -----
+  const firstCountry = (kind: 'shipping' | 'billing') => M.countries(form, kind)[0]?.code || ''
+  const countryOf = (group: 'shipping_address' | 'billing_address') => values.value[group].country || firstCountry(group === 'shipping_address' ? 'shipping' : 'billing')
+  const contactFields = form.fields.contact.filter((f) => !f.hidden)
+  const orderFields = form.fields.order.filter((f) => !f.hidden)
+  const addressFields = (group: 'shipping_address' | 'billing_address'): Field[] => M.addressFields(form, countryOf(group)).filter((f) => f.key !== 'email')
+
+  /** The inputs on screen now, as [group, field] pairs (contact email lives in billing). */
+  function visibleFields(): [Group, Field][] {
+    const c = checkout.value
+    const out: [Group, Field][] = []
+    for (const f of contactFields) out.push([f.key === 'email' ? 'billing_address' : 'additional_fields', f])
+    if (c?.needs_shipping) for (const f of addressFields('shipping_address')) out.push(['shipping_address', f])
+    if (!billingSame.value || !c?.needs_shipping) for (const f of addressFields('billing_address')) out.push(['billing_address', f])
+    for (const f of orderFields) out.push(['additional_fields', f])
+    return out
+  }
+
+  function setField(group: Group, key: string, value: any) {
+    const next = { ...values.value, [group]: { ...values.value[group], [key]: value } }
+    if (key === 'country' && group !== 'additional_fields') next[group].state = M.carryState(form, value, next[group].state || '')
+    values.value = next
+    // A corrected field drops its error at once; the banner goes with the last one.
+    const id = M.inputId(group, key)
+    if (group === 'shipping_address' && key === 'country') {
+      const countryState = M.shippingCountryState(t, form, String(value || ''))
+      const rest = { ...errors.value }
+      if (countryState.unsupported) rest[id] = countryState.error
+      else delete rest[id]
+      errors.value = rest
+      if (!Object.keys(rest).length && banner.value?.kind === 'error') banner.value = null
+      return
+    }
+    if (errors.value[id] && (typeof value === 'boolean' ? value : String(value ?? '').trim())) {
+      const rest = { ...errors.value }
+      delete rest[id]
+      errors.value = rest
+      if (!Object.keys(rest).length && banner.value?.kind === 'error') banner.value = null
+    }
+  }
+  /** After a change the store must price (country, state, city, postcode, street): ask Woo. */
+  function fieldChanged(group: Group, key: string) {
+    if ((group === 'shipping_address' || group === 'billing_address') && ADDRESS_KEYS.includes(key)) scheduleAddressUpdate()
+  }
+
+  function addresses() {
+    const shipping = checkout.value?.needs_shipping ? { ...values.value.shipping_address } : null
+    const billing = billingSame.value && shipping ? { ...shipping } : { ...values.value.billing_address }
+    billing.email = String(values.value.billing_address.email || '').trim()
+    for (const a of [shipping, billing]) if (a) for (const k of Object.keys(a)) if (typeof a[k] === 'string') a[k] = a[k].trim()
+    return { shipping: shipping as Address | null, billing: billing as Address }
+  }
+
+  // Shipping methods show once the delivery address has a street, city and postal code;
+  // until then the totals leave shipping out and say so.
+  const addressReady = computed(() => {
+    const c = checkout.value
+    if (!c || !c.needs_shipping) return true
+    const s = values.value.shipping_address
+    const postcode = addressFields('shipping_address').find((f) => f.key === 'postcode')
+    return Boolean(String(s.address_1 || '').trim() && String(s.city || '').trim() && (!postcode || !postcode.required || String(s.postcode || '').trim()))
+  })
+  const selectedRates = () => (checkout.value?.shipping_packages || []).flatMap((p) => p.rates.filter((r) => r.selected))
+  /** What the summary shows: the cart's numbers, without shipping (and its tax) until an address is in. */
+  const totals = computed(() => M.shownTotals(checkout.value!.cart, selectedRates(), addressReady.value))
+  /** The final review before the button, when the market asks for it. */
+  const review = computed(() => {
+    const c = checkout.value
+    return c && c.show_final_summary ? M.reviewLines(t, c, { ready: addressReady.value, locale: config.locale || 'en' }) : null
+  })
+  // A newer checkout keeps only boxes it still offers with the same text and links (the same proof).
+  effect(() => {
+    const boxes = checkout.value?.acknowledgements
+    const kept = M.keepChecked(checked.peek(), boxes)
+    if (kept.length !== checked.peek().length) checked.value = kept
+  })
+  function toggleAcknowledgement(proof: string, on: boolean) {
+    checked.value = on ? [...checked.value.filter((p) => p !== proof), proof] : checked.value.filter((p) => p !== proof)
+    const box = checkout.value?.acknowledgements?.find((b) => b.proof === proof)
+    const id = box ? M.acknowledgementId(box.id) : ''
+    if (on && id && errors.value[id]) {
+      const rest = { ...errors.value }
+      delete rest[id]
+      errors.value = rest
+    }
+  }
+  const methods = computed(() => (checkout.value ? M.paymentMethods(form, checkout.value, hosts) : []))
+  const marketShippingProblem = computed(() => M.marketShippingProblem(t, form, checkout.value))
+  // The chosen method stays valid when the list changes.
+  effect(() => {
+    const list = methods.value
+    if (!list.some((m) => m.id === payment.peek())) payment.value = list[0]?.id || ''
+  })
+
+  // ----- Messages -----
+  const say = (message: string, kind: 'error' | 'info' = 'error', action?: Action, still = false) => { banner.value = message ? { message, kind, action, still } : null }
+  const cartLink = (): Action => ({ text: t('back_to_cart'), href: config.cart_url })
+  /** Field errors under their inputs; the banner only for what has no input here. Returns the banner text. */
+  function showErrors(list: { id: string; message: string }[], focus = true) {
+    const placed = M.placeErrors(list, billingSame.value, (id) => document.getElementById(id) != null)
+    const next = placed.errors
+    errors.value = next
+    // Never clears another message (a submit clears the banner itself before asking).
+    if (placed.banner) say(placed.banner, 'error', undefined, !focus)
+    // Focus the first one once it is drawn (not while the shopper is still typing elsewhere).
+    if (focus) requestAnimationFrame(() => {
+      const first = Object.keys(next).map((id) => document.getElementById(id)).find(Boolean)
+      if (first) { first.focus({ preventScroll: true }); first.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+    })
+    return placed.banner
+  }
+
+  // Checkout milestones for the optional first-party runtime (analytics.js).
+  const track = (event: string, extra?: Record<string, unknown>) => {
+    if (config.preview || config.pay || !checkout.value) return
+    document.dispatchEvent(new CustomEvent('merqa:analytics', { detail: { event, cart: checkout.value.cart, ...extra } }))
+  }
+
+  // ----- Calls -----
+  const withUpdating = async <T,>(work: () => Promise<T>) => { updating.value = true; try { return await work() } finally { updating.value = false } }
+
+  let addressProblem = ''
+  async function refreshAddress(submitting = false) {
+    const { shipping, billing } = addresses()
+    const body: Record<string, Address> = { billing_address: billing }
+    if (shipping) body.shipping_address = shipping
+    const res = await api('PUT', 'checkout/customer', body)
+    if (res.status !== 200 || !res.body) {
+      // Woo rejects an address (a 4-digit US ZIP) here, before any order: mark the fields it names.
+      const outcome = M.outcome(res.status, res.body)
+      if (outcome.kind === 'fields') {
+        addressProblem = outcome.fields.length ? showErrors(outcome.fields, submitting) : outcome.message
+        if (!outcome.fields.length) say(addressProblem, 'error', undefined, !submitting)
+      } else say(M.shownMessage(res.status, res.body) || t('network'), 'error', undefined, !submitting)
+      return false
+    }
+    checkout.value = res.body.data
+    // Points listed for the address as it was typed follow a new postcode or town (never a place the shopper searched).
+    const place = typedPlace()
+    for (const { packageId, rate } of P.selectedPickups(checkout.value!)) {
+      const state = pickers.peek()[packageId]
+      if (state?.auto && !rate.pickup!.point && state.phase !== 'loading' && state.searched !== place.postcode + '|' + place.city) void searchPoints(packageId, true)
+    }
+    // The address is accepted now: its old complaint goes.
+    if (addressProblem && banner.peek()?.message === addressProblem) say('')
+    addressProblem = ''
+    return true
+  }
+  let addressTimer: ReturnType<typeof setTimeout> | undefined
+  function scheduleAddressUpdate() {
+    clearTimeout(addressTimer)
+    if (busy.value || config.preview) return
+    addressTimer = setTimeout(() => void queue.run(() => withUpdating(() => refreshAddress())), 400)
+  }
+  async function selectRate(packageID: string | number, rateID: string) {
+    if (busy.value || config.preview) return
+    await queue.run(() => withUpdating(async () => {
+      shopperChose.add(String(packageID))
+      const res = await api('PUT', 'checkout/shipping', { package_id: String(packageID), rate_id: rateID })
+      if (res.status === 200 && res.body) {
+        checkout.value = res.body.data
+        const rate = checkout.value!.shipping_packages.flatMap((p) => p.rates).find((r) => r.rate_id === rateID)
+        // A pickup option needs a point: the points near the typed address come at once, the shopper having chosen it.
+        if (rate && P.isPickup(rate) && !rate.pickup!.point) queueMicrotask(() => void searchPoints(String(packageID), true))
+        else if (rate) track('add_shipping_info', { shipping_tier: rate.name })
+      } else say(M.shownMessage(res.status, res.body) || t('network'))
+    }))
+  }
+  async function reload() {
+    // The pay page keeps its error and retry; reading the (empty) cart would show "cart is empty".
+    if (!M.refreshReadsCart(config)) return
+    const res = await api('GET', 'checkout')
+    if (res.status === 200 && res.body) {
+      checkout.value = res.body.data
+      if (!checkout.value!.cart.items.length && !marker.get()) view.value = 'empty'
+    }
+  }
+  async function changeCoupon(method: 'POST' | 'DELETE', code: string) {
+    if (busy.value || config.preview) return
+    batch(() => { coupon.busy.value = true; coupon.error.value = '' })
+    await queue.run(() => withUpdating(async () => {
+      const res = await api(method, 'cart/coupons' + (method === 'DELETE' ? '/' + encodeURIComponent(code) : ''), method === 'POST' ? { code } : undefined)
+      if (res.status !== 200 || !res.body) { coupon.error.value = M.couponError(t, res.status, code); return }
+      await reload()
+      coupon.text.value = ''
+    }))
+    coupon.busy.value = false
+  }
+
+  // ----- Pickup points (pickup-points.md "Shopper-facing Storefront API") -----
+  const typedPlace = () => ({ postcode: String(values.value.shipping_address.postcode || '').trim(), city: String(values.value.shipping_address.city || '').trim() })
+  const picker = (pkg: string): Picker => pickers.value[pkg] || { phase: 'idle', ...typedPlace(), marked: '', number: '', numberError: '', closed: [], pointError: '', notice: '', selecting: false, open: false, more: false }
+  const setPicker = (pkg: string, patch: Partial<Picker>) => { pickers.value = { ...pickers.value, [pkg]: { ...picker(pkg), ...patch } } }
+  const focusLater = (id: string) => requestAnimationFrame(() => { const el = document.getElementById(id); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center', behavior: 'smooth' }) } })
+  const pickupRate = (pkg: string) => (checkout.value?.shipping_packages || []).find((p) => String(p.package_id) === pkg)?.rates.find((r) => r.selected && P.isPickup(r))
+  const searches: Record<string, number> = {}
+  const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+  // Packages whose pickup choice the shopper is changing right now: what the store answers then is theirs, not a loss.
+  const shopperChose = new Set<string>()
+  let previous: Checkout | null = null
+  // Set when the page itself said what the store changed about a pickup choice (a reload after cart_changed).
+  let explained = false
+  // A point (or the pickup option) the store dropped by itself is said at the option, never left as a silent switch.
+  effect(() => {
+    const next = checkout.value
+    const prev = previous
+    previous = next
+    if (!prev || !next || config.preview) return
+    const lost = P.lostPickups(prev, next).filter((l) => !shopperChose.has(l.packageId))
+    shopperChose.clear()
+    if (lost.length) explained = true
+    untracked(() => {
+      for (const l of lost) {
+        if (l.kind === 'option') { say(t('pickup_option_lost'), 'error'); focusLater('merqa-co-shipping'); continue }
+        // Points near the one that was chosen: the shopper picks another in the same place.
+        setPicker(l.packageId, { postcode: l.point.postcode, city: l.point.city, open: true, notice: t('pickup_point_lost') })
+        void searchPoints(l.packageId)
+        focusLater(pickerId(l.packageId))
+      }
+    })
+  })
+  /** The option vanished (the cart changed): read the checkout again and say so; the other options stay. */
+  async function pickupGone() {
+    await queue.run(() => withUpdating(() => reload()))
+    say(t('pickup_gone'), 'error')
+  }
+
+  /** Points near a place: the one typed in the search, else the shopper's address; only postcode and town are sent. */
+  async function searchPoints(pkg: string, auto = false) {
+    const rate = pickupRate(pkg)
+    if (!rate || config.preview) return
+    const place = auto ? typedPlace() : { postcode: picker(pkg).postcode, city: picker(pkg).city }
+    const run = (searches[pkg] = (searches[pkg] || 0) + 1)
+    const keep = errors.value[pickerId(pkg)] ? { ...errors.value } : null
+    if (keep) { delete keep[pickerId(pkg)]; errors.value = keep }
+    setPicker(pkg, { phase: 'loading', ...place, auto, searched: place.postcode + '|' + place.city, marked: '', numberError: '', pointError: '', more: false, refusal: undefined })
+    announce.value = t('pickup_loading')
+    const a = P.answer(await P.retryLimited(() => api('GET', P.searchPath(rate.rate_id, place.postcode, place.city)), pause))
+    if (run !== searches[pkg] || pickupRate(pkg)?.rate_id !== rate.rate_id) return
+    if (a.kind === 'gone') { setPicker(pkg, { phase: 'idle' }); return void pickupGone() }
+    if (a.kind !== 'ok') {
+      setPicker(pkg, { phase: 'refused', refusal: a.kind })
+      announce.value = P.refusalText(t, a.kind)
+      if (a.kind === 'not_found') focusLater(pickerId(pkg) + '-postcode')
+      return
+    }
+    const found = a.data as P.Found
+    const where = [found.postcode, found.city].filter(Boolean).join(' ')
+    setPicker(pkg, { phase: 'results', found, postcode: found.postcode || place.postcode, city: found.city || place.city })
+    announce.value = found.points.length ? t('pickup_near', { place: where }) : t('pickup_none', { place: where })
+  }
+
+  function markPoint(pkg: string, id: string) {
+    const chosen = pickupRate(pkg)?.pickup?.point
+    setPicker(pkg, { marked: id, number: chosen && chosen.id === id ? chosen.post_number_value || '' : '', numberError: '', pointError: '' })
+  }
+
+  /** The marked point, with its post number where asked: the store checks it with the carrier and selects the rate. */
+  async function choosePoint(pkg: string) {
+    const rate = pickupRate(pkg)
+    const state = picker(pkg)
+    const point = state.found?.points.find((p) => p.id === state.marked)
+    if (!rate || !point || busy.value || state.selecting) return
+    const wrong = P.postNumberError(t, point, state.number)
+    if (wrong) { setPicker(pkg, { numberError: wrong }); return focusLater(pickerId(pkg) + '-number') }
+    setPicker(pkg, { selecting: true, pointError: '', numberError: '' })
+    const res = await queue.run(() => withUpdating(() => P.retryLimited(() => api('PUT', 'checkout/pickup-point', P.selectBody(pkg, rate, point, state.number)), pause)))
+    const a = P.answer(res)
+    setPicker(pkg, { selecting: false })
+    if (a.kind === 'ok') {
+      shopperChose.add(pkg)
+      checkout.value = a.data
+      verifiedAt[pkg] = Date.now()
+      const rest = { ...errors.value }
+      delete rest[pickerId(pkg)]
+      errors.value = rest
+      setPicker(pkg, { open: false, notice: '' })
+      announce.value = t('pickup_chosen', { name: point.name })
+      track('add_shipping_info', { shipping_tier: rate.name })
+      return focusLater(pickerId(pkg) + '-chosen')
+    }
+    if (a.kind === 'gone') return void pickupGone()
+    if (a.kind === 'post_number') { setPicker(pkg, { numberError: P.refusalText(t, a.kind) }); return focusLater(pickerId(pkg) + '-number') }
+    setPicker(pkg, { pointError: P.refusalText(t, a.kind), closed: a.kind === 'closed' ? [...state.closed, point.id] : state.closed })
+    announce.value = P.refusalText(t, a.kind)
+  }
+
+  /** Change: the list again, near the chosen point's town unless a search already shows points. */
+  function changePoint(pkg: string, notice = '') {
+    const state = picker(pkg)
+    const point = pickupRate(pkg)?.pickup?.point
+    setPicker(pkg, { open: true, notice })
+    if (state.phase !== 'results' && point) { setPicker(pkg, { postcode: point.postcode, city: point.city }); void searchPoints(pkg) }
+    else if (state.phase === 'idle') void searchPoints(pkg, true)
+    focusLater(pickerId(pkg))
+  }
+
+  /** After a refusal at the order button: the picker opens with what happened, the closed point no longer offered. */
+  function reopenPicker(pkg: string, kind: P.Refusal) {
+    if (kind === 'gone') return void pickupGone()
+    const point = pickupRate(pkg)?.pickup?.point
+    if (kind === 'closed' && point) setPicker(pkg, { closed: [...picker(pkg).closed, point.id], marked: '' })
+    changePoint(pkg, kind === 'closed' ? t('pickup_point_closed') : kind === 'post_number' ? t('pickup_post_number_invalid') : kind === 'tax_area' ? t('pickup_tax_area') : t('pickup_again'))
+  }
+
+  /** Right before the order: a point verified over 10 minutes ago (or before this page) is asked again; only a definite no stops. */
+  async function recheckPoints() {
+    for (const { packageId, rate } of P.selectedPickups(checkout.value!)) {
+      const point = rate.pickup!.point
+      if (!point || !P.needsCheck(verifiedAt[packageId], Date.now())) continue
+      const a = P.answer(await queue.run(() => api('PUT', 'checkout/pickup-point', P.selectBody(packageId, rate, point))))
+      if (a.kind === 'ok') { checkout.value = a.data; verifiedAt[packageId] = Date.now() }
+      else if (!P.goesOn(a.kind)) { reopenPicker(packageId, a.kind); return false }
+    }
+    return true
+  }
+
+  /** Missing required inputs, before asking Woo. */
+  function localErrors() {
+    const out: { id: string; message: string }[] = []
+    if (checkout.value?.needs_shipping) {
+      const state = M.shippingCountryState(t, form, values.value.shipping_address.country)
+      if (state.unsupported) out.push({ id: M.inputId('shipping_address', 'country'), message: state.error })
+    }
+    for (const [group, f] of visibleFields()) {
+      const id = M.inputId(group, f.key)
+      const value = values.value[group][f.key]
+      const filled = f.type === 'checkbox' ? value === true : String(value ?? '').trim() !== ''
+      // The page's own words, not the browser's: they follow the store's language.
+      if (f.required && !filled) out.push({ id, message: M.requiredFieldError(t, f, config.locale_code || config.locale) })
+      else if (f.type === 'email' && filled && !EMAIL.test(String(value).trim())) out.push({ id, message: t('bad_email') })
+    }
+    if (checkout.value && !M.shippingChosen(checkout.value)) out.push({ id: 'merqa-co-shipping', message: t('choose_shipping') })
+    // A pickup option needs its point: the error sits in the picker, which takes the focus.
+    if (checkout.value) for (const m of P.missingPoints(checkout.value)) out.push({ id: pickerId(m.packageId), message: t('pickup_missing') })
+    if (!payment.value) out.push({ id: M.inputId('payment_method', ''), message: t('no_payment') })
+    // Required boxes block before any payment data is read (a wallet sheet opens only after this).
+    out.push(...M.missingAcknowledgements(checkout.value?.acknowledgements, checked.value, t('acknowledgement_required')))
+    return out
+  }
+
+  // ----- After a submit: the shared payment flow, drawn on this page -----
+  const surface: Surface = {
+    busy: (on) => { busy.value = on; if (!on) checking.value = false },
+    say: (message, kind, action) => say(message, kind, action),
+    fields: (list, message) => { if (list.length) showErrors(list); else say(message) },
+    done: (order) => { batch(() => { doneOrder.value = order; view.value = 'done' }) },
+    refresh: async () => { explained = false; await reload(); return explained },
+    empty: () => { marker.set(false); view.value = 'empty' },
+    choose: (component) => { const m = methods.value.find((x) => x.component === component); if (m) payment.value = m.id },
+    retry: () => { if (config.pay) window.location.reload(); else void reload() },
+    // The texts changed: every box starts unchecked again, and the line above them says why.
+    pickup: (reason) => { for (const p of P.selectedPickups(checkout.value!)) reopenPicker(p.packageId, reason === 'tax_area' ? 'tax_area' : 'again') },
+    terms: (message) => {
+      batch(() => { checked.value = []; termsNotice.value = message })
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.merqa-co-ack input')?.focus({ preventScroll: false }))
+    },
+  }
+  const flow = makeFlow({ t, components, ops, pending: marker, cartURL: config.cart_url, surface })
+
+  async function submit() {
+    if (busy.value) return
+    if (config.preview) return say(t('preview'), 'info')
+    if (marketShippingProblem.value) return say(marketShippingProblem.value, 'error', cartLink())
+    errors.value = {}
+    say('')
+    batch(() => { termsNotice.value = ''; pressNotice.value = '' })
+    const missing = localErrors()
+    if (missing.length) return void showErrors(missing)
+    busy.value = true
+    clearTimeout(addressTimer)
+    const shown: M.Shown = { total: M.expectedTotal(checkout.value!), label: checkout.value!.order_button_label }
+    const refreshed = await queue.run(() => refreshAddress(true))
+    if (!refreshed || M.moved(shown, checkout.value!)) {
+      busy.value = false
+      if (!refreshed) return
+      // A market with legal places: the shopper presses again knowingly, told beside the button what changed.
+      if (M.hasLegalPlaces(checkout.value!)) {
+        pressNotice.value = M.pressAgain(t, shown, checkout.value!, money)
+        requestAnimationFrame(() => document.getElementById('merqa-co-submit')?.focus({ preventScroll: true }))
+      } else say(t('updated'))
+      return
+    }
+    const final = localErrors()
+    if (final.length) { busy.value = false; return void showErrors(final) }
+    if (!(await recheckPoints())) { busy.value = false; return }
+    let data: { key: string; value: string }[] = []
+    try {
+      data = await mounted.collect(payment.value, addresses().billing)
+    } catch (error) {
+      busy.value = false
+      return say((error as Error).message || t('payment_unavailable'))
+    }
+    const { shipping, billing } = addresses()
+    const body: Record<string, unknown> = { billing_address: billing, payment_method: payment.value, expected_total: M.expectedTotal(checkout.value!) }
+    const generation = form.payment_methods.find(method => method.id === payment.value)?.config?.checkout_generation
+    if (typeof generation === 'string') data.push({ key: 'merqa_checkout_generation', value: generation })
+    if (data.length) body.payment_data = data
+    if (shipping) body.shipping_address = shipping
+    // Only the boxes the shopper checked in this checkout.
+    const accepted = M.acceptedProofs(checkout.value!.acknowledgements, checked.value)
+    if (accepted.length) body.accepted_acknowledgements = accepted
+    // Every additional field on screen, as the shopper left it (an unticked box is false).
+    const extra = Object.fromEntries(contactFields.filter((f) => f.key !== 'email').concat(orderFields).map((f) => {
+      const v = values.value.additional_fields[f.key]
+      return [f.key, f.type === 'checkbox' ? v === true : String(v ?? '').trim()]
+    }))
+    if (Object.keys(extra).length) body.additional_fields = extra
+    if (note.value.trim()) body.customer_note = note.value.trim()
+    marker.set(true)
+    const res = await api('POST', 'checkout', body)
+    if (res.status >= 200 && res.status < 300) subscribeAfterOrder(billing.email || '')
+    await flow.handle(M.outcome(res.status, res.body), true)
+  }
+
+  // "Email me with news and offers": the store's own subscription, sent only once an order exists.
+  async function subscribeAfterOrder(email: string) {
+    if (config.preview || !news.value || !email) return
+    const key = window.crypto?.randomUUID ? window.crypto.randomUUID() : 'co-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10)
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    const client = window as { MerqaChallenge?: { take: (action: string) => Promise<string> } }
+    if (client.MerqaChallenge) {
+      try { headers['X-Merqa-PoW-Proof'] = await client.MerqaChallenge.take('form') } catch { return }
+    }
+    fetch('/api/storefront/v1/forms/subscribe', { method: 'POST', credentials: 'same-origin', keepalive: true, headers,
+      body: JSON.stringify({ email, consent: true, idempotency_key: key }) }).catch(() => {})
+  }
+
+  // ----- Start -----
+  function adopt(c: Checkout) {
+    const shippingState = M.shippingCountryState(t, form, c.shipping_address?.country)
+    const pickShipping = (a: Address | undefined) => ({ ...(a || {}), country: shippingState.country })
+    const pickBilling = (a: Address | undefined) => ({ ...(a || {}), country: (a && a.country) || firstCountry('billing') })
+    batch(() => {
+      checkout.value = c
+      values.value = { billing_address: pickBilling(c.billing_address), shipping_address: pickShipping(c.shipping_address), additional_fields: {} }
+      if (c.needs_shipping && shippingState.unsupported) {
+        errors.value = { ...errors.value, [M.inputId('shipping_address', 'country')]: shippingState.error }
+      }
+      if (!c.needs_shipping) billingSame.value = false
+    })
+  }
+
+  // The cart's order note (set on the cart page) carries into the checkout's note.
+  async function prefillNote() {
+    const fill = (v: unknown) => { if (typeof v === 'string' && v.trim() && !note.value) { note.value = v; noteOpen.value = true } }
+    if (typeof checkout.value!.cart.note === 'string') return fill(checkout.value!.cart.note)
+    const res = await api('GET', 'cart')
+    if (res.status === 200 && res.body?.data) fill(res.body.data.note)
+  }
+
+  async function start() {
+    const preview = config.preview
+    if (preview) {
+      // Editor changes update this page in place (blocks re-render; brand and header come with them).
+      // The editor bridge selects, navigates and says `ready` for the page (architecture §4.4).
+      startLiveRefresh<PageConfig>(SHELL, (next) => {
+        config.blocks = next.blocks
+        revision.value++
+      })
+      if (preview.empty_sample) { view.value = 'empty'; return }
+      adopt(M.previewCheckout(form, preview.currency || 'USD', preview.currency_decimals || 0, [t('preview_item'), t('preview_item_2'), t('preview_rate')], config.locale))
+      if (preview.scenario === 'empty') view.value = 'empty'
+      else if (preview.scenario === 'success') batch(() => { doneOrder.value = { number: 'SAMPLE-10001' }; view.value = 'done' })
+      else {
+        view.value = 'form'
+        say(preview.scenario === 'error' ? 'Synthetic checkout error. No order was submitted.' : t('preview'), preview.scenario === 'error' ? 'error' : 'info')
+      }
+      return
+    }
+    if (config.pay) { view.value = 'pay'; return }
+    const res = await api('GET', 'checkout')
+    if (res.status === 200 && res.body) {
+      adopt(res.body.data)
+      if (!checkout.value!.cart.items.length && !marker.get()) { view.value = 'empty'; return }
+      view.value = 'form'
+      void prefillNote()
+      // Back from a bank page (also in a new tab): say the payment is being checked until the server answers.
+      if (marker.get()) { checking.value = marker.away(); void flow.poll(); return }
+      track('begin_checkout')
+      // Show stop-sales market shipping issues or cart problems before the shopper fills the form.
+      const noShipping = marketShippingProblem.peek()
+      if (noShipping) { say(noShipping, 'error', cartLink()); return }
+      // An item that sold out since it was added: say so now, not after a refused submit.
+      const problems = M.problemsMessage(checkout.value, t, config.locale)
+      if (problems) say(problems, 'error', cartLink())
+      return
+    }
+    const outcome = M.outcome(res.status, res.body)
+    if (outcome.kind === 'empty') { view.value = 'empty'; return }
+    view.value = 'failed'
+    // The failed page says the checkout could not load, with its own reload and cart links (O-9): the banner
+    // under it adds only the cart's own reason, when the store gave one.
+    if (outcome.kind === 'cart' && outcome.message && outcome.message !== t('load_failed')) say(outcome.message, 'error')
+  }
+
+  return {
+    config, revision, t, form, api, components, hosts, mounted, marker, ops, flow, surface, showErrors,
+    view, checkout, doneOrder, values, billingSame, payment, busy, updating, banner, errors, note, noteOpen, news, coupon,
+    checked, termsNotice, pressNotice, checking, review, toggleAcknowledgement,
+    pickers, announce, picker, setPicker, searchPoints, markPoint, choosePoint, changePoint,
+    contactFields, orderFields, addressFields, addressReady, totals, methods, marketShippingProblem, money,
+    setField, fieldChanged, scheduleAddressUpdate, selectRate, changeCoupon, submit, say, track, start,
+  }
+}
+
+export type Store = ReturnType<typeof createStore>

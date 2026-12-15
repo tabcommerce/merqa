@@ -1,0 +1,25 @@
+{
+  "name": "@project-w/i18n",
+  "private": true,
+  "type": "module",
+  "description": "Interface translation for the Admin: English source text as keys, one flat catalog per locale (docs/plan/2026-11-27-admin-i18n-roadmap.md).",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./format": "./src/format.ts",
+    "./react": "./src/react.ts"
+  },
+  "scripts": {
+    "test": "tsc --noEmit && vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": "^19.2.5"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.14",
+    "react": "^19.2.5",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

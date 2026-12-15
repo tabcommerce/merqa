@@ -1,0 +1,25 @@
+{%- liquid
+  assign item = closest.product
+  assign copy = item.description
+  if block.settings.source == 'short'
+    assign copy = item.short_description | default: item.description
+  endif
+-%}
+{%- if copy != blank -%}
+  {%- if block.settings.collapsed -%}
+    <details class="merqa-block accordion" {{ block.editor_attributes }}><summary>{{ 'products.description' | t }}</summary><div class="accordion-body rte" data-swap="description">{{ copy }}</div></details>
+  {%- else -%}
+    <div class="merqa-block rte" data-swap="description" {{ block.editor_attributes }}>{{ copy }}</div>
+  {%- endif -%}
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.description",
+  "tag": null,
+  "settings": [
+    { "type": "select", "id": "source", "label": "t:labels.content", "default": "full", "options": [{ "value": "full", "label": "t:options.full_description" }, { "value": "short", "label": "t:options.short_description" }] },
+    { "type": "checkbox", "id": "collapsed", "label": "t:labels.show_inside_a_collapsible_row", "default": false }
+  ],
+  "presets": [{ "name": "t:names.description" }]
+}
+{% endschema %}

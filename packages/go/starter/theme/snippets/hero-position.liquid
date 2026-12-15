@@ -1,0 +1,11 @@
+{%- comment -%}CSS variables placing hero content: pass alignment (left|center|right) and position (top|middle|bottom).{%- endcomment -%}
+{%- case alignment -%}
+  {%- when 'center' -%}--hero-x: center; --hero-text: center;
+  {%- when 'right' -%}--hero-x: flex-end; --hero-text: end;
+  {%- else -%}--hero-x: flex-start; --hero-text: start;
+{%- endcase -%}
+{%- case position -%}
+  {%- when 'top' -%} --hero-y: flex-start;
+  {%- when 'middle' -%} --hero-y: center;
+  {%- else -%} --hero-y: flex-end;
+{%- endcase -%}

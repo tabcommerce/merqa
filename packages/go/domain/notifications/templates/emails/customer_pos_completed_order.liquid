@@ -1,0 +1,15 @@
+<!-- subject -->
+Your receipt from {{ shop.name }}
+<!-- preheader -->
+Thanks for shopping with us today.
+<!-- meta -->
+Receipt #{{ order.number | escape }}
+<!-- content -->
+{% assign heading = 'Thanks for shopping with us' %}
+{% capture intro -%}
+  Hi {{ customer.first_name | default: 'there' | escape }}, here's the receipt for your purchase.
+{%- endcapture %}
+{% assign button_url = shop.url %}
+{% assign button_label = 'Visit our store' %}
+<!-- part:hero -->
+<!-- part:order_summary -->

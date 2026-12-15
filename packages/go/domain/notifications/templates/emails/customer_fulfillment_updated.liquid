@@ -1,0 +1,26 @@
+<!-- subject -->
+[[fulfillment_updated.subject]]
+<!-- preheader -->
+[[fulfillment_updated.preheader]]
+<!-- meta -->
+[[order.header_number]]
+<!-- content -->
+{% assign heading = '[[fulfillment_updated.heading]]' %}
+{% capture intro -%}
+  [[fulfillment_updated.intro]]
+{%- endcapture %}
+{% if shipment.tracking_url != blank %}
+  {% assign button_url = shipment.tracking_url %}
+  {% assign button_label = '[[button.track_your_package]]' %}
+  {% assign link_url = order.url %}
+  {% assign link_label = '[[link.view_your_order]]' %}
+{% else %}
+  {% assign button_url = order.url %}
+  {% assign button_label = '[[button.view_your_order]]' %}
+{% endif %}
+{% assign summary_heading = '[[summary.items_in_this_shipment]]' %}
+{% assign summary_items = shipment.items %}
+{% assign hide_totals = true %}
+<!-- part:hero -->
+<!-- part:shipment -->
+<!-- part:order_summary -->

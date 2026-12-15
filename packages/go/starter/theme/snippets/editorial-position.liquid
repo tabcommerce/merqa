@@ -1,0 +1,44 @@
+{%- comment -%}
+  Grid placement of item `index` (0-based) in the editorial product list (Horizon's editorial-product-grid):
+  eight staggered cells over 40 rows of a 12-column grid, repeating. Prints --col and --row for .editorial-grid.
+{%- endcomment -%}
+{%- liquid
+  assign cycle = index | divided_by: 8
+  assign slot = index | modulo: 8
+  case slot
+    when 0
+      assign col = '1 / span 7'
+      assign row = 1
+      assign rows = 6
+    when 1
+      assign col = '9 / span 4'
+      assign row = 5
+      assign rows = 5
+    when 2
+      assign col = '2 / span 5'
+      assign row = 8
+      assign rows = 5
+    when 3
+      assign col = '5 / span 8'
+      assign row = 14
+      assign rows = 6
+    when 4
+      assign col = '1 / span 7'
+      assign row = 21
+      assign rows = 6
+    when 5
+      assign col = '9 / span 4'
+      assign row = 25
+      assign rows = 5
+    when 6
+      assign col = '2 / span 5'
+      assign row = 28
+      assign rows = 5
+    else
+      assign col = '3 / span 8'
+      assign row = 34
+      assign rows = 6
+  endcase
+  assign row = cycle | times: 40 | plus: row
+-%}
+--col: {{ col }}; --row: {{ row }} / span {{ rows }};

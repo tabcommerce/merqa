@@ -1,0 +1,20 @@
+{%- liquid
+  assign item = closest.product
+  assign current_variant = item.selected_or_first_available_variant
+  assign sku = current_variant.sku | default: item.sku
+-%}
+{%- if item -%}
+  <p class="merqa-block t-small t-muted" data-product-sku="{{ item.sku | escape }}" data-variant-region="sku" {{ block.editor_attributes }}{% if sku == blank %} hidden{% endif %}>
+    <span{% unless block.settings.show_label %} class="sr-only"{% endunless %}>{{ 'products.sku' | t }}:</span> <bdi data-sku-value>{{ sku | escape }}</bdi>
+  </p>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.sku",
+  "tag": null,
+  "settings": [
+    { "type": "checkbox", "id": "show_label", "label": "t:labels.show_sku_label", "default": false }
+  ],
+  "presets": [{ "name": "t:names.sku" }]
+}
+{% endschema %}

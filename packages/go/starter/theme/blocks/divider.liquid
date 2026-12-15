@@ -1,0 +1,14 @@
+<hr class="merqa-block divider" {{ block.editor_attributes }} style="--divider-thickness: {{ block.settings.thickness | escape }}px; --divider-width: {{ block.settings.width_percent | escape }}%;{% if block.settings.divider_color != blank %} --divider-color: {{ block.settings.divider_color | escape }};{% endif %} margin-block: {{ block.settings.spacing | escape }}px">
+{% schema %}
+{
+  "name": "t:names.divider",
+  "tag": null,
+  "settings": [
+    { "type": "range", "id": "thickness", "label": "t:labels.thickness", "min": 1, "max": 8, "step": 1, "unit": "px", "default": 1 },
+    { "type": "color", "id": "divider_color", "label": "t:labels.color", "info": "t:info.leave_empty_to_use_the_color_schemes_border_color" },
+    { "type": "range", "id": "width_percent", "label": "t:labels.width", "min": 5, "max": 100, "step": 5, "unit": "%", "default": 100 },
+    { "type": "range", "id": "spacing", "label": "t:labels.vertical_spacing", "min": 0, "max": 48, "step": 4, "unit": "px", "default": 12 }
+  ],
+  "presets": [{ "name": "t:names.divider" }]
+}
+{% endschema %}

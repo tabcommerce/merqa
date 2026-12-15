@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="{{.Lang}}" dir="{{.Dir}}" data-tabui-theme="light">
+<head>
+<meta charset="utf-8">
+{{if .ConsentHead}}{{.ConsentHead}}{{end}}
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="same-origin">
+<title>{{.Title}}</title>
+{{if .PreviewHead}}{{.PreviewHead}}{{end}}
+<link rel="stylesheet" href="{{.StyleURL}}">
+<style nonce="{{.Nonce}}">{{.BrandCSS}}{{if .ConsentHead}}body{padding-block-end:var(--merqa-consent-space,0px)}{{end}}</style>
+</head>
+<body class="merqa-ac-body">
+<header class="merqa-ac-header{{if .LogoCenter}} merqa-ac-header--center{{end}}{{if .LogoRight}} merqa-ac-header--right{{end}}">
+<div class="merqa-ac-header__inner">
+<a class="merqa-ac-shop" href="{{.HomeURL}}">{{if .Logo}}<img class="merqa-ac-logo" src="{{.Logo.Src}}" width="{{.Logo.Width}}"{{if .Logo.Height}} height="{{.Logo.Height}}"{{end}} alt="{{.ShopName}}">{{else}}{{.ShopName}}{{end}}</a>
+<div class="merqa-ac-header__nav" id="merqa-account-nav"></div>
+</div>
+</header>
+<div id="merqa-account" class="merqa-ac" data-config="{{.Config}}" aria-busy="true">
+<div class="merqa-ac-boot" aria-hidden="true"><span class="merqa-ac-boot__title"></span><span class="merqa-ac-boot__card"></span><span class="merqa-ac-boot__card merqa-ac-boot__card--short"></span></div>
+</div>
+<noscript><p class="merqa-ac-noscript">{{.NoScriptLabel}}</p></noscript>
+{{if .Policies}}<footer class="merqa-ac-footer"><nav aria-label="{{.PoliciesLabel}}"><ul class="merqa-ac-footer__links">{{range .Policies}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul></nav></footer>{{end}}
+{{if .Proof}}<script src="/__merqa/challenge/client.js" data-action="account" defer></script>{{end}}
+<script src="{{.ScriptURL}}" type="module"></script>
+{{if .ConsentHead}}<div data-merqa-consent-controls{{range .Policies}}{{if eq .Type "privacy"}} data-privacy-url="{{.URL}}"{{end}}{{end}}{{if .ConsentWords}} data-words="{{.ConsentWords}}"{{end}}></div>{{end}}</body>
+</html>

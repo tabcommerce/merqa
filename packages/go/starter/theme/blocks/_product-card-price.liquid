@@ -1,0 +1,16 @@
+{%- assign card_product = closest.product -%}
+<div class="merqa-block" {{ block.editor_attributes }}>
+  {%- if card_product -%}
+    {% render 'price', product: card_product %}
+  {%- else -%}
+    <span class="price"><span class="price-current">{{ 1900 | money }}</span></span>
+  {%- endif -%}
+</div>
+{% schema %}
+{
+  "name": "t:names.product_price",
+  "tag": null,
+  "settings": [],
+  "presets": [{ "name": "t:names.product_price" }]
+}
+{% endschema %}

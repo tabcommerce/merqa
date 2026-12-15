@@ -1,0 +1,116 @@
+[
+  {
+    "r": "",
+    "us": "",
+    "um": "",
+    "channel": "direct"
+  },
+  {
+    "r": "www.google.co.uk",
+    "us": "",
+    "um": "",
+    "channel": "organic_search"
+  },
+  {
+    "r": "l.facebook.com",
+    "us": "",
+    "um": "",
+    "channel": "organic_social"
+  },
+  {
+    "r": "mail.google.com",
+    "us": "",
+    "um": "",
+    "channel": "email"
+  },
+  {
+    "r": "",
+    "us": "",
+    "um": "email",
+    "channel": "email"
+  },
+  {
+    "r": "",
+    "us": "google",
+    "um": "cpc",
+    "channel": "paid_search"
+  },
+  {
+    "r": "",
+    "us": "instagram",
+    "um": "paid_social",
+    "channel": "paid_social"
+  },
+  {
+    "r": "",
+    "us": "ads.example",
+    "um": "cpm",
+    "channel": "paid_other"
+  },
+  {
+    "r": "",
+    "us": "sub.t.co",
+    "um": "cpc",
+    "channel": "paid_social"
+  },
+  {
+    "r": "",
+    "us": "search.brave.com",
+    "um": "ppc",
+    "channel": "paid_search"
+  },
+  {
+    "r": "",
+    "us": "Meta",
+    "um": "paid_social",
+    "channel": "paid_social"
+  },
+  {
+    "r": "",
+    "us": "newsletter",
+    "um": "email",
+    "channel": "email"
+  },
+  {
+    "r": "",
+    "us": "campaign",
+    "um": "social",
+    "channel": "organic_social"
+  },
+  {
+    "r": "",
+    "us": "campaign",
+    "um": "organic",
+    "channel": "organic_search"
+  },
+  {
+    "r": "example.test",
+    "us": "",
+    "um": "",
+    "channel": "referral"
+  },
+  {
+    "r": "",
+    "us": "tagged",
+    "um": "",
+    "channel": "referral"
+  },
+  {
+    "r": "t.co",
+    "us": "",
+    "um": "",
+    "channel": "organic_social"
+  },
+  {
+    "r": "sub.search.aol.com",
+    "us": "",
+    "um": "",
+    "channel": "organic_search"
+  },
+  {
+    "r": "evilgoogle.com",
+    "us": "",
+    "um": "",
+    "channel": "referral"
+  }
+]

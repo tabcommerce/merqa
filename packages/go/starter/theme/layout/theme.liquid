@@ -1,0 +1,351 @@
+{%- capture dq -%}"{%- endcapture -%}
+{%- liquid
+  comment
+    Theme settings become --merqa-* custom properties here (DESIGN.md "How styling works"); the groups follow
+    the Horizon (config/settings_schema.json).
+
+    Fonts (Typography › Fonts) are font_picker handles. The families bundled with the theme (assets/*.woff2)
+    load from theme assets; any other font library family loads its files with font_face. Each role prints
+    --merqa-font-<role> (the stack), --merqa-font-<role>-weight and --merqa-font-<role>-style.
+  endcomment
+  assign bundled = 'inter,geist,instrument-sans,barlow,fraunces,newsreader' | split: ','
+  assign font_roles = 'body,subheading,heading,accent' | split: ','
+  assign font_loaded = ','
+  assign font_css = ''
+  assign font_vars = ''
+  assign preload_font = ''
+  for role in font_roles
+    assign font_key = 'type_' | append: role | append: '_font'
+    assign font = settings[font_key]
+    assign font_id = font.family | default: 'Inter' | downcase | replace: ' ', '-'
+    assign font_weight = font.weight | default: 400
+    assign font_style = font.style | default: 'normal'
+    if bundled contains font_id
+      capture stack
+        render 'font-stack', font: font_id
+      endcapture
+      assign mark = ',' | append: font_id | append: ','
+      unless font_loaded contains mark
+        capture face
+          render 'font-face', font: font_id
+        endcapture
+        assign font_css = font_css | append: face
+        assign font_loaded = font_loaded | append: font_id | append: ','
+      endunless
+      if role == 'body'
+        assign preload_font = font_id | append: '-latin.woff2'
+        if font_id == 'barlow'
+          assign preload_font = 'barlow-400-latin.woff2'
+        endif
+      endif
+    elsif font.system
+      assign stack = font.family | append: ', ' | append: font.fallback_families
+    else
+      assign font_name = font.family | default: 'sans-serif' | remove: dq | remove: '<' | remove: ';'
+      assign stack = dq | append: font_name | append: dq | append: ', ' | append: font.fallback_families
+      assign mark = ',' | append: font_name | append: font_weight | append: font_style | append: ','
+      unless font_loaded contains mark
+        assign face = font | font_face: font_display: 'swap'
+        assign font_css = font_css | append: face
+        assign font_loaded = font_loaded | append: font_name | append: font_weight | append: font_style | append: ','
+        if role == 'body'
+          assign bold = font | font_modify: 'weight', 'bold'
+          if bold
+            assign face = bold | font_face: font_display: 'swap'
+            assign font_css = font_css | append: face
+          endif
+        endif
+      endunless
+    endif
+    assign font_vars = font_vars | append: '--merqa-font-' | append: role | append: ':' | append: stack | append: ';--merqa-font-' | append: role | append: '-weight:' | append: font_weight | append: ';--merqa-font-' | append: role | append: '-style:' | append: font_style | append: ';'
+  endfor
+
+  comment
+    Text presets (Typography): Paragraph and Heading 1–6. Sizes of 20px and up scale down linearly from a
+    1440px to a 390px viewport (clamp(rem, rem + vw, rem), so zoom still scales them); smaller ones are fixed.
+    DESIGN.md "Type" maps each preset to its classes (Heading 1 is the Display size).
+  endcomment
+  assign type_vars = ''
+  assign presets = 'paragraph,h1,h2,h3,h4,h5,h6' | split: ','
+  for preset in presets
+    assign key = 'type_size_' | append: preset
+    assign size = settings[key] | default: 16 | times: 1 | at_least: 10 | at_most: 184
+    if size < 20
+      assign size_css = size | divided_by: 16.0 | round: 4 | append: 'rem'
+    else
+      if size >= 56
+        assign k_min = 0.0375
+        assign k_base = 0.0282143
+        assign k_vw = 0.0380952
+      elsif size >= 32
+        assign k_min = 0.045
+        assign k_base = 0.0385
+        assign k_vw = 0.0266667
+      else
+        assign k_min = 0.053125
+        assign k_base = 0.0496429
+        assign k_vw = 0.0142857
+      endif
+      assign size_min = size | times: k_min | round: 3
+      assign size_base = size | times: k_base | round: 3
+      assign size_vw = size | times: k_vw | round: 3
+      assign size_max = size | divided_by: 16.0 | round: 4
+      assign size_css = 'clamp(' | append: size_min | append: 'rem, ' | append: size_base | append: 'rem + ' | append: size_vw | append: 'vw, ' | append: size_max | append: 'rem)'
+    endif
+    assign key = 'type_line_height_' | append: preset
+    assign line_height_setting = settings[key]
+    case line_height_setting
+      when 'display-tight'
+        assign line_height = 1
+      when 'display-loose', 'body-tight'
+        assign line_height = 1.2
+      when 'body-normal'
+        assign line_height = 1.4
+      when 'body-loose'
+        assign line_height = 1.6
+      else
+        assign line_height = 1.1
+        if preset == 'paragraph'
+          assign line_height = 1.6
+        endif
+    endcase
+    if preset == 'paragraph'
+      assign type_vars = type_vars | append: '--merqa-body-size:' | append: size_css | append: ';--merqa-body-lh:' | append: line_height | append: ';'
+      continue
+    endif
+    assign key = 'type_font_' | append: preset
+    assign role = settings[key]
+    unless font_roles contains role
+      assign role = 'heading'
+    endunless
+    assign key = 'type_letter_spacing_' | append: preset
+    assign spacing_setting = settings[key]
+    case spacing_setting
+      when 'heading-tight'
+        assign letter_spacing = '-0.03em'
+      when 'heading-loose'
+        assign letter_spacing = '0.03em'
+      else
+        assign letter_spacing = '0em'
+    endcase
+    assign key = 'type_case_' | append: preset
+    assign text_case = 'none'
+    if settings[key] == 'uppercase'
+      assign text_case = 'uppercase'
+    endif
+    assign p = '--merqa-' | append: preset
+    assign type_vars = type_vars | append: p | append: '-font:var(--merqa-font-' | append: role | append: ');' | append: p | append: '-weight:var(--merqa-font-' | append: role | append: '-weight);' | append: p | append: '-style:var(--merqa-font-' | append: role | append: '-style);' | append: p | append: '-size:' | append: size_css | append: ';' | append: p | append: '-lh:' | append: line_height | append: ';' | append: p | append: '-ls:' | append: letter_spacing | append: ';' | append: p | append: '-case:' | append: text_case | append: ';'
+    if preset == 'h3'
+      assign type_vars = type_vars | append: '--merqa-heading-tracking:' | append: letter_spacing | append: ';--merqa-heading-case:' | append: text_case | append: ';'
+    endif
+  endfor
+  case settings.type_preset
+    when 'paragraph'
+      assign input_type = '--merqa-input-font:var(--merqa-font-body);--merqa-input-weight:400;--merqa-input-size:var(--merqa-body-size);'
+    when 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'
+      assign p = 'var(--merqa-' | append: settings.type_preset
+      assign input_type = '--merqa-input-font:' | append: p | append: '-font);--merqa-input-weight:' | append: p | append: '-weight);--merqa-input-size:' | append: p | append: '-size);--merqa-input-case:' | append: p | append: '-case);--merqa-input-ls:' | append: p | append: '-ls);'
+    else
+      assign input_type = ''
+  endcase
+
+  comment
+    Page, buttons, badges and the other groups.
+  endcomment
+  case settings.section_spacing
+    when 'compact'
+      assign space_scale = 0.75
+    when 'spacious'
+      assign space_scale = 1.25
+    else
+      assign space_scale = 1
+  endcase
+  case settings.page_width
+    when 'narrow'
+      assign page_width = 1200
+    when 'wide'
+      assign page_width = 1600
+    else
+      assign page_width = 1380
+  endcase
+  case settings.card_image_ratio
+    when 'square'
+      assign card_ratio = '1 / 1'
+    when 'landscape'
+      assign card_ratio = '4 / 3'
+    when 'natural'
+      assign card_ratio = 'auto'
+    else
+      assign card_ratio = '4 / 5'
+  endcase
+  assign radius = settings.inputs_border_radius | default: 0 | at_most: 32 | at_least: 0
+  assign radius_card = settings.card_radius | default: 0 | at_most: 24 | at_least: 0
+  assign radius_button = settings.button_border_radius_primary | default: 0 | at_most: 100 | at_least: 0
+  assign radius_button_2 = settings.button_border_radius_secondary | default: 0 | at_most: 100 | at_least: 0
+  assign radius_pill = settings.pills_border_radius | default: 0 | at_most: 40 | at_least: 0
+  assign radius_badge = settings.badge_corner_radius | default: 0 | at_most: 100 | at_least: 0
+  assign radius_popover = settings.popover_border_radius | default: 0 | at_most: 16 | at_least: 0
+  assign radius_variant = settings.variant_button_radius | default: 0 | at_most: 100 | at_least: 0
+  assign radius_cart_media = settings.cart_thumbnail_border_radius | default: 0 | at_most: 100 | at_least: 0
+  assign radius_search_product = settings.product_corner_radius | default: 0 | at_most: 32 | at_least: 0
+  assign radius_search_card = settings.card_corner_radius | default: 0 | at_most: 16 | at_least: 0
+  assign button_vars = '--merqa-btn-font:var(--merqa-font-body);--merqa-btn-weight:500;'
+  if settings.type_font_button_primary == 'accent'
+    assign button_vars = '--merqa-btn-font:var(--merqa-font-accent);--merqa-btn-weight:var(--merqa-font-accent-weight);'
+  endif
+  if settings.type_font_button_secondary == 'accent'
+    assign button_vars = button_vars | append: '--merqa-btn2-font:var(--merqa-font-accent);--merqa-btn2-weight:var(--merqa-font-accent-weight);'
+  else
+    assign button_vars = button_vars | append: '--merqa-btn2-font:var(--merqa-font-body);--merqa-btn2-weight:500;'
+  endif
+  if settings.button_text_case_primary == 'uppercase'
+    assign button_vars = button_vars | append: '--merqa-button-case:uppercase;--merqa-button-tracking:0.06em;'
+  endif
+  if settings.button_text_case_secondary == 'uppercase'
+    assign button_vars = button_vars | append: '--merqa-button2-case:uppercase;--merqa-button2-tracking:0.06em;'
+  endif
+  assign badge_font = settings.badge_font_family | default: 'body'
+  unless font_roles contains badge_font
+    assign badge_font = 'body'
+  endunless
+  if badge_font == 'body'
+    assign badge_vars = '--merqa-badge-font:var(--merqa-font-body);--merqa-badge-weight:500;'
+  else
+    assign badge_vars = '--merqa-badge-font:var(--merqa-font-' | append: badge_font | append: ');--merqa-badge-weight:var(--merqa-font-' | append: badge_font | append: '-weight);'
+  endif
+  if settings.badge_text_transform == 'uppercase'
+    assign badge_vars = badge_vars | append: '--merqa-badge-case:uppercase;--merqa-badge-tracking:0.04em;'
+  endif
+  assign cart_vars = ''
+  if settings.product_title_case == 'uppercase'
+    assign cart_vars = '--merqa-line-title-case:uppercase;'
+  endif
+  if font_roles contains settings.cart_price_font and settings.cart_price_font != 'body'
+    assign cart_vars = cart_vars | append: '--merqa-cart-price-font:var(--merqa-font-' | append: settings.cart_price_font | append: ');--merqa-cart-price-weight:var(--merqa-font-' | append: settings.cart_price_font | append: '-weight);'
+  endif
+  if settings.cart_thumbnail_border == 'solid'
+    assign cart_vars = cart_vars | append: '--merqa-cart-media-border-width:' | append: settings.cart_thumbnail_border_width | append: 'px;--merqa-cart-media-border-opacity:' | append: settings.cart_thumbnail_border_opacity | append: '%;'
+  endif
+  if settings.card_title_case == 'uppercase'
+    assign cart_vars = cart_vars | append: '--merqa-search-title-case:uppercase;'
+  endif
+  assign swatch_border_width = 0
+  if settings.variant_swatch_border_style != 'none'
+    assign swatch_border_width = settings.variant_swatch_border_width | default: 0
+  endif
+  assign share_image = page_image | default: settings.share_image
+
+  comment
+    The withdrawal page (templates/withdrawal.liquid) wears the store's header and footer when the platform passes
+    the store's page data, so a shopper recognises the store and can get back to it. Without it (the store could not
+    be read) it takes this head (fonts, colours, theme.css) and its own language, direction and title, and none of
+    the header, footer, overlays or storefront scripts, which need the shop, routes and cart.
+  endcomment
+  assign bare = false
+  if template.name == 'withdrawal' and routes.root_url == blank
+    assign bare = true
+  endif
+
+  comment
+    Primary buttons: the theme background, else the store Brand primary color (Settings › Brand); text on
+    it is the theme, else white or near-black, whichever reads. scheme-vars falls back to a scheme text
+    color where the background would not stand out.
+  endcomment
+  assign accent = settings.palette_primary_button_background | default: shop.brand.colors.primary | default: '#111111'
+  assign on_accent = settings.palette_primary_button_text
+  if on_accent == blank
+    assign on_accent = '#ffffff'
+    assign white_contrast = accent | color_contrast: '#ffffff'
+    if white_contrast < 3
+      assign on_accent = '#111111'
+    endif
+  endif
+-%}
+<!doctype html>
+<html lang="{{ localization.language.iso_code | default: withdrawal.language | default: shop.locale | default: 'en' | escape }}" dir="{{ localization.language.dir | default: withdrawal.direction | default: 'ltr' | escape }}" data-template="{{ template.name }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {%- if template.name == 'withdrawal' %}
+  <meta name="referrer" content="no-referrer">
+  <title>{{ withdrawal.labels.entry | escape }}{% unless bare %} &ndash; {{ shop.name | escape }}{% endunless %}</title>
+  {%- else %}
+  {%- liquid
+    # The engine names the search page and the catalog of every product in English: say them in the shop's language.
+    assign head_title = page_title
+    if template.name == 'search'
+      assign head_title = 'search.title' | t
+    elsif template.name == 'collection' and collection.handle == 'all'
+      assign head_title = 'collections.all_title' | t
+    endif
+  -%}
+  <title>{% if head_title != blank %}{{ head_title | escape }} &ndash; {% endif %}{{ shop.name | escape }}</title>
+  {%- endif %}
+  {%- if page_description != blank -%}
+    <meta name="description" content="{{ page_description | escape }}">
+  {%- endif -%}
+  {%- if canonical_url != blank -%}
+    <link rel="canonical" href="{{ canonical_url | escape }}">
+  {%- endif -%}
+  <meta property="og:site_name" content="{{ shop.name | escape }}">
+  <meta property="og:title" content="{{ head_title | default: shop.name | escape }}">
+  {%- if page_description != blank %}<meta property="og:description" content="{{ page_description | escape }}">{% endif -%}
+  {%- if share_image %}<meta property="og:image" content="{{ share_image | image_url: width: 1200 }}">{% endif %}
+  <meta name="twitter:card" content="summary_large_image">
+  {%- assign favicon = settings.favicon | default: shop.brand.square_logo -%}
+  {%- if favicon -%}
+    <link rel="icon" href="{{ favicon | image_url: width: 64 }}">
+  {%- endif -%}
+  {%- if preload_font != blank -%}
+  <link rel="preload" href="{{ preload_font | asset_url }}" as="font" type="font/woff2" crossorigin>
+  {%- endif %}
+  <style>
+    {{ font_css }}
+    {%- if settings.page_transition_enabled %}
+    @view-transition{navigation:auto}
+    {%- endif %}
+    :root{ {{- font_vars -}}--merqa-heading-weight:var(--merqa-font-heading-weight);{{- type_vars -}}{{- input_type -}}--merqa-accent:{{ accent }};--merqa-on-accent:{{ on_accent }};--merqa-sale:{{ settings.badge_sale_background_color | default: '#b42318' }};--merqa-sale-text:{{ settings.badge_sale_background_color | default: '#b42318' }};--merqa-on-sale:{{ settings.badge_sale_text_color | default: '#ffffff' }};--merqa-badge:{{ settings.color_badge | default: '#111111' }};{% if settings.badge_sold_out_background_color != blank %}--merqa-sold-out-bg:{{ settings.badge_sold_out_background_color }};{% endif %}{% if settings.badge_sold_out_text_color != blank %}--merqa-sold-out-fg:{{ settings.badge_sold_out_text_color }};{% endif %}{{ badge_vars }}--merqa-success:{{ settings.color_success | default: '#15803d' }};--merqa-warning:{{ settings.color_warning | default: '#b45309' }};--merqa-error:{{ settings.color_error | default: '#b42318' }};--merqa-page-width:{{ page_width }}px;--merqa-radius:{{ radius }}px;--merqa-radius-card:{{ radius_card }}px;--merqa-radius-button:{{ radius_button }}px;--merqa-radius-button-2:{{ radius_button_2 }}px;--merqa-radius-pill:{{ radius_pill }}px;--merqa-radius-badge:{{ radius_badge }}px;--merqa-radius-popover:{{ radius_popover }}px;--merqa-radius-variant:{{ radius_variant }}px;--merqa-radius-cart-media:{{ radius_cart_media }}px;--merqa-radius-search-product:{{ radius_search_product }}px;--merqa-radius-search-card:{{ radius_search_card }}px;{% if radius_button == 0 %}--merqa-radius-round:0px;{% endif %}--merqa-btn-border-width:{{ settings.primary_button_border_width | default: 0 }}px;--merqa-btn2-border-width:{{ settings.secondary_button_border_width | default: 0 }}px;{{ button_vars }}{% if settings.palette_input_background != blank %}--merqa-input-bg:{{ settings.palette_input_background }};{% endif %}{% if settings.palette_input_text != blank %}--merqa-input-fg:{{ settings.palette_input_text }};{% endif %}{% if settings.palette_input_border != blank %}--merqa-input-border:{{ settings.palette_input_border }};{% endif %}--merqa-input-border-width:{{ settings.input_border_width | default: 0 }}px;--merqa-popover-border-width:{{ settings.popover_border_width | default: 0 }}px;--merqa-popover-shadow:{% if settings.popover_drop_shadow %}0 12px 32px -8px color-mix(in srgb, {{ settings.popover_shadow_color | default: '#000000' }} 16%, transparent), 0 2px 6px color-mix(in srgb, {{ settings.popover_shadow_color | default: '#000000' }} 5%, transparent){% else %}none{% endif %};{% if settings.quick_add_background != blank %}--merqa-quick-bg:{{ settings.quick_add_background }};{% endif %}{% if settings.quick_add_text != blank %}--merqa-quick-fg:{{ settings.quick_add_text }};{% endif %}{{ cart_vars }}--merqa-swatch-width:{{ settings.variant_swatch_width | default: 34 }}px;--merqa-swatch-height:{{ settings.variant_swatch_height | default: 34 }}px;--merqa-swatch-radius:{{ settings.variant_swatch_radius | default: 0 }}px;--merqa-swatch-border-width:{{ swatch_border_width }}px;--merqa-swatch-border-opacity:{{ settings.variant_swatch_border_opacity | default: 0 }}%;{% if settings.palette_variant_background != blank %}--merqa-variant-bg:{{ settings.palette_variant_background }};{% endif %}{% if settings.palette_variant_text != blank %}--merqa-variant-fg:{{ settings.palette_variant_text }};{% endif %}{% if settings.palette_variant_border != blank %}--merqa-variant-border:{{ settings.palette_variant_border }};{% endif %}{% if settings.palette_selected_variant_background != blank %}--merqa-variant-selected-bg:{{ settings.palette_selected_variant_background }};{% endif %}{% if settings.palette_selected_variant_text != blank %}--merqa-variant-selected-fg:{{ settings.palette_selected_variant_text }};{% endif %}{% if settings.palette_selected_variant_border != blank %}--merqa-variant-selected-border:{{ settings.palette_selected_variant_border }};{% endif %}--merqa-variant-border-width:{{ settings.variant_button_border_width | default: 0 }}px;--merqa-space-scale:{{ space_scale }};--card-ratio:{{ card_ratio }};--card-align:{{ settings.card_text_align | default: 'start' }};{% if settings.card_text_align == 'center' %}--card-items:center;{% endif %}}
+    {%- if settings.color_schemes.size > 0 -%}
+      {%- for scheme in settings.color_schemes %}
+    {% if forloop.first %}:root,{% endif %}[data-scheme="{{ scheme.id | escape }}"]{ {%- render 'scheme-vars', background: scheme.settings.background, text: scheme.settings.text, surface: scheme.settings.surface, border: scheme.settings.border, background_end: scheme.settings.background_end, accent: accent, on_accent: on_accent, accent_border: settings.palette_primary_button_border, secondary: settings.palette_secondary_button_background, on_secondary: settings.palette_secondary_button_text, secondary_border: settings.palette_secondary_button_border -%} }
+      {%- endfor %}
+    {%- else %}
+    :root,[data-scheme="scheme-1"]{ {%- render 'scheme-vars', background: '#ffffff', text: '#111111', surface: '#f5f5f5', border: '#e5e5e5', accent: accent, on_accent: on_accent, accent_border: settings.palette_primary_button_border, secondary: settings.palette_secondary_button_background, on_secondary: settings.palette_secondary_button_text, secondary_border: settings.palette_secondary_button_border -%} }
+    {%- endif %}
+    {%- comment -%}Drawers and popovers take their own colors over the color scheme they are in (Drawers, Popovers and modals).{%- endcomment -%}
+    {%- if settings.drawer_background_color != blank or settings.drawer_text_color != blank or settings.drawer_border_color != blank %}
+    dialog.drawer,dialog.drawer[data-scheme]{ {%- if settings.drawer_background_color != blank %}--merqa-canvas:{{ settings.drawer_background_color }};--merqa-canvas-image:none;--merqa-surface:color-mix(in srgb, var(--merqa-ink) 5%, var(--merqa-canvas));{% endif %}{% if settings.drawer_text_color != blank %}--merqa-ink:{{ settings.drawer_text_color }};{% endif %}--merqa-muted:color-mix(in srgb, var(--merqa-ink) 75%, var(--merqa-canvas));{% if settings.drawer_border_color != blank %}--merqa-line:{{ settings.drawer_border_color }};{% endif -%} }
+    {%- endif %}
+    {%- if settings.popover_background_color != blank or settings.popover_text_color != blank or settings.popover_border_color != blank %}
+    .dropdown,.dropdown[data-scheme],dialog.modal,dialog.modal[data-scheme]{ {%- if settings.popover_background_color != blank %}--merqa-canvas:{{ settings.popover_background_color }};--merqa-canvas-image:none;--merqa-surface:color-mix(in srgb, var(--merqa-ink) 5%, var(--merqa-canvas));{% endif %}{% if settings.popover_text_color != blank %}--merqa-ink:{{ settings.popover_text_color }};{% endif %}--merqa-muted:color-mix(in srgb, var(--merqa-ink) 75%, var(--merqa-canvas));{% if settings.popover_border_color != blank %}--merqa-popover-border:{{ settings.popover_border_color }};{% endif -%} }
+    {%- endif %}
+  </style>
+  {{ 'theme.css' | asset_url | stylesheet_tag }}
+  <script type="application/json" id="merqa-config">{"assets":{"recent":{{ 'recent.js' | asset_url | json }},"forms":{{ 'forms.js' | asset_url | json }},"video":{{ 'video.js' | asset_url | json }},"carousel":{{ 'carousel.js' | asset_url | json }},"slideshow":{{ 'slideshow.js' | asset_url | json }},"product":{{ 'product.js' | asset_url | json }},"catalog":{{ 'catalog.js' | asset_url | json }},"components":{{ 'components.js' | asset_url | json }},"consent":{{ 'consent.js' | asset_url | json }},"search":{{ 'search.js' | asset_url | json }},"transition":{{ 'product-transition.js' | asset_url | json }}},"routes":{"cart":{{ routes.cart_url | json }},"search":{{ routes.search_url | json }},"products":{{ routes.all_products_url | json }}},"money":{"format":{{ shop.money_format | json }},"currency":{{ shop.currency | json }}}}</script>
+  {{ content_for_header }}
+</head>
+<body data-button-style="{{ settings.button_style | default: 'solid' | escape }}" data-card-style="{{ settings.card_style | default: 'plain' | escape }}" data-card-hover="{{ settings.card_hover_effect | default: 'none' | escape }}" data-badge-position="{{ settings.badge_position | default: 'top-left' | escape }}" data-variant-width="{{ settings.variant_button_width | default: 'default-width-buttons' | escape }}"{% if settings.reveal_on_scroll %} data-reveal{% endif %}{% if settings.card_image_blend %} data-image-blend{% endif %}{% if settings.quick_add and settings.mobile_quick_add %} data-mobile-quick-add{% endif %}{% if settings.page_transition_enabled and settings.transition_to_main_product %} data-product-transition{% endif %}{% if settings.add_to_cart_animation %} data-cart-animation{% endif %}{% if settings.cart_type == 'drawer' and settings.auto_open_cart_drawer == false %} data-cart-stay{% endif %} data-currency-code="{% if settings.currency_code_enabled_product_pages %} product{% endif %}{% if settings.currency_code_enabled_product_cards %} cards{% endif %}{% if settings.currency_code_enabled_cart_items %} items{% endif %}{% if settings.currency_code_enabled_cart_total %} total{% endif %}" data-cart-url="{{ routes.cart_url }}" data-market="{{ localization.market.id }}" data-locale="{{ localization.language.locale }}">
+  <a class="skip-link" href="#main">{{ 'general.skip_to_content' | t }}</a>
+  {% unless bare %}{% sections 'header-group' %}{% endunless %}
+  <main id="main" tabindex="-1">
+    {{ content_for_layout }}
+  </main>
+  {%- unless bare %}
+  {% sections 'footer-group' %}
+  {% if consent.mode != blank %}{% render 'consent' %}{% endif %}
+  {% sections 'overlay-group' %}
+  {% render 'shopping-overlays' %}
+  <div class="visually-hidden" data-live="polite" role="status" aria-live="polite"></div>
+  <div class="visually-hidden" data-live="assertive" role="alert" aria-live="assertive"></div>
+  {{ 'shopping-model.js' | asset_url | script_tag }}
+  {{ 'quantity-prices.js' | asset_url | script_tag }}
+  {{ 'product-options.js' | asset_url | script_tag }}
+  <div hidden data-price-notice-labels data-delivery="{{ 'products.delivery_time' | t | escape }}" data-varies="{{ 'products.delivery_varies' | t | escape }}" data-included="{{ 'products.tax_included' | t | escape }}" data-excluded="{{ 'products.tax_excluded' | t | escape }}" data-final="{{ 'products.tax_final' | t | escape }}" data-calculated="{{ 'products.shipping_calculated' | t | escape }}" data-none="{{ 'products.shipping_none' | t | escape }}"></div>
+  {{ 'price-information.js' | asset_url | script_tag }}
+  {{ 'theme.js' | asset_url | script_tag }}
+  {{ 'shopping.js' | asset_url | script_tag }}
+  {{ 'cart.js' | asset_url | script_tag }}
+  <script type="module" src="{{ 'ui.js' | asset_url }}"></script>
+  {%- endunless %}
+</body>
+</html>

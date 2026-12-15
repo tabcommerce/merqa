@@ -1,0 +1,62 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    {%- content_for 'block', type: '_section-header', id: 'header' -%}
+    <merqa-carousel class="carousel press" data-single data-label-slide="{{ 'sections.press.quote' | t: index: '%n' | escape }}">
+      <div class="carousel-track" style="--slide: 100%; --slide-md: 100%; --slide-lg: 100%">
+        {%- content_for 'blocks' -%}
+      </div>
+      {%- if section.blocks.size > 1 -%}
+        <div class="carousel-nav press-controls">
+          <button type="button" data-carousel-prev aria-label="{{ 'general.previous' | t }}">{% render 'icon', name: 'chevron-left', class: 'icon icon-flip' %}</button>
+          <div class="dots" data-carousel-dots></div>
+          <button type="button" data-carousel-next aria-label="{{ 'general.next' | t }}">{% render 'icon', name: 'chevron-right', class: 'icon icon-flip' %}</button>
+        </div>
+      {%- endif -%}
+    </merqa-carousel>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.press",
+  "class": "section-press",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 28 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "_quote" }],
+  "presets": [
+    {
+      "name": "t:names.press",
+      "category": "t:categories.social_proof",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "In the press" } } },
+          "block_order": ["header_heading"]
+        },
+        "a": {
+          "type": "_quote",
+          "settings": { "quote": "<p>Simple, thoughtful and made to be used every day.</p>", "author": "Design Weekly" }
+        },
+        "b": {
+          "type": "_quote",
+          "settings": { "quote": "<p>The kind of quality you notice the moment you pick it up.</p>", "author": "The Review" }
+        },
+        "c": {
+          "type": "_quote",
+          "settings": { "quote": "<p>Timeless essentials with quiet attention to detail.</p>", "author": "Editorial Journal" }
+        }
+      },
+      "block_order": ["a", "b", "c"]
+    }
+  ]
+}
+{% endschema %}

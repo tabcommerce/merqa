@@ -1,0 +1,63 @@
+{%- comment -%}
+  Custom properties for one color scheme (DESIGN.md "Colors"). Muted text is
+  mixed from text and background. background_end (optional) fades the
+  background into a second color. Product cards sit on the surface color;
+  when that is light on a dark scheme their text turns dark. Product photos
+  multiply onto a light surface (white backgrounds take its color, Blend white
+  photo backgrounds); a dark surface keeps them as they are.
+  Buttons (theme settings › Buttons): the primary background (accent, with
+  on_accent and accent_border) falls back to the scheme's text color where it
+  would not stand out; an empty secondary background has no fill, and its
+  text falls back to the scheme's text where it would not read.
+{%- endcomment -%}
+{%- liquid
+  assign muted = text | color_mix: background, 75
+  assign accent_contrast = accent | color_contrast: background
+  if accent_contrast < 3
+    assign btn = text
+    assign btn_fg = background
+    assign btn_border = text
+  else
+    assign btn = accent
+    assign btn_fg = on_accent
+    assign btn_border = accent_border | default: accent
+  endif
+  if secondary != blank
+    assign btn2 = secondary
+    assign btn2_fg = on_secondary
+    if btn2_fg == blank
+      assign btn2_fg = '#ffffff'
+      assign white_contrast = secondary | color_contrast: '#ffffff'
+      if white_contrast < 3
+        assign btn2_fg = '#111111'
+      endif
+    endif
+  else
+    assign btn2 = 'transparent'
+    assign btn2_fg = on_secondary | default: text
+    assign secondary_contrast = btn2_fg | color_contrast: background
+    if secondary_contrast < 3
+      assign btn2_fg = text
+    endif
+  endif
+  if secondary_border != blank
+    assign btn2_border = secondary_border
+  else
+    assign btn2_border = 'color-mix(in srgb, ' | append: btn2_fg | append: ' 22%, transparent)'
+  endif
+  assign media_blend = 'normal'
+  assign surface_brightness = surface | color_brightness
+  if surface_brightness > 200
+    assign media_blend = 'multiply'
+  endif
+  assign card_ink = text
+  assign card_contrast = surface | color_contrast: text
+  if card_contrast < 3
+    assign card_ink = '#1a1a1a'
+    assign light_contrast = surface | color_contrast: '#ffffff'
+    if light_contrast > card_contrast and light_contrast >= 3
+      assign card_ink = '#ffffff'
+    endif
+  endif
+-%}
+--merqa-canvas:{{ background }};--merqa-canvas-image:{% if background_end != blank %}linear-gradient(90deg, {{ background }}, {{ background_end }}){% else %}none{% endif %};--merqa-ink:{{ text }};--merqa-surface:{{ surface }};--merqa-line:{{ border }};--merqa-muted:{{ muted }};--merqa-btn:{{ btn }};--merqa-btn-fg:{{ btn_fg }};--merqa-btn-border:{{ btn_border }};--merqa-btn2:{{ btn2 }};--merqa-btn2-fg:{{ btn2_fg }};--merqa-btn2-border:{{ btn2_border }};--merqa-card-ink:{{ card_ink }};--merqa-media-blend:{{ media_blend }};

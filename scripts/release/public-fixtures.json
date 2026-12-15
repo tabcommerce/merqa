@@ -1,0 +1,266 @@
+{
+  "Project_W_ARCHITECTURE.md": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "31cea43209746c93517f1cd85460e6e3004082ff894352f05ff7007dbdec5726"
+  },
+  "packages/contracts/fixtures/custom-data-values.json": {
+    "reason": "synthetic input for tests",
+    "sha256": "2f4a2c9ac67bd116b7fff6cf24115e98f47ecb4e96b11e54cbaf6f4276bc9979"
+  },
+  "packages/contracts/site-performance.md": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "6e7c26f813f1c940fcd34ee5b3ff54ae950318ed40dc6555420806d812fdb3eb"
+  },
+  "packages/contracts/theme-development.md": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "e9244fdd03c27b5e7604abd0f74fcc7d9b1928888d32b72b3117abf96f3e61cd"
+  },
+  "packages/go/domain/notifications/unsubscribe_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "a6b64b3e8cfef715e92869e619fc7d2fe47cb42bc3f23b17c9df3746cca37eb7"
+  },
+  "packages/go/domain/themedev/content.go": {
+    "reason": "field selector in source",
+    "sha256": "2934ac48a51e27de02c0025bab042f0f9308ec4525dc3cd9e9aa707e5b488a8c"
+  },
+  "packages/go/platform/assetstore/dir.go": {
+    "reason": "field selector in source",
+    "sha256": "602e63c2921219dda5563da585cc017d08d459b3de140fedc114215e9e290b69"
+  },
+  "packages/go/platform/assetstore/private_gc.go": {
+    "reason": "field selector in source",
+    "sha256": "5c57a378d81c886ddfba217f5f9f11e9a55b4ab5c61ea2dea580dc8c73619a8e"
+  },
+  "packages/go/platform/assetstore/r2_presign_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "81cd0c9cb059b73606d4798ec56f9482c375d598a0bbff3d5a116f183d41ba9e"
+  },
+  "packages/go/platform/assetstore/r2_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "fce6493fbe788ef555685d5483cc9b0e4167b733b4be7c61a3e7db8270aa16c2"
+  },
+  "packages/go/platform/cfbrowser/client_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "788c2987a19f1d9533a51bae554964ec9d980f3474053520a0105e866971c362"
+  },
+  "packages/go/platform/externalapp/clientid_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "4e74502485916d6ce93d88d528c9bb936e950a6b4d5e4a75935abd55e0c2d38b"
+  },
+  "packages/go/platform/publichttp/client_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "9a897d8f6e8a1f405b922bcccce012a380392842060489287dc5e1c2c8d02ec0"
+  },
+  "packages/go/platform/renderworker/self.go": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "e5a2d4b8c169bbc72078309a40ebe4d52318db11f5acf84c302e332ee308a63c"
+  },
+  "packages/go/platform/sealedbox/sealedbox.go": {
+    "reason": "field selector in source",
+    "sha256": "ca04bc5a8d53bf90992db74da2046444de5f79a733fdcff2a43af4f1d3c30afd"
+  },
+  "packages/go/platform/sealedbox/sealedbox_audit_test.go": {
+    "reason": "field selector in source",
+    "sha256": "9e0cb5001f7e3035a3460bb0b00e6da5ab6cb44955f284ec396a28190f5af92c"
+  },
+  "packages/go/starter/theme/locales/fi.json": {
+    "reason": "Finnish translation",
+    "sha256": "4291c51a3bd78c274bfca25f0a0374d80e42f0e41f832a0ea2d54479847bbde6"
+  },
+  "packages/web/storefront-challenge/worker.test.mjs": {
+    "reason": "synthetic input for tests",
+    "sha256": "a38fc921fa9e19f6cd71528f2d6588154b32c0ca79d6400093b1f402780f1140"
+  },
+  "packaging/compose/roles.sql": {
+    "reason": "psql variable substitution",
+    "sha256": "8d2fef33dd89edb8ec0c270921c54b2720644886c6b800d306859e9f2676c1ca"
+  },
+  "scripts/ci/check-doc-pools.test.mjs": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "cf9a6ff210e414cd01f013fe32acfc9dd8b1782fab33adf06ffd8247988de4a7"
+  },
+  "scripts/ci/check-merchant-docs.test.mjs": {
+    "reason": "synthetic input for tests",
+    "sha256": "b63a9c012a4ff7a9dfe54fdf72011385fe15fd8968d045162cf60e3e8e49ce62"
+  },
+  "scripts/db/migrate.mjs": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "7a7e67aebd305ca59bdc236a477b78ce2a73d54757fa2d06629a24268e23c5d6"
+  },
+  "services/api/README.md": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "6ef7acf0f97f5067afb3918e616cf66852f165ee78f3f3117ab3922ab6de533e"
+  },
+  "services/api/cmd/devstore/main.go": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "51a3281d860c17defd76b643ae52eda5918c24c86c19f43600995ceae0b147cd"
+  },
+  "services/api/cmd/devstore/main_test.go": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "7de82e47a538640d159f660cead024d01588458e7c83ac0e2f4b0b50837e8c4a"
+  },
+  "services/api/internal/bootstrap/custom_data_browser_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "a0cef8c54c7241f24fb6ade171845b225b194fa46f5700720c475082db1e4109"
+  },
+  "services/api/internal/bootstrap/editions_browser_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "b4e76e298556b83e5ab0424704bfde60e7342e2d6b42031e7def7a6afccabea5"
+  },
+  "services/api/internal/bootstrap/host_sso_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "6d33e85ad88a537edfd1a64c1e11e2a473ce161dd310ae645d171730d3b565a5"
+  },
+  "services/api/internal/bootstrap/notifications_browser_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "99efe9201f62ba50085f5785ad695512ee92f365497969c7b8d87cb58d3dee51"
+  },
+  "services/api/internal/bootstrap/theme_translation_browser_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "4c29f61057c866abfa3b1299ccae865c4d71a64ea709ef3b293870800c2809dd"
+  },
+  "services/api/internal/http/routes/customerevents/meta_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "7cd447dc856ccee3d46deb302fab3f3ffb6f1ca85de7bc02d40f69506c708060"
+  },
+  "services/api/internal/http/routes/integrations/routes_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "072b9e0726d05428e08d8896a794b0197fcb94f9fffe1919ae11732bcd44b5cb"
+  },
+  "services/api/internal/http/routes/notifications/handler_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "c53420c6d307f0804dbc8478d86fad9368dd8fa5f61e9f04d48e386c0d3ac6f4"
+  },
+  "services/api/internal/http/routes/publicapi/webhooks_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "3053c786ba0b65c8b21fcbb37d66b3a64ec08f2f63f9353a76ae5ecd4a570240"
+  },
+  "services/api/internal/modules/customerevents/meta_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "7cd447dc856ccee3d46deb302fab3f3ffb6f1ca85de7bc02d40f69506c708060"
+  },
+  "services/api/internal/modules/externalapps/security_review_directory_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "9551ebfa3eed249e142c54df357fab276625398f23bafe3fad2f0f102f438913"
+  },
+  "services/api/internal/modules/externalapps/uninstall_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "d06c6dc8de4e0ee3c5429441b1d324e8739365ba0a07a4c44b0920db2eeafba3"
+  },
+  "services/api/internal/modules/imports/preview_test.go": {
+    "reason": "synthetic email local part",
+    "sha256": "b07569d572f96d5072e0b0eb03c140d28662750d2bdbb7d8f5afce575f91aa78"
+  },
+  "services/api/internal/modules/imports/session_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "a396ba3c835e6b6a8ff4b93f8eae5b59df0ae555da8d5c39560d40d7da1e0a10"
+  },
+  "services/api/internal/modules/imports/sourcetest/sample/customers.json": {
+    "reason": "synthetic email local part",
+    "sha256": "f82ddbc973b3a78e5856229d236a4e6a724f01ebd79f9bacb2f421dd7bba2895"
+  },
+  "services/api/internal/modules/imports/sourcetest/sample/orders.json": {
+    "reason": "synthetic email local part",
+    "sha256": "8e9754899a22c61f4776dbc516b91fa2600e5b67eb9e67f87b20f163232e5121"
+  },
+  "services/api/internal/modules/integrations/app_webhooks_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "dbaae8c04d173b59d1e623d81d1d0bffc773b0eac4fea8340fa22e8a7bd2a278"
+  },
+  "services/api/internal/modules/integrations/webhooks_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "ba77e7616213e20c6ecfde22d469392c7e6888382dc39cbde2440aac421002aa"
+  },
+  "services/api/internal/modules/marketpricing/pricelist_xlsx.go": {
+    "reason": "field selector in source",
+    "sha256": "f4e1febd6c67e0a3d0d79f6268c003c0631fdd5f1e5b3f6a8509147e1a49b66e"
+  },
+  "services/api/internal/modules/products/discovery_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "87b94a30112321d3bea7a19ae8d7890e816ed1ee38caaf2fdfc6a07aa6cb6676"
+  },
+  "services/api/internal/modules/reviews/buyer_intake.go": {
+    "reason": "field selector in source",
+    "sha256": "d1d1a389181f6a861ed67fffd1840ca92cafe7603db7b5e7aad6b68da3aa4d5d"
+  },
+  "services/api/internal/modules/shipping/labels_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "d161f015c4c215e2be794a3ef4f98340c3633884b98fb82dff034e287d555597"
+  },
+  "services/api/testdata/checkout/paypal_token.json": {
+    "reason": "synthetic input for tests",
+    "sha256": "8f2b321870d10ab13ac729666560552c8906c4dae67d471950fb85b2f3afe107"
+  },
+  "services/jobs/README.md": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "016b7bdf7c39930b96b761e5f51547a02cd5e3950837e4616fa6444792626319"
+  },
+  "services/jobs/internal/modules/appdelivery/uninstall_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "d88367af587c42780cdc9fa32f9ade22040549c303bf17a2fe4eabbfe51c7d1a"
+  },
+  "services/jobs/internal/modules/appdelivery/webhook_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "ceca585de68475b70003197f4a77f2f33f900557db65d388c30edae7e0a1a97f"
+  },
+  "services/jobs/internal/modules/cdnpurge/deliver_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "a33ebabdcaeb252b65303c00759bf5a1a85d0717c2cbd0ff405b85c765bbb38d"
+  },
+  "services/jobs/internal/modules/reviews/media.go": {
+    "reason": "field selector in source",
+    "sha256": "61941ecfa42a9b3add92e2d4eddd061daa6bc9d75ee567afe60d81f317595adb"
+  },
+  "services/jobs/internal/modules/reviews/media_cleanup.go": {
+    "reason": "field selector in source",
+    "sha256": "36db84f2e2d1dfa1b6bb2674322de27e92dd8d43a6407fadb53a8d55e67054aa"
+  },
+  "services/jobs/internal/modules/reviews/media_worker.go": {
+    "reason": "field selector in source",
+    "sha256": "485695d64ecc2842b8ff337334b799e9f05874d4a1fdc8c0fbe163cce1ab5b1f"
+  },
+  "services/jobs/internal/modules/themesnapshots/service_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "100222905c526eed0d55166256a31a7534e9ffa38ff18f40eb265b3607386f16"
+  },
+  "services/server/README.md": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "bf78372f91dab0b9ee341f58d150d0bb2ff5639b3ba3a64cb2a24362c0599cd3"
+  },
+  "services/server/internal/bootstrap/native_webhook_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "2ff6c5cc8b80d5d26b5cc05f34ecdf90d047d2366bdd9ed4270ab75ae1e36e33"
+  },
+  "services/server/internal/testing/externalappstub/stub_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "e4ffada3d87cd916bf9ce2e81c8835b16281b39679b26e0ed43ca3965f018e89"
+  },
+  "services/storefront/internal/bootstrap/render.go": {
+    "reason": "reference to excluded operator documentation",
+    "sha256": "0ee15e42198536046fc69a673adda0c8924f0d17ec5f4e7fc5c2bfed4b518764"
+  },
+  "services/storefront/internal/bootstrap/unsubscribe_http_test.go": {
+    "reason": "synthetic input for tests",
+    "sha256": "e4efc675d62efff6850d67d7c5eed9ce828cd10c697322545a48e511b31b6471"
+  },
+  "services/storefront/internal/http/routes/storefront/google_tag.test.mjs": {
+    "reason": "field selector in source",
+    "sha256": "4013f5302152ecffd4d054fda87ae288bcc6b74e4e3c3d7d940e9593cf305e69"
+  },
+  "services/storefront/internal/http/routes/storefront/handler.go": {
+    "reason": "field selector in source",
+    "sha256": "4aa3886db7e98bd5ae3ef64b9e9ab08972198cc04a44b101ebb8b8476d56b023"
+  },
+  "services/storefront/internal/modules/cachepolicy/policy.go": {
+    "reason": "field selector in source",
+    "sha256": "d40b1d415e5ee8cca82ec73d2a9b090a8fc9663b70fe1b9c8aba2a6008619742"
+  },
+  "services/storefront/internal/modules/pages/native_test.go": {
+    "reason": "field selector in source",
+    "sha256": "c753d879d20b988daddf1ef8b9a48bd389902e9c823cb3a8a8ca55853a599c9a"
+  },
+  "services/storefront/internal/modules/reviews/download.go": {
+    "reason": "field selector in source",
+    "sha256": "9d00df2d6af34a5c68eaf897e891680296169a3c90f2a8be2434e1575531ed56"
+  }
+}

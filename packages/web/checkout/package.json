@@ -1,0 +1,22 @@
+{
+  "name": "@project-w/checkout",
+  "private": true,
+  "type": "module",
+  "description": "The platform checkout page and the <pw-payment> element (Preact), built into the Storefront's embedded checkout assets (architecture §7.3, packages/contracts/checkout-takeover.md).",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check",
+    "test": "tsc --noEmit && vitest run && node --test bundle.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@project-w/errors": "workspace:*",
+    "@preact/signals": "^2.11.4",
+    "preact": "^11.2.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^7.3.7",
+    "vitest": "^3.2.7"
+  }
+}

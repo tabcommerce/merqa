@@ -1,0 +1,256 @@
+package samplestore
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"math"
+	"mime"
+	"os"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"tabcommerce.io/api/internal/modules/content"
+	"tabcommerce.io/api/internal/modules/themes"
+	"tabcommerce.io/themeproto/refs"
+)
+
+func (i *importer) content(ctx context.Context, s *content.Service) error {
+	for _, group := range []struct {
+		kind string
+		rows []entry
+	}{{"page", i.Pages}, {"blog", i.Blogs}, {"article", i.Articles}, {"collection", i.Collections}} {
+		for _, e := range group.rows {
+			key := group.kind + ":" + e.Slug
+			if e.Slug == "" || i.ids[key] != 0 {
+				return fmt.Errorf("invalid slug %s", key)
+			}
+			e.ImageID = i.images[e.Image]
+			switch group.kind {
+			case "article":
+				blog := i.ids["blog:"+e.Blog]
+				if blog == 0 {
+					return fmt.Errorf("unknown blog %s", e.Blog)
+				}
+				e.BlogID = &blog
+			case "collection":
+				e.Collection = &content.CollectionSettings{Mode: "manual", StorefrontVisible: true}
+				for _, slug := range e.Products {
+					id := i.ids["product:"+slug]
+					if id == 0 {
+						return fmt.Errorf("unknown product %s", slug)
+					}
+					e.Collection.ProductIDs = append(e.Collection.ProductIDs, id)
+				}
+			}
+			if err := i.validate(e.ContentInput); err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+			saved, err := s.Save(ctx, i.actor, group.kind+"s", 0, "", uuid.NewString(), e.ContentInput)
+			if err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+			i.ids[key] = saved.ID
+		}
+	}
+	for _, m := range i.Menus {
+		in := content.MenuInput{Title: m.Title, Slug: m.Slug}
+		for _, item := range m.Items {
+			if item.Kind != "custom" {
+				item.ResourceID = i.ids[item.Kind+":"+item.Resource]
+				if item.ResourceID == 0 {
+					return fmt.Errorf("unknown menu target %s", item.Resource)
+				}
+			}
+			in.Items = append(in.Items, item.MenuItem)
+		}
+		if err := i.validate(in); err != nil {
+			return fmt.Errorf("menu %s: %w", m.Slug, err)
+		}
+		saved, err := s.SaveMenu(ctx, i.actor, 0, "", uuid.NewString(), in)
+		if err != nil {
+			return fmt.Errorf("menu %s: %w", m.Slug, err)
+		}
+		i.ids["menu:"+m.Slug] = saved.ID
+	}
+	return nil
+}
+
+// themeEdits are the imported home page and the menus of Base's header and footer.
+func (i *importer) themeEdits() (map[string]themes.LocalEdit, error) {
+	edits := map[string]themes.LocalEdit{}
+	if i.Home != nil {
+		if err := i.resolve(i.Home); err != nil {
+			return nil, err
+		}
+		edits["templates/index.json"] = func([]byte) (map[string]any, error) { return i.Home, nil }
+	}
+	for _, place := range []struct {
+		slug, file string
+		path       []string
+	}{
+		{"main-menu", "sections/header-group.json", []string{"sections", "header"}},
+		{"footer", "sections/footer-group.json", []string{"sections", "footer", "blocks", "shop"}},
+	} {
+		if !slices.ContainsFunc(i.Menus, func(m menu) bool { return m.Slug == place.slug }) {
+			continue
+		}
+		edits[place.file] = func(body []byte) (map[string]any, error) {
+			var group map[string]any
+			if err := json.Unmarshal(body, &group); err != nil {
+				return nil, err
+			}
+			node := group
+			for _, key := range append(slices.Clone(place.path), "settings") {
+				next, ok := node[key].(map[string]any)
+				if !ok {
+					return nil, fmt.Errorf("missing %s", key)
+				}
+				node = next
+			}
+			node["menu"] = catalogRef{i, "menu", place.slug}
+			return group, nil
+		}
+	}
+	return edits, nil
+}
+
+func walk(v any, visit func(map[string]any, string, string) error) error {
+	switch value := v.(type) {
+	case map[string]any:
+		for k, x := range value {
+			if str, ok := x.(string); ok {
+				if err := visit(value, k, str); err != nil {
+					return err
+				}
+			} else if err := walk(x, visit); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, x := range value {
+			if err := walk(x, visit); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// catalogRef validates with the widest legal ID. Binding can only shrink
+// the document, and cannot change the reference kind or any other setting.
+type catalogRef struct {
+	source     *importer
+	kind, slug string
+}
+
+func (r catalogRef) MarshalJSON() ([]byte, error) {
+	id := int64(math.MaxInt64)
+	if r.source.bindRefs {
+		id = r.source.ids[r.kind+":"+r.slug]
+		if id <= 0 {
+			return nil, fmt.Errorf("missing home reference %s", r.slug)
+		}
+	}
+	return json.Marshal(refs.Ref{Kind: r.kind, ID: strconv.FormatInt(id, 10)})
+}
+
+func (i *importer) resolve(home any) error {
+	return walk(home, func(obj map[string]any, k, str string) error {
+		var id int64
+		if file, ok := strings.CutPrefix(str, "sample:"); ok {
+			id = i.images[file]
+			obj[k] = refs.Ref{Kind: "image", ID: strconv.FormatInt(id, 10)}
+		} else if (k == "collection" || k == "product" || k == "blog" || k == "page" || k == "menu") && str != "" {
+			obj[k] = catalogRef{i, k, str}
+			return nil
+		} else {
+			return nil
+		}
+		if id == 0 {
+			return fmt.Errorf("missing home reference %s", str)
+		}
+		return nil
+	})
+}
+
+func (i *importer) checkFiles(root *os.Root) error {
+	var files []string
+	for _, p := range i.Products {
+		files = append(files, p.Images...)
+		for _, v := range p.Variations {
+			files = append(files, v.Image)
+		}
+	}
+	for _, group := range [][]entry{i.Pages, i.Blogs, i.Articles, i.Collections} {
+		for _, e := range group {
+			files = append(files, e.Image)
+		}
+	}
+	if err := walk(i.Home, func(_ map[string]any, _ string, str string) error {
+		if file, ok := strings.CutPrefix(str, "sample:"); ok {
+			files = append(files, file)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for file := range i.Alt {
+		files = append(files, file)
+	}
+	seen := map[string]bool{}
+	for _, name := range files {
+		if name == "" || seen[name] {
+			continue
+		}
+		typ := mime.TypeByExtension(path.Ext(name))
+		if !fs.ValidPath(name) || (typ != "image/jpeg" && typ != "image/png" && typ != "image/webp") {
+			return fmt.Errorf("invalid image %q", name)
+		}
+		info, err := root.Stat(name)
+		if err != nil {
+			return fmt.Errorf("sample image %q: %w", name, err)
+		}
+		if !info.Mode().IsRegular() || info.Size() == 0 {
+			return fmt.Errorf("invalid sample image %q", name)
+		}
+		seen[name] = true
+		i.files = append(i.files, name)
+	}
+	return nil
+}
+
+func (i *importer) upload(ctx context.Context, root *os.Root, s *content.Service) error {
+	for _, name := range i.files {
+		typ := mime.TypeByExtension(path.Ext(name))
+		f, err := root.Open(name)
+		if err != nil {
+			return err
+		}
+		info, err := f.Stat()
+		if err != nil {
+			f.Close()
+			return err
+		}
+		key := fmt.Sprintf("%x", sha256.Sum256([]byte("sample/"+name)))
+		saved, err := s.UploadFile(ctx, i.actor, path.Base(name), typ, key, f, info.Size())
+		f.Close()
+		if err != nil {
+			return fmt.Errorf("upload %s: %w", name, err)
+		}
+		if alt := i.Alt[name]; alt != "" && alt != saved.AltText {
+			_, err = s.SaveFile(ctx, i.actor, saved.ID, saved.Version, content.FileInput{Name: saved.Name, AltText: alt})
+			if err != nil {
+				return err
+			}
+		}
+		i.images[name] = saved.ID
+	}
+	return nil
+}

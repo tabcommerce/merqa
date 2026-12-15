@@ -1,0 +1,13 @@
+{%- if block.settings.custom_liquid != blank -%}
+  <div class="merqa-block" {{ block.editor_attributes }}>{{ block.settings.custom_liquid }}</div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.custom_liquid",
+  "tag": null,
+  "settings": [
+    { "type": "liquid", "id": "custom_liquid", "label": "t:labels.custom_liquid", "info": "t:info.no_layout_section_script_style_or_schema_tags" }
+  ],
+  "presets": [{ "name": "t:names.custom_liquid", "category": "t:categories.custom_code" }]
+}
+{% endschema %}

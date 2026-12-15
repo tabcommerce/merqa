@@ -1,0 +1,16 @@
+Northwind Goods (https://example.test)
+
+New contact form message
+========================
+
+Someone sent a message through your contact form:
+
+Name: Sam Rivera
+Email: sam@example.test
+
+Do you ship to Canada, and how long does it usually take?
+
+Reply to this email to answer them directly.
+
+You're receiving this because you're on the Northwind Goods team. Who gets
+store emails is set in WooCommerce.

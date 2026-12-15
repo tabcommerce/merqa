@@ -1,0 +1,49 @@
+{%- comment -%}
+  Shopify lists shop.enabled_payment_types here. Storefront data carries no payment
+  methods (checkout decides them per order), so the merchant ticks the ones the store
+  accepts.
+{%- endcomment -%}
+{%- liquid
+  assign types = 'visa,master,american_express,discover,diners_club,jcb,unionpay,maestro,apple_pay,google_pay,paypal,klarna,alipay' | split: ','
+  assign shown = 0
+  for type in types
+    assign key = 'show_' | append: type
+    if block.settings[key]
+      assign shown = shown | plus: 1
+    endif
+  endfor
+-%}
+{%- if shown > 0 -%}
+  <div class="merqa-block" {{ block.editor_attributes }}>
+    <ul class="cluster" role="list" aria-label="{{ 'general.payment_methods' | t | escape }}" style="--cluster-gap: 0.5rem; justify-content: {{ block.settings.alignment | escape }}">
+      {%- for type in types -%}
+        {%- assign key = 'show_' | append: type -%}
+        {%- if block.settings[key] -%}<li class="flex">{% render 'payment-icon', type: type %}</li>{%- endif -%}
+      {%- endfor -%}
+    </ul>
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.payment_icons",
+  "tag": null,
+  "settings": [
+    { "type": "paragraph", "content": "t:content.tick_the_methods_your_checkout_accepts" },
+    { "type": "checkbox", "id": "show_visa", "label": "t:labels.visa", "default": true },
+    { "type": "checkbox", "id": "show_master", "label": "t:labels.mastercard", "default": true },
+    { "type": "checkbox", "id": "show_american_express", "label": "t:labels.american_express", "default": true },
+    { "type": "checkbox", "id": "show_discover", "label": "t:labels.discover", "default": false },
+    { "type": "checkbox", "id": "show_diners_club", "label": "t:labels.diners_club", "default": false },
+    { "type": "checkbox", "id": "show_jcb", "label": "t:labels.jcb", "default": false },
+    { "type": "checkbox", "id": "show_unionpay", "label": "t:labels.unionpay", "default": false },
+    { "type": "checkbox", "id": "show_maestro", "label": "t:labels.maestro", "default": false },
+    { "type": "checkbox", "id": "show_apple_pay", "label": "t:labels.apple_pay", "default": false },
+    { "type": "checkbox", "id": "show_google_pay", "label": "t:labels.google_pay", "default": false },
+    { "type": "checkbox", "id": "show_paypal", "label": "t:labels.paypal", "default": false },
+    { "type": "checkbox", "id": "show_klarna", "label": "t:labels.klarna", "default": false },
+    { "type": "checkbox", "id": "show_alipay", "label": "t:labels.alipay", "default": false },
+    { "type": "select", "id": "alignment", "label": "t:labels.alignment", "default": "flex-start", "options": [{ "value": "flex-start", "label": "t:options.start" }, { "value": "center", "label": "t:options.center" }, { "value": "flex-end", "label": "t:options.end" }] }
+  ],
+  "presets": [{ "name": "t:names.payment_icons", "category": "t:categories.footer" }]
+}
+{% endschema %}

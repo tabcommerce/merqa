@@ -1,0 +1,4 @@
+<p style="margin:0 0 12px;">[[footer_customer.reply]]</p>
+<p style="margin:0;">
+  {% if shop.url != blank %}<a href="{{ shop.url | escape }}" style="color:#71717a;text-decoration:none;">{{ shop.name | escape }}</a>{% else %}{{ shop.name | escape }}{% endif %}
+</p>

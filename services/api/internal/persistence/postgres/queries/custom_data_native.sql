@@ -1,0 +1,68 @@
+-- The owner or reference target must be a row of the store's own masters: a page or an article in
+-- commerce.content_entries, a product, a variant, a customer. A category is not a collection.
+-- name: KnownNativeCustomIdentities :many
+WITH wanted AS (SELECT (x.val->>'kind')::text AS kind,(x.val->>'id')::bigint AS id FROM jsonb_array_elements(@identities::jsonb) AS x(val))
+SELECT w.kind,w.id FROM wanted w
+WHERE (w.kind='shop' AND w.id=0)
+ OR (w.kind IN ('page','article') AND EXISTS (SELECT FROM commerce.content_entries e WHERE e.id=w.id AND e.kind=w.kind))
+ OR (w.kind='product' AND EXISTS (SELECT FROM commerce.products p WHERE p.id=w.id))
+ OR (w.kind='variant' AND EXISTS (SELECT FROM commerce.product_variants v WHERE v.id=w.id))
+ OR (w.kind='order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id))
+ OR (w.kind='customer' AND EXISTS (SELECT FROM commerce.customers c WHERE c.id=w.id));
+
+-- name: CreateNativeCustomField :one
+INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,public_read,filterable,position)
+SELECT @owner_type,@namespace,@key,@name,@value_type,@is_list,@public_read,@filterable,sqlc.narg(ordinal)::integer WHERE
+ (SELECT count(*) FROM commerce.native_field_definitions f WHERE f.external_app_id IS NULL AND f.owner_type = @owner_type)<100 RETURNING id;
+
+-- name: NativeCustomFields :many
+SELECT f.id,f.owner_type,f.namespace,f.key,f.name,f.value_type,f.is_list,f.created_at,f.external_app_id,
+ (f.merchant_editable AND a.state='installed')::boolean AS editable, (a.purge_at IS NOT NULL AND a.purge_at<=now())::boolean AS expired
+ FROM commerce.native_field_definitions f LEFT JOIN external_apps a ON a.id=f.external_app_id WHERE f.owner_type=$1 ORDER BY f.id;
+
+-- name: NativeCustomField :one
+SELECT id,owner_type,namespace,key,name,value_type,is_list,created_at,public_read,filterable FROM commerce.native_field_definitions WHERE id=$1 AND external_app_id IS NULL;
+
+-- name: UpdateNativeFieldSettings :one
+UPDATE commerce.native_field_definitions SET public_read = @public_read,filterable = @filterable,position=CASE WHEN @set_position::boolean THEN sqlc.narg(ordinal)::integer ELSE position END,revision=revision+1,updated_at=now()
+WHERE external_app_id IS NULL AND id = @id AND owner_type IN ('customer','product','variant') AND revision = @revision RETURNING id,revision;
+
+-- name: NativeCustomDocument :one
+SELECT id,owner_type,owner_id,revision,values_json,created_at,updated_at FROM commerce.native_metafield_documents
+WHERE source_id=$1 AND owner_type=$2 AND owner_id=$3;
+
+-- name: CreateNativeCustomDocument :one
+INSERT INTO commerce.native_metafield_documents(source_id,owner_type,owner_id,values_json) VALUES($1,$2,$3,$4) RETURNING id,revision;
+
+-- name: SaveNativeCustomDocument :one
+UPDATE commerce.native_metafield_documents SET values_json=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$2 AND source_id=$4 RETURNING id,revision;
+
+-- name: LockAppNamespace :one
+SELECT metafield_namespace,scopes FROM external_apps WHERE id=$1 AND token_id=$2 AND state='installed'
+ AND credential_state='active' AND metafield_namespace IS NOT NULL FOR SHARE;
+
+-- name: AppFields :many
+SELECT owner_type,key,name,value_type,is_list,merchant_editable,revision FROM commerce.native_field_definitions
+WHERE external_app_id=$1 ORDER BY id;
+
+-- name: CreateAppField :one
+INSERT INTO commerce.native_field_definitions(external_app_id,namespace,owner_type,key,name,value_type,is_list,merchant_editable)
+VALUES(@installation::uuid,@namespace,@owner_type,@key,@name,@value_type,@is_list,@merchant_editable)
+ON CONFLICT DO NOTHING RETURNING revision;
+
+-- name: UpdateAppField :one
+UPDATE commerce.native_field_definitions SET name= @name,merchant_editable= @merchant_editable,revision=revision+1,updated_at=now()
+WHERE external_app_id= @installation::uuid AND owner_type= @owner_type AND key= @key AND revision= @revision
+AND value_type= @value_type AND is_list= @is_list RETURNING revision;
+
+-- name: DeleteAppField :one
+DELETE FROM commerce.native_field_definitions WHERE external_app_id= @installation::uuid
+AND owner_type= @owner_type AND key= @key AND revision= @revision RETURNING namespace;
+
+-- name: ClearAppValues :one
+WITH changed AS (
+ UPDATE commerce.native_metafield_documents d SET values_json=CASE WHEN (d.values_json-> @ns::text)- @field::text='{}'::jsonb
+ THEN d.values_json- @ns::text ELSE d.values_json #- ARRAY[@ns::text,@field::text] END,revision=d.revision+1,updated_at=now()
+ WHERE d.owner_type= @owner_type AND d.values_json-> @ns::text ? @field::text
+ RETURNING commerce.custom_values_bytes(old.values_json)-commerce.custom_values_bytes(new.values_json) AS delta
+) SELECT coalesce(sum(delta),0)::bigint AS credit FROM changed;

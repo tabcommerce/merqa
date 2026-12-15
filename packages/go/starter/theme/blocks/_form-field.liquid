@@ -1,0 +1,22 @@
+{%- assign field_id = 'contact-' | append: section.id | append: '-' | append: block.id -%}
+<div class="merqa-block field" {{ block.editor_attributes }}>
+  <label class="label" for="{{ field_id }}">{{ block.settings.label | escape }}{% if block.settings.required %} *{% endif %}</label>
+  {%- if block.settings.type == 'textarea' -%}
+    <textarea class="textarea" id="{{ field_id }}" name="extra[{{ block.id }}]" data-field-label="{{ block.settings.label | escape }}" placeholder="{{ block.settings.placeholder | escape }}"{% if block.settings.required %} required{% endif %}></textarea>
+  {%- else -%}
+    <input class="input" id="{{ field_id }}" type="{{ block.settings.type | default: 'text' | escape }}" name="extra[{{ block.id }}]" data-field-label="{{ block.settings.label | escape }}" placeholder="{{ block.settings.placeholder | escape }}"{% if block.settings.required %} required{% endif %}>
+  {%- endif -%}
+</div>
+{% schema %}
+{
+  "name": "t:names.custom_field",
+  "tag": null,
+  "settings": [
+    { "type": "text", "id": "label", "label": "t:labels.label", "default": "Order number" },
+    { "type": "select", "id": "type", "label": "t:labels.type", "default": "text", "options": [{ "value": "text", "label": "t:options.text" }, { "value": "tel", "label": "t:options.phone" }, { "value": "textarea", "label": "t:options.multiline_text" }] },
+    { "type": "text", "id": "placeholder", "label": "t:labels.placeholder" },
+    { "type": "checkbox", "id": "required", "label": "t:labels.required", "default": false }
+  ],
+  "presets": [{ "name": "t:names.custom_field" }]
+}
+{% endschema %}

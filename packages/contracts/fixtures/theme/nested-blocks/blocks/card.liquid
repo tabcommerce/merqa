@@ -1,0 +1,1 @@
+{{ block.settings.product.title }}{{ block.settings.image.src }}{% content_for 'block', type: 'text', id: 'media' %}{% schema %}{"name":"Card","settings":[{"type":"image_picker","id":"image","label":"Image"},{"type":"product","id":"product","label":"Product"}],"presets":[{"name":"Card"}]}{% endschema %}

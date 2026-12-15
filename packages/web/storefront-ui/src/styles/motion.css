@@ -1,0 +1,125 @@
+/* =========================================================================
+   Shared motion. Components name these keyframes rather than defining their
+   own copies, so every floating panel arrives the same way and every check
+   lands with the same spring. Timing lives in tokens.css (--tabui-ease-*,
+   --tabui-duration-*).
+   ========================================================================= */
+
+/* A floating panel arriving from its trigger: a 4px drop and a 2% grow.
+   Radix publishes the side, so panels opening upward rise instead. */
+@keyframes tabui-pop-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--tabui-pop-x, 0), var(--tabui-pop-y, -4px)) scale(0.98);
+  }
+}
+
+/* Leave with a plain fade (no reverse travel or shrink), so dismissing
+   floating panels never pulls their content upward. */
+@keyframes tabui-pop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+[data-side="top"] {
+  --tabui-pop-y: 4px;
+}
+
+[data-side="left"] {
+  --tabui-pop-x: 4px;
+  --tabui-pop-y: 0;
+}
+
+[data-side="right"] {
+  --tabui-pop-x: -4px;
+  --tabui-pop-y: 0;
+}
+
+/* Inline content appearing in place: a 3px rise. */
+@keyframes tabui-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@keyframes tabui-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes tabui-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* A mark landing: checks, picked days, completed status icons. */
+@keyframes tabui-land {
+  0% {
+    transform: scale(0.82);
+  }
+
+  55% {
+    transform: scale(1.08);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* A changed label replacing the old one: rise and unblur. */
+@keyframes tabui-text-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(25%);
+  }
+}
+
+/* Refusal: an invalid row or field shakes once. */
+@keyframes tabui-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  20%,
+  60% {
+    transform: translateX(-3px);
+  }
+
+  40%,
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+/* Loading text: a highlight sweeping across the glyphs. */
+@keyframes tabui-sweep {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0% 0;
+  }
+}
+
+/* Reduced motion keeps state changes and drops travel: animations collapse
+   to their end state and transitions become instant. Spinners and progress
+   still turn, because a frozen spinner reads as a hang — including the bare
+   <svg> inside a spinner wrapper, which carries the rotation itself. */
+@media (prefers-reduced-motion: reduce) {
+  *:not([role="progressbar"]):not([class*="Spinner"]):not([class*="spinner"]):not([class*="Spinner"] *):not([class*="spinner"] *),
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,17 @@
+<!-- subject -->
+[[new_order.heading]] #{{ order.number }} · {{ order.total_formatted }}
+<!-- preheader -->
+[[order.header_number]] · {{ customer.name | escape }}
+<!-- meta -->
+[[order.header_number]]
+<!-- content -->
+{% assign staff = true %}
+{% assign heading = '[[new_order.heading]]' %}
+{% capture intro %}{{ customer.name | escape }} · {{ order.total_formatted | escape }}{% endcapture %}
+{% assign button_url = order.admin_url %}
+{% assign button_label = '[[button.view_your_order]]' %}
+<!-- part:hero -->
+<!-- part:order_summary -->
+<!-- part:customer_info -->
+<!-- footer -->
+{{ shop.name | escape }}

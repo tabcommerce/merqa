@@ -1,0 +1,50 @@
+.loom-Popover__Content {
+  --pc-popover-max-height: min(36rem, var(--radix-popover-content-available-height));
+  --pc-popover-arrow-fill: var(--p-color-bg-surface, #ffffff);
+
+  z-index: var(--p-z-index-12, 520);
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 10rem;
+  max-width: min(calc(100vw - 1rem), 22rem);
+  max-height: var(--pc-popover-max-height);
+  overflow-y: auto;
+  overflow-x: hidden;
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  padding: var(--p-space-100, 0.25rem);
+  background: var(--p-color-bg-surface, #ffffff);
+  border: 0;
+  border-radius: var(--p-border-radius-popover, 0.625rem);
+  box-shadow: var(--p-shadow-popover);
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-325, 0.8125rem);
+  letter-spacing: 0;
+  line-height: var(--p-font-line-height-500, 1.25rem);
+  transform-origin: var(--radix-popover-content-transform-origin);
+  will-change: opacity, transform;
+}
+
+.loom-Popover__Content:focus-visible {
+  outline: var(--p-border-width-050, 0.125rem) solid
+    var(--p-color-border-focus, rgba(0, 96, 226, 0.55));
+  outline-offset: var(--p-space-025, 0.0625rem);
+}
+
+/* Arrive from the trigger with a 4px travel and a 2% grow; leave faster,
+   with a plain fade, so dismissing never feels sticky. The travel direction
+   follows Radix's data-side (see styles/motion.css). */
+.loom-Popover__Content[data-state="open"] {
+  animation: tabui-pop-in var(--tabui-duration-enter, 180ms)
+    var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.loom-Popover__Content[data-state="closed"] {
+  animation: tabui-pop-out var(--tabui-duration-exit, 140ms) ease forwards;
+}
+
+@media (max-width: 640px) {
+  .loom-Popover__Content {
+    --pc-popover-width: min(calc(100vw - 1rem), 20rem);
+    border-radius: var(--p-border-radius-popover, 0.625rem);
+  }
+}

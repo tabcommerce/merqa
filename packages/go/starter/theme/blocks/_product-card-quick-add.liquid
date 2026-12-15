@@ -1,0 +1,16 @@
+{%- assign card_product = closest.product -%}
+{%- if card_product and settings.quick_add -%}
+  <div class="merqa-block pcard-quick-inline" {{ block.editor_attributes }}>
+    <button type="button" class="btn btn-secondary btn-sm btn-block" data-quick-open data-product-url="{{ card_product.url | escape }}" aria-label="{{ 'products.quick_label' | t: title: card_product.title | escape }}">{{ block.settings.label | default: 'Quick add' | escape }}</button>
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.quick_add_button",
+  "tag": null,
+  "settings": [
+    { "type": "text", "id": "label", "label": "t:labels.button_label", "default": "Quick add" }
+  ],
+  "presets": [{ "name": "t:names.quick_add_button" }]
+}
+{% endschema %}

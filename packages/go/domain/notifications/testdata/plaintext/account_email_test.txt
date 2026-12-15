@@ -1,0 +1,10 @@
+Merqa
+
+Platform email works
+====================
+
+This test from the Merqa ops console was sent from Merqa <noreply@merqa.app>
+(console settings). Sign-up and password codes and billing email to store
+owners use this account.
+
+You're receiving this because you sent a test from the Merqa ops console.

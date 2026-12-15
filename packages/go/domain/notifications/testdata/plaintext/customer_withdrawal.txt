@@ -1,0 +1,18 @@
+Northwind Goods (https://example.test)
+
+We received your withdrawal statement
+=====================================
+
+Keep this acknowledgement for your records.
+
+I withdraw from the contract identified below.
+
+Name                   Alex Chen
+Contract reference     1001
+Scope                  Linen shirt, size M
+Acknowledgement email  alex@example.test
+Received (UTC)         2026-11-29T12:30:01Z
+
+If you have any questions, reply to this email and we'll be happy to help.
+
+Northwind Goods (https://example.test)

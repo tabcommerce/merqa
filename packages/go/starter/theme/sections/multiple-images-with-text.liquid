@@ -1,0 +1,89 @@
+{%- liquid
+  assign media_side = 'start'
+  if section.settings.media_position == 'right'
+    assign media_side = 'end'
+  endif
+  assign promo_name = ''
+  for block in section.blocks
+    if block.type == 'heading' and block.settings.heading != blank
+      assign promo_name = block.settings.heading
+      break
+    endif
+  endfor
+-%}
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}" data-merqa-promotion-id="{{ section.id }}" data-merqa-promotion-name="{% render 'copy', value: promo_name %}" data-merqa-promotion-creative="multiple-images-with-text">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    <div class="split" data-media="{{ media_side }}" style="--split: {% if section.settings.collage == 'side' %}1fr 0.7fr{% else %}1fr 1fr{% endif %}" data-collage-style="{{ section.settings.collage | default: 'overlap' | escape }}">
+      <div class="split-media collage" data-style="{{ section.settings.collage | default: 'overlap' | escape }}" data-count="{% if section.settings.image_3 %}3{% else %}2{% endif %}" data-reveal-item>
+        {%- for n in (1..3) -%}
+          {%- liquid
+            case n
+              when 1
+                assign image = section.settings.image_1
+                assign art = 'lifestyle-1'
+              when 2
+                assign image = section.settings.image_2
+                assign art = 'lifestyle-2'
+              else
+                assign image = section.settings.image_3
+                assign art = ''
+            endcase
+          -%}
+          {%- if image or art != '' -%}
+            <div class="media media-rounded collage-item" data-collage="{{ n }}">
+              {%- if image -%}
+                {{ image | image_url: width: 1400 | image_tag: sizes: '(min-width: 768px) 30vw, 70vw', widths: '400, 700, 1000, 1400', loading: 'lazy' }}
+              {%- else -%}
+                <div class="placeholder">{{ art | placeholder_svg_tag }}</div>
+              {%- endif -%}
+            </div>
+          {%- endif -%}
+        {%- endfor -%}
+      </div>
+      <div class="split-copy stack" style="--stack-gap: 1rem" data-align="{% if section.settings.horizontal_alignment == 'center' %}center{% else %}start{% endif %}" data-reveal-item>
+        {%- content_for 'blocks' -%}
+      </div>
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.multiple_images_with_text",
+  "class": "section-multiple-images",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "image_picker", "id": "image_1", "label": "t:labels.back_image" },
+    { "type": "image_picker", "id": "image_2", "label": "t:labels.front_image" },
+    { "type": "image_picker", "id": "image_3", "label": "t:labels.accent_image", "info": "t:info.optional_small_image" },
+    { "type": "select", "id": "collage", "label": "t:labels.image_layout", "default": "overlap", "options": [{ "value": "overlap", "label": "t:options.overlapping" }, { "value": "side", "label": "t:options.side_by_side" }] },
+    { "type": "select", "id": "media_position", "label": "t:labels.images_position", "default": "left", "options": [{ "value": "left", "label": "t:options.left" }, { "value": "right", "label": "t:options.right" }] },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "select", "id": "horizontal_alignment", "label": "t:labels.content_alignment", "default": "flex-start", "options": [{ "value": "flex-start", "label": "t:options.left" }, { "value": "center", "label": "t:options.center" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "presets": [
+    {
+      "name": "t:names.multiple_images_with_text",
+      "category": "t:categories.media",
+      "blocks": {
+        "eyebrow": { "type": "heading", "settings": { "heading": "Our story", "size": "eyebrow", "tag": "p" } },
+        "heading": { "type": "heading", "settings": { "heading": "Made to be used every day", "size": "h2", "tag": "h2" } },
+        "text": {
+          "type": "text",
+          "settings": {
+            "text": "<p>Tell the story behind your products: how they are designed, where they are made and why they last.</p>",
+            "muted": true
+          }
+        },
+        "button": { "type": "button", "settings": { "label": "Learn more", "link": "/collections/all", "style": "primary" } }
+      },
+      "block_order": ["eyebrow", "heading", "text", "button"]
+    }
+  ]
+}
+{% endschema %}

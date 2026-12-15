@@ -1,0 +1,73 @@
+    {%- if form_id -%}
+      <div class="grid gap-5" data-merqa-built-in-form data-id="{{ form_id | escape }}" data-preview="{{ request.design_mode }}" data-error="{{ 'forms.error' | t | escape }}" data-success="{{ 'forms.contact_success' | t | escape }}" data-choose="{{ 'forms.app_choose' | t | escape }}">
+        <form class="grid gap-5" data-merqa-form method="post">
+          <h2 class="t-h2" data-merqa-form-title></h2>
+          <input type="text" data-honeypot hidden autocomplete="off" tabindex="-1">
+          <div class="grid gap-5" data-merqa-form-questions></div>
+          <button class="btn" type="submit" data-merqa-form-submit disabled>{{ 'forms.send' | t }}</button>
+        </form>
+        <p data-merqa-form-status role="status" aria-live="polite">{{ 'forms.app_loading' | t }}</p>
+        <template data-merqa-form-template="text">
+          <div class="field">
+            <label class="label" data-merqa-form-label></label>
+            <input class="input" type="text" data-merqa-form-control>
+            <p class="hint" data-merqa-form-help hidden></p><p class="text-sm text-error" data-merqa-form-error hidden></p>
+          </div>
+        </template>
+        <template data-merqa-form-template="email">
+          <div class="field">
+            <label class="label" data-merqa-form-label></label>
+            <input class="input" type="email" data-merqa-form-control>
+            <p class="hint" data-merqa-form-help hidden></p><p class="text-sm text-error" data-merqa-form-error hidden></p>
+          </div>
+        </template>
+        <template data-merqa-form-template="phone">
+          <div class="field">
+            <label class="label" data-merqa-form-label></label>
+            <input class="input" type="tel" data-merqa-form-control>
+            <p class="hint" data-merqa-form-help hidden></p><p class="text-sm text-error" data-merqa-form-error hidden></p>
+          </div>
+        </template>
+        <template data-merqa-form-template="textarea">
+          <div class="field">
+            <label class="label" data-merqa-form-label></label>
+            <textarea class="textarea" data-merqa-form-control></textarea>
+            <p class="hint" data-merqa-form-help hidden></p><p class="text-sm text-error" data-merqa-form-error hidden></p>
+          </div>
+        </template>
+        <template data-merqa-form-template="select">
+          <div class="field">
+            <label class="label" data-merqa-form-label></label>
+            <select class="select" data-merqa-form-control><option value="">{{ 'forms.app_option' | t }}</option></select>
+            <p class="hint" data-merqa-form-help hidden></p><p class="text-sm text-error" data-merqa-form-error hidden></p>
+            <template data-merqa-form-option><option data-merqa-form-option-label></option></template>
+          </div>
+        </template>
+        <template data-merqa-form-template="radio">
+          <fieldset class="field">
+            <legend class="label" data-merqa-form-label></legend>
+            <div class="grid gap-3" data-merqa-form-options></div>
+            <p class="hint" data-merqa-form-help hidden></p><p class="text-sm text-error" data-merqa-form-error hidden></p>
+            <template data-merqa-form-option><label class="check"><input type="radio" data-merqa-form-control><span data-merqa-form-option-label></span></label></template>
+          </fieldset>
+        </template>
+        <template data-merqa-form-template="checkbox">
+          <fieldset class="field">
+            <legend class="label" data-merqa-form-label></legend>
+            <div class="grid gap-3" data-merqa-form-options></div>
+            <p class="hint" data-merqa-form-help hidden></p><p class="text-sm text-error" data-merqa-form-error hidden></p>
+            <template data-merqa-form-option><label class="check"><input type="checkbox" data-merqa-form-control><span data-merqa-form-option-label></span></label></template>
+          </fieldset>
+        </template>
+        <template data-merqa-form-template="consent">
+          <div class="field">
+            <label class="check"><input type="checkbox" data-merqa-form-control><span data-merqa-form-label></span></label>
+            <p class="hint" data-merqa-form-help hidden></p><p class="text-sm text-error" data-merqa-form-error hidden></p>
+          </div>
+        </template>
+      </div>
+      <script src="/__merqa/challenge/client.js" defer></script>
+      <script src="/__merqa/form.js" defer></script>
+    {%- elsif request.design_mode -%}
+      <p class="t-muted">{{ 'forms.app_choose' | t }}</p>
+    {%- endif -%}

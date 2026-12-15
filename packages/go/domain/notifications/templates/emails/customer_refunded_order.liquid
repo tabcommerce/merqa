@@ -1,0 +1,19 @@
+<!-- subject -->
+{% if refund.partial %}[[refunded_order.subject]]{% else %}[[refunded_order.subject_alternate]]{% endif %} [[refunded_order.subject_suffix]]
+<!-- preheader -->
+[[refunded_order.preheader]]
+<!-- meta -->
+[[order.header_number]]
+<!-- content -->
+{% if refund.partial %}
+  {% assign heading = "[[refunded_order.heading]]" %}
+{% else %}
+  {% assign heading = '[[refunded_order.heading_alternate]]' %}
+{% endif %}
+{% capture intro -%}
+  [[refunded_order.intro]]
+{%- endcapture %}
+{% assign button_url = order.url %}
+{% assign button_label = '[[button.view_your_order]]' %}
+<!-- part:hero -->
+<!-- part:order_summary -->

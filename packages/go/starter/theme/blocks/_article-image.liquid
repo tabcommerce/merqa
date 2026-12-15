@@ -1,0 +1,16 @@
+{%- assign post = closest.article -%}
+{%- if post and post.image -%}
+  <div class="merqa-block media media-rounded" {{ block.editor_attributes }} style="--ratio: {{ block.settings.ratio | default: '16 / 9' | escape }}">
+    {{ post.image | image_url: width: 1600 | image_tag: sizes: '(min-width: 1024px) 768px, 100vw', widths: '600, 900, 1200, 1600', preload: true }}
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.featured_image",
+  "tag": null,
+  "settings": [
+    { "type": "select", "id": "ratio", "label": "t:labels.aspect_ratio", "default": "16 / 9", "options": [{ "value": "16 / 9", "label": "t:options.wide_16_9" }, { "value": "4 / 3", "label": "t:options.standard_4_3" }, { "value": "auto", "label": "t:options.original" }] }
+  ],
+  "presets": [{ "name": "t:names.featured_image" }]
+}
+{% endschema %}

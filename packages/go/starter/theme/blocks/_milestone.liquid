@@ -1,0 +1,40 @@
+{%- if section.settings.layout == 'single' -%}
+  <div class="merqa-block timeline-slide" data-dot-label="{{ block.settings.label | escape }}" role="group" aria-roledescription="{{ 'sections.slideshow.slide_role' | t | escape }}" {{ block.editor_attributes }}>
+    {%- if section.settings.show_images -%}
+      <div class="media media-rounded" style="--ratio: {{ section.settings.ratio | default: '4 / 3' | escape }}">
+        {%- if block.settings.image -%}
+          {{ block.settings.image | image_url: width: 1200 | image_tag: sizes: '(min-width: 768px) 45vw, 100vw', widths: '500, 900, 1200', loading: 'lazy' }}
+        {%- else -%}
+          <div class="placeholder">{{ 'lifestyle-1' | placeholder_svg_tag }}</div>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+    <div class="stack" style="--stack-gap: 0.75rem">
+      {%- if block.settings.label != blank -%}<p class="t-eyebrow">{{ block.settings.label | escape }}</p>{%- endif -%}
+      {%- if block.settings.heading != blank -%}<h3 class="t-h3">{{ block.settings.heading | escape }}</h3>{%- endif -%}
+      {%- if block.settings.text != blank -%}<div class="rte t-muted">{{ block.settings.text }}</div>{%- endif -%}
+    </div>
+  </div>
+{%- else -%}
+  <li class="merqa-block timeline-item stack" style="--stack-gap: 0.75rem" {{ block.editor_attributes }}>
+    <div class="timeline-marker"><span class="t-small font-semibold">{{ block.settings.label | escape }}</span></div>
+    {%- if section.settings.show_images and block.settings.image -%}
+      <div class="media media-rounded" style="--ratio: {{ section.settings.ratio | default: '4 / 3' | escape }}">{{ block.settings.image | image_url: width: 900 | image_tag: loading: 'lazy' }}</div>
+    {%- endif -%}
+    {%- if block.settings.heading != blank -%}<h3 class="t-h4">{{ block.settings.heading | escape }}</h3>{%- endif -%}
+    {%- if block.settings.text != blank -%}<div class="rte t-small t-muted">{{ block.settings.text }}</div>{%- endif -%}
+  </li>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.milestone",
+  "tag": null,
+  "settings": [
+    { "type": "text", "id": "label", "label": "t:labels.date_or_step", "default": "2024" },
+    { "type": "text", "id": "heading", "label": "t:labels.heading", "default": "Milestone title" },
+    { "type": "richtext", "id": "text", "label": "t:labels.text", "default": "<p>Describe an important moment in your store's journey.</p>" },
+    { "type": "image_picker", "id": "image", "label": "t:labels.image" }
+  ],
+  "presets": [{ "name": "t:names.milestone" }]
+}
+{% endschema %}

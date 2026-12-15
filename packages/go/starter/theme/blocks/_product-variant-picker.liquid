@@ -1,0 +1,17 @@
+{%- assign item = closest.product -%}
+{%- if item and item.variants.size > 0 -%}
+  <div class="merqa-block" data-swap="options" {{ block.editor_attributes }}>
+    {%- capture form_id -%}{{ section.id }}-{{ block.id }}{%- endcapture -%}
+    {% render 'variant-picker', product: item, shape: block.settings.swatch_shape, form: form_id %}
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.variant_picker",
+  "tag": null,
+  "settings": [
+    { "type": "select", "id": "swatch_shape", "label": "t:labels.swatches", "default": "circle", "options": [{ "value": "circle", "label": "t:options.circles" }, { "value": "square", "label": "t:options.rounded_squares" }] }
+  ],
+  "presets": [{ "name": "t:names.variant_picker" }]
+}
+{% endschema %}

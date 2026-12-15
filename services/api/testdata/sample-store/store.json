@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "products": [
+    {
+      "name": "Stone cup", "slug": "stone-cup", "status": "publish",
+      "type": "simple", "regular_price": "18.00", "sale_price": "15.00",
+      "stock_quantity": 12, "weight": "0.35", "tags": ["Ceramics"]
+    }
+  ],
+  "collections": [
+    {"title": "Cups", "slug": "cups", "status": "publish", "products": ["stone-cup"]}
+  ]
+}

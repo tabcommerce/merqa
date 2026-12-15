@@ -1,0 +1,22 @@
+{%- comment -%}The withdrawal entry (withdrawal.md) comes first on every page of a market that offers it; the privacy settings (storefront-consent.md) last, in every market: to choose where it asks before tracking, to opt out where it does not.{%- endcomment -%}
+{%- if shop.policies.size > 0 or routes.withdrawal_url != blank or consent.mode != blank -%}
+  <nav class="merqa-block" aria-label="{{ 'sections.footer.policies' | t }}" {{ block.editor_attributes }}>
+    <ul class="cluster" style="--cluster-gap: 0.5rem 1.25rem" role="list">
+      {%- if routes.withdrawal_url != blank -%}<li><a class="link-quiet" href="{{ routes.withdrawal_url | escape }}">{{ 'withdrawal.entry' | t }}</a></li>{%- endif -%}
+      {%- for policy in shop.policies -%}
+        {%- if policy.url != blank -%}<li><a class="link-quiet" href="{{ policy.url | escape }}">{{ policy.title | escape }}</a></li>{%- endif -%}
+      {%- endfor -%}
+      {%- if consent.mode != blank -%}<li><button type="button" class="link-quiet" data-consent-open>{{ 'consent.settings' | t }}</button></li>{%- endif -%}
+    </ul>
+  </nav>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.policy_list",
+  "tag": null,
+  "settings": [
+    { "type": "paragraph", "content": "t:content.pages_come_from_settings_policies" }
+  ],
+  "presets": [{ "name": "t:names.policy_list", "category": "t:categories.footer" }]
+}
+{% endschema %}

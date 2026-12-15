@@ -1,0 +1,7 @@
+<nav class="account-nav" aria-label="{{ 'customer.account.nav' | t }}">
+  <a href="{{ routes.account_url }}"{% if current == 'orders' %} aria-current="page"{% endif %}>{{ 'customer.account.orders' | t }}</a>
+  <a href="{{ routes.account_addresses_url }}"{% if current == 'addresses' %} aria-current="page"{% endif %}>{{ 'customer.account.addresses' | t }}</a>
+  <a href="{{ routes.account_profile_url }}"{% if current == 'profile' %} aria-current="page"{% endif %}>{{ 'customer.account.profile' | t }}</a>
+  <a href="{{ routes.account_wishlist_url }}"{% if current == 'wishlist' %} aria-current="page"{% endif %}>{{ 'customer.account.wishlist' | t }}</a>
+  <a href="{{ routes.account_logout_url }}">{{ 'customer.account.logout' | t }}</a>
+</nav>

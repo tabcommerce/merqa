@@ -1,0 +1,214 @@
+.loom-OtpInput {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--p-space-100, 0.25rem);
+  min-width: 0;
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-325, 0.8125rem);
+  line-height: var(--p-font-line-height-500, 1.25rem);
+}
+
+.loom-OtpInput__Label {
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-weight: var(--p-font-weight-medium, 500);
+}
+
+.loom-OtpInput__Label--hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.loom-OtpInput__Field {
+  display: flex;
+  align-items: center;
+  gap: var(--p-space-300, 0.75rem);
+  max-width: 100%;
+  /* Room for the focus halo, which the row would otherwise clip. */
+  padding: var(--p-space-100, 0.25rem) 0;
+}
+
+/* The row is the positioning box for the ring that travels between cells
+   and for the one real input laid over all of them. */
+.loom-OtpInput__Cells {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--p-space-200, 0.5rem);
+  min-width: 0;
+}
+
+.loom-OtpInput__Cells[data-shake] {
+  animation: tabui-shake 380ms var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+/* A cell is a field in miniature: white, drawn by box-shadow alone so no
+   state changes its size. Cells shrink on a narrow screen rather than
+   overflow, down to 28px. */
+.loom-OtpInput__Cell {
+  position: relative;
+  display: grid;
+  flex: 0 1 2.5rem;
+  place-items: center;
+  min-width: 1.75rem;
+  height: var(--p-height-1100, 2.75rem);
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  background: var(--p-color-input-bg-surface, #ffffff);
+  border-radius: var(--p-border-radius-control, 0.5rem);
+  box-shadow: var(--p-shadow-input, 0 0 0 1px rgba(0, 0, 0, 0.12), 0 1px 2px 0 rgba(0, 0, 0, 0.05));
+  font-size: var(--p-font-size-400, 1rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--p-font-weight-medium, 500);
+  line-height: var(--p-font-line-height-600, 1.5rem);
+  transition:
+    background-color var(--tabui-duration-fast, 140ms) ease,
+    box-shadow var(--tabui-duration-fast, 140ms) ease,
+    color var(--tabui-duration-fast, 140ms) ease;
+}
+
+.loom-OtpInput[data-status="idle"]:not(.loom-OtpInput--disabled)
+  .loom-OtpInput__Cells:hover
+  .loom-OtpInput__Cell {
+  box-shadow: var(--p-shadow-input-hover, 0 0 0 1px rgba(0, 0, 0, 0.2), 0 1px 2px 0 rgba(0, 0, 0, 0.06));
+  transition-duration: var(--tabui-duration-hover, 90ms);
+}
+
+/* Each character rises in and unblurs as it is typed, like a changed label. */
+.loom-OtpInput__Char {
+  display: block;
+  animation: tabui-text-in var(--tabui-duration-enter, 180ms) var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+/* One focus ring for the whole code. It sits over the active cell and,
+   once placed, slides from cell to cell (useSlidingIndicator writes the
+   position), so moving on reads as the caret travelling rather than one
+   ring going out and another coming on. */
+.loom-OtpInput__Ring {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: var(--loom-indicator-width, 0);
+  height: var(--loom-indicator-height, 0);
+  border-radius: var(--p-border-radius-control, 0.5rem);
+  box-shadow: var(--p-shadow-input-focus, 0 0 0 1px rgba(0, 96, 226, 0.7), 0 0 0 2px #ffffff, 0 0 0 4px rgba(0, 96, 226, 0.3));
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(var(--loom-indicator-x, 0), var(--loom-indicator-y, 0));
+  transition:
+    opacity var(--tabui-duration-exit, 140ms) ease,
+    box-shadow var(--tabui-duration-fast, 140ms) ease;
+}
+
+.loom-OtpInput__Cells[data-indicator="animated"] .loom-OtpInput__Ring {
+  transition:
+    transform var(--tabui-duration-indicator, 200ms) var(--tabui-ease-snap, cubic-bezier(0.25, 0.9, 0.3, 1)),
+    width var(--tabui-duration-indicator, 200ms) var(--tabui-ease-snap, cubic-bezier(0.25, 0.9, 0.3, 1)),
+    opacity var(--tabui-duration-exit, 140ms) ease,
+    box-shadow var(--tabui-duration-fast, 140ms) ease;
+}
+
+.loom-OtpInput__Cells[data-focused][data-indicator] .loom-OtpInput__Ring {
+  opacity: 1;
+}
+
+/* An empty active cell shows a blinking caret. Under reduced motion the
+   blink collapses to one frame and the caret simply stays on. */
+.loom-OtpInput__Caret {
+  width: 1px;
+  height: 1.125rem;
+  background: var(--tabui-color-accent, rgba(0, 96, 226, 0.765));
+  border-radius: 1px;
+  animation: loom-otp-caret 1.1s ease-in-out infinite;
+}
+
+@keyframes loom-otp-caret {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0;
+  }
+}
+
+/* The one real input lies over every cell, invisible, so taps, the paste
+   menu and one-time-code autofill all reach it. 16px text keeps iOS from
+   zooming in on focus. */
+.loom-OtpInput__Input {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  color: transparent;
+  background: transparent;
+  border: 0;
+  outline: none;
+  caret-color: transparent;
+  font-size: 16px;
+  letter-spacing: -1em;
+  cursor: text;
+  -webkit-text-fill-color: transparent;
+  appearance: none;
+}
+
+.loom-OtpInput__Input::selection {
+  background: transparent;
+}
+
+/* Autofill paints its own background; push it out of sight. */
+.loom-OtpInput__Input:-webkit-autofill {
+  box-shadow: inset 0 0 0 100px transparent;
+  transition: background-color 9999s;
+}
+
+.loom-OtpInput__Input:disabled,
+.loom-OtpInput__Input:read-only {
+  cursor: default;
+}
+
+/* Error: every cell takes the field's red ring, and so does the travelling
+   focus ring. */
+.loom-OtpInput[data-status="error"] .loom-OtpInput__Cell {
+  box-shadow: var(--p-shadow-input-error, 0 0 0 1px rgba(229, 72, 77, 0.8), 0 1px 2px 0 rgba(0, 0, 0, 0.05));
+}
+
+.loom-OtpInput[data-status="error"] .loom-OtpInput__Ring {
+  box-shadow: var(--p-shadow-input-error-focus, 0 0 0 1px rgba(229, 72, 77, 0.9), 0 0 0 2px #ffffff, 0 0 0 4px rgba(229, 72, 77, 0.28));
+}
+
+@starting-style {
+}
+
+.loom-OtpInput--disabled .loom-OtpInput__Cell {
+  color: var(--p-color-text-disabled, rgba(0, 0, 0, 0.27));
+  background: var(--p-color-bg-surface-disabled, rgba(0, 0, 0, 0.03));
+  box-shadow: var(--p-shadow-input-disabled, 0 0 0 1px rgba(0, 0, 0, 0.08));
+}
+
+.loom-OtpInput--disabled .loom-OtpInput__Label {
+  color: var(--p-color-text-disabled, rgba(0, 0, 0, 0.27));
+}
+
+.loom-OtpInput__MessageText {
+  display: block;
+  animation: tabui-rise-in var(--tabui-duration-enter, 180ms) var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.loom-OtpInput__MessageText--error {
+  color: var(--p-color-text-critical, #ce2c31);
+}

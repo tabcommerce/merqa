@@ -1,0 +1,3522 @@
+openapi: 3.1.0
+info: { title: Project W Storefront API, version: 1.0.0 }
+paths:
+  /__merqa/marketing:
+    post:
+      operationId: storefrontMarketingObservation
+      summary: Record a consented storefront product observation
+      description: Same-origin live pages only. Store, market, marketing permission and subscriber eligibility are resolved by the platform. Invalid, denied, duplicate and over-budget observations are silently dropped.
+      parameters:
+        - {name: market, in: query, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [topic, product]
+              properties:
+                topic: {type: string, enum: [product.viewed, cart.added]}
+                product: {type: integer, format: int64, minimum: 1}
+      responses:
+        '204': {description: No content}
+  /__merqa/consent-withdraw:
+    post:
+      operationId: storefrontWithdrawTracking
+      description: Exact-origin request. Cancels pending marketing recovery for the current cart and later order marketing authorized by valid host-scoped withdrawal cookies. No visitor identifier or order number is sent in the body.
+      responses:
+        '204': {description: Withdrawal applied}
+        '403': {description: Origin refused}
+        '503': {description: Retry withdrawal}
+  /__merqa/consent-keep:
+    post:
+      operationId: storefrontConsentKeep
+      description: Same-origin request sent right after a visitor's choice. The consent record the request carries in its cookies is set again by the server, unchanged, with the period its market gives it (storefront-consent.md). No request body; nothing is stored on the server; an unreadable record is left alone.
+      parameters:
+        - {name: market, in: query, schema: {type: string}}
+      responses:
+        '204': {description: Answered; Set-Cookie present when the request carried a readable choice}
+        '403': {description: Origin refused}
+  /__merqa/consent-count:
+    post:
+      operationId: storefrontConsentCount
+      description: Same-origin aggregate interaction count. No request body or visitor identifier.
+      parameters:
+        - {name: market, in: query, schema: {type: string}}
+        - {name: event, in: query, required: true, schema: {type: string, enum: [shown, accepted, rejected]}}
+      responses:
+        '204': {description: Counted}
+        '400': {description: Unknown market or event}
+        '403': {description: Origin refused}
+        '404': {description: Unknown host}
+        '503': {description: Temporarily unavailable}
+  /api/storefront/v1/forms/withdrawal/review:
+    post:
+      operationId: storefrontWithdrawalReview
+      description: Exact-origin JSON on the live storefront host. The response is private and excludes order lookup and delivery outcomes.
+      parameters:
+        - {name: market, in: query, schema: {type: string}}
+        - {name: locale, in: query, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WithdrawalReviewInput'}
+      responses:
+        '200':
+          description: Private withdrawal review
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/WithdrawalReview'}
+        '403': {description: Origin or signature rejected}
+        '404': {description: Market unavailable}
+        '409': {description: Key conflict}
+        '422': {description: Invalid statement}
+        '429': {description: Rate limited}
+        '503': {description: Temporarily unavailable}
+  /api/storefront/v1/forms/withdrawal/confirm:
+    post:
+      operationId: storefrontWithdrawalConfirm
+      description: Exact-origin JSON on the live storefront host. The response is private and excludes order lookup and delivery outcomes.
+      parameters:
+        - {name: market, in: query, schema: {type: string}}
+        - {name: locale, in: query, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WithdrawalConfirmInput'}
+      responses:
+        '200':
+          description: Private withdrawal confirm
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/WithdrawalReceipt'}
+        '403': {description: Origin or signature rejected}
+        '404': {description: Market unavailable}
+        '409': {description: Key conflict}
+        '422': {description: Invalid statement}
+        '429': {description: Rate limited}
+        '503': {description: Temporarily unavailable}
+  /__merqa/challenge/{action}:
+    post:
+      operationId: issueStorefrontProof
+      description: Issue a single-use proof-of-work challenge for the active storefront host. The request requires the exact same Origin. No proof is stored until consumed. See edge.md.
+      parameters:
+        - {name: action, in: path, required: true, schema: {type: string, enum: [account_code, sign_in, email_code, email_change, form, payment]}}
+      responses:
+        '200':
+          description: Private challenge, bound to the action and expiring after two minutes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, bits, expires_at]
+                properties:
+                  token: {type: string, maxLength: 1024}
+                  bits: {type: integer, minimum: 12, maximum: 24}
+                  expires_at: {type: integer, description: UNIX timestamp in seconds}
+        '403': {description: Same-origin request required}
+        '404': {description: Unsupported action}
+        '429': {description: Too many requests}
+        '503': {description: Storefront unavailable}
+  /__merqa/unsubscribe/{kind}/{token}:
+    parameters:
+      - {name: kind, in: path, required: true, schema: {type: string, enum: [reviews]}}
+      - name: token
+        in: path
+        required: true
+        description: The purchase's unsubscribe-only token (base64url, 16 to 512 characters), which Jobs derives for the review email's header (notifications.md "One-click unsubscribe").
+        schema: {type: string, maxLength: 512}
+    post:
+      operationId: oneClickUnsubscribe
+      summary: RFC 8058 one-click unsubscribe from a store's review emails
+      description: >-
+        The List-Unsubscribe URL of review invitations and reminders (notifications.md "One-click
+        unsubscribe"). No cookie, session, Origin or challenge is read: mailbox providers post
+        cross-site. Only an unsubscribe-only token the store's review key opens is recorded,
+        committed to the platform database with the Bridge's credential sealed for Jobs before the
+        200; Jobs then makes the existing Bridge call until the Bridge answers definitively. The
+        Storefront calls no Bridge. Served on paused, password-protected, custom-domain and
+        redirecting hosts, always by the central origin (edge.md "One-click unsubscribe").
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [List-Unsubscribe]
+              properties:
+                List-Unsubscribe: {type: string, const: One-Click}
+          multipart/form-data:
+            schema:
+              type: object
+              required: [List-Unsubscribe]
+              properties:
+                List-Unsubscribe: {type: string, const: One-Click}
+      responses:
+        '200':
+          description: Recorded now or earlier (no-store)
+          content:
+            text/plain:
+              schema: {type: string, const: "You are unsubscribed.\n"}
+        '400': {description: The body is not List-Unsubscribe=One-Click (urlencoded or multipart, at most 4 KiB, a trailing line break allowed); nothing changes}
+        '404': {description: "Not a URL the platform issued: another kind (newsletter has no one-click), wrong form, a purchase token, another store's token, an unknown host. Nothing is recorded."}
+        '429': {description: Too many requests (Edge UNSUBSCRIBE_LIMITER)}
+        '503': {description: "Not recorded now (Retry-After): database error, the store's 20,000-request cap, Jobs' sealing keys not published, an insert that found neither room nor its row three times, a regional instance; or, at the central guard, a host no connected store answers on"}
+    get:
+      operationId: oneClickUnsubscribePage
+      summary: The same URL opened by a person
+      description: Never changes state (link scanners fetch every URL). A well-formed token is redirected to the existing page, which asks before it unsubscribes.
+      responses:
+        '303':
+          description: "To /reviews/#unsubscribe=<token> on the same host (no-store, no referrer)"
+        '404': {description: Unknown kind or malformed token}
+    head:
+      operationId: oneClickUnsubscribePageHead
+      summary: The GET without a body
+      description: The same redirect as GET; never changes state.
+      responses:
+        '303': {description: As GET}
+        '404': {description: Unknown kind or malformed token}
+  /api/storefront/v1/discovery/events:
+    post:
+      operationId: storefrontDiscoveryEvent
+      description: Same-origin aggregate feedback on published store hosts only. Refuses preview hosts; denied tracking cookie drops collection. No predictive queries or visitor identity. See search-discovery.md.
+      parameters:
+        - {in: query, name: market, schema: {type: string, pattern: '^[a-z][a-z0-9-]{0,31}$'}}
+        - {in: query, name: locale, schema: {type: string, pattern: '^[A-Za-z_]{2,20}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "additionalProperties": false, "required": ["id", "kind"], "properties": {"id": {"type": "string", "format": "uuid"}, "kind": {"type": "string", "enum": ["search", "recommendation_impression", "recommendation_click"]}, "query": {"type": "string", "minLength": 2, "maxLength": 100}, "source_id": {"type": "integer", "minimum": 1}, "target_id": {"type": "integer", "minimum": 1}, "group": {"type": "string", "enum": ["related", "complementary"]}}}
+      responses:
+        '200':
+          description: No-store observation outcome
+          content:
+            application/json:
+              schema: {type: object, required: [data], properties: {data: {type: object, required: [accepted], properties: {accepted: {type: boolean}}}}}
+        '400': {description: Unknown market or language}
+        '403': {description: Same-origin required}
+        '404': {description: Unknown or preview host}
+        '422': {description: Invalid event}
+        '503': {description: Observation unavailable}
+  /api/storefront/v1/forms/subscribe:
+    post:
+      operationId: storefrontSubscribe
+      description: Native double opt-in subscription; see storefront-forms.md. Never log tokens or addresses.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "additionalProperties": false, "required": ["email", "consent", "idempotency_key"], "properties": {"email": {"type": "string", "format": "email", "maxLength": 254}, "consent": {"type": "boolean", "const": true}, "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{16,100}$"}}}
+      responses:
+        '200':
+          description: Native no-store result; see storefront-forms.md
+          content:
+            application/json:
+              schema: {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["state"], "properties": {"id": {"type": "integer", "minimum": 0}, "state": {"type": "string", "enum": ["received", "pending", "published", "removed", "confirmation_required", "subscribed", "unsubscribed"]}, "notification": {"type": "string", "enum": ["accepted", "failed", "unknown"]}}}}}
+        '403': {description: 'Origin, signature or consent refused'}
+        '404': {description: 'Unknown store or capability'}
+        '409': {description: 'Conflicting intent or revoked consent'}
+        '422': {description: 'Invalid submission'}
+        '429': {description: 'Submission rate exceeded'}
+        '503': {description: 'Submission unavailable'}
+  /api/storefront/v1/forms/subscription:
+    post:
+      operationId: storefrontSubscription
+      description: Native double opt-in subscription; see storefront-forms.md. Never log tokens or addresses.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "additionalProperties": false, "required": ["action", "token"], "properties": {"action": {"type": "string", "enum": ["confirm", "unsubscribe"]}, "token": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}}
+      responses:
+        '200':
+          description: Native no-store result; see storefront-forms.md
+          content:
+            application/json:
+              schema: {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["state"], "properties": {"id": {"type": "integer", "minimum": 0}, "state": {"type": "string", "enum": ["received", "pending", "published", "removed", "confirmation_required", "subscribed", "unsubscribed"]}, "notification": {"type": "string", "enum": ["accepted", "failed", "unknown"]}}}}}
+        '403': {description: 'Origin, signature or consent refused'}
+        '404': {description: 'Unknown store or capability'}
+        '409': {description: 'Conflicting intent or revoked consent'}
+        '422': {description: 'Invalid submission'}
+        '429': {description: 'Submission rate exceeded'}
+        '503': {description: 'Submission unavailable'}
+  /api/storefront/v1/forms/{id}:
+    get: {"operationId": "getStorefrontForm", "description": "Read the active public form projection.", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1, "format": "int64"}}], "responses": {"200": {"description": "Private, no-store response", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"data": {"type": "object", "additionalProperties": false, "properties": {"id": {"type": "integer", "minimum": 1, "format": "int64"}, "title": {"type": "string"}, "fields": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"key": {"type": "string"}, "label": {"type": "string"}, "type": {"type": "string", "enum": ["text", "textarea", "email", "phone", "consent", "checkbox", "radio", "select"]}, "required": {"type": "boolean"}, "help": {"type": "string"}, "placeholder": {"type": "string"}, "options": {"type": "array", "items": {"type": "string"}}}, "required": ["key", "label", "type", "required"]}}, "success_message": {"type": "string"}}, "required": ["id", "title", "fields", "success_message"]}}, "required": ["data"]}}}}, "404": {"description": "Form unavailable"}, "503": {"description": "Service unavailable"}}}
+  /api/storefront/v1/forms/{id}/submissions:
+    post: {"operationId": "submitStorefrontForm", "description": "Submit against the current definition with an action-bound proof.", "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1, "format": "int64"}}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"values": {"type": "object"}, "proof": {"type": "string"}, "website": {"type": "string"}, "locale": {"type": "string"}, "idempotency_key": {"type": "string"}}, "required": ["values", "proof"]}}}}, "responses": {"200": {"description": "Private, no-store response", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"data": {"type": "object", "additionalProperties": false, "properties": {"state": {"type": "string", "enum": ["received"]}}, "required": ["state"]}}, "required": ["data"]}}}}, "404": {"description": "Form unavailable"}, "503": {"description": "Service unavailable"}, "403": {"description": "Submission refused"}, "409": {"description": "Intent changed"}, "413": {"description": "Body exceeds 64 KiB"}, "422": {"description": "Invalid field values"}}}
+  /api/storefront/v1/forms/contact:
+    post: {"operationId": "submitStorefrontContact", "description": "Submit to the active contact form using the shared storefront proof header.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string"}, "email": {"type": "string"}, "text": {"type": "string"}, "fields": {"type": "array", "maxItems": 20, "items": {"type": "object", "additionalProperties": false, "properties": {"label": {"type": "string"}, "value": {"type": "string"}}, "required": ["label", "value"]}}, "idempotency_key": {"type": "string"}}, "required": ["name", "email", "text", "fields", "idempotency_key"]}}}}, "responses": {"200": {"description": "Private, no-store response", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"data": {"type": "object", "additionalProperties": false, "properties": {"state": {"type": "string", "enum": ["received"]}}, "required": ["state"]}}, "required": ["data"]}}}}, "404": {"description": "Form unavailable"}, "503": {"description": "Service unavailable"}, "403": {"description": "Submission refused"}, "409": {"description": "Intent changed"}, "413": {"description": "Body exceeds 64 KiB"}, "422": {"description": "Invalid field values"}}}
+  /api/storefront/v1/forms/comments:
+    post:
+      operationId: storefrontComments
+      description: Native article comments; see storefront-forms.md. Exact same-origin JSON required; live stores only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "additionalProperties": false, "required": ["article_id"], "properties": {"article_id": {"type": "integer", "minimum": 1}, "page": {"type": "integer", "minimum": 1, "maximum": 10000, "default": 1}}}
+      responses:
+        '200':
+          description: Native no-store result; see storefront-forms.md
+          content:
+            application/json:
+              schema: {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["items", "total", "page", "pages", "comments_open"], "properties": {"items": {"type": "array", "maxItems": 20, "items": {"type": "object", "required": ["id", "author", "text", "created_at"], "properties": {"id": {"type": "integer"}, "author": {"type": "string"}, "text": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}}}}, "total": {"type": "integer"}, "page": {"type": "integer"}, "pages": {"type": "integer"}, "comments_open": {"type": "boolean"}}}}}
+        '403': {description: 'Origin or comment policy refused'}
+        '404': {description: 'Live store or published article not found'}
+        '409': {description: 'Operation key changed or request in progress'}
+        '422': {description: 'Invalid submission'}
+        '429': {description: 'Submission rate exceeded'}
+        '503': {description: 'Comments temporarily unavailable'}
+  /api/storefront/v1/forms/comment:
+    post:
+      operationId: storefrontComment
+      description: Native article comments; see storefront-forms.md. Exact same-origin JSON required; live stores only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "additionalProperties": false, "required": ["article_id", "name", "email", "text", "idempotency_key"], "properties": {"article_id": {"type": "integer", "minimum": 1}, "name": {"type": "string", "minLength": 1, "maxLength": 100}, "email": {"type": "string", "format": "email", "maxLength": 254}, "text": {"type": "string", "minLength": 1, "maxLength": 5000}, "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{16,100}$"}}}
+      responses:
+        '200':
+          description: Native no-store result; see storefront-forms.md
+          content:
+            application/json:
+              schema: {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["state"], "properties": {"id": {"type": "integer", "minimum": 0}, "state": {"type": "string", "enum": ["received", "pending", "published", "removed", "confirmation_required", "subscribed", "unsubscribed"]}, "notification": {"type": "string", "enum": ["accepted", "failed", "unknown"]}}}}}
+        '403': {description: 'Origin or comment policy refused'}
+        '404': {description: 'Live store or published article not found'}
+        '409': {description: 'Operation key changed or request in progress'}
+        '422': {description: 'Invalid submission'}
+        '429': {description: 'Submission rate exceeded'}
+        '503': {description: 'Comments temporarily unavailable'}
+  /api/storefront/v1/markets/recommendation:
+    post:
+      operationId: recommendMarket
+      summary: Optional recommendation from a verified visitor country; never a redirect
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [path]
+              properties:
+                path: {type: string, maxLength: 1024}
+      responses:
+        '200':
+          description: Private no-store recommendation; data is null when no suggestion applies
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    oneOf:
+                      - type: 'null'
+                      - type: object
+                        required: [market, name, currency, url]
+                        properties:
+                          market: {type: string}
+                          name: {type: string}
+                          currency: {type: string}
+                          url: {type: string}
+        '400': {description: Invalid path}
+        '404': {description: Unknown host or private preview}
+        '503': {description: Market directory unavailable}
+
+  /api/storefront/v1/reviews:
+    post:
+      operationId: listReviews
+      description: Fresh approved Woo reviews. product_id required; no private fields.
+        Theme preview hosts may read approved reviews for the previewed store.
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReviewList'
+                required:
+                - data
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Purchase or scope refused
+        '404':
+          description: Resource not found
+        '409':
+          description: Conflicting version or operation key
+        '413':
+          description: Upload too large
+        '422':
+          description: Unsupported media or invalid input
+        '503':
+          description: Review service unavailable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewFilter'
+  /api/storefront/v1/reviews/context:
+    post:
+      operationId: reviewContext
+      description: Same-origin session or platform token. Returns only eligible items,
+        orders named by order_number, never Woo's internal order id, email, purchase binding or other account data. Theme preview hosts are
+        refused with 403 preview_read_only.
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReviewContext'
+                required:
+                - data
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Purchase or scope refused
+        '404':
+          description: Resource not found
+        '409':
+          description: Conflicting version or operation key
+        '413':
+          description: Upload too large
+        '422':
+          description: Unsupported media or invalid input
+        '503':
+          description: Review service unavailable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewInput'
+  /api/storefront/v1/reviews/submit:
+    post:
+      operationId: submitReview
+      description: Requires completed purchase, product_id, rating, text and idempotency_key.
+        Edits require expected_version; media_ids are an explicit replacement list. Theme
+        preview hosts are refused with 403 preview_read_only.
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Review'
+                required:
+                - data
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Purchase or scope refused
+        '404':
+          description: Resource not found
+        '409':
+          description: Conflicting version or operation key
+        '413':
+          description: Upload too large
+        '422':
+          description: Unsupported media or invalid input
+        '503':
+          description: Review service unavailable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewInput'
+  /api/storefront/v1/reviews/upload:
+    post:
+      operationId: uploadReviewMedia
+      description: Base64 transport; photo limit 5 MiB, video 20 MiB/60s. Requires owned
+        purchase, product, MIME, name and idempotency key. Pending bytes remain private.
+        Theme preview hosts are refused with 403 preview_read_only.
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReviewMedia'
+                required:
+                - data
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Purchase or scope refused
+        '404':
+          description: Resource not found
+        '409':
+          description: Conflicting version or operation key
+        '413':
+          description: Upload too large
+        '422':
+          description: Unsupported media or invalid input
+        '503':
+          description: Review service unavailable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewInput'
+  /api/storefront/v1/reviews/media:
+    post:
+      operationId: previewReviewMedia
+      description: Private preview by media id and currently authenticated purchase.
+        No-store. Theme preview hosts are refused with 403 preview_read_only.
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReviewPrivateMedia'
+                required:
+                - data
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Purchase or scope refused
+        '404':
+          description: Resource not found
+        '409':
+          description: Conflicting version or operation key
+        '413':
+          description: Upload too large
+        '422':
+          description: Unsupported media or invalid input
+        '503':
+          description: Review service unavailable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewInput'
+  /api/storefront/v1/reviews/request-link:
+    post:
+      operationId: requestReviewLink
+      description: Finds the order by the typed order number and its billing email (product-reviews.md
+        "Orders by number, opaque links"). Always a generic result for matched/unmatched purchases, after the same
+        work (the purchase lookup); issuing the grant and mailing it run after the answer
+        and add no time to it (the lookup's own duration can still vary with the input). Go issues
+        an opaque, encrypted store/order grant; mail transport deduplicates one request per order/hour.
+        Initialize capability keys in Admin Reviews settings. Theme preview hosts are
+        refused with 403 preview_read_only.
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReviewLinkResponse'
+                required:
+                - data
+        '400':
+          description: Invalid input
+        '401':
+          description: Authentication required
+        '403':
+          description: Purchase or scope refused
+        '404':
+          description: Resource not found
+        '409':
+          description: Conflicting version or operation key
+        '413':
+          description: Upload too large
+        '422':
+          description: Unsupported media or invalid input
+        '503':
+          description: Review service unavailable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewLinkRequest'
+  /api/storefront/v1/reviews/unsubscribe:
+    post:
+      operationId: unsubscribeReviewEmails
+      description: The unsubscribe link of a review email (product-reviews.md "Unsubscribe").
+        The token is the email's purchase token; Woo records an opt-out for the order's
+        email address and no further review email reaches it. Foreign or tampered tokens
+        answer 401 (a token past the review link lifetime still unsubscribes); theme preview
+        hosts are refused with 403 preview_read_only.
+      responses:
+        '200':
+          description: Unsubscribed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      message:
+                        type: string
+                    required:
+                    - message
+                required:
+                - data
+        '401':
+          description: Invalid or expired link
+        '403':
+          description: Theme preview host
+        '503':
+          description: Review service unavailable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                token:
+                  type: string
+                  minLength: 1
+                  maxLength: 2048
+              required:
+              - token
+  /api/storefront/v1/wishlist:
+    get:
+      operationId: getWishlist
+      description: >-
+        Host-scoped customer wishlist. Every response is private, no-store.
+        Guests return signed_in=false and an empty list without calling Bridge.
+        An ended customer session clears customer/cart cookies and returns the guest response.
+        IDs are published products (not variations), newest first, at most 50.
+      responses:
+        '200': { $ref: '#/components/responses/Wishlist' }
+        '503': { description: wishlist_unavailable }
+  /api/storefront/v1/wishlist/items:
+    post:
+      operationId: addWishlistItems
+      description: >-
+        Same-origin JSON only; requires the customer session cookie. Adds new IDs in the
+        supplied order in front of the account list; duplicates keep their position.
+        Non-published products and variations are ignored. Stops when 50 are saved;
+        full=true means the list has reached the limit. A guest merge discards items
+        that do not fit after a successful response. Repeating the set operation is harmless.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_ids]
+              properties:
+                product_ids: { type: array, minItems: 1, maxItems: 50, items: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200': { $ref: '#/components/responses/Wishlist' }
+        '400': { description: invalid_wishlist }
+        '401': { description: sign_in_required; ended sessions clear customer/cart cookies }
+        '403': { description: Cross-origin request refused }
+        '422': { description: Input does not match the schema }
+        '503': { description: wishlist_unavailable }
+  /api/storefront/v1/wishlist/items/{product_id}:
+    delete:
+      operationId: removeWishlistItem
+      description: Same-origin JSON request; removes one ID from the signed-in account. A missing ID is a no-op.
+      parameters:
+        - { name: product_id, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200': { $ref: '#/components/responses/Wishlist' }
+        '401': { description: sign_in_required; ended sessions clear customer/cart cookies }
+        '403': { description: Cross-origin request refused }
+        '422': { description: Input does not match the schema }
+        '503': { description: wishlist_unavailable }
+  /api/storefront/v1/account:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    get:
+      operationId: getAccount
+      description: >-
+        The shopper's account state (customer-account-pages.md). Host-scoped; every account answer is private, no-store.
+        Guests get signed_in=false. A customer cookie whose session has ended
+        (signed out elsewhere, user deleted) is answered as a guest and the customer and cart cookies are cleared.
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        '403': { description: Cross-site request refused }
+        '503': { description: account_unavailable }
+  /api/storefront/v1/account/code:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: accountSignInCode
+      description: >-
+        Same-origin JSON. Emails a 6-digit sign-in code (customer-account-pages.md "Sign-in codes"). The answer is the same whether
+        or not a code went out (a known customer, a new email when Woo allows account creation, an email Woo would not let in, a staff
+        account), so it tells no one who has an account. One code per address per 60 seconds; a new code replaces the previous one.
+        Proof-enabled ingress requires X-Merqa-PoW-Proof for the exact action. Legacy Edge ingress uses X-Merqa-Turnstile-Token (action account).
+      parameters:
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - { $ref: '#/components/parameters/AccountTurnstileToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, minLength: 3, maxLength: 254 } } } } }
+      responses:
+        '200': { description: 'Sent when the address may sign in: {data: {resend_after}} (seconds until another code can be asked for)', content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: object, required: [resend_after], properties: { resend_after: { type: integer } } } } } } } }
+        '400': { description: invalid_email }
+        '429': { description: 'code_limit: five codes in an hour for this address' }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/sign-in:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: accountSignIn
+      description: >-
+        Same-origin JSON. Signs in with the emailed code: the code works once, for 10 minutes, five wrong entries end it. A first sign-in
+        creates the Woo customer (when Woo allows account creation on the My account page; no new-account email) and links that email's
+        earlier guest orders. Sets the customer cookie (14 days) and the account's cart cookie; the guest cart joins the account's saved
+        cart. The code is never logged. Proof-enabled ingress requires X-Merqa-PoW-Proof for the exact action. Legacy Edge ingress uses X-Merqa-Turnstile-Token (action account).
+      parameters:
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - { $ref: '#/components/parameters/AccountTurnstileToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, minLength: 3, maxLength: 254 }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        '400': { description: 'invalid_code: wrong, used or expired (the message says to ask for a new one when it has ended)' }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/logout:
+    post:
+      operationId: accountLogout
+      description: Same-origin JSON (an empty object). Ends this session in WordPress (wp_logout) and clears the customer and cart cookies; answers the guest state even when the store is unreachable.
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+  /api/storefront/v1/account/orders:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 99999, default: 1 } }
+    get:
+      operationId: getAccountOrders
+      description: The signed-in customer's orders, 10 a page, newest first (Woo's My account query). pay_url is set while an order needs payment.
+      responses:
+        '200': { description: Orders, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/AccountOrders' } } } } } }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/orders/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { name: id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{0,10}[0-9]{1,20}[A-Za-z0-9-]{0,10}$" }, description: "The order number (order-numbers.md)" }
+    get:
+      operationId: getAccountOrder
+      description: One of the customer's orders with the notes Woo shows the customer and return/cancel eligibility. Another customer's, a guest's, a draft or a missing order is 404 no_order.
+      responses:
+        '200': { description: Order, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/AccountOrder' } } } } } }
+        '404': { description: no_order }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/orders/{id}/requests:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { name: id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{0,10}[0-9]{1,20}[A-Za-z0-9-]{0,10}$" }, description: "The order number (order-numbers.md)" }
+    post:
+      operationId: requestAccountOrderService
+      description: >-
+        Same-origin JSON. A return or cancellation request on the customer's order (commerce-settings.md "Customer service requests");
+        not a refund. Repeating the same idempotency_key does not duplicate it. When the answer is lost, send the same key again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, idempotency_key]
+              properties:
+                kind: { type: string, enum: [return, cancel] }
+                reason: { type: string, maxLength: 1000 }
+                idempotency_key: { type: string, format: uuid }
+      responses:
+        '200': { description: The order after the request, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/AccountOrder' } } } } } }
+        '400': { description: "invalid_request: the Bridge's message (not eligible, already pending)" }
+        '404': { description: no_order }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/fields:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    get:
+      operationId: getAccountFields
+      description: >-
+        The customer's own Custom Data fields the merchant made visible. For an enrolled store these are
+        source-bound platform text values; the current customer session is required, and there is no Woo fallback.
+        Other stores continue to use Woo scalar values.
+      responses:
+        '200':
+          description: Fields
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [fields]
+                    properties:
+                      fields:
+                        type: array
+                        items:
+                          type: object
+                          required: [namespace, key, name, type, value]
+                          properties:
+                            namespace: { type: string }
+                            key: { type: string }
+                            name: { type: string }
+                            type: { type: string }
+                            value: { description: A string, or a boolean for boolean fields }
+        '401': { description: sign_in_required }
+        '503': { description: account_unavailable }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/wishlist:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    get:
+      operationId: getAccountWishlist
+      description: >-
+        The signed-in customer's saved products as the account center shows them, newest first, in the
+        request's market and language: the ids from the account (`/wishlist`) resolved in one page-data call;
+        products no longer published are left out. Removing and adding stay on `/wishlist/items`.
+      responses:
+        '200':
+          description: Wishlist
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [items, full, currency, currency_decimals]
+                    properties:
+                      full: { type: boolean }
+                      currency: { type: string }
+                      currency_decimals: { type: integer }
+                      items:
+                        type: array
+                        maxItems: 50
+                        items:
+                          type: object
+                          required: [product_id, title, url, image, price, price_varies, compare_at, in_stock, variant_id]
+                          properties:
+                            product_id: { type: integer, format: int64 }
+                            title: { type: string }
+                            url: { type: string }
+                            image: { type: string, description: The smallest Woo size at least 400px wide, or empty }
+                            price: { type: integer, format: int64, description: Lowest price in minor units }
+                            price_varies: { type: boolean }
+                            unit_price: {type: object, required: [amount, reference, varies], properties: {amount: {type: integer, minimum: 0}, reference: {type: string}, varies: {type: boolean}}}
+                            tax_shipping_notice: {type: object, required: [tax, shipping], properties: {tax: {type: string, enum: [included, excluded, final]}, shipping: {type: string, enum: [calculated, none]}, shipping_url: {type: string}, shipping_text: {type: string, maxLength: 160}}}
+                            delivery_time: {type: object, required: [varies], properties: {text: {type: string}, varies: {type: boolean}}}
+                            lowest_prior_price: { type: integer, format: int64, minimum: 0, description: Prior price of the offer shown in the wishlist }
+                            compare_at: { type: integer, format: int64, nullable: true }
+                            in_stock: { type: boolean }
+                            variant_id: { type: integer, format: int64, description: 'The only variant, which the cart API adds directly; 0 when the shopper chooses options on the product page' }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/addresses:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    get:
+      operationId: getAccountAddresses
+      description: Woo's two customer addresses (billing with email, shipping) and the countries each may use, with their states.
+      responses:
+        '200': { description: Addresses, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/AccountAddresses' } } } } } }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/addresses/{type}:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { name: type, in: path, required: true, schema: { type: string, enum: [billing, shipping] } }
+    put:
+      operationId: saveAccountAddress
+      description: Same-origin JSON. Saves one address through Woo's save_address (the chosen country's field rules and hooks). Refusals are 400 invalid_address with details[].field in Woo's names (billing_postcode).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AccountAddress' } } }
+      responses:
+        '200': { description: Addresses after the save, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/AccountAddresses' } } } } } }
+        '400': { description: invalid_address }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/profile:
+    put:
+      operationId: saveAccountProfile
+      description: >-
+        Same-origin JSON. Saves the name and display name through Woo's save_account_details (the email is changed with a code,
+        account/email). Refusals are 400 invalid_profile with details[].field in Woo's names.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [first_name, last_name, display_name]
+              properties:
+                first_name: { type: string, maxLength: 200 }
+                last_name: { type: string, maxLength: 200 }
+                display_name: { type: string, maxLength: 250 }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        '400': { description: invalid_profile }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/email/code:
+    post:
+      operationId: accountEmailCode
+      description: >-
+        Same-origin JSON, signed in. Emails a code to the new address to confirm it before it becomes the account's email (and sign-in).
+        One code per address per 60 seconds, five an hour. Proof-enabled ingress requires X-Merqa-PoW-Proof for the exact action. Legacy Edge ingress uses X-Merqa-Turnstile-Token (action account).
+      parameters:
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - { $ref: '#/components/parameters/AccountTurnstileToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, minLength: 3, maxLength: 254 } } } } }
+      responses:
+        '200': { description: 'Sent: {data: {resend_after}}' }
+        '400': { description: "invalid_email: not an address, the account's own, or another account's" }
+        '429': { description: code_limit }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/email:
+    post:
+      operationId: accountEmailChange
+      description: >-
+        Same-origin JSON, signed in. Makes the confirmed address the account's email; the code works once, for 10 minutes, five wrong
+        entries end it. Proof-enabled ingress requires X-Merqa-PoW-Proof for the exact action. Legacy Edge ingress uses X-Merqa-Turnstile-Token (action account).
+      parameters:
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - {$ref: '#/components/parameters/StorefrontProof'}
+        - { $ref: '#/components/parameters/AccountTurnstileToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, minLength: 3, maxLength: 254 }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        '400': { description: "invalid_code; invalid_email (taken since the code was sent)" }
+        default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/cart:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+    get:
+      operationId: getCart
+      description: "Host-scoped cart: the guest's, or the signed-in customer's (customer-account-pages.md). Opaque Woo token stays in a host-only HttpOnly, Secure, SameSite=Lax cookie; the customer session, when present, in another (__Host-merqa_customer) and goes with every Woo request. Every response is private, no-store. market/locale select the same context as products/query. Invalid/expired sessions return 409 and clear the cookie; when the customer's session has ended (signed out elsewhere, user deleted) the 409 clears the customer cookie too. No mutation is retried."
+      responses:
+        '200': { description: Cart, content: { application/json: { schema: { $ref: '#/components/schemas/CartResponse' } } } }
+        '409': { description: Cart session expired; reload before retrying }
+        '503': { description: Woo unavailable }
+  /api/storefront/v1/cart/recover:
+    post:
+      operationId: recoverCart
+      description: Explicit same-origin restoration into the current shopper cart. Never restores customer identity.
+      parameters:
+        - { $ref: "#/components/parameters/Market" }
+        - { $ref: "#/components/parameters/Locale" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, token]
+              properties:
+                id: {type: integer, minimum: 1}
+                token: {type: string, pattern: '^[a-f0-9]{64}$'}
+      responses:
+        '200': {description: Restored cart, content: {application/json: {schema: {$ref: '#/components/schemas/CartResponse'}}}}
+        '409': {description: Nonempty cart or concurrent restoration}
+        '410': {description: Invalid, expired or already consumed recovery link}
+  /api/storefront/v1/cart/items:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+    post:
+      operationId: addCartItem
+      description: >-
+        Same-origin JSON writes only. Woo validates purchasability, stock and quantity. ID identifies a simple product or a concrete variation.
+        Woo's refusal because the item is out of stock (`woocommerce_rest_product_out_of_stock`) answers with code `out_of_stock` and Woo's message,
+        so a theme can mark that variant sold out; a quantity larger than the remaining stock is a different refusal and keeps Woo's code.
+        Physical items with no configured delivery or pickup anywhere in this market return 409 market_shipping_unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, quantity]
+              properties:
+                id: { type: integer, minimum: 1 }
+                quantity: { type: integer, minimum: 1, maximum: 999 }
+                customization: {type: object, maxProperties: 20, additionalProperties: {type: string, maxLength: 500}, description: Server-defined product field keys and plain text values.}
+                properties: {type: object, maxProperties: 10, propertyNames: {minLength: 1, maxLength: 50, pattern: '^[^_]'}, additionalProperties: {type: string, maxLength: 250}, description: "Line item properties from theme fields (Shopify's properties[Name]): plain text names and values the Bridge keeps with the cart item and order line. Names starting with _ are reserved."}
+      responses:
+        '200': { description: Recalculated cart, content: { application/json: { schema: { $ref: '#/components/schemas/CartResponse' } } } }
+  /api/storefront/v1/cart/items/{key}:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+      - { name: key, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{32}$' } }
+    put:
+      operationId: updateCartItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity: { type: integer, minimum: 1, maximum: 999 }
+      responses:
+        '200': { description: Recalculated cart, content: { application/json: { schema: { $ref: '#/components/schemas/CartResponse' } } } }
+    delete:
+      operationId: removeCartItem
+      responses:
+        '200': { description: Recalculated cart, content: { application/json: { schema: { $ref: '#/components/schemas/CartResponse' } } } }
+  /api/storefront/v1/cart/coupons:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+    post:
+      operationId: applyCartCoupon
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200': { description: Recalculated cart; valid manual code takes precedence, content: { application/json: { schema: { $ref: '#/components/schemas/CartResponse' } } } }
+  /api/storefront/v1/cart/coupons/{code}:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+    delete:
+      operationId: removeCartCoupon
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+      responses:
+        '200': { description: Recalculated cart; eligible automatic offer returns, content: { application/json: { schema: { $ref: '#/components/schemas/CartResponse' } } } }
+  /api/storefront/v1/cart/note:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+    put:
+      operationId: setCartNote
+      description: The order note written in the cart, kept with the Woo cart (Bridge CartNote). The order gets it when the checkout sends no note of its own; an empty note clears it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: The cart with its note, content: { application/json: { schema: { $ref: '#/components/schemas/CartResponse' } } } }
+  /api/storefront/v1/orders/receipt:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: getOrderReceiptByKey
+      description: Same-origin private receipt lookup by the order key alone (order-received-page.md). Woo checks the key, customer session and guest email. Never shared-cache. The order carries its number, never its internal id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key: { type: string, minLength: 1, maxLength: 64 }
+                email: { type: string, maxLength: 254 }
+      responses:
+        '200':
+          description: Authorized order or access challenge.
+          headers:
+            Server-Timing:
+              description: 'Only for state order with status processing or completed and an order created less than 24 hours earlier: `merqa-purchase;dur=<age in ms>;desc="<number> <currency> <total in minor units> <decimals>[ <base64url Google items JSON>]"`, read by the receipt page''s Google tag (analytics.md "Google tag purchase").'
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [state]
+                    properties:
+                      state: {enum: [verify_email, login_required, order]}
+                      failed: {type: boolean}
+                      order: {$ref: '#/components/schemas/ReceivedOrder'}
+        '404': {description: Invalid key or missing order}
+  /api/storefront/v1/orders/{id}/receipt:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { name: id, in: path, required: true, description: "Written canonically (`^[1-9][0-9]*$`): any other spelling, such as `+5` or `05`, answers 404 on every order route.", schema: {type: integer, minimum: 1} }
+    post:
+      operationId: getOrderReceipt
+      deprecated: true
+      description: The receipt lookup of addresses issued before key-only receipts; the id must belong to the key. Use `orders/receipt`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key: { type: string, minLength: 1, maxLength: 64 }
+                email: { type: string, maxLength: 254 }
+      responses:
+        '200':
+          description: Authorized order or access challenge.
+          headers:
+            Server-Timing:
+              description: 'Only for state order with status processing or completed and an order created less than 24 hours earlier: `merqa-purchase;dur=<age in ms>;desc="<number> <currency> <total in minor units> <decimals>[ <base64url Google items JSON>]"`, read by the receipt page''s Google tag (analytics.md "Google tag purchase").'
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [state]
+                    properties:
+                      state: {enum: [verify_email, login_required, order]}
+                      failed: {type: boolean}
+                      order: {$ref: '#/components/schemas/ReceivedOrder'}
+        '404': {description: Invalid key or missing order}
+  /api/storefront/v1/checkout/form:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    get:
+      operationId: getCheckoutForm
+      description: |
+        What a checkout page needs to render its inputs, from Woo's own definitions (Bridge `/storefront/checkout/form`): core and additional fields per location, countries with states, per-country address rules and the store's enabled payment methods. Independent of the cart; `Cache-Control: private, max-age=300`. Labels are in the request's language.
+      responses:
+        '200': { description: Form definition, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/CheckoutForm' } } } } } }
+        '400': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/checkout:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+    get:
+      operationId: getCheckout
+      description: The cart with addresses, shipping options and the payment methods available for it. Every amount is Woo's, in integer minor units. Private, no-store.
+      responses:
+        '200': { $ref: '#/components/responses/Checkout' }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+    post:
+      operationId: submitCheckout
+      parameters:
+        - { $ref: "#/components/parameters/TurnstileToken" }
+      description: |
+        Places the order. Same-origin JSON only. `expected_total` is the total the page showed (from the last checkout answer); Woo refuses with `total_changed` if its total is higher, so the shopper is never charged more than shown.
+
+        Bridge guards every cart (architecture §7.1): a submit while another one runs answers `checkout_in_progress` at once, and a repeat after success returns the same order. Disable the button while submitting, but rely on these answers, not on the button.
+
+        After a `success` answer the cart is emptied (Woo keeps it after a Store API checkout); a repeated submit still returns the same order. A `pending` answer keeps the cart, since payment may still fail and be retried.
+
+        A lost answer is not a failure. If Woo does not answer in time (`CHECKOUT_TIMEOUT`, 60 s by default), the connection fails or Woo errors, the API asks Bridge where the checkout stands and answers from that: `checkout_in_progress` while it runs, the order in its current state (paid: 200 `success`; awaiting payment: 200 `pending` without `redirect_url`; failed: `payment_failed`), `checkout_unavailable` when there is no live order, or `checkout_unconfirmed` when Bridge cannot be asked or names an order from before this submit. It never resubmits by itself, and a shopper leaving or a server restart does not cut a sent submit off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutSubmit' }
+      responses:
+        '200': { description: Order placed; `payment.status` pending means the shopper must finish payment at `payment.redirect_url`, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/CheckoutResult' } } } } } }
+        '400': { $ref: '#/components/responses/CheckoutError' }
+        '403': { $ref: '#/components/responses/CheckoutError' }
+        '402': { $ref: '#/components/responses/CheckoutError' }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '422': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/checkout/payment:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: completeCheckoutPayment
+      description: Observe the original order for the private cart. This operation never contacts the provider for a financial write. Use checkout/payment/resume after the buyer finishes an action.
+      responses:
+        '403': { $ref: '#/components/responses/CheckoutError' }
+        '200': { description: Order after settlement, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/CheckoutResult' } } } } } }
+        '402': { $ref: '#/components/responses/CheckoutError' }
+        '404': { $ref: '#/components/responses/CheckoutError' }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/checkout/payment/resume:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: resumeCheckoutPayment
+      description: Resume the original buyer-authorized payment after provider interaction. The payment write budget and source/store abuse admission apply. The private cart identifies the checkout. The order pay page additionally supplies its original key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                key: { type: string, minLength: 1, maxLength: 64 }
+                email: { type: string, maxLength: 254 }
+      responses:
+        '200': { description: Original order and payment state, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/CheckoutResult' } } } } } }
+        '403': { $ref: '#/components/responses/CheckoutError' }
+        '404': { $ref: '#/components/responses/CheckoutError' }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '429': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/checkout/customer:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+    put:
+      operationId: updateCheckoutCustomer
+      description: Saves addresses on the Woo session and recalculates shipping and tax. Omitted addresses are kept. Woo keeps only values it accepts (an invalid email, for example, is stored empty) and answers 200; invalid input is reported by the submit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                billing_address: { $ref: '#/components/schemas/Address' }
+                shipping_address: { $ref: '#/components/schemas/Address' }
+      responses:
+        '200': { $ref: '#/components/responses/Checkout' }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '422': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/checkout/shipping:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+    put:
+      operationId: selectCheckoutShipping
+      description: Chooses a rate for a package. Woo ignores an unknown package or rate, so the API checks the answer and refuses with `invalid_shipping_rate` when the rate did not become the selected one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [package_id, rate_id]
+              properties:
+                package_id: { type: string, minLength: 1, maxLength: 100, description: 'From `shipping_packages[].package_id`' }
+                rate_id: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200': { $ref: '#/components/responses/Checkout' }
+        '400': { $ref: '#/components/responses/CheckoutError' }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/checkout/pickup-points:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+    get:
+      operationId: getCheckoutPickupPoints
+      description: Carrier pickup is unavailable at launch. For a valid cart this operation returns 404 pickup_rate_unavailable, even when the client advertises pickup_points.
+      parameters:
+        - { name: rate_id, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: postcode, in: query, required: false, schema: { type: string, maxLength: 12 } }
+        - { name: city, in: query, required: false, schema: { type: string, maxLength: 80 } }
+      responses:
+        '200': { description: Points nearest first, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/PickupSearch' } } } } } }
+        '400': { $ref: '#/components/responses/CheckoutError' }
+        '404': { $ref: '#/components/responses/CheckoutError' }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '422': { $ref: '#/components/responses/CheckoutError' }
+        '429': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/checkout/pickup-point:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+      - { $ref: "#/components/parameters/CheckoutCapabilities" }
+    put:
+      operationId: selectCheckoutPickupPoint
+      description: Carrier pickup is unavailable at launch. For a valid cart this operation returns 404 pickup_rate_unavailable, even when the client advertises pickup_points.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [package_id, rate_id, point_id]
+              properties:
+                package_id: { type: string, minLength: 1, maxLength: 100 }
+                rate_id: { type: string, minLength: 1, maxLength: 200 }
+                point_id: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9._:-]+$' }
+                post_number: { type: string, maxLength: 20 }
+      responses:
+        '200': { $ref: '#/components/responses/Checkout' }
+        '400': { $ref: '#/components/responses/CheckoutError' }
+        '404': { $ref: '#/components/responses/CheckoutError' }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '422': { $ref: '#/components/responses/CheckoutError' }
+        '429': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/checkout/status:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    get:
+      operationId: getCheckoutStatus
+      description: Where this cart's checkout stands; poll after `checkout_in_progress` or a lost answer. `order` is the cart's latest order while it is unfinished or changed in the last 10 minutes. Private, no-store.
+      responses:
+        '200': { description: Checkout state, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/CheckoutStatus' } } } } } }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/orders/pay:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: payOrderByKey
+      parameters:
+        - { $ref: "#/components/parameters/TurnstileToken" }
+      description: |
+        Pay an existing order from its pay page (customer-account-pages.md "Pay page"). Same-origin JSON. The Bridge first applies Woo's order-pay access rules (the order key; a customer's order only with that customer's session cookie; an older guest order only with the billing email the shopper typed, `email`); then Woo's Store API `checkout/{id}` takes the payment (the Storefront resolves the order from the key; the browser never sees its id) with the order's own billing address and checkout field values. Answers like the checkout submit (`CheckoutResult`, `payment.next_action` included). A lost answer is never resent: the answer is `checkout_unavailable` and the shopper checks the order before trying again (one payment per order runs at a time, and a Project W provider reuses the order's payment, so a retry cannot charge twice).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, payment_method]
+              properties:
+                key: { type: string, maxLength: 64 }
+                email: { type: string, maxLength: 254 }
+                payment_method: { type: string, maxLength: 100 }
+                payment_data: { type: array, maxItems: 20, items: { type: object, required: [key, value], properties: { key: { type: string }, value: { type: string } } } }
+      responses:
+        '200': { description: The order and its payment, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/CheckoutResult' } } } } } }
+        '402': { $ref: '#/components/responses/CheckoutError' }
+        '403': { $ref: '#/components/responses/CheckoutError' }
+        '404': { $ref: '#/components/responses/CheckoutError' }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '422': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/orders/pay/status:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: getOrderPayStatusByKey
+      description: Whether the order still needs payment, under the same access rules as `payOrderByKey`; the pay page polls it after `checkout_in_progress`, `order_not_payable` or a lost answer. Same-origin JSON; the key and the email travel in the body, never in the URL that edge and origin access logs keep. `paid` comes with `order.received_url`. Reads nothing else and changes nothing. Private, no-store.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [key], properties: { key: { type: string, minLength: 1, maxLength: 64 }, email: { type: string, maxLength: 254 } } }
+      responses:
+        '200': { description: Pay state, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: object, required: [state], properties: { state: { type: string, enum: [pay, paid, awaiting_payment, verify_email, login_required] }, order: { type: object, properties: { received_url: { type: string } } } } } } } } } }
+        '404': { $ref: '#/components/responses/CheckoutError' }
+        '422': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/orders/pay/complete:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: completeOrderPaymentByKey
+      description: After `payOrder` answered `payment.next_action` and the shopper completed it, observe the original order without a financial write, by its key. Answers like `checkout/payment`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [key], properties: { key: { type: string, maxLength: 64 }, email: { type: string, maxLength: 254 } } }
+      responses:
+        '403': { $ref: '#/components/responses/CheckoutError' }
+        '200': { description: Order after settlement, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/CheckoutResult' } } } } } }
+        '402': { $ref: '#/components/responses/CheckoutError' }
+        '404': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/orders/{id}/pay:
+    parameters:
+      - { name: id, in: path, required: true, description: "Written canonically (`^[1-9][0-9]*$`): any other spelling, such as `+5` or `05`, answers 404 on every order route.", schema: { type: integer, minimum: 1 } }
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: payOrder
+      deprecated: true
+      parameters:
+        - { $ref: "#/components/parameters/TurnstileToken" }
+      description: |
+        Pay an existing order from its pay page (customer-account-pages.md "Pay page"). Same-origin JSON. The Bridge first applies Woo's order-pay access rules (the order key; a customer's order only with that customer's session cookie; an older guest order only with the billing email the shopper typed, `email`); then Woo's Store API `checkout/{id}` takes the payment with the order's own billing address and checkout field values. Answers like the checkout submit (`CheckoutResult`, `payment.next_action` included). A lost answer is never resent: the answer is `checkout_unavailable` and the shopper checks the order before trying again (one payment per order runs at a time, and a Project W provider reuses the order's payment, so a retry cannot charge twice).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, payment_method]
+              properties:
+                key: { type: string, maxLength: 64 }
+                email: { type: string, maxLength: 254 }
+                payment_method: { type: string, maxLength: 100 }
+                payment_data: { type: array, maxItems: 20, items: { type: object, required: [key, value], properties: { key: { type: string }, value: { type: string } } } }
+      responses:
+        '200': { description: The order and its payment, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/CheckoutResult' } } } } } }
+        '402': { $ref: '#/components/responses/CheckoutError' }
+        '403': { $ref: '#/components/responses/CheckoutError' }
+        '404': { $ref: '#/components/responses/CheckoutError' }
+        '409': { $ref: '#/components/responses/CheckoutError' }
+        '422': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/orders/{id}/pay/complete:
+    parameters:
+      - { name: id, in: path, required: true, description: "Written canonically (`^[1-9][0-9]*$`): any other spelling, such as `+5` or `05`, answers 404 on every order route.", schema: { type: integer, minimum: 1 } }
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: completeOrderPayment
+      deprecated: true
+      description: After `payOrder` answered `payment.next_action` and the shopper completed it, observe the original order without a financial write, by order and key. Answers like `checkout/payment`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [key], properties: { key: { type: string, maxLength: 64 }, email: { type: string, maxLength: 254 } } }
+      responses:
+        '403': { $ref: '#/components/responses/CheckoutError' }
+        '200': { description: Order after settlement, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/CheckoutResult' } } } } } }
+        '402': { $ref: '#/components/responses/CheckoutError' }
+        '404': { $ref: '#/components/responses/CheckoutError' }
+        '503': { $ref: '#/components/responses/CheckoutError' }
+  /api/storefront/v1/products/query:
+    post:
+      operationId: queryProducts
+      description: Same-origin public catalog. Store resolved only from verified host, never request body. Does not mutate data. No cookies or Woo credentials required. The encoded JSON request body is limited to 128 KiB; this accommodates 100 maximum-length UTF-8 filter values while bounding oversized encodings.
+      parameters:
+        - name: market
+          in: query
+          required: false
+          description: Market id (a public choice, e.g. from `localization.market.id`). Absent means the primary market. Prices, links and text come back in that market.
+          schema: { type: string, pattern: '^[a-z][a-z0-9-]{0,31}$' }
+        - name: locale
+          in: query
+          required: false
+          description: One of the market's languages (`localization.language.locale`). Absent means the market's default language.
+          schema: { type: string, pattern: '^[A-Za-z_]{2,20}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductQuery' }
+      responses:
+        '200':
+          description: Matching public products and facets
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ProductQueryResult' }
+        '400': { description: 'Invalid or unavailable filter, unknown market, or a language the market does not offer' }
+        '404': { description: Unknown store }
+        '409': { description: Cursor expired or its bound catalog context changed }
+        '413': { description: Encoded JSON request body exceeds 128 KiB }
+        '422': { description: Request schema validation failed }
+        '503': { description: Woo unavailable or index rebuilding }
+  /api/storefront/v1/metaobjects/query:
+    post:
+      operationId: queryPublicMetaobjects
+      parameters:
+        - {in: query, name: market, schema: {type: string, pattern: '^[a-z][a-z0-9-]{0,31}$'}}
+        - {in: query, name: locale, schema: {type: string, pattern: '^[A-Za-z_]{2,20}$'}}
+      summary: Query visible metaobjects with bounded field projection
+      description: Read-only and no-store. Type, base name/handle prefix, stable sort, signed cursor and finite selections. Commerce v2 supports public single-line text directly or through one single-value metaobject or mixed reference; a public mixed reference requires an on_type branch on its target selection. Hidden targets and unselected fields are omitted. Its cursors expire after one hour and are bound to the store, normalized query and public projection revisions, including target types when references are selected. Restart from the first page when a cursor expires or the projection changes. Unsupported field predicates are rejected. Private and unknown types are indistinguishable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublicMetaobjectQuery'}
+      responses:
+        '200':
+          description: Selected public roots and referenced graph
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/PublicMetaobjectQueryResult'}
+        '404': {description: Type or store not found}
+        '409': {description: Cursor invalid or expired}
+        '422': {description: Invalid query or query budget exceeded}
+        '503': {description: Source unavailable}
+components:
+  parameters:
+    TurnstileToken:
+      name: X-Merqa-Turnstile-Token
+      in: header
+      required: true
+      description: Fresh single-use Turnstile token for action checkout and the public Host. Required when Edge ingress is enabled (always in production); local direct development may omit it. Failure precedes Woo effects. Status/payment completion calls do not require it.
+      schema: { type: string, minLength: 1, maxLength: 2048 }
+    Market: { name: market, in: query, required: false, schema: { type: string, pattern: '^[a-z][a-z0-9-]{0,31}$' } }
+    CheckoutCapabilities:
+      name: X-Merqa-Checkout-Capabilities
+      in: header
+      required: false
+      description: 'What the client renders beyond plain rates, comma-separated. `pickup_points`: a pickup point picker. A client that does not send it never sees a pickup rate and cannot select one (pickup-points.md "Clients"). A client that renders a picker sends it on every cart and checkout call, so a coupon, quantity or address change keeps a chosen pickup rate.'
+      schema: { type: string, maxLength: 200 }
+    Locale: { name: locale, in: query, required: false, schema: { type: string, pattern: '^[A-Za-z_]{2,20}$' } }
+    StorefrontProof:
+      name: X-Merqa-PoW-Proof
+      in: header
+      required: false
+      description: Single-use proof in token:counter format on proof-enabled storefronts. Account and form writes require this header. Payment placement requires it when the store asks for a security challenge. Payment status and completion omit it.
+      schema: { type: string, minLength: 3, maxLength: 1035 }
+    AccountTurnstileToken:
+      name: X-Merqa-Turnstile-Token
+      in: header
+      required: false
+      description: Fresh single-use Turnstile token for action account and the public Host (window.MerqaTurnstile() on /account pages). Required when Edge ingress is enabled; local direct development and the OSS edition omit it. Failure precedes Woo effects.
+      schema: { type: string, minLength: 1, maxLength: 2048 }
+  responses:
+    Account:
+      description: The account state after the call
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/Account' } } } } }
+    AccountError:
+      description: |
+        `{error: {code, message, details}}`; `message` is for the shopper. Every account endpoint may answer:
+
+        | code | status | meaning |
+        |---|---|---|
+        | `sign_in_required` | 401 | No customer session, or it has ended; the customer and cart cookies are cleared |
+        | `challenge_required` / `challenge_unavailable` | 403 / 503 | Edge ingress: get a fresh token and retry (edge.md) |
+        | `rate_limited` | 429 | Edge or Bridge limiter |
+        | `account_unavailable` | 503 | Woo or the Bridge is unreachable; nothing is known to have changed except where the endpoint says |
+
+        Cross-origin writes are 403, non-JSON writes 415, schema violations 422.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  details:
+                    type: array
+                    items: { type: object, required: [message], properties: { field: { type: string }, message: { type: string } } }
+    Wishlist:
+      description: Current account wishlist, or the empty guest response
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/Wishlist' } } } } }
+    Checkout:
+      description: Checkout after the change
+      content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/Checkout' } } } } }
+    CheckoutError:
+      description: |
+        `{error: {code, message, details}}`. `message` is for the shopper, in the request's `locale` (storefront-shopping.md "Refusals and their language"). Codes:
+
+        Edge ingress additionally returns `challenge_required` (403: missing, rejected, expired or wrong hostname/action token), `challenge_unavailable` (503: Siteverify failure), and `rate_limited` (429). These failures happen before Woo effects; acquire a fresh token for an explicit retry. See edge.md. On `POST checkout`, `orders/pay` and `orders/{id}/pay` a token is optional and verified (action `payment`) only when sent: the page sends one after `payment_challenge_required`.
+
+        | code | status | meaning |
+        |---|---|---|
+        | `checkout_in_progress` | 409 | A submit for this cart is running; poll `checkout/status` |
+        | `acknowledgement_required` | 422 | Review the current checkout acknowledgements and submit their checked proofs |
+        | `total_changed` | 409 | Woo's total is above `expected_total`; reload the checkout and confirm again |
+        | `out_of_stock` | 409 | An item sold out or has less stock than the cart wants |
+        | `cart_changed` | 409 | A coupon or item stopped applying; reload the checkout |
+        | `cart_expired` | 409 | The cart session expired, or the customer's session ended; the cookie (and then the customer cookie) is cleared |
+        | `preview_read_only` | 403 | A theme editor preview host (`<token>.<preview domain>`): `POST checkout`, `checkout/payment`, `orders/pay` and its completion never place or pay an order there (checkout-takeover.md); reads and cart changes work |
+        | `invalid_fields` | 422 | Input Woo refused; `details[].field` is `billing_address.<key>`, `shipping_address.<key>`, `additional_fields.<id>` or `payment_method`, or the whole `billing_address`/`shipping_address` when Woo does not name the key |
+        | `payment_failed` | 402 | The payment was declined; the order stays and the next submit retries it |
+        | `payment_code_declined` | 402 | Stripe refused the shopper's one-time code (BLIK: wrong, expired, declined in the banking app or timed out); the page asks for a new code. Also from `checkout/payment` and order completion |
+        | `payment_settings_changed` | 409 | The store switched the payment provider's mode (e.g. test to live) after this checkout loaded; nothing was charged. Reload the whole checkout page so the payment component loads the new configuration |
+        | `cart_empty` | 400 | Nothing to check out |
+        | `rate_limited` | 429 | Too many submits from this shopper (Woo's limiter, which the Bridge turns on for platform submits: 10 a minute per shopper address); nothing was placed, wait and submit again |
+        | `payment_rate_limited` | 429 | Payment protection (Stripe): this shopper's address had too many declined cards, or the store is under attack and this page cannot show a check. Nothing was charged or changed. `Retry-After` and `details[0]` (`field: payment`, `details.retry_after`) give the wait in seconds (1–3600); keep the form and let the shopper pay again after it, never automatically. Also on `orders/pay` and `orders/{id}/pay` |
+        | `payment_challenge_required` | 403 | Payment protection: the store is under attack. Run the invisible check (`window.MerqaTurnstile()`, action `payment`) and send the same submit once more with `X-Merqa-Turnstile-Token`; nothing was charged. Also on both pay URLs |
+        | `payment_admission_unavailable` | 503 | Payment protection could not record this new payment, so it was not started (no charge, unlike `checkout_unavailable`); `Retry-After` as above. Payments already started still complete and can be checked |
+        | `no_payment` | 404 | `checkout/payment` found no payment waiting for this cart |
+        | `invalid_shipping_rate` | 400 | The package or rate is not on offer |
+        | `checkout_capacity_busy` | 503 | The platform did not send this request to Woo. Retry after the Retry-After interval; this refusal does not start a payment or reconciliation. |
+        | `stock_unassigned` | 409 | Stock exists but has no shipping location. The merchant must assign it before this cart can ship. |
+        | `checkout_unavailable` | 503 | Woo or Bridge is unreachable, or a lost answer left no live order; submitting again is safe (Bridge replays or refuses duplicates) |
+        | `checkout_unconfirmed` | 503 | The answer was lost and Bridge could not say what happened: the order may exist and may be paid. Poll `checkout/status`; do not offer a new submit |
+        | `order_not_payable` | 409 | Pay page: the order no longer needs payment (paid meanwhile); poll `orders/pay/status` |
+        | `order_access` | 403 | Pay page: this visit may not pay the order (sign in, or confirm the billing email first) |
+        | `pickup_order_unpayable` | 409 | Pay page: the order's pickup point no longer passes the store's tax rule (pickup-points.md "Tax"); nothing was charged. Show the message; the store, told by an order note, changes the delivery |
+        | `no_order` | 404 | Pay page: no such order, or a wrong key |
+
+        Requests that do not match the schema are refused before Woo is called with 422 `unprocessable_entity`, `details[].field` like `body.expected_total`.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  details:
+                    type: array
+                    items: { type: object, required: [message], properties: { field: { type: string }, message: { type: string } } }
+  schemas:
+    Account:
+      type: object
+      required: [signed_in, customer, creates_accounts]
+      properties:
+        signed_in: { type: boolean }
+        creates_accounts: { type: boolean, description: "A first sign-in with a new address creates the account (Woo store-wide setting). False when the Bridge does not say." }
+        customer:
+          nullable: true
+          type: object
+          required: [id, email, first_name, last_name, display_name]
+          properties:
+            id: { type: integer, format: int64 }
+            email: { type: string }
+            first_name: { type: string }
+            last_name: { type: string }
+            display_name: { type: string }
+    AccountOrders:
+      type: object
+      required: [orders, page, pages, total]
+      properties:
+        page: { type: integer }
+        pages: { type: integer }
+        total: { type: integer }
+        orders:
+          type: array
+          items:
+            type: object
+            required: [id, number, created_at, status, status_name, total, currency, currency_decimals, total_formatted, item_count, needs_payment, pay_url, items, shipment_state]
+            properties:
+              id: { type: string }
+              number: { type: string }
+              created_at: { type: string, format: date-time }
+              status: { type: string, description: "The status key the page shows: pending, processing, on-hold, completed, cancelled, failed or refunded. The order's own state never moves on a refund, so a wholly refunded order reads refunded here unless it was cancelled or failed. A stable key: the theme translates it and does not print status_name." }
+              status_name: { type: string, description: "English name of status, for a page that has no translation of the key. Not localized." }
+              payment_state: { type: string, enum: [paid, partially_refunded, refunded, failed, none], description: "Where the order's money stands, as a key: refunded (wholly), partially_refunded, paid, failed or none. A page that does not know a value leaves the order to its status." }
+              total: { type: integer, format: int64, description: Minor units of currency }
+              currency: { type: string }
+              currency_decimals: { type: integer }
+              total_formatted: { type: string }
+              item_count: { type: integer }
+              needs_payment: { type: boolean }
+              pay_url: { type: string, description: "The pay page on this store while the order needs payment, else empty" }
+              items:
+                type: array
+                maxItems: 4
+                description: The first line items, for thumbnails
+                items: { type: object, required: [name, quantity, image], properties: { name: { type: string }, quantity: { type: integer }, image: { type: string } } }
+              shipment_state: { type: string, enum: [none, partial, shipped], description: "Shipped units (Woo fulfillments) against what is left to ship" }
+    AccountOrder:
+      type: object
+      description: The order-received order (bridge-api ReceivedOrder; amounts in minor units) plus the customer's view.
+      required: [id, number, status, status_name, created_at, currency, currency_decimals, totals, line_items, shipments, returns, refunds, replacement_for, billing_address, shipping_address, updates, service_requests, pay_url]
+      additionalProperties: true
+      properties:
+        withdrawal_url: { type: string, description: Enabled market order shortcut }
+        discount_display: {$ref: '#/components/schemas/DiscountDisplay'}
+        id: { type: string }
+        number: { type: string }
+        status: { type: string, description: "The status key the page shows: pending, processing, on-hold, completed, cancelled, failed or refunded. The order's own state never moves on a refund, so a wholly refunded order reads refunded here unless it was cancelled or failed. A stable key: the theme translates it and does not print status_name." }
+        status_name: { type: string, description: "English name of status, for a page that has no translation of the key. Not localized." }
+        created_at: { type: string }
+        currency: { type: string }
+        currency_decimals: { type: integer }
+        currency_symbol: { type: string }
+        payment_state: { type: string, enum: [paid, partially_refunded, processing, awaiting_action, failed, disputed, refunded, none], description: "Where the order's money stands (bridge-api received order); absent from older Bridge plugins. The page reads a delayed payment's stage from it." }
+        pickup_point: { type: object, description: "Where a pickup order is collected (bridge-api received order pickup_point): carrier_name, name, type, street, house_number, postcode, city, country. Absent for any other order and from older Bridge plugins. The page shows it as the pickup point with the shopper as the person collecting, never as the shopper's own address." }
+        totals: { type: object, additionalProperties: { type: integer, format: int64 } }
+        line_items:
+          type: array
+          description: The order-received lines plus the Woo item id, the units refunded or returned (received) and the review the line can take; shipments, returns and refunds point at lines by id.
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              id: { type: integer, format: int64 }
+              refunded_quantity: { type: integer }
+              returned_quantity: { type: integer }
+              review:
+                type: string
+                enum: [write, edit, none]
+                description: "customer-account-pages.md \"Product review entry\": write or edit links /reviews/?order=<number>&product=<product_id>; none on every line when the store has no app that takes reviews."
+        shipments:
+          type: array
+          description: Woo fulfillments. shipped ones carry the carrier, tracking and date; preparing ones are planned parcels.
+          items:
+            type: object
+            required: [id, status, carrier, tracking_number, tracking_url, shipped_at, items]
+            properties:
+              id: { type: string }
+              status: { type: string, enum: [shipped, preparing] }
+              carrier: { type: string }
+              tracking_number: { type: string }
+              tracking_url: { type: string, description: "An http(s) address, else empty" }
+              shipped_at: { type: string, description: "date-time, empty while preparing" }
+              items: { $ref: '#/components/schemas/AccountLineQuantities' }
+        returns:
+          type: array
+          description: Returns the merchant authorized; the reason and stock handling stay internal.
+          items:
+            type: object
+            required: [id, status, created_at, items, replacement]
+            properties:
+              id: { type: string }
+              status: { type: string, enum: [open, partially_received, received, closed, cancelled] }
+              created_at: { type: string }
+              items: { type: array, items: { type: object, required: [line_id, quantity, received], properties: { line_id: { type: integer, format: int64 }, quantity: { type: integer }, received: { type: integer } } } }
+              replacement: { description: "The exchange's replacement order, when it is this customer's", oneOf: [{ $ref: '#/components/schemas/AccountOrderLink' }, { type: 'null' }] }
+        refunds:
+          type: array
+          description: Woo refunds, oldest first.
+          items:
+            type: object
+            required: [id, amount, reason, created_at, items]
+            properties:
+              id: { type: string }
+              amount: { type: integer, format: int64, description: Minor units of currency }
+              reason: { type: string, description: "Woo's refund reason, as Woo's own account pages show it" }
+              created_at: { type: string }
+              items: { $ref: '#/components/schemas/AccountLineQuantities' }
+        replacement_for: { description: "The order this one replaces in an exchange, when it is this customer's", oneOf: [{ $ref: '#/components/schemas/AccountOrderLink' }, { type: 'null' }] }
+        billing_address: { type: object, additionalProperties: { type: string } }
+        shipping_address: { type: object, additionalProperties: { type: string } }
+        updates:
+          type: array
+          items:
+            type: object
+            required: [date, text]
+            properties:
+              date: { type: string }
+              text: { type: string, description: "As written: English for Merqa's own events, the merchant's words for a note." }
+              kind: { type: string, enum: [order_placed, cancelled, shipment_created, shipment_updated], description: "Set for Merqa's own events, which a page writes in the shopper's language." }
+              params: { type: object, additionalProperties: { type: string }, description: "cancelled: reason; shipment events: count, carrier, tracking." }
+        service_requests:
+          type: object
+          required: [can_return, can_cancel, requests]
+          properties:
+            can_return: { type: boolean }
+            can_cancel: { type: boolean }
+            requests:
+              type: array
+              items:
+                type: object
+                required: [id, kind, reason, created_at, status, response]
+                properties:
+                  id: {type: string, format: uuid}
+                  kind: {type: string, enum: [return, cancel]}
+                  reason: {type: string}
+                  created_at: {type: string, format: date-time}
+                  status: {type: string, enum: [requested, approved, declined, completed]}
+                  response: {type: string}
+        pay_url: { type: string }
+    AccountLineQuantities:
+      type: array
+      items: { type: object, required: [line_id, quantity], properties: { line_id: { type: integer, format: int64 }, quantity: { type: integer } } }
+    AccountOrderLink:
+      type: object
+      required: [id, number]
+      properties:
+        id: { type: string }
+        number: { type: string }
+        status: { type: string, description: Set for a replacement order }
+        status_name: { type: string, description: Set for a replacement order }
+    AccountAddress:
+      type: object
+      description: "Woo's field names; email is billing only."
+      properties:
+        first_name: { type: string, maxLength: 200 }
+        last_name: { type: string, maxLength: 200 }
+        company: { type: string, maxLength: 200 }
+        address_1: { type: string, maxLength: 300 }
+        address_2: { type: string, maxLength: 300 }
+        city: { type: string, maxLength: 200 }
+        state: { type: string, maxLength: 100, description: A state code when the country has states, else free text }
+        postcode: { type: string, maxLength: 40 }
+        country: { type: string, maxLength: 10 }
+        phone: { type: string, maxLength: 60 }
+        email: { type: string, maxLength: 254 }
+    AccountAddresses:
+      type: object
+      required: [billing, shipping, countries]
+      properties:
+        billing: { $ref: '#/components/schemas/AccountAddress' }
+        shipping: { $ref: '#/components/schemas/AccountAddress' }
+        countries:
+          type: object
+          required: [billing, shipping]
+          properties:
+            billing: { type: array, items: { $ref: '#/components/schemas/AccountCountry' } }
+            shipping: { type: array, items: { $ref: '#/components/schemas/AccountCountry' } }
+    AccountCountry:
+      type: object
+      required: [code, name, states]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        states: { type: array, items: { type: object, required: [code, name], properties: { code: { type: string }, name: { type: string } } } }
+        state_label: { type: string, description: "Woo's label for the state field in this country (State, Province, County…); empty from an older Bridge" }
+        postcode_label: { type: string, description: "Woo's label for the postcode field in this country (ZIP Code, Postcode…); empty from an older Bridge" }
+    PublicMetaobjectQuery:
+      type: object
+      additionalProperties: false
+      required: [type, select]
+      properties:
+        type: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$'}
+        first: {type: integer, minimum: 1, maximum: 50, default: 24}
+        after: {type: string, minLength: 1, maxLength: 4096}
+        query: {type: string, maxLength: 100}
+        sort: {type: string, enum: [id, handle, name], default: id}
+        reverse: {type: boolean}
+        include_total: {type: boolean}
+        select:
+          type: array
+          maxItems: 20
+          items:
+            type: array
+            minItems: 1
+            maxItems: 6
+            items:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$'}
+                namespace: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$'}
+                on_type: {type: string, pattern: '^[a-z][a-z0-9_]{0,63}$'}
+                first: {type: integer, minimum: 1, maximum: 50}
+                after: {type: string, maxLength: 2048}
+    PublicMetaobjectQueryResult:
+      type: object
+      required: [nodes, page_info, graph]
+      properties:
+        nodes: {type: array, items: {type: object}}
+        page_info:
+          type: object
+          required: [has_next_page, end_cursor]
+          properties:
+            has_next_page: {type: boolean}
+            end_cursor: {type: [string, 'null']}
+        total: {type: integer, minimum: 0, maximum: 100000}
+        graph: {type: object, description: Finite public DataGraph; no private/draft grants or unselected values.}
+    ReviewMedia:
+      type: object
+      properties:
+        id: &id002
+          type: integer
+          minimum: 1
+        mime_type:
+          type: string
+          enum:
+          - image/jpeg
+          - image/png
+          - image/webp
+          - video/mp4
+          - video/webm
+        name: &id001
+          type: string
+        size: &id003
+          type: integer
+          minimum: 0
+        url: *id001
+      required:
+      - id
+      - mime_type
+      - name
+      - size
+      - url
+    ReviewReply:
+      type: object
+      properties:
+        id: *id002
+        reviewer: *id001
+        text: *id001
+      required:
+      - id
+      - reviewer
+      - text
+    Review:
+      type: object
+      properties:
+        id: *id002
+        product_id: *id002
+        product_name: *id001
+        reviewer: *id001
+        text: *id001
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        verified: &id004
+          type: boolean
+        created_at: *id001
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewMedia'
+        replies:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewReply'
+        status: *id001
+        version: *id001
+      required:
+      - id
+      - product_id
+      - reviewer
+      - text
+      - rating
+      - verified
+      - media
+      - replies
+    ReviewList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
+        total: *id003
+        page: *id003
+        pages: *id003
+        average:
+          type: number
+        rating_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        reviews_allowed: *id004
+      required:
+      - items
+      - total
+      - page
+      - pages
+    ReviewFilter:
+      type: object
+      properties:
+        product_id: *id003
+        page:
+          type: integer
+          minimum: 1
+          default: 1
+        rating:
+          type: integer
+          minimum: 0
+          maximum: 5
+        media_only: *id004
+        status:
+          type: string
+          enum:
+          - all
+          - approve
+          - hold
+          - spam
+          - trash
+    ReviewItem:
+      type: object
+      properties:
+        product_id: *id002
+        name: *id001
+        image: *id001
+        reviews_allowed: *id004
+        published: *id004
+        quantity: *id003
+        review:
+          anyOf:
+          - $ref: '#/components/schemas/Review'
+          - type: 'null'
+    ReviewOrder:
+      type: object
+      properties:
+        order_number:
+          type: string
+          description: The order number the shopper was shown (order-numbers.md); never Woo's internal order id.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewItem'
+      required:
+      - order_number
+      - items
+    ReviewContext:
+      type: object
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewOrder'
+      required:
+      - orders
+    ReviewInput:
+      type: object
+      additionalProperties: false
+      properties:
+        order_number:
+          type: string
+          maxLength: 64
+          description: Signed in, one of the customer's own orders by its number; with a token it must be the token's order. A body with order_id is refused (422).
+        product_id: *id003
+        token:
+          type: string
+          maxLength: 2048
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        text:
+          type: string
+          maxLength: 5000
+        idempotency_key:
+          type: string
+          minLength: 16
+          maxLength: 100
+        expected_version:
+          type: string
+          maxLength: 64
+        media_ids:
+          type: array
+          maxItems: 6
+          items: *id002
+        id: *id002
+        name:
+          type: string
+          maxLength: 200
+        mime_type: *id001
+        bytes:
+          type: string
+          contentEncoding: base64
+          maxLength: 27962028
+    ReviewPrivateMedia:
+      type: object
+      properties:
+        mime_type: *id001
+        bytes:
+          type: string
+          contentEncoding: base64
+      required:
+      - mime_type
+      - bytes
+    ReviewLinkRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        order_number:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: As the shopper typed it; spaces and one leading '#' are ignored and the store's prefix and suffix may be left out (order-numbers.md "Finding an order by its number").
+        email:
+          type: string
+          format: email
+          maxLength: 254
+      required:
+      - order_number
+      - email
+    ReviewLinkResponse:
+      type: object
+      properties:
+        message: *id001
+      required:
+      - message
+    Wishlist:
+      type: object
+      required: [signed_in, product_ids, full]
+      properties:
+        signed_in: { type: boolean }
+        product_ids: { type: array, maxItems: 50, uniqueItems: true, items: { type: integer, format: int64, minimum: 1 } }
+        full: { type: boolean, description: The list holds 50 products }
+    CartResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Cart' }
+    Cart:
+      type: object
+      required: [items, discounts, currency, currency_decimals, subtotal, discount_total, shipping_total, tax_total, total, needs_shipping, problems]
+      description: Amounts are integer minor units from Woo, never browser estimates. Merchandise, shipping and discount amounts follow the cart tax display setting. With tax_included, tax_total is informational and is already in total. Woo owns the final payable amount.
+      properties:
+        discount_display: {$ref: '#/components/schemas/DiscountDisplay'}
+        currency: { type: string }
+        currency_decimals: { type: integer }
+        subtotal: { type: integer, format: int64 }
+        tax_included: { type: boolean, default: false, description: Woo cart display includes tax in merchandise and shipping amounts. }
+        discount_total: { type: integer, format: int64 }
+        shipping_total: { type: integer, format: int64 }
+        tax_total: { type: integer, format: int64 }
+        total: { type: integer, format: int64 }
+        needs_shipping: { type: boolean }
+        note: { type: string, description: 'Order note written in the cart (empty when none).' }
+        problems:
+          type: array
+          description: What Woo says is wrong with the cart now (e.g. an item out of stock), as on the checkout; checkout fails until they are fixed. Plain text.
+          items: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, params: { type: object, properties: { amount_minor: { type: integer, format: int64 }, currency: { type: string }, currency_decimals: { type: integer } } } } }
+        items:
+          type: array
+          items:
+            type: object
+            required: [key, id, title, quantity, subtotal, total]
+            properties:
+              key: { type: string }
+              id: { type: integer }
+              title: { type: string }
+              quantity: { type: integer }
+              characteristics: {type: string, description: Merchant short description exposed by Woo in the shopper language.}
+              subscription:
+                type: object
+                required: [billing_period, billing_interval, subscription_length]
+                properties:
+                  billing_period: {type: string, enum: [day, week, month, year]}
+                  billing_interval: {type: integer, minimum: 1}
+                  subscription_length: {type: integer, minimum: 0, description: Number of periods or zero for ongoing.}
+                  trial_period: {type: string}
+                  trial_length: {type: integer}
+              customization: {type: array, items: {type: object, required: [key, label, value], properties: {key: {type: string}, label: {type: string}, value: {type: string}}}}
+              properties: {type: array, description: Line item properties in name order, items: {type: object, required: [name, value], properties: {name: {type: string}, value: {type: string}}}}
+              feed_ids: { type: object, properties: { google: { type: string }, meta: { type: string } }, additionalProperties: false, description: Only destination catalog IDs differing from the Woo item ID. }
+              is_gift: { type: boolean, description: Server-managed gift; quantity is not editable. }
+              gift_title: { type: string, description: Name of the gifting activity. }
+              gift_value:
+                type: integer
+                format: int64
+                minimum: 0
+                description: "Gift quantity times the product’s current selling price in this market and currency, in minor units on the same tax basis as subtotal. Available in prior_required markets because it describes the gift’s normal value. Omitted for paid items or while unknown."
+              image: { type: string }
+              url: { type: string, description: 'Product page path on the storefront (with ?variant= for a variation).' }
+              options: { type: array, description: "A variation's attributes.", items: { type: object, required: [name, value], properties: { name: { type: string }, value: { type: string } } } }
+              subtotal: { type: integer, format: int64 }
+              unit_price: {type: object, required: [amount, reference, varies], properties: {amount: {type: integer, minimum: 0}, reference: {type: string}, varies: {type: boolean}}}
+              tax_shipping_notice: {type: object, required: [tax, shipping], properties: {tax: {type: string, enum: [included, excluded, final]}, shipping: {type: string, enum: [calculated, none]}, shipping_url: {type: string}, shipping_text: {type: string, maxLength: 160}}}
+              delivery_time: {type: object, required: [varies], properties: {text: {type: string}, varies: {type: boolean}}}
+              lowest_prior_price: { type: integer, minimum: 0, description: Per-unit prior selling price in the active market currency }
+              prior_required: { type: boolean, description: This market requires verified references for advertised reductions }
+              compare_at_subtotal:
+                type: integer
+                format: int64
+                description: "Line comparison on the same tax basis as subtotal. In a market requiring a prior price, uses the verified reference only when it exceeds the selling price. Other markets use Woo’s regular-price comparison. Gifts omit this amount."
+              total: { type: integer, format: int64 }
+              max_quantity:
+                type: integer
+                minimum: 1
+                description: "The most this line can hold: Woo's quantity_limits.maximum for the cart item (stock left, \"sold individually\", a per-order cap). Themes stop the quantity stepper here instead of offering a step Woo would refuse; Woo still enforces it. Absent when Woo gave no limit."
+        discounts:
+          type: array
+          items:
+            type: object
+            required: [code, method, title, amount]
+            properties:
+              code: { type: string, description: Empty for automatic offers; internal codes are not a shopper input }
+              method: { type: string, enum: [code, automatic] }
+              title: { type: string }
+              amount: { type: integer, format: int64, minimum: 0, description: "What the offer takes off the merchandise, on the basis of subtotal and the items: with tax when tax_included is true, whichever basis prices are entered in. A line's discount is split between its offers by the largest remainder method, so all amounts add up to discount_total, and subtotal less every amount plus shipping_total (plus tax_total when tax_included is false) is total. 0 for an offer that only discounts delivery." }
+              shipping_amount: { type: integer, format: int64, minimum: 0, description: "What the offer takes off delivery, on the same basis as shipping_total. shipping_total and the rates already have it taken off: a summary names it beside the offer or the delivery row and never subtracts it. Absent when 0." }
+              gift_value: { type: integer, format: int64, minimum: 0, description: "Sum of this offer’s gift line values when known. Informational only. Gift lines already cost zero, so amount, discount_total and the payable total exclude this saving." }
+    Address:
+      type: object
+      description: 'Woo address keys (`first_name`, `last_name`, `company`, `address_1`, `address_2`, `city`, `state`, `postcode`, `country`, `phone`, and `email` on billing) plus additional address fields keyed by their id (`namespace/name`). Woo validates per country.'
+      additionalProperties: { oneOf: [{ type: string, maxLength: 500 }, { type: boolean }] }
+      maxProperties: 40
+    Checkout:
+      type: object
+      required: [cart, billing_address, shipping_address, needs_shipping, needs_payment, shipping_packages, payment_methods, problems]
+      properties:
+        acknowledgements:
+          type: array
+          maxItems: 10
+          items: {$ref: '#/components/schemas/CheckoutAcknowledgement'}
+        show_final_summary: {type: boolean, description: Render a prominent expanded final review immediately before placement.}
+        fees: {type: array, items: {type: object, required: [name, total, tax], properties: {name: {type: string}, total: {type: integer, description: Includes tax when cart.tax_included is true.}, tax: {type: integer}}}}
+        policy_links: {type: array, maxItems: 4, items: {$ref: '#/components/schemas/CheckoutPolicyLink'}}
+        policy_introduction: {type: string, maxLength: 500}
+        order_button_label: { type: string, description: Sole label on the paid placement button in the resolved market and language. }
+        mollie_methods:
+          type: array
+          description: Mollie methods this cart can pay with, as Mollie answered for its amount, currency and billing country (payments-mollie.md "Checkout data"); absent when Mollie offers none.
+          items:
+            type: object
+            required: [id, title, delayed, minimum, maximum, currency]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              delayed: { type: boolean }
+              minimum: { type: string }
+              maximum: { type: [string, 'null'] }
+              currency: { type: string, pattern: '^[A-Z]{3}$' }
+        cart: { $ref: '#/components/schemas/Cart' }
+        billing_address: { $ref: '#/components/schemas/Address' }
+        shipping_address: { $ref: '#/components/schemas/Address' }
+        needs_shipping: { type: boolean }
+        needs_payment: { type: boolean }
+        shipping_packages:
+          type: array
+          items:
+            type: object
+            required: [package_id, name, items, rates]
+            properties:
+              package_id: { type: string, description: 'Woo package key, usually "0"' }
+              name: { type: string }
+              items: { type: array, items: { type: object, required: [key, name, quantity], properties: { key: { type: string }, name: { type: string }, quantity: { type: integer } } } }
+              rates:
+                type: array
+                items:
+                  type: object
+                  required: [rate_id, name, description, delivery_time, transit_time, shipments, price, taxes, selected]
+                  properties:
+                    rate_id: { type: string }
+                    name: { type: string }
+                    description: { type: string, description: 'Delivery details of a Merqa rate, or the plugin''s description' }
+                    delivery_time: { type: string, description: 'Woo''s delivery time text (English for Merqa rates; use transit_time to localize)' }
+                    transit_time: { $ref: '#/components/schemas/TransitTime' }
+                    shipments:
+                      type: array
+                      description: 'A Merqa rate''s shipments (shipping.md "Presentation"): one per location the order ships from. A flat or order amount rate charges one shipment and marks the others included; a weight rate prices each. Empty for plugin rates.'
+                      items:
+                        type: object
+                        required: [items, price, included, transit_time]
+                        properties:
+                          items: { type: array, items: { type: object, required: [key, quantity], properties: { key: { type: string, description: Cart item key }, quantity: { type: integer } } } }
+                          price: { type: integer, format: int64, description: 'Minor units, before tax; 0 when included' }
+                          included: { type: boolean, description: Covered by the price charged on another shipment }
+                          transit_time: { $ref: '#/components/schemas/TransitTime' }
+                    price: { type: integer, format: int64, description: 'Minor units, including taxes when cart.tax_included is true' }
+                    taxes: { type: integer, format: int64 }
+                    selected: { type: boolean }
+                    pickup:
+                      type: object
+                      description: 'A pickup option''s rate, for a client that sent the pickup_points capability: the carriers that can take this cart to a point, the chosen point (null until one is chosen), and the parcels the order reaches the point in.'
+                      required: [carriers, point, parcels]
+                      properties:
+                        carriers: { type: array, items: { type: object, required: [code, name], properties: { code: { type: string }, name: { type: string } } } }
+                        parcels: { type: integer, minimum: 1, description: 'One per stock location the order ships from (1 from a store that does not say). Above 1, no locker is offered or accepted: a locker takes one parcel.' }
+                        point:
+                          oneOf:
+                            - type: 'null'
+                            - type: object
+                              required: [id, carrier, carrier_name, name, type, street, house_number, postcode, city, country, post_number, post_number_value]
+                              properties:
+                                id: { type: string }
+                                carrier: { type: string }
+                                carrier_name: { type: string }
+                                name: { type: string }
+                                type: { type: string, enum: [locker, shop, post_office, depot] }
+                                street: { type: string }
+                                house_number: { type: string }
+                                postcode: { type: string }
+                                city: { type: string }
+                                country: { type: string }
+                                post_number: { type: string, enum: [required, optional, none] }
+                                post_number_value: { type: string, description: The post number the shopper gave }
+        payment_methods: { type: array, items: { type: string }, description: 'Ids of the payment methods offered for this cart; titles are in `checkout/form`. Always an array, empty when the store offers none.' }
+        problems:
+          type: array
+          description: Cart problems Woo reports now (e.g. an item out of stock); a submit would fail until they are fixed.
+          items: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, params: { type: object, properties: { amount_minor: { type: integer, format: int64 }, currency: { type: string }, currency_decimals: { type: integer } } } } }
+    PickupSearch:
+      type: object
+      required: [rate_id, country, postcode, city, points]
+      properties:
+        rate_id: { type: string }
+        country: { type: string }
+        postcode: { type: string }
+        city: { type: string }
+        points:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/PickupPoint' }
+    PickupPoint:
+      type: object
+      description: 'A carrier parcel shop or locker (pickup-points.md "Point").'
+      required: [id, carrier, carrier_name, name, type, street, house_number, postcode, city, country, latitude, longitude, distance_m, opening_hours, post_number]
+      properties:
+        id: { type: string }
+        carrier: { type: string }
+        carrier_name: { type: string }
+        name: { type: string }
+        type: { type: string, enum: [locker, shop, post_office, depot] }
+        street: { type: string }
+        house_number: { type: string }
+        postcode: { type: string }
+        city: { type: string }
+        country: { type: string }
+        latitude: { oneOf: [{ type: 'null' }, { type: number }] }
+        longitude: { oneOf: [{ type: 'null' }, { type: number }] }
+        distance_m: { oneOf: [{ type: 'null' }, { type: integer }] }
+        opening_hours: { type: array, items: { type: object, required: [day, open, close], properties: { day: { type: integer, minimum: 1, maximum: 7, description: '1 Monday … 7 Sunday' }, open: { type: string }, close: { type: string } } } }
+        post_number: { type: string, enum: [required, optional, none], description: Whether the carrier needs the shopper's post number at this point }
+    TransitTime:
+      description: Business days in transit (shipping.md "Option"); null when the rate has none, or for a split order when any shipment's rate has none.
+      oneOf:
+        - type: 'null'
+        - type: object
+          required: [minimum, maximum]
+          properties:
+            minimum: { type: integer, minimum: 1, maximum: 99 }
+            maximum: { type: integer, minimum: 1, maximum: 99 }
+    CheckoutSubmit:
+      type: object
+      required: [billing_address, payment_method, expected_total]
+      additionalProperties: false
+      properties:
+        billing_address: { $ref: '#/components/schemas/Address' }
+        shipping_address: { $ref: '#/components/schemas/Address' }
+        customer_note: { type: string, maxLength: 2000 }
+        additional_fields:
+          type: object
+          description: Contact and order fields from `checkout/form`, keyed by id.
+          maxProperties: 40
+          additionalProperties: { oneOf: [{ type: string, maxLength: 2000 }, { type: boolean }] }
+        payment_method: { type: string, minLength: 1, maxLength: 100 }
+        payment_data:
+          type: array
+          maxItems: 20
+          description: Passed to the payment method as Woo's `payment_data`.
+          items: { type: object, required: [key, value], properties: { key: { type: string, minLength: 1, maxLength: 100 }, value: { type: string, maxLength: 4096 } } }
+        accepted_acknowledgements: {type: array, maxItems: 10, uniqueItems: true, items: {type: string, pattern: '^[a-f0-9]{64}$'}}
+        expected_total: { type: integer, format: int64, minimum: 0, description: The total the shopper confirmed, minor units }
+        analytics:
+          type: object
+          deprecated: true
+          description: Legacy optional analytics input; accepted for v1 compatibility but ignored. First-party attribution uses a validated host-only cookie (packages/contracts/analytics.md).
+          required: [client_id, consent]
+          additionalProperties: false
+          properties:
+            client_id: { type: string, pattern: '^[0-9]{1,20}\.[0-9]{1,20}$' }
+            session_id: { type: string, pattern: '^[0-9]{1,20}$' }
+            consent: { type: string, enum: [granted, denied] }
+    CheckoutOrder:
+      type: object
+      required: [number, status, total, currency, needs_payment]
+      properties:
+        number: { type: string, description: 'The order number the shopper sees (order-numbers.md). Woo''s internal order id is never sent.' }
+        status: { type: string, description: Woo order status without the wc- prefix }
+        total: { type: integer, format: int64 }
+        currency: { type: string }
+        needs_payment: { type: boolean }
+        received_url: { type: string, description: 'Same-origin path of the order-received page (`<market prefix>/checkouts/thank-you?key=<order key>`); the key is the shopper''s capability to view the order, as on Woo''s own page and in its emails' }
+    CheckoutResult:
+      type: object
+      required: [order, payment]
+      properties:
+        order:
+          type: object
+          description: 'Woo''s checkout answer names the order but not its amounts; `checkout/status` has the total.'
+          required: [number, status, received_url]
+          properties:
+            number: { type: string, description: The order number (order-numbers.md); the internal id is never sent }
+            status: { type: string }
+            received_url: { type: string, description: 'Same-origin path of the order-received page; the checkout page goes there once payment no longer needs the shopper (see CheckoutOrder.received_url)' }
+        payment:
+          type: object
+          required: [status, redirect_url]
+          properties:
+            status: { type: string, enum: [success, pending, awaiting_payment], description: 'awaiting_payment means an accepted unpaid bank debit and its order receipt; pending means a payment step remains: next_action (Project W gateways) or redirect_url' }
+            next_action:
+              type: object
+              description: |
+                Present when the shopper must act before payment completes. Provider-neutral: `type` says what the page does, `provider` which payment component handles it, `data` is that component's input.
+                - `confirm`: the page's `provider` component completes it in the browser (Stripe: `stripe.handleNextAction({clientSecret: data.client_secret})`; the secret only authenticates, the Bridge confirms the payment), then calls `POST checkout/payment/resume`.
+                - `redirect`: go to `data.url` (https); the provider returns the shopper to the store, which calls `POST checkout/payment/resume`.
+                - `approve` (a refused code answers `payment_code_declined`, 402): the shopper approves the payment in another app (Stripe BLIK: the banking app) while the page stays; `data.seconds` is how long the provider gives them (a whole number, 0 to 600). The page asks `checkout/status` (or the order's status) until the order is paid or failed, and never submits again on its own.
+              required: [type, provider, data]
+              properties:
+                type: { type: string, enum: [confirm, redirect, approve] }
+                provider: { type: string }
+                data: { type: object, additionalProperties: { type: string } }
+            redirect_url: { type: string, description: 'Empty when nothing remains, and when the answer was reconciled from `checkout/status` after a lost answer' }
+    CheckoutStatus:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [none, in_progress, order] }
+        order: { $ref: '#/components/schemas/CheckoutOrder' }
+    CheckoutField:
+      type: object
+      required: [key, label, type, required, hidden]
+      properties:
+        key: { type: string, description: 'Core key (e.g. `postcode`) or additional field id (`namespace/name`)' }
+        label: { type: string, description: Native core fields carry a field_* translation key. }
+        optional_label: { type: string }
+        type: { type: string, description: 'text, email, tel, select, checkbox, or another Woo field type' }
+        required: { type: boolean }
+        hidden: { type: boolean }
+        conditional: { type: boolean, description: Woo evaluates rules for this field; treat required and hidden as defaults and let the submit validate. }
+        autocomplete: { type: string }
+        options: { type: array, items: { type: object, required: [value, label], properties: { value: { type: string }, label: { type: string } } } }
+        index: { type: integer, description: Woo's display order }
+    CheckoutForm:
+      type: object
+      required: [mode, fields, countries, shipping_countries, address_locale, payment_methods]
+      properties:
+        mode: { type: string, enum: [custom], description: Platform checkout. }
+        fields:
+          type: object
+          required: [contact, address, order]
+          properties:
+            contact: { type: array, items: { $ref: '#/components/schemas/CheckoutField' }, description: 'email, then additional contact fields' }
+            address: { type: array, items: { $ref: '#/components/schemas/CheckoutField' }, description: 'Core address fields with their defaults, then additional address fields' }
+            order: { type: array, items: { $ref: '#/components/schemas/CheckoutField' } }
+        countries:
+          type: array
+          description: Countries the store sells to, with states where Woo lists them.
+          items: { type: object, required: [code, name, states], properties: { code: { type: string }, name: { type: string }, states: { type: array, items: { type: object, required: [code, name], properties: { code: { type: string }, name: { type: string } } } } } }
+        shipping_countries: { type: array, items: { type: string } }
+        address_locale:
+          type: object
+          description: 'Per-country overrides of address fields: `{ "GB": { "state": { "label": "County", "required": false } } }`'
+          additionalProperties:
+            type: object
+            additionalProperties: { type: object, properties: { label: { type: string }, required: { type: boolean }, hidden: { type: boolean }, pattern: { type: string }, index: { type: integer } } }
+        payment_methods:
+          type: array
+          description: "Enabled payment methods; which apply to a cart is in `Checkout.payment_methods`. Always an array, never null: empty when the store has neither a connected provider nor an offline method. Order: connected providers (`merqa_stripe`, `merqa_paypal`), then the offline methods enabled in Settings › Payments (`bacs`, `cod`, `cheque`) with the merchant's title and description; a blank title falls back to the method's English name, which a theme translates by id."
+          items: { type: object, required: [id, title, description, has_fields], properties: { id: { type: string }, title: { type: string }, description: { type: string }, has_fields: { type: boolean, description: The method renders its own inputs on the checkout page }, component: { type: string, description: 'Payment component the checkout page mounts for this method (e.g. stripe); empty when the method needs none' }, config: { type: object, description: "The component's public configuration. For a provider with modes it carries `mode` (the provider's active mode when the page loaded); the page sends it back as payment_data `merqa_payment_mode`" } } }
+    ProductQuery:
+      type: object
+      additionalProperties: false
+      properties:
+        search: { type: string, maxLength: 100, description: Literal effective title/description/short-description in the selected locale (missing fields fall back to source), or language-independent product/visible-variation SKU search. Other locales never match. }
+        prefix: { type: boolean, default: false, description: Prefix-match effective localized title and SKU only for predictive search; requires at least two trimmed characters. }
+        collection: { type: integer, minimum: 0, default: 0, description: Published collection ID. Hidden or missing collections return 404. }
+        page: { type: integer, minimum: 1, maximum: 25000, default: 1, description: Legacy theme page; additionally bounded by 1000 search or 25000 non-search items. }
+        per_page: { type: integer, minimum: 1, maximum: 250, default: 24 }
+        first: { type: integer, minimum: 1, maximum: 250, description: Forward cursor page size; mutually exclusive with last and legacy page/per_page. }
+        after: { type: string, minLength: 1, maxLength: 8192, description: End cursor from the previous forward page; requires first. }
+        last: { type: integer, minimum: 1, maximum: 250, description: Backward cursor page size; mutually exclusive with first and legacy page/per_page. }
+        before: { type: string, minLength: 1, maxLength: 8192, description: Start cursor from the following page; requires last. }
+        filters:
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/ProductFilter' }
+        sort:
+          type: string
+          enum: [manual, best-selling, title-ascending, title-descending, price-ascending, price-descending, created-ascending, created-descending]
+          default: manual
+          description: Shopify sort_by order. manual is the stored order (a collection's own sort; newest first elsewhere). Prices and best-selling use the store's Woo lookup values, ties by ID. Not available with cursor paging (400).
+    ProductFilter:
+      type: object
+      additionalProperties: false
+      required: [key]
+      properties:
+        key: { type: string, maxLength: 160, description: 'standard:<availability|price|brand|tag>, attribute:<Woo taxonomy>, or metafield:<product|variant>:<namespace>.<key>; only explicitly configured active filters.' }
+        values: { type: array, maxItems: 50, items: { type: string, maxLength: 255 }, description: 'OR within field, AND across fields. Availability uses in_stock/out_of_stock; taxonomies/attributes use term slugs.' }
+        min: { type: string, maxLength: 40, description: Exact decimal range bound for standard:price or a scalar numeric metafield; cannot combine with values }
+        max: { type: string, maxLength: 40, description: Exact decimal range bound for standard:price or a scalar numeric metafield; cannot combine with values }
+    ProductQueryResult:
+      type: object
+      required: [products, total, page, pages, facets]
+      properties:
+        products: { type: array, items: { $ref: '#/components/schemas/Product' } }
+        total: { type: integer, description: Exact within the supported window; non-search counts above 25000 use the 25001 sentinel. }
+        page: { type: integer }
+        pages: { type: integer }
+        filters_available: { type: boolean }
+        filters_unavailable_reason: { type: string, enum: ['', collection_limit] }
+        results_limited: { type: boolean }
+        results_limit: { type: integer, enum: [1000, 25000] }
+        page_info:
+          type: object
+          description: Present only in cursor mode; legacy page/pages are then zero. Cursors expire after 15 minutes and bind scope, sorting, market, locale and source generations.
+          required: [has_previous_page, has_next_page, start_cursor, end_cursor]
+          properties:
+            has_previous_page: { type: boolean }
+            has_next_page: { type: boolean }
+            start_cursor: { type: [string, 'null'] }
+            end_cursor: { type: [string, 'null'] }
+        facets:
+          type: array
+          items:
+            type: object
+            required: [key, label, type, values, truncated]
+            properties:
+              key: { type: string }
+              label: { type: string }
+              type: { type: string, enum: [text, number, price] }
+              min: { type: string }
+              max: { type: string }
+              truncated: { type: boolean, description: More than 100 distinct values; selected values remain available }
+              values:
+                type: array
+                items:
+                  type: object
+                  required: [value, label, count]
+                  properties:
+                    value: { type: string }
+                    label: { type: string }
+                    count: { type: integer }
+    WithdrawalReviewInput:
+      allOf:
+        - $ref: '#/components/schemas/WithdrawalFields'
+        - type: object
+          required:
+            - idempotency_key
+          properties:
+            idempotency_key:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{16,100}$
+    WithdrawalFields:
+      type: object
+      required:
+        - name
+        - order_reference
+        - email
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        order_reference:
+          type: string
+          minLength: 1
+          maxLength: 160
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        part:
+          type: string
+          maxLength: 2000
+          description: Empty for the whole contract
+    WithdrawalReview:
+      type: object
+      additionalProperties: false
+      required:
+        - statement
+        - confirmation
+      properties:
+        statement:
+          $ref: '#/components/schemas/WithdrawalStatement'
+        confirmation:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+    WithdrawalStatement:
+      allOf:
+        - $ref: '#/components/schemas/WithdrawalFields'
+        - type: object
+          required:
+            - part
+    WithdrawalConfirmInput:
+      allOf:
+        - $ref: '#/components/schemas/WithdrawalReviewInput'
+        - type: object
+          required:
+            - confirmation
+          properties:
+            confirmation:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+    WithdrawalReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        - statement
+        - received_at
+      properties:
+        statement:
+          $ref: '#/components/schemas/WithdrawalStatement'
+        received_at:
+          type: string
+          format: date-time
+    ReceivedOrder:
+      description: Present when state is order.
+      type: object
+      required:
+        - id
+        - number
+        - status
+        - status_name
+        - created_at
+        - currency
+        - currency_decimals
+        - currency_symbol
+        - email
+        - totals
+        - line_items
+        - needs_payment
+      properties:
+        discount_display:
+          $ref: '#/components/schemas/DiscountDisplay'
+        tax_included:
+          type: boolean
+          description: "The order was placed on a cart shown with tax: its lines, subtotal, discount and shipping carry their tax, and totals.tax is already in totals.total. The page then names the tax row as included rather than as an amount added on top."
+        id:
+          type: string
+        withdrawal_url:
+          type: string
+          description: Market-prefixed editable order-number prefill when enabled
+        number:
+          type: string
+          description: Woo's get_order_number
+        status:
+          type: string
+          description: "The status key the page shows: pending, processing, on-hold, completed, cancelled, failed or refunded. The order's own state never moves on a refund, so a wholly refunded order reads refunded here unless it was cancelled or failed. A stable key: the theme translates it and does not print status_name."
+        status_name:
+          type: string
+          description: "English name of status, for a page that has no translation of the key. Not localized."
+        created_at:
+          type: string
+          format: date-time
+        currency:
+          type: string
+        currency_decimals:
+          type: integer
+          minimum: 0
+          maximum: 4
+        currency_symbol:
+          type: string
+          description: Woo's symbol for the order currency; position and separators are the shop's
+        email:
+          type: string
+        customer_note:
+          type: string
+        payment_method:
+          type: string
+          description: Gateway id
+        payment_method_title:
+          type: string
+        shipping_methods:
+          type: array
+          items:
+            type: string
+            description: Shipping line title
+        needs_payment:
+          type: boolean
+        confirmation_sent:
+          type: boolean
+          description: The configured provider accepted this order's buyer confirmation.
+        payment_instructions:
+          type: string
+          description: The gateway's customer instructions (offline methods), plain text; empty when none
+        payment_state:
+          type: string
+          enum:
+            - paid
+            - partially_refunded
+            - processing
+            - awaiting_action
+            - failed
+            - disputed
+            - refunded
+            - none
+          description: >-
+            partially_refunded: part of the paid amount went back and the order still stands (totals.refunded says
+            how much); refunded: all of it did, and status reads refunded too.
+            Where the order's money stands, derived on each read from the Woo order alone (no provider call): disputed (the
+            bank disputed a Stripe Connect SEPA debit), refunded (status refunded), processing (the bank accepted a SEPA
+            debit and has not settled it), paid (a Woo paid status, cash on delivery included), failed (status failed, also
+            a debit the bank refused later), awaiting_action (pending: pay or finish at the bank; or on hold with offline
+            payment instructions), none (nothing to say about money: cancelled, a store hold, another plugin's status).
+            Checked in this order. Absent from Bridge plugins older than the field. order-received-page.md "Payment state".
+        bank_accounts:
+          description: 'Bank transfer (bacs) orders: the accounts to pay into'
+          type: array
+          items:
+            type: object
+            properties:
+              account_name:
+                type: string
+              bank_name:
+                type: string
+              account_number:
+                type: string
+              sort_code:
+                type: string
+                description: Woo's routing field, labelled by country (sort code, BSB, IFSC, routing number)
+              iban:
+                type: string
+              bic:
+                type: string
+        bank_transfer:
+          description: >-
+            An awaiting provider bank transfer (Mollie): what the shopper types into a banking app, for the page to label in
+            the shopper's language. Absent for every other order and from Bridge plugins older than the field, which keep
+            the account in bank_accounts and the reference in payment_instructions. order-received-page.md "Bank transfer".
+          type: object
+          required:
+            - reference
+            - amount
+            - currency
+            - account_holder
+            - iban
+            - bic
+          properties:
+            reference:
+              type: string
+              description: The transfer reference the bank must carry
+            amount:
+              type: integer
+              description: The amount to transfer in the order currency's minor units
+            currency:
+              type: string
+            account_holder:
+              type: string
+              description: The receiving account's holder (Stichting Mollie Payments)
+            iban:
+              type: string
+              description: Without spaces
+            bic:
+              type: string
+        totals:
+          type: object
+          required:
+            - subtotal
+            - discount
+            - shipping
+            - tax
+            - total
+            - refunded
+          properties:
+            subtotal:
+              type: integer
+            discount:
+              type: integer
+            shipping:
+              type: integer
+            tax:
+              type: integer
+            total:
+              type: integer
+            refunded:
+              type: integer
+        line_items:
+          type: array
+          items:
+            type: object
+            required:
+              - name
+              - quantity
+              - subtotal
+              - total
+            properties:
+              product_id:
+                type: integer
+              variation_id:
+                type: integer
+              name:
+                type: string
+              sku:
+                type: string
+              quantity:
+                type: integer
+              subtotal:
+                type: integer
+                description: Before discounts
+              total:
+                type: integer
+                description: After discounts
+              image:
+                type: string
+                description: Image URL, empty when none
+              attributes:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    value:
+                      type: string
+        billing_address:
+          $ref: '#/components/schemas/OrderAddress'
+        shipping_address:
+          $ref: '#/components/schemas/OrderAddress'
+        pickup_point:
+          description: >-
+            Where a pickup order is collected (pickup-points.md): its shipping address is this point, with the shopper's
+            name. null for any other order, or when the merchant changed the address away from the point; absent from Bridge
+            plugins older than the field. No post number, provider ID or typed recipient.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required:
+                - carrier_name
+                - name
+                - type
+                - street
+                - house_number
+                - postcode
+                - city
+                - country
+              properties:
+                carrier_name:
+                  type: string
+                name:
+                  type: string
+                type:
+                  type: string
+                  enum:
+                    - locker
+                    - shop
+                    - post_office
+                    - depot
+                street:
+                  type: string
+                house_number:
+                  type: string
+                postcode:
+                  type: string
+                city:
+                  type: string
+                country:
+                  type: string
+                  description: ISO 3166-1 alpha-2
+    DiscountDisplay:
+      type: object
+      required:
+        - subtotal
+        - lines
+        - discounts
+      properties:
+        subtotal:
+          type: integer
+          description: Merchandise after item promotions and before order savings
+        lines:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/DisplayDiscount'
+          description: Product-level allocations by cart key or zero-based order line position.
+        discounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DisplayDiscount'
+    DisplayDiscount:
+      type: object
+      required:
+        - title
+        - code
+        - method
+        - amount
+      properties:
+        title:
+          type: string
+        code:
+          type: string
+          description: Empty for an automatic promotion
+        method:
+          type: string
+        amount:
+          type: integer
+          minimum: 0
+        gift_value:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Cart gift offer’s total line value when known, on the cart subtotal’s tax basis. Informational only and excluded
+            from amount and totals.
+    OrderAddress:
+      type: object
+      description: An order address; state and country are display names. Empty object when the order has none.
+      properties:
+        first_name:
+          type: string
+        last_name:
+          type: string
+        company:
+          type: string
+        address_1:
+          type: string
+        address_2:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        state_code:
+          type: string
+        postcode:
+          type: string
+        country:
+          type: string
+        country_code:
+          type: string
+        phone:
+          type: string
+    CheckoutAcknowledgement:
+      type: object
+      required:
+        - id
+        - text
+        - required
+        - links
+        - proof
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+        required:
+          type: boolean
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckoutPolicyLink'
+        proof:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+    CheckoutPolicyLink:
+      type: object
+      required:
+        - type
+        - title
+        - url
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+    Product:
+      type: object
+      required:
+        - id
+        - slug
+        - url
+        - title
+        - type
+        - price_min
+        - price_max
+        - in_stock
+        - on_sale
+        - images
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        url:
+          type: string
+        title:
+          type: string
+        type:
+          type: string
+          examples:
+            - simple
+            - variable
+        sku:
+          type: string
+        description_html:
+          type: string
+          description: >-
+            Rich text (architecture §5.1): only the admin editor's subset; WordPress-specific markup is removed. Omitted in
+            listings
+        customization_fields:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/ProductCustomizationField'
+        short_description_html:
+          type: string
+          description: 'Rich text (architecture §5.1): only the admin editor''s subset; WordPress-specific markup is removed'
+        seo_title:
+          type: string
+          description: Effective plain text search title. Full product only.
+        seo_description:
+          type: string
+          description: Effective plain text search description. Full product only.
+        price_min:
+          type: integer
+        price_max:
+          type: integer
+        unit_price:
+          type: object
+          required:
+            - amount
+            - reference
+            - varies
+          properties:
+            amount:
+              type: integer
+              minimum: 0
+            reference:
+              type: string
+            varies:
+              type: boolean
+        shipping_unavailable:
+          type: boolean
+          description: No delivery or pickup is configured for this physical offer in the current market.
+        tax_shipping_notice:
+          type: object
+          required:
+            - tax
+            - shipping
+          properties:
+            tax:
+              type: string
+              enum:
+                - included
+                - excluded
+                - final
+            shipping:
+              type: string
+              enum:
+                - calculated
+                - none
+            shipping_url:
+              type: string
+            shipping_text:
+              type: string
+              maxLength: 160
+        delivery_time:
+          type: object
+          required:
+            - varies
+          properties:
+            text:
+              type: string
+            varies:
+              type: boolean
+        lowest_prior_price:
+          type:
+            - integer
+            - 'null'
+          description: Known pre-reduction low for the displayed offer in market minor units
+        compare_at_min:
+          type:
+            - integer
+            - 'null'
+          description: Regular price when on sale
+        in_stock:
+          type: boolean
+        on_sale:
+          type: boolean
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/Image'
+        product_type:
+          type: string
+          description: Merchant-defined product type. Native type stays separate.
+        vendor:
+          type: string
+          description: Explicit merchant vendor metadata; empty when unset. Native brands are independent.
+        tags:
+          type: array
+          items:
+            type: string
+          description: Product tag names (Shopify product.tags)
+          name order.: null
+        template_suffix:
+          type: string
+          description: Assigned platform product template suffix (`_merqa_template_suffix`). Full product only.
+        reviews:
+          type: object
+          description: >-
+            Public product review summary attached to every product (listings and product pages). On `route.kind ==
+            "product"`, also carries the first page (up to 10) of approved public reviews (`items`, `total`, `page`,
+            `pages`). Never includes reviewer emails, IPs, private statuses, pending/spam/trash reviews or unapproved media
+            URLs.
+          required:
+            - average
+            - count
+            - rating_counts
+            - allowed
+          properties:
+            average:
+              type: number
+            count:
+              type: integer
+              minimum: 0
+            total:
+              type: integer
+              minimum: 0
+            page:
+              type: integer
+              minimum: 1
+            pages:
+              type: integer
+              minimum: 0
+            rating_counts:
+              type: object
+              additionalProperties:
+                type: integer
+                minimum: 0
+            allowed:
+              type: boolean
+            items:
+              type: array
+              maxItems: 10
+              items:
+                type: object
+                required:
+                  - id
+                  - product_id
+                  - product_name
+                  - reviewer
+                  - text
+                  - rating
+                  - verified
+                  - created_at
+                  - media
+                  - replies
+                properties:
+                  id:
+                    type: integer
+                    format: int64
+                  product_id:
+                    type: integer
+                    format: int64
+                  product_name:
+                    type: string
+                  reviewer:
+                    type: string
+                  text:
+                    type: string
+                  rating:
+                    type: integer
+                    minimum: 1
+                    maximum: 5
+                  verified:
+                    type: boolean
+                  created_at:
+                    type: string
+                  media:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - mime_type
+                        - name
+                        - size
+                        - url
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                        mime_type:
+                          type: string
+                        name:
+                          type: string
+                        size:
+                          type: integer
+                          format: int64
+                        url:
+                          type: string
+                  replies:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - text
+                        - reviewer
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                        text:
+                          type: string
+                        reviewer:
+                          type: string
+        combined_listing:
+          type: object
+          description: >-
+            Present when the product belongs to a combined listing: separate products sold as values of one option (product
+            meta `_merqa_combined_listing` group, `_merqa_combined_value`, optional `_merqa_combined_option` and
+            `_merqa_swatch_image`). Values are the visible members ordered by `_merqa_combined_position`, then id; the
+            product itself is one of them.
+          required:
+            - option
+            - values
+          properties:
+            option:
+              type: string
+              description: Option name
+              default Color.: null
+            values:
+              type: array
+              maxItems: 50
+              items:
+                type: object
+                required:
+                  - product_id
+                  - url
+                  - name
+                  - in_stock
+                  - swatch
+                properties:
+                  product_id:
+                    type: string
+                  url:
+                    type: string
+                  name:
+                    type: string
+                  in_stock:
+                    type: boolean
+                  swatch:
+                    oneOf:
+                      - $ref: '#/components/schemas/Image'
+                      - type: 'null'
+        options:
+          type: array
+          description: Variation attributes in order. Omitted in listings.
+          items:
+            type: object
+            required:
+              - name
+              - values
+            properties:
+              name:
+                type: string
+              values:
+                type: array
+                items:
+                  type: string
+        variants:
+          type: array
+          description: Omitted in listings. A simple product has one variant with the product id.
+          items:
+            type: object
+            required:
+              - id
+              - title
+              - price
+              - in_stock
+              - options
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+              sku:
+                type: string
+              price:
+                type: integer
+              unit_price:
+                type: object
+                required:
+                  - amount
+                  - reference
+                  - varies
+                properties:
+                  amount:
+                    type: integer
+                    minimum: 0
+                  reference:
+                    type: string
+                  varies:
+                    type: boolean
+              shipping_unavailable:
+                type: boolean
+                description: No delivery or pickup is configured for this physical offer in the current market.
+              tax_shipping_notice:
+                type: object
+                required:
+                  - tax
+                  - shipping
+                properties:
+                  tax:
+                    type: string
+                    enum:
+                      - included
+                      - excluded
+                      - final
+                  shipping:
+                    type: string
+                    enum:
+                      - calculated
+                      - none
+                  shipping_url:
+                    type: string
+                  shipping_text:
+                    type: string
+                    maxLength: 160
+              delivery_time:
+                type: object
+                required:
+                  - varies
+                properties:
+                  text:
+                    type: string
+                  varies:
+                    type: boolean
+              lowest_prior_price:
+                type:
+                  - integer
+                  - 'null'
+                description: Known pre-reduction low for the displayed offer in market minor units
+              compare_at_price:
+                type:
+                  - integer
+                  - 'null'
+              in_stock:
+                type: boolean
+              options:
+                type: array
+                items:
+                  type: string
+                description: One value per product option; empty string means "any".
+              quantity_prices:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - minimum_quantity
+                    - price
+                  properties:
+                    minimum_quantity:
+                      type: integer
+                    unit_price:
+                      type: object
+                      required:
+                        - amount
+                        - reference
+                        - varies
+                      properties:
+                        amount:
+                          type: integer
+                          minimum: 0
+                        reference:
+                          type: string
+                        varies:
+                          type: boolean
+                    price:
+                      type: integer
+                      description: Tax-display-aware minor units in current market currency.
+              pickup_locations:
+                type: array
+                description: >-
+                  Every pickup location (shipping.md "Pickup in store") in rank order; whole-order eligibility is decided at
+                  checkout.
+                items:
+                  type: object
+                  required:
+                    - id
+                    - name
+                    - address
+                    - pick_up_time
+                    - ready
+                  properties:
+                    id:
+                      type: integer
+                      description: Location id
+                    name:
+                      type: string
+                    address:
+                      type: string
+                    pick_up_time:
+                      type: string
+                      enum:
+                        - one_hour
+                        - two_hours
+                        - four_hours
+                        - twenty_four_hours
+                        - two_to_four_days
+                        - five_or_more_days
+                    ready:
+                      type: boolean
+                      description: The location holds the variant now (untracked variants are ready when in stock).
+              image:
+                oneOf:
+                  - $ref: '#/components/schemas/Image'
+                  - type: 'null'
+        categories:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - slug
+              - title
+              - url
+            properties:
+              id:
+                type: string
+              slug:
+                type: string
+              title:
+                type: string
+              url:
+                type: string
+        complementary:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+        related:
+          type: array
+          description: Only on the product route; listing shape.
+          items:
+            $ref: '#/components/schemas/Product'
+    ProductCustomizationField:
+      type: object
+      required:
+        - key
+        - label
+        - type
+        - required
+        - max_length
+      properties:
+        key:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,39}$
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          type: string
+          enum:
+            - text
+            - textarea
+            - checkbox
+        required:
+          type: boolean
+        max_length:
+          type: integer
+          minimum: 1
+          maximum: 500
+    Image:
+      type: object
+      required:
+        - id
+        - src
+        - alt
+        - width
+        - height
+        - sizes
+      properties:
+        id:
+          type: string
+        src:
+          type: string
+          format: uri
+          description: Full-size file
+        alt:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        sizes:
+          type: array
+          description: Thumbnails WordPress already generated, ascending width, uncropped only.
+          items:
+            type: object
+            required:
+              - name
+              - src
+              - width
+              - height
+            properties:
+              name:
+                type: string
+              src:
+                type: string
+                format: uri
+              width:
+                type: integer
+              height:
+                type: integer

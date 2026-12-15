@@ -1,0 +1,20 @@
+{
+  "/shipments/": {
+    "rates": [
+      {
+        "object_id": "r",
+        "amount": "2.00",
+        "currency": "USD",
+        "provider": "USPS"
+      }
+    ]
+  },
+  "/transactions/": {
+    "object_id": "transaction1",
+    "status": "SUCCESS"
+  },
+  "/refunds/": {
+    "object_id": "refund",
+    "status": "SUCCESS"
+  }
+}

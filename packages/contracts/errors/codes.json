@@ -1,0 +1,2037 @@
+[
+  {
+    "code": "account_code_invalid",
+    "status": 400,
+    "service": "api"
+  },
+  {
+    "code": "account_email_throttled",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "account_email_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "account_unavailable",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "acknowledgement_required",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "app_credential_required",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "app_data_purging",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "app_handle_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "app_limit",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "app_metadata_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "app_metadata_throttled",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "app_metadata_unreachable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "application_scope",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "authorization_busy",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "authorization_closed",
+    "status": 410,
+    "service": "api"
+  },
+  {
+    "code": "authorization_pending",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "authorization_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "automatic_code_assigned",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "bad_gateway",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "bad_request",
+    "status": 400,
+    "service": "api"
+  },
+  {
+    "code": "bad_request",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "batch_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "bcc_not_allowed",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "below_holds",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "capability_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "carrier_unavailable",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "cart_changed",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "cart_empty",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "cart_expired",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "cart_restoring",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "catalog_use_editor",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "category_rule_refused",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "checkout_capacity_busy",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "checkout_in_progress",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "checkout_unavailable",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "checkout_unconfirmed",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "checkout_unconfirmed",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "code_limit",
+    "status": 429,
+    "service": "storefront"
+  },
+  {
+    "code": "code_taken",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "command_receipt_unavailable",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "condition_required",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "confirmation_required",
+    "status": 400,
+    "service": "api"
+  },
+  {
+    "code": "conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "conflict",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "connection_in_use",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "credential_active",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "credential_exists",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "credential_in_use",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "credential_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "cross_origin_request",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "csv_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "customer_email_taken",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "customer_identity_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "customer_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "customer_unsubscribed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "customers_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "customization_unavailable",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "delivery_period_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "device_unauthorized",
+    "status": 401,
+    "service": "api"
+  },
+  {
+    "code": "discount_exists",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "discount_in_use",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "discount_lock_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "discount_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "discount_writes_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "domain_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "domain_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "domain_serves_market",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "edit_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "email_feedback_secret_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "email_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "email_provider_required",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "email_suppression_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "email_taken",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "erasure_requests_limit",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "exit_archive_busy",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "exit_archive_integrity_failed",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "exit_archive_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "exit_archive_storage_failed",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "exit_archive_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "export_busy",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "export_in_progress",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "export_incomplete",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "export_too_large",
+    "status": 413,
+    "service": "api"
+  },
+  {
+    "code": "extension_quota",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "external_app_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "external_app_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "external_app_scopes",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "external_app_uninstalled",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "feeds_invalid_id_choice",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "feeds_not_configured",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "feeds_unknown_destination",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "feeds_unknown_market",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "font_exists",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "font_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "font_quota",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "font_style_exists",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "forbidden",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "forbidden",
+    "status": 403,
+    "service": "storefront"
+  },
+  {
+    "code": "form_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "form_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "google_invalid_input",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "handle_taken",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "idempotency_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "import_job_state_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "import_session_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "import_session_expired",
+    "status": 410,
+    "service": "api"
+  },
+  {
+    "code": "import_session_in_use",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "import_session_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "import_source_connect_failed",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "import_source_guard_unavailable",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "import_source_invalid",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "import_source_pairing_refused",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "import_source_reader_not_found",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "import_source_redirect_refused",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "import_source_required",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "import_source_timeout_failed",
+    "status": 504,
+    "service": "api"
+  },
+  {
+    "code": "import_source_unavailable",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "import_source_url_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "import_source_version_mismatch",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "in_progress",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "in_progress",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "inplace_domain_connected",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "insufficient_scope",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "integration_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "integration_limit",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "internal_server_error",
+    "status": 500,
+    "service": "api"
+  },
+  {
+    "code": "internal_server_error",
+    "status": 500,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_address",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_address",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_api_key",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_authorization",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_change",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_client_id",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_code",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_credential",
+    "status": 401,
+    "service": "api"
+  },
+  {
+    "code": "invalid_credential_request",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_credentials",
+    "status": 401,
+    "service": "api"
+  },
+  {
+    "code": "invalid_customs",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_disclosure_choice",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_email",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_erasure_subject",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_fields",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_ids",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_location_rank",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_market_domain",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_media_upload",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_operation_id",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_password",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_permissions",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_post_number",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_price_list",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_profile",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_provider",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_provider_response",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "invalid_rate",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_redirect",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_report_range",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_request",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_request",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_review",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_review_file",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_role",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_shipping",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_shipping_rate",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_shipping_rate",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_theme_data",
+    "status": 400,
+    "service": "api"
+  },
+  {
+    "code": "invalid_transaction",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_upload",
+    "status": 400,
+    "service": "api"
+  },
+  {
+    "code": "invalid_variation",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_wishlist",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "invalid_withdrawal_choice",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "inventory_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "inventory_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "inventory_locked",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "invitation_limit",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "invitation_too_soon",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "invitation_unavailable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "klaviyo_key_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "klaviyo_key_scope",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "klaviyo_list_not_found",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "klaviyo_unavailable",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "label_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "label_document_expired",
+    "status": 410,
+    "service": "api"
+  },
+  {
+    "code": "label_unavailable",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "last_owner",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "link_expired",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "live_theme_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "location_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "manifest_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "manual_order_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "market_discounts_unavailable",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "market_field_unavailable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "markets_unavailable",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "media_hosting_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "media_mode_unavailable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "media_probe_cleanup_failed",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "media_probe_private_readable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "media_probe_public_unreadable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "media_probe_write_failed",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "merqa_bad_cursor",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_bad_filter",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_collection_not_found",
+    "status": 404,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_cursor_expired",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_cursor_unavailable",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_custom_data_cursor_invalid",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_custom_data_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "merqa_custom_data_invalid",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_custom_data_invalid_query",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_custom_data_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "merqa_custom_data_not_found",
+    "status": 404,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_custom_data_query_budget_exceeded",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_custom_data_reference_in_use",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "merqa_custom_data_revision_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "merqa_custom_data_schema_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "merqa_custom_data_unsupported_operation",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "merqa_filters_unavailable",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_index_not_ready",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_pagination_limit",
+    "status": 400,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_query_budget_exceeded",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_query_failed",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "merqa_stale_cursor",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "meta_dataset_refused",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "meta_not_configured",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "meta_settings_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "meta_unavailable",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "metafield_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "metafield_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "metafield_owner_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "name_required",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "namespace_taken",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "native_fallback_confirmation_required",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "no_order",
+    "status": 404,
+    "service": "storefront"
+  },
+  {
+    "code": "no_payment",
+    "status": 404,
+    "service": "storefront"
+  },
+  {
+    "code": "not_acceptable",
+    "status": 406,
+    "service": "api"
+  },
+  {
+    "code": "not_acceptable",
+    "status": 406,
+    "service": "storefront"
+  },
+  {
+    "code": "not_configured",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "not_eligible",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "not_found",
+    "status": 404,
+    "service": "storefront"
+  },
+  {
+    "code": "notification_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "notification_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "notification_no_order",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "notification_template_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "notification_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "object_not_previewable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "operation_not_open",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "order_access",
+    "status": 403,
+    "service": "storefront"
+  },
+  {
+    "code": "order_email_acknowledgement_required",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "order_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "order_not_payable",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "order_selection_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "orders_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "out_of_stock",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "owner_required",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "password_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "payment_attention_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "payment_attention_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "payment_attention_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "payment_challenge_required",
+    "status": 403,
+    "service": "storefront"
+  },
+  {
+    "code": "payment_failed",
+    "status": 402,
+    "service": "storefront"
+  },
+  {
+    "code": "payment_method_unavailable",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "payment_rate_limited",
+    "status": 429,
+    "service": "storefront"
+  },
+  {
+    "code": "payment_settings_changed",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "permission_denied",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "permission_required",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "pickup_location_not_found",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "pickup_point_required",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "pickup_point_tax_area",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "pickup_point_unavailable",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "pickup_point_unavailable",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "pickup_rate_unavailable",
+    "status": 404,
+    "service": "storefront"
+  },
+  {
+    "code": "pickup_search_limited",
+    "status": 429,
+    "service": "storefront"
+  },
+  {
+    "code": "pickup_unavailable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "pickup_unavailable",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "preview_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "preview_quota",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "preview_read_only",
+    "status": 403,
+    "service": "storefront"
+  },
+  {
+    "code": "preview_sequence_stale",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "preview_test_order_unavailable",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "price_list_stale",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "privacy_erasure_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "product_not_editable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "product_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "provider_required",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "rate_expired",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "rate_limited",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "rate_limited",
+    "status": 429,
+    "service": "storefront"
+  },
+  {
+    "code": "rate_mismatch",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "recoveries_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "recovery_link_unverified",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "recovery_unavailable",
+    "status": 410,
+    "service": "storefront"
+  },
+  {
+    "code": "redirect_routing_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "redirect_uri_not_registered",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "refund_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "registration_closed",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "request_entity_too_large",
+    "status": 413,
+    "service": "api"
+  },
+  {
+    "code": "request_entity_too_large",
+    "status": 413,
+    "service": "storefront"
+  },
+  {
+    "code": "request_timeout",
+    "status": 408,
+    "service": "api"
+  },
+  {
+    "code": "request_timeout",
+    "status": 408,
+    "service": "storefront"
+  },
+  {
+    "code": "review_changed",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "review_media_limit",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "review_media_not_found",
+    "status": 404,
+    "service": "storefront"
+  },
+  {
+    "code": "reviews_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "role_in_use",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "role_limit",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "role_name_taken",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "seat_limit",
+    "status": 402,
+    "service": "api"
+  },
+  {
+    "code": "service_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "service_unavailable",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "session_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "setup_token_invalid",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "setup_token_unconfigured",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "shipment_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "shipments_unavailable",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "shipping_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "shipping_unavailable",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "sign_in_required",
+    "status": 401,
+    "service": "storefront"
+  },
+  {
+    "code": "sign_in_throttled",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "simulation_facts_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "site_verification_duplicate",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "site_verification_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "site_verification_limit",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "site_verification_missing",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "sku_taken",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "slow_down",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "slug_taken",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "stock_quantity_not_editable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "stock_unassigned",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "store_creation_throttled",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "store_exit_blocked",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "store_exited",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "store_forbidden",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "store_from_credential",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "store_limit",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "store_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "store_refused",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "storefront_capacity_busy",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "storefront_unavailable",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "subscription_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "subscription_required",
+    "status": 402,
+    "service": "api"
+  },
+  {
+    "code": "subscriptions_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "support_forbidden",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "tag_too_long",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "team_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "team_forbidden",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "team_self",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "theme_catalog_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_catalog_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "theme_data_busy",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "theme_data_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "theme_development_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "theme_download_failed",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "theme_engine_upgrade_required",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_file_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_import_busy",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "theme_import_in_progress",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "theme_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "theme_is_live",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_library_full",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_market_overrides_unavailable",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "theme_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "theme_not_updatable",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_object_write_limit",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "theme_publication_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_publication_pinned",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_revision_incomplete",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_schedule_pending",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_schedule_time",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "theme_storage_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "theme_up_to_date",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_upgrade_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_upload_busy",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "theme_upload_closed",
+    "status": 410,
+    "service": "api"
+  },
+  {
+    "code": "theme_upload_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_upload_incomplete",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "theme_upload_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "theme_upload_quota",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "too_many_ids",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "too_many_photos",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "too_many_requests",
+    "status": 429,
+    "service": "api"
+  },
+  {
+    "code": "too_many_requests",
+    "status": 429,
+    "service": "storefront"
+  },
+  {
+    "code": "total_changed",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "transaction_mismatch",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "type_change_not_supported",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "unauthenticated",
+    "status": 401,
+    "service": "api"
+  },
+  {
+    "code": "unauthorized",
+    "status": 401,
+    "service": "api"
+  },
+  {
+    "code": "unauthorized",
+    "status": 401,
+    "service": "storefront"
+  },
+  {
+    "code": "unit_measurement_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "unprocessable_entity",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "unprocessable_entity",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "unsupported_image",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "unsupported_locale",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "unsupported_media_type",
+    "status": 415,
+    "service": "api"
+  },
+  {
+    "code": "unsupported_media_type",
+    "status": 415,
+    "service": "storefront"
+  },
+  {
+    "code": "upload_too_large",
+    "status": 413,
+    "service": "api"
+  },
+  {
+    "code": "validation_failed",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "value_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "variants_partly_saved",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "variations_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "webhook_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "webhook_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "wishlist_unavailable",
+    "status": 503,
+    "service": "storefront"
+  },
+  {
+    "code": "woo_forbidden",
+    "status": 403,
+    "service": "api"
+  },
+  {
+    "code": "woo_not_connected",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "woo_rejected",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "woo_rejected",
+    "status": 502,
+    "service": "api"
+  },
+  {
+    "code": "woo_unreachable",
+    "status": 504,
+    "service": "api"
+  }
+]

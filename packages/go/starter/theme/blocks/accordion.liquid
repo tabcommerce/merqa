@@ -1,0 +1,43 @@
+<details class="merqa-block accordion" {{ block.editor_attributes }}{% if block.settings.open %} open{% endif %}>
+  <summary class="cluster" style="--cluster-gap: 0.625rem">
+    {%- if block.settings.image_upload -%}
+      <span class="icon-block" style="--icon-size: {{ block.settings.width | escape }}px">{{ block.settings.image_upload | image_url: width: 160 | image_tag: loading: 'lazy', alt: '' }}</span>
+    {%- elsif block.settings.icon != 'none' and block.settings.icon != blank -%}
+      <span class="icon-block" style="--icon-size: {{ block.settings.width | escape }}px">{% render 'icon', name: block.settings.icon %}</span>
+    {%- endif -%}
+    <span class="flex-1">{% render 'copy', value: block.settings.heading %}</span>
+    <span class="circle-chevron" aria-hidden="true">{% render 'icon', name: 'chevron-down', class: 'icon-sm' %}</span>
+  </summary>
+  <div class="accordion-body rte">
+    {%- render 'copy', value: block.settings.content, markup: true -%}
+    {%- if block.settings.page != blank -%}{{ block.settings.page.content }}{%- endif -%}
+  </div>
+</details>
+{% schema %}
+{
+  "name": "t:names.collapsible_row",
+  "tag": null,
+  "settings": [
+    { "type": "text", "id": "heading", "label": "t:labels.heading", "default": "Collapsible row" },
+    { "type": "checkbox", "id": "open", "label": "t:labels.open_by_default", "default": false },
+    { "type": "select", "id": "icon", "label": "t:labels.icon", "default": "none", "options": [
+      { "value": "none", "label": "t:options.none" }, { "value": "apple", "label": "t:options.apple" }, { "value": "arrow", "label": "t:options.arrow" }, { "value": "award", "label": "t:options.award" }, { "value": "banana", "label": "t:options.banana" }, { "value": "bottle", "label": "t:options.bottle" },
+      { "value": "box", "label": "t:options.box" }, { "value": "calendar", "label": "t:options.calendar" }, { "value": "carrot", "label": "t:options.carrot" }, { "value": "chat_bubble", "label": "t:options.chat_bubble" }, { "value": "check", "label": "t:options.check_mark" }, { "value": "check_box", "label": "t:options.check_box" },
+      { "value": "clipboard", "label": "t:options.clipboard" }, { "value": "clock", "label": "t:options.clock" }, { "value": "credit-card", "label": "t:options.credit_card" }, { "value": "dairy", "label": "t:options.dairy" }, { "value": "dairy_free", "label": "t:options.dairy_free" }, { "value": "dryer", "label": "t:options.dryer" },
+      { "value": "mail", "label": "t:options.email" }, { "value": "eye", "label": "t:options.eye" }, { "value": "fire", "label": "t:options.fire" }, { "value": "gift", "label": "t:options.gift" }, { "value": "globe", "label": "t:options.globe" }, { "value": "gluten_free", "label": "t:options.gluten_free" },
+      { "value": "heart", "label": "t:options.heart" }, { "value": "iron", "label": "t:options.iron" }, { "value": "leaf", "label": "t:options.leaf" }, { "value": "leather", "label": "t:options.leather" }, { "value": "lightning_bolt", "label": "t:options.lightning_bolt" }, { "value": "lipstick", "label": "t:options.lipstick" },
+      { "value": "lock", "label": "t:options.lock" }, { "value": "map_pin", "label": "t:options.map_pin" }, { "value": "nut_free", "label": "t:options.nut_free" }, { "value": "pants", "label": "t:options.pants" }, { "value": "paw_print", "label": "t:options.paw_print" }, { "value": "pepper", "label": "t:options.pepper" },
+      { "value": "percent", "label": "t:options.percent" }, { "value": "perfume", "label": "t:options.perfume" }, { "value": "phone", "label": "t:options.phone" }, { "value": "plane", "label": "t:options.plane" }, { "value": "plant", "label": "t:options.plant" }, { "value": "price_tag", "label": "t:options.price_tag" },
+      { "value": "question_mark", "label": "t:options.question_mark" }, { "value": "recycle", "label": "t:options.recycle" }, { "value": "return", "label": "t:options.return" }, { "value": "ruler", "label": "t:options.ruler" }, { "value": "serving_dish", "label": "t:options.serving_dish" }, { "value": "shield", "label": "t:options.shield" },
+      { "value": "shirt", "label": "t:options.shirt" }, { "value": "shoe", "label": "t:options.shoe" }, { "value": "silhouette", "label": "t:options.silhouette" }, { "value": "snowflake", "label": "t:options.snowflake" }, { "value": "sparkle", "label": "t:options.sparkle" }, { "value": "star", "label": "t:options.star" },
+      { "value": "stopwatch", "label": "t:options.stopwatch" }, { "value": "store", "label": "t:options.store" }, { "value": "thumbs-up", "label": "t:options.thumbs_up" }, { "value": "truck", "label": "t:options.truck" }, { "value": "washing", "label": "t:options.washing" }, { "value": "facebook", "label": "t:options.facebook" },
+      { "value": "instagram", "label": "t:options.instagram" }, { "value": "linkedin", "label": "t:options.linkedin" }, { "value": "pinterest", "label": "t:options.pinterest" }, { "value": "tiktok", "label": "t:options.tiktok" }, { "value": "x", "label": "t:options.x" }, { "value": "youtube", "label": "t:options.youtube" }
+    ] },
+    { "type": "image_picker", "id": "image_upload", "label": "t:labels.custom_icon", "info": "t:info.replaces_the_icon_above" },
+    { "type": "range", "id": "width", "label": "t:labels.icon_width", "min": 12, "max": 48, "step": 2, "unit": "px", "default": 16 },
+    { "type": "richtext", "id": "content", "label": "t:labels.content", "default": "<p>Add details, shipping info or answers to common questions.</p>" },
+    { "type": "page", "id": "page", "label": "t:labels.content_from_a_page", "info": "t:info.shown_after_the_text_above" }
+  ],
+  "presets": [{ "name": "t:names.collapsible_row" }]
+}
+{% endschema %}

@@ -1,0 +1,17 @@
+<!-- subject -->
+Confirm your subscription to {{ shop.name }}
+<!-- preheader -->
+One click and you're on the list.
+<!-- meta -->
+<!-- content -->
+{% assign heading = 'Confirm your subscription' %}
+{% capture intro -%}
+  Confirm your email to start getting news, new arrivals and offers from {{ shop.name | escape }}.
+{%- endcapture %}
+{% assign button_url = confirm_url %}
+{% assign button_label = 'Confirm subscription' %}
+{% capture fine_print -%}
+  If you didn't sign up, ignore this email or
+  <a href="{{ unsubscribe_url | escape }}" style="color:#71717a;">cancel the request</a>.
+{%- endcapture %}
+<!-- part:hero -->

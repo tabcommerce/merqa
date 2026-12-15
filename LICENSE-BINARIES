@@ -1,0 +1,37 @@
+Merqa Binary License, version 1.0
+
+Scope and grant
+
+The Merqa rights holders grant you a free, non-exclusive, worldwide license
+to install and run the precompiled admin (including the local theme editor),
+merqa-render and merqa Theme CLI (services/cli) for developing Merqa themes
+and for operating one self-hosted, single-store Merqa installation. The
+native server operations wrapper (packaging/native/merqa) is separately
+licensed under LICENSE. You may operate a commercial store. Each self-hosted
+store receives its own license on the same terms, free of charge.
+
+You may make backup and recovery copies, migrate the installation to another
+host under your control, and engage contractors to install, maintain, migrate
+or operate it on your behalf. They may use copies only for your store, under
+these terms. You remain responsible for their compliance.
+
+The grant is perpetual for each version you have obtained, subject to these
+terms. No license key, online activation, network license check or subscription
+is required. Discontinuing any official service does not affect the grant.
+
+Restrictions
+
+Except as mandatory law permits despite these restrictions, you may not
+decompile, disassemble or reverse engineer the components. You may not
+white-label or rebrand them, redistribute them separately or in a bundle
+outside the permissions above, offer them as commercial software as a service
+(SaaS), or resell managed hosting of them. No trademark rights are granted.
+
+The Apache License 2.0 for the Merqa server does not cover admin,
+merqa-render or the merqa Theme CLI. Third-party code and assets retain
+their own license terms and rights. See THIRD_PARTY_NOTICES.md
+and the component notices.
+
+To the extent permitted by law, the components are supplied as is, without
+warranty of any kind, and the rights holders disclaim liability for damages
+arising from their use.

@@ -1,0 +1,177 @@
+/* Bottom centre of the viewport, above every other layer: a toast reports on
+   whatever is open, a dialog included. */
+.loom-ToastRegion {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--p-space-400, 1rem);
+  z-index: calc(var(--p-z-index-12, 520) + 1);
+  display: flex;
+  justify-content: center;
+  padding-inline: var(--p-space-400, 1rem);
+  pointer-events: none;
+}
+
+.loom-ToastRegion__List {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--p-space-200, 0.5rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The light card floats like a popover; the dark appearance below is the
+   default. Status colour is kept for the critical tone, so a routine
+   confirmation stays quiet. */
+.loom-Toast {
+  display: flex;
+  align-items: center;
+  gap: var(--p-space-100, 0.25rem);
+  max-width: min(100%, 30rem);
+  min-height: 2.5rem;
+  padding: var(--p-space-150, 0.375rem) var(--p-space-150, 0.375rem)
+    var(--p-space-150, 0.375rem) var(--p-space-300, 0.75rem);
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-325, 0.8125rem);
+  font-weight: var(--p-font-weight-medium, 500);
+  line-height: var(--p-font-line-height-500, 1.25rem);
+  background: var(--p-color-bg-surface, #ffffff);
+  border-radius: var(--p-border-radius-popover, 0.625rem);
+  box-shadow: var(--p-shadow-popover);
+  pointer-events: auto;
+  transform-origin: 50% 100%;
+  /* The stack step below eases in over the same 440ms the toast took to
+     arrive, so older toasts settle back as the new one lands. */
+  transition:
+    transform 440ms var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity 320ms ease;
+  animation: loom-toast-in 440ms var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+/* Older toasts recede a step each, so the newest, at the bottom, reads as
+   the one in front. The provider sets data-depth counting only open toasts,
+   so when one leaves the rest step forward through the transition above. */
+.loom-Toast[data-depth="1"] {
+  transform: scale(0.97);
+}
+
+.loom-Toast[data-depth="2"] {
+  opacity: 0.88;
+  transform: scale(0.94);
+}
+
+/* Leaving: back toward the bottom edge and out, faster than it came, while
+   its slot closes so the toasts above settle down instead of jumping once it
+   is removed. The provider removes it on this animation's end (or after a
+   timeout), so keep the name and 260ms in step with EXIT_MS in toast.tsx. */
+.loom-Toast[data-state="closed"] {
+  pointer-events: none;
+  animation: loom-toast-out 260ms ease forwards;
+}
+
+/* An error keeps the status grammar of banners: a light tint, red ink and a
+   translucent red ring (the full-strength critical border is for fields). */
+.loom-Toast--critical {
+  color: var(--p-color-text-critical-secondary, #b8262b);
+  background: var(--p-color-bg-surface-critical, #fef1f1);
+  box-shadow:
+    inset 0 0 0 1px var(--p-color-border-critical-secondary, rgba(229, 72, 77, 0.32)),
+    var(--p-shadow-popover);
+}
+
+.loom-Toast__Content {
+  min-width: 0;
+  margin-inline-end: var(--p-space-200, 0.5rem);
+  overflow-wrap: anywhere;
+}
+
+/* Action and close are tertiary Buttons and keep their own colours. */
+.loom-Toast .loom-Button {
+  flex-shrink: 0;
+}
+
+.loom-Toast .loom-Toast__Action {
+  --pc-button-color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+}
+
+.loom-Toast--critical .loom-Button {
+  --pc-button-color: var(--p-color-text-critical, #ce2c31);
+  --pc-button-color-hover: var(--p-color-text-critical-secondary, #b8262b);
+  --pc-button-icon-fill: var(--p-color-icon-critical, #e5484d);
+  --pc-button-icon-fill-hover: var(--p-color-text-critical-secondary, #b8262b);
+  --pc-button-bg-hover: var(--p-color-bg-fill-critical-secondary, rgba(229, 72, 77, 0.08));
+  --pc-button-bg-active: var(--p-color-bg-fill-critical-secondary-hover, rgba(229, 72, 77, 0.12));
+}
+
+/* ---- dark (the default) ---------------------------------------------------
+   An ink card: inverse text, a faint light ring for its edge, and a deeper
+   shadow than the light card since a dark card reads heavier on white. The
+   tertiary action and close buttons switch to light ink and a light wash. */
+.loom-Toast--dark {
+  color: var(--p-color-text-inverse, rgba(255, 255, 255, 0.9));
+  background: var(--p-color-bg-surface-inverse, #1c1c1e);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+    0 12px 28px -10px rgba(0, 0, 0, 0.4),
+    0 1px 2px 0 rgba(0, 0, 0, 0.2);
+}
+
+.loom-Toast--dark .loom-Button {
+  --pc-button-color: var(--p-color-text-inverse-secondary, rgba(255, 255, 255, 0.62));
+  --pc-button-color-hover: var(--p-color-text-inverse, rgba(255, 255, 255, 0.9));
+  --pc-button-icon-fill: var(--p-color-text-inverse-secondary, rgba(255, 255, 255, 0.62));
+  --pc-button-icon-fill-hover: var(--p-color-text-inverse, rgba(255, 255, 255, 0.9));
+  --pc-button-bg-hover: rgba(255, 255, 255, 0.1);
+  --pc-button-bg-active: rgba(255, 255, 255, 0.16);
+}
+
+.loom-Toast--dark .loom-Toast__Action {
+  --pc-button-color: #ffffff;
+}
+
+.loom-Toast--dark .loom-Button:focus-visible {
+  outline-color: rgba(255, 255, 255, 0.5);
+}
+
+/* A dark error stays an ink card and says so in red, with a red ring. */
+.loom-Toast--dark.loom-Toast--critical {
+  color: var(--tabui-color-critical-on-inverse, #ff7b7f);
+  background: var(--p-color-bg-surface-inverse, #1c1c1e);
+  box-shadow:
+    inset 0 0 0 1px rgba(229, 72, 77, 0.45),
+    0 12px 28px -10px rgba(0, 0, 0, 0.4),
+    0 1px 2px 0 rgba(0, 0, 0, 0.2);
+}
+
+.loom-Toast--dark.loom-Toast--critical .loom-Button {
+  --pc-button-color: var(--tabui-color-critical-on-inverse, #ff7b7f);
+  --pc-button-color-hover: #ffffff;
+  --pc-button-icon-fill: var(--tabui-color-critical-on-inverse, #ff7b7f);
+  --pc-button-icon-fill-hover: #ffffff;
+  --pc-button-bg-hover: rgba(229, 72, 77, 0.18);
+  --pc-button-bg-active: rgba(229, 72, 77, 0.26);
+}
+
+/* Slides up from the bottom edge, from just past its own height, so it
+   reads as coming from the edge rather than appearing in place. */
+@keyframes loom-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(100% + var(--p-space-400, 1rem))) scale(0.96);
+  }
+}
+
+/* translate and scale compose with the depth step's transform, so a toast
+   leaves from the size it was rather than snapping back to full size. The
+   negative margin cancels its height and one gap (height is measured by the
+   provider; min-height is the fallback). */
+@keyframes loom-toast-out {
+  to {
+    opacity: 0;
+    translate: 0 40%;
+    scale: 0.96;
+    margin-block-start: calc(-1 * var(--loom-toast-height, 2.5rem) - var(--p-space-200, 0.5rem));
+  }
+}

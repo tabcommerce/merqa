@@ -1,0 +1,38 @@
+{%- liquid
+  assign item = closest.product
+  case block.settings.tag
+    when 'h2', 'h3'
+      assign tag = block.settings.tag
+    else
+      assign tag = 'h1'
+  endcase
+  case block.settings.size
+    when 't-h1', 't-h3'
+      assign size = block.settings.size
+    else
+      assign size = 't-h2'
+  endcase
+-%}
+<{{ tag }} class="merqa-block {{ size }}" {{ block.editor_attributes }}>
+  {%- if item -%}
+    {%- if block.settings.link -%}
+      <a class="link-quiet" href="{{ item.url }}" data-product-link data-product-title>{{ item.title | escape }}</a>
+    {%- else -%}
+      <span data-product-title>{{ item.title | escape }}</span>
+    {%- endif -%}
+  {%- else -%}
+    {{ 'products.placeholder_title' | t }}
+  {%- endif -%}
+</{{ tag }}>
+{% schema %}
+{
+  "name": "t:names.product_title",
+  "tag": null,
+  "settings": [
+    { "type": "select", "id": "tag", "label": "t:labels.html_tag", "default": "h1", "options": [{ "value": "h1", "label": "t:options.h1" }, { "value": "h2", "label": "t:options.h2" }, { "value": "h3", "label": "t:options.h3" }] },
+    { "type": "select", "id": "size", "label": "t:labels.size", "default": "t-h2", "options": [{ "value": "t-h1", "label": "t:options.large" }, { "value": "t-h2", "label": "t:options.medium" }, { "value": "t-h3", "label": "t:options.small" }] },
+    { "type": "checkbox", "id": "link", "label": "t:labels.link_to_product_page", "default": false }
+  ],
+  "presets": [{ "name": "t:names.product_title" }]
+}
+{% endschema %}

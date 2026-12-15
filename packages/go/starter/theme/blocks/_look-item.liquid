@@ -1,0 +1,17 @@
+{%- assign item = block.settings.product -%}
+<li class="merqa-block look-product" data-look-card="{{ block.id }}" {{ block.editor_attributes }}>
+  <span class="look-index" aria-hidden="true"></span>
+  {% render 'product-card', product: item %}
+</li>
+{% schema %}
+{
+  "name": "t:names.product_hotspot",
+  "tag": null,
+  "settings": [
+    { "type": "product", "id": "product", "label": "t:labels.product" },
+    { "type": "range", "id": "x", "label": "t:labels.horizontal_position", "min": 5, "max": 95, "step": 1, "unit": "%", "default": 50 },
+    { "type": "range", "id": "y", "label": "t:labels.vertical_position", "min": 5, "max": 95, "step": 1, "unit": "%", "default": 50 }
+  ],
+  "presets": [{ "name": "t:names.product_hotspot" }]
+}
+{% endschema %}

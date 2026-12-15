@@ -1,0 +1,46 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}" data-reveal-item>
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    <div class="group{% if section.settings.horizontal_alignment == 'flex-end' %} text-end{% endif %}" style="--gap: {{ section.settings.gap | escape }}px; --align: {% if section.settings.horizontal_alignment == 'flex-start' %}stretch{% else %}{{ section.settings.horizontal_alignment | escape }}{% endif %}"{% if section.settings.horizontal_alignment == 'center' %} data-center{% endif %}>
+      {%- content_for 'blocks' -%}
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.custom_section",
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "narrow", "label": "t:options.narrow" }, { "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "select", "id": "horizontal_alignment", "label": "t:labels.alignment", "default": "flex-start", "options": [{ "value": "flex-start", "label": "t:options.left" }, { "value": "center", "label": "t:options.center" }, { "value": "flex-end", "label": "t:options.right" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 24 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.custom_section",
+      "category": "t:categories.custom_code",
+      "settings": { "section_width": "narrow", "horizontal_alignment": "center" },
+      "blocks": {
+        "heading": { "type": "heading", "settings": { "heading": "Build your own section", "size": "h2" } },
+        "text": {
+          "type": "text",
+          "settings": {
+            "text": "<p>Combine headings, text, images, icons and buttons. Groups arrange blocks in rows or columns.</p>",
+            "muted": true
+          }
+        },
+        "buttons": {
+          "type": "button-group",
+          "blocks": { "button": { "type": "button", "settings": { "label": "Shop now", "link": "/collections/all" } } },
+          "block_order": ["button"]
+        }
+      },
+      "block_order": ["heading", "text", "buttons"]
+    }
+  ]
+}
+{% endschema %}

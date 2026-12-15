@@ -1,0 +1,18 @@
+{
+  "sections": {
+    "main": {
+      "type": "main-article",
+      "settings": {
+        "show_comments": true
+      },
+      "blocks": {
+        "title": { "type": "_article-title" },
+        "image": { "type": "_article-image" },
+        "content": { "type": "_article-content" },
+        "share": { "type": "_article-share" }
+      },
+      "block_order": ["title", "image", "content", "share"]
+    }
+  },
+  "order": ["main"]
+}

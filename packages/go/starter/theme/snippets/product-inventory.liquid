@@ -1,0 +1,5 @@
+{%- comment -%} Stock line for the chosen variant (product.js keeps it current). Pass variant, attributes. The count shows only where the store's Woo stock display allows it (variant.inventory_quantity is nil otherwise). {%- endcomment -%}
+<p class="cluster t-small" style="--cluster-gap: 0.5rem" data-inventory data-variant-region="inventory" data-label-in-stock="{{ 'products.in_stock' | t | escape }}" data-label-sold-out="{{ 'products.sold_out' | t | escape }}" data-label-count="{{ 'products.in_stock_count' | t: count: '[count]' | escape }}" {{ attributes }}>
+  <span class="inventory-dot" data-available="{{ variant.available }}" aria-hidden="true"></span>
+  <span data-inventory-text>{% if variant == nil or variant.available == false %}{{ 'products.sold_out' | t }}{% elsif variant.inventory_quantity != nil %}{{ 'products.in_stock_count' | t: count: variant.inventory_quantity }}{% else %}{{ 'products.in_stock' | t }}{% endif %}</span>
+</p>

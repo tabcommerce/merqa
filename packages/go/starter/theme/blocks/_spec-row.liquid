@@ -1,0 +1,15 @@
+<div class="merqa-block specs-row" {{ block.editor_attributes }}>
+  <dt>{{ block.settings.label | escape }}</dt>
+  <dd>{{ block.settings.value | escape }}</dd>
+</div>
+{% schema %}
+{
+  "name": "t:names.specification_row",
+  "tag": null,
+  "settings": [
+    { "type": "text", "id": "label", "label": "t:labels.label", "default": "Dimensions" },
+    { "type": "text", "id": "value", "label": "t:labels.value", "default": "30 × 20 × 10 cm" }
+  ],
+  "presets": [{ "name": "t:names.specification_row" }]
+}
+{% endschema %}

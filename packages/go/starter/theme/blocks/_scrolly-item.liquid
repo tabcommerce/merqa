@@ -1,0 +1,35 @@
+<li class="merqa-block scrolly-item" data-scrolly-item="{{ block.id }}" {{ block.editor_attributes }}>
+  <div class="scrolly-item-media media media-rounded" style="--ratio: {{ section.settings.ratio | default: '4 / 5' | escape }}">
+    {%- if block.settings.image -%}
+      {{ block.settings.image | image_url: width: 1200 | image_tag: sizes: '100vw', widths: '500, 900, 1200', loading: 'lazy' }}
+    {%- else -%}
+      <div class="placeholder">{{ 'lifestyle-1' | placeholder_svg_tag }}</div>
+    {%- endif -%}
+  </div>
+  <div class="stack" style="--stack-gap: 0.75rem">
+    {%- content_for 'blocks' -%}
+  </div>
+</li>
+{% schema %}
+{
+  "name": "t:names.story_step",
+  "tag": null,
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "image_picker", "id": "image", "label": "t:labels.image" }
+  ],
+  "presets": [
+    {
+      "name": "t:names.story_step",
+      "blocks": {
+        "heading": { "type": "heading", "settings": { "heading": "Designed with care", "size": "h3", "tag": "h3" } },
+        "text": {
+          "type": "text",
+          "settings": { "text": "<p>Describe the craft, materials or moment behind this image.</p>", "muted": true }
+        }
+      },
+      "block_order": ["heading", "text"]
+    }
+  ]
+}
+{% endschema %}

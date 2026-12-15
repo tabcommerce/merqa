@@ -1,0 +1,24 @@
+{%- comment -%}Active filters as removable chips, plus result-window notices. Pass catalog.{%- endcomment -%}
+{%- if catalog.filters_unavailable_reason == 'collection_limit' -%}
+  <p class="notice" role="status">{{ 'collections.collection_filter_limit' | t }}</p>
+{%- endif -%}
+{%- if catalog.results_limited -%}
+  <p class="notice" role="status">{% if catalog.results_limit == 1000 %}{{ 'collections.search_window_limit' | t }}{% else %}{{ 'collections.browsing_limit' | t }}{% endif %}</p>
+{%- endif -%}
+{%- if catalog.has_active_filters -%}
+  <ul class="chips" role="list">
+    {%- for filter in catalog.filters -%}
+      {%- for value in filter.values -%}
+        {%- if value.active -%}
+          <li><a class="chip" href="{{ value.url_to_remove | escape }}" data-catalog-link><span class="visually-hidden">{{ 'collections.remove_filter' | t }} </span>{{ filter.label | escape }}: {% if filter.type == 'boolean' and value.value == '1' %}{{ 'sections.comparison.yes' | t }}{% elsif filter.type == 'boolean' %}{{ 'sections.comparison.no' | t }}{% elsif value.label == blank %}{{ 'collections.empty_value' | t }}{% else %}{{ value.label | escape }}{% endif %}{% render 'icon', name: 'close', class: 'icon-sm' %}</a></li>
+        {%- endif -%}
+      {%- endfor -%}
+      {%- if filter.selected_min != blank or filter.selected_max != blank -%}
+        {%- assign chip_currency = '' -%}
+        {%- if filter.is_price or filter.type == 'price' -%}{%- assign chip_currency = localization.market.currency | default: shop.currency -%}{%- endif -%}
+        <li><a class="chip" href="{{ filter.url_to_remove | escape }}" data-catalog-link><span class="visually-hidden">{{ 'collections.remove_filter' | t }} </span>{{ filter.label | escape }}: {% if filter.selected_min == blank %}{{ 'collections.any_value' | t }}{% else %}{{ filter.selected_min | escape }}{% endif %} – {% if filter.selected_max == blank %}{{ 'collections.any_value' | t }}{% else %}{{ filter.selected_max | escape }}{% endif %}{% if chip_currency != blank %} {{ chip_currency | escape }}{% endif %}{% render 'icon', name: 'close', class: 'icon-sm' %}</a></li>
+      {%- endif -%}
+    {%- endfor -%}
+    <li><a class="chip" href="{{ catalog.filters_clear_url | escape }}" data-catalog-link>{{ 'collections.clear' | t }}</a></li>
+  </ul>
+{%- endif -%}

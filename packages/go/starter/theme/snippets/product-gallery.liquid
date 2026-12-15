@@ -1,0 +1,69 @@
+{%- comment -%}
+  Product gallery shared by the product page and the featured product: the
+  product's media in its own order, each image once (variant images are part
+  of product.media, as on Shopify). The chosen variant only decides where the
+  gallery starts (data-start); product.js moves it when the variant changes.
+  A swipeable carousel (dots on phones), thumbnails beside or below from
+  tablets up (layout: thumbs | grid), zoom when zoom_id names a dialog.
+  Pass product, variant (default: selected or first available), ratio,
+  layout, zoom_id, main_sizes, preload.
+{%- endcomment -%}
+{%- liquid
+  assign main_sizes = main_sizes | default: '(min-width: 768px) 55vw, 100vw'
+  assign variant = variant | default: product.selected_or_first_available_variant
+  assign items = product.media
+  if items.size == 0
+    assign items = product.images
+  endif
+  assign start = 0
+  assign count = 0
+  for item in items
+    if item.media_type == blank or item.media_type == 'image'
+      if variant.featured_media and item.id == variant.featured_media.id
+        assign start = count
+      endif
+      assign count = count | plus: 1
+    endif
+  endfor
+-%}
+<div class="gallery" data-gallery data-layout="{{ layout }}" data-start="{{ start }}"{% if zoom_id != blank %} data-zoom-dialog="{{ zoom_id }}"{% endif %} style="--gallery-ratio: {{ ratio }}">
+  {%- if count > 0 -%}
+    <merqa-carousel class="carousel" data-single data-start="{{ start }}" data-label-slide="{{ 'products.view_image' | t: index: '%n' | escape }}">
+      <div class="carousel-track gallery-track">
+        {%- assign index = 0 -%}
+        {%- for item in items -%}
+          {%- unless item.media_type == blank or item.media_type == 'image' -%}{%- continue -%}{%- endunless -%}
+          {%- assign picture = item.preview_image | default: item -%}
+          {%- assign image_alt = item.alt | default: picture.alt | default: product.title -%}
+          {%- assign number = index | plus: 1 -%}
+          {%- comment -%} Only a gallery with a zoom dialog offers full screen; without one the image is not a button. {%- endcomment -%}
+          {%- if zoom_id != blank -%}<button type="button" class="media gallery-item" data-zoom-index="{{ index }}" data-media-id="{{ item.id | escape }}" aria-label="{{ 'products.zoom' | t: index: number | escape }}">{%- else -%}<div class="media gallery-item" data-media-id="{{ item.id | escape }}">{%- endif -%}
+            {%- if index == start -%}
+              {{ picture | image_url: width: 1600 | image_tag: sizes: main_sizes, widths: '600, 900, 1200, 1600', preload: preload, alt: image_alt }}
+            {%- else -%}
+              {{ picture | image_url: width: 1600 | image_tag: sizes: main_sizes, widths: '600, 900, 1200, 1600', loading: 'lazy', alt: image_alt }}
+            {%- endif -%}
+          {%- if zoom_id != blank -%}</button>{%- else -%}</div>{%- endif -%}
+          {%- assign index = index | plus: 1 -%}
+        {%- endfor -%}
+      </div>
+      {%- if count > 1 -%}<div class="dots gallery-dots" data-carousel-dots></div>{%- endif -%}
+    </merqa-carousel>
+    {%- if count > 1 and layout == 'thumbs' -%}
+      <div class="gallery-thumbs" role="list">
+        {%- assign index = 0 -%}
+        {%- for item in items -%}
+          {%- unless item.media_type == blank or item.media_type == 'image' -%}{%- continue -%}{%- endunless -%}
+          {%- assign picture = item.preview_image | default: item -%}
+          {%- assign number = index | plus: 1 -%}
+          <button type="button" role="listitem" class="media" style="--ratio: 1 / 1" data-gallery-thumb="{{ index }}" aria-current="{% if index == start %}true{% else %}false{% endif %}" aria-label="{{ 'products.view_image' | t: index: number | escape }}">
+            {{ picture | image_url: width: 200 | image_tag: sizes: '72px', widths: '100, 200', loading: 'lazy', alt: '' }}
+          </button>
+          {%- assign index = index | plus: 1 -%}
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+  {%- else -%}
+    <div class="media" style="--ratio: var(--gallery-ratio)"><div class="placeholder">{{ 'product-1' | placeholder_svg_tag }}</div></div>
+  {%- endif -%}
+</div>

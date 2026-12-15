@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "distribution": "Server installers fetch merqa-render and admin-dist. The merqa Theme CLI is released separately with theme-editor-local. The native server operations wrapper remains in source.",
+  "artifacts": {
+    "merqa-render-linux-amd64": {
+      "version": "0.1.0-rc.5",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-rc.5/merqa-render-0.1.0-rc.5-linux-amd64.tar.gz",
+      "size": 2897647,
+      "sha256": "609a49f177fe4cfd19fcec675fd6364498cb0641aa03830f1d5df4035b83b884",
+      "protocol_version": 5
+    },
+    "merqa-render-linux-arm64": {
+      "version": "0.1.0-rc.5",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-rc.5/merqa-render-0.1.0-rc.5-linux-arm64.tar.gz",
+      "size": 2598164,
+      "sha256": "8c74b8fb75437bb3019dfb721679beb6f889882a5123cb968ce6f0ab12014b55",
+      "protocol_version": 5
+    },
+    "merqa-render-darwin-amd64": {
+      "version": "0.1.0-rc.5",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-rc.5/merqa-render-0.1.0-rc.5-darwin-amd64.tar.gz",
+      "size": 2907377,
+      "sha256": "0cce343ac0798a29b1091ba2089d6f0fb661fdb0ad7c1dcca44b8ed9b7e88d72",
+      "protocol_version": 5
+    },
+    "merqa-render-darwin-arm64": {
+      "version": "0.1.0-rc.5",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-rc.5/merqa-render-0.1.0-rc.5-darwin-arm64.tar.gz",
+      "size": 2665692,
+      "sha256": "117d0f44efb499f5a4f412cf78aa69d9d19fa969fbc41b8f4cac4d864a3a27eb",
+      "protocol_version": 5
+    },
+    "admin-dist": {
+      "version": "0.1.0-rc.5",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-rc.5/admin-dist-0.1.0-rc.5.tar.gz",
+      "size": 2834670,
+      "sha256": "cf6368a97ecdde08941aa8bda010364fdc61f6badc61b6802d317a4ace2ce7b6",
+      "openapi_sha256": "f9be70e4d41954ee4e0b996bdcdbd646db9fe9f2a9c4c3fa6a8ddeb6d8a3974f"
+    },
+    "theme-editor-local": {
+      "version": "0.1.0-rc.5",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-rc.5/theme-editor-local-0.1.0-rc.5.tar.gz",
+      "size": 927423,
+      "sha256": "fcc784942d1c97a2148f459b60a1d8044c4078bfa826bc5a050429b36b21bf44",
+      "openapi_sha256": "f9be70e4d41954ee4e0b996bdcdbd646db9fe9f2a9c4c3fa6a8ddeb6d8a3974f"
+    }
+  }
+}

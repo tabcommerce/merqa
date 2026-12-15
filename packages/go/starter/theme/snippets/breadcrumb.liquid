@@ -1,0 +1,92 @@
+{%- comment -%}
+  The breadcrumb of a product or collection page. Products are grouped by
+  collections, so the trail follows the store's main menu: the menu links
+  above the collection, to three levels.
+  Pass product on a product page, else collection; optional class (extra
+  classes for the nav). A product uses the first of its collections the menu
+  links to, else its first collection, else Shop all. A collection the menu
+  does not link to follows Home directly. Addresses match as menu links mark
+  the current page: exactly.
+  The trail stays on one line. On a narrow screen the menu levels above the
+  collection fold into an ellipsis; links give way before the current page,
+  which keeps its width and ends in an ellipsis only when it cannot fit.
+{%- endcomment -%}
+{%- liquid
+  assign menu = linklists.main-menu
+  assign crumb = nil
+  assign parent = nil
+  assign grandparent = nil
+  assign candidates = product.collections
+  assign tries = 1
+  if product
+    assign tries = candidates.size | default: 0
+  endif
+  for try in (1..tries)
+    assign candidate = collection
+    if product
+      assign candidate = candidates[forloop.index0]
+    endif
+    if candidate.url == blank
+      continue
+    endif
+    for link in menu.links
+      if link.url == candidate.url
+        assign crumb = candidate
+        break
+      endif
+      for child in link.links
+        if child.url == candidate.url
+          assign crumb = candidate
+          assign parent = link
+          break
+        endif
+        for grandchild in child.links
+          if grandchild.url == candidate.url
+            assign crumb = candidate
+            assign grandparent = link
+            assign parent = child
+            break
+          endif
+        endfor
+        if crumb
+          break
+        endif
+      endfor
+      if crumb
+        break
+      endif
+    endfor
+    if crumb
+      break
+    endif
+  endfor
+  if product and crumb == nil
+    assign crumb = candidates | first
+  endif
+-%}
+<nav class="breadcrumb{% if class != blank %} {{ class }}{% endif %}" aria-label="{{ 'general.breadcrumb' | t | escape }}">
+  <a href="{{ routes.root_url }}">{{ 'sections.header.home' | t }}</a>
+  <span aria-hidden="true">/</span>
+  {%- if parent -%}
+    <span class="breadcrumb-ancestors">
+      {%- if grandparent -%}
+        {% render 'menu-link', link: grandparent, class: 'breadcrumb-link' %}
+        <span aria-hidden="true">/</span>
+      {%- endif -%}
+      {% render 'menu-link', link: parent, class: 'breadcrumb-link' %}
+      <span aria-hidden="true">/</span>
+    </span>
+    <span class="breadcrumb-gap" aria-hidden="true"><span>…</span><span>/</span></span>
+  {%- endif -%}
+  {%- if product -%}
+    {%- if crumb.url != blank -%}
+      <a class="breadcrumb-link" href="{{ crumb.url | escape }}">{{ crumb.title | escape }}</a>
+    {%- else -%}
+      <a class="breadcrumb-link" href="{{ routes.all_products_url }}">{{ 'sections.header.shop_all' | t }}</a>
+    {%- endif -%}
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">{{ product.title | escape }}</span>
+  {%- else -%}
+    {%- if collection.handle == 'all' -%}<span aria-current="page">{{ 'collections.all_title' | t }}</span>{%- else -%}<span aria-current="page">{{ collection.title | escape }}</span>{%- endif -%}
+  {%- endif -%}
+</nav>

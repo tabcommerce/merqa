@@ -1,0 +1,33 @@
+{
+  "sections": {
+    "hero": {
+      "type": "hero",
+      "settings": {
+        "heading": "Made for everyday",
+        "text": "<p>Thoughtfully designed goods, shipped from our workshop to your door.</p>",
+        "button_label": "Shop all",
+        "button_link": "/shop/"
+      }
+    },
+    "featured": {
+      "type": "featured-collection",
+      "settings": { "heading": "Bestsellers", "products_to_show": 4 }
+    },
+    "story": {
+      "type": "image-with-text",
+      "settings": {
+        "heading": "Our story",
+        "text": "<p>Tell customers what makes your brand different. Use this section to share your values, materials or process.</p>"
+      }
+    },
+    "newsletter": {
+      "type": "rich-text",
+      "blocks": {
+        "heading": { "type": "heading", "settings": { "heading": "Stay in the loop" } },
+        "text": { "type": "text", "settings": { "text": "<p>New arrivals, restocks and stories from the studio.</p>" } }
+      },
+      "block_order": ["heading", "text"]
+    }
+  },
+  "order": ["hero", "featured", "story", "newsletter"]
+}

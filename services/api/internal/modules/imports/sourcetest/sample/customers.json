@@ -1,0 +1,70 @@
+[
+ {
+  "id": "401",
+  "email": "greta.private@example.test",
+  "display_name": "Greta Private",
+  "registered_at": "2025-03-01 10:00:00",
+  "billing": {
+   "first_name": "Greta",
+   "last_name": "Private",
+   "company": null,
+   "address_1": "1 Private Lane",
+   "address_2": null,
+   "city": "Berlin",
+   "state": null,
+   "postcode": "10115",
+   "country": "DE",
+   "phone": "+49 30 5550100",
+   "email": "greta.private@example.test"
+  },
+  "shipping": {
+   "first_name": "Greta",
+   "last_name": "Private",
+   "company": null,
+   "address_1": "1 Private Lane",
+   "address_2": null,
+   "city": "Berlin",
+   "state": null,
+   "postcode": "10115",
+   "country": "DE",
+   "phone": "+49 30 5550100"
+  },
+  "first_name": "Greta",
+  "last_name": "Private",
+  "accepts_marketing": false
+ },
+ {
+  "id": "402",
+  "email": "otto.private@example.test",
+  "display_name": "Otto Private",
+  "registered_at": "2025-03-01 10:00:00",
+  "billing": {
+   "first_name": "Otto",
+   "last_name": "Private",
+   "company": null,
+   "address_1": "1 Private Lane",
+   "address_2": null,
+   "city": "Berlin",
+   "state": null,
+   "postcode": "10115",
+   "country": "DE",
+   "phone": "+49 30 5550100",
+   "email": "otto.private@example.test"
+  },
+  "shipping": {
+   "first_name": "Otto",
+   "last_name": "Private",
+   "company": null,
+   "address_1": "1 Private Lane",
+   "address_2": null,
+   "city": "Berlin",
+   "state": null,
+   "postcode": "10115",
+   "country": "DE",
+   "phone": "+49 30 5550100"
+  },
+  "first_name": "Otto",
+  "last_name": "Private",
+  "accepts_marketing": true
+ }
+]

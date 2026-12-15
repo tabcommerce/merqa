@@ -1,0 +1,96 @@
+x-image: &image ${MERQA_IMAGE:-merqa:local}
+x-database: &database
+  postgres:
+    condition: service_healthy
+services:
+  postgres:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    restart: unless-stopped
+    # A store's statements run for milliseconds; compiling a plan first costs more than it saves.
+    command: ["postgres", "-c", "jit=off"]
+    environment:
+      POSTGRES_DB: merqa
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?}
+      RUNTIME_PASSWORD: ${RUNTIME_PASSWORD:?}
+      PAYMENT_PASSWORD: ${PAYMENT_PASSWORD:?}
+    volumes:
+      - database:/var/lib/postgresql
+      - ./roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "merqa"]
+      interval: 3s
+      start_interval: 1s
+      start_period: 10s
+      timeout: 3s
+      retries: 30
+  maintenance:
+    profiles: ["maintenance"]
+    image: *image
+    depends_on: *database
+    environment:
+      POSTGRES_DSN: postgres://postgres:${DB_OWNER_PASSWORD:?}@postgres/merqa
+      DB_ROLES: api=mq_api,jobs=mq_jobs,storefront=mq_storefront,payments=mq_payments
+      SHOP_HOST: ${SHOP_HOST:?}
+      MERQA_STORE_ID: ${MERQA_STORE_ID:?}
+      SEALING_KEY: ${SEALING_KEY:?}
+      PAYMENTS_SEALING_KEY: ${PAYMENTS_SEALING_KEY:?}
+      STOREFRONT_SEALING_PUBLIC_KEY: ${STOREFRONT_SEALING_PUBLIC_KEY:?}
+      PAYMENTS_POSTGRES_DSN: postgres://mq_payments:${PAYMENT_PASSWORD:?}@postgres/merqa
+      PAYMENTS_DB_ROLE: mq_payments
+      ENGINE_IMAGE: *image
+      XDG_CACHE_HOME: /var/lib/merqa/cache
+    volumes:
+      - assets:/var/lib/merqa
+  merqa:
+    image: *image
+    # Single-store regression container peaked at 79 tasks (cgroup pids.peak).
+    pids_limit: 320
+    # Compose reports whether the store can serve (/readyz): unhealthy while its database is unreachable or
+    # it waits for a lease. Compose never restarts an unhealthy container, so this is a signal for the
+    # operator, not a restart trigger. The image's own check stays liveness (self-hosting/install.md "Health").
+    healthcheck:
+      test: ["CMD", "merqa-server", "healthcheck", "--ready"]
+      interval: 60s
+      start_period: 60s
+      start_interval: 1s
+      timeout: 5s
+      retries: 3
+    depends_on: *database
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      POSTGRES_DSN: postgres://mq_runtime:${RUNTIME_PASSWORD:?}@postgres/merqa
+      PAYMENTS_POSTGRES_DSN: postgres://mq_payments:${PAYMENT_PASSWORD:?}@postgres/merqa
+      PAYMENTS_DB_ROLE: mq_payments
+      SEALING_KEY: ${SEALING_KEY:?}
+      KEY_DERIVATION_ROOT: ${KEY_DERIVATION_ROOT:?}
+      STOREFRONT_SEALING_PUBLIC_KEY: ${STOREFRONT_SEALING_PUBLIC_KEY:?}
+      PAYMENTS_SEALING_KEY: ${PAYMENTS_SEALING_KEY:?}
+      ADMIN_PAYMENTS_SIGNING_SEED: ${ADMIN_PAYMENTS_SIGNING_SEED:?}
+      PAYMENTS_ADMIN_VERIFY_KEY: ${PAYMENTS_ADMIN_VERIFY_KEY:?}
+      STOREFRONT_PAYMENTS_SIGNING_SEED: ${STOREFRONT_PAYMENTS_SIGNING_SEED:?}
+      PAYMENTS_STOREFRONT_VERIFY_KEY: ${PAYMENTS_STOREFRONT_VERIFY_KEY:?}
+      ADMIN_PAYMENTS_ADDRESS: 127.0.0.1:8094
+      JOBS_PAYMENTS_ADDRESS: 127.0.0.1:8094
+      ADMIN_SETUP_TOKEN: ${ADMIN_SETUP_TOKEN:?}
+      MERQA_STORE_ID: ${MERQA_STORE_ID:?}
+      FEEDS_PUBLIC_ORIGIN: ${FEEDS_PUBLIC_ORIGIN:-}
+      MERQA_STOREFRONT_HOSTS: ${SHOP_HOST:?}
+      MERQA_ADMIN_HOSTS: ${ADMIN_HOST:?}
+      MERQA_ADMIN_LISTEN_ADDR: ${ADMIN_LISTEN_ADDR:-}
+      ADMIN_ORIGIN: ${ADMIN_ORIGIN:?}
+      CUSTOMER_CODE_API_ORIGIN: ${ADMIN_ORIGIN:?}
+      CUSTOMER_CODE_MAIL_KEY: ${CUSTOMER_CODE_MAIL_KEY:?}
+      PUBLIC_SCHEME: ${PUBLIC_SCHEME:-https}
+      STOREFRONT_ORIGIN: ${PUBLIC_SCHEME:-https}://{handle}.${SHOP_AUTHORITY:-${SHOP_HOST:?}}
+      ASSETS_BASE_URL: ${PUBLIC_SCHEME:-https}://${SHOP_AUTHORITY:-${SHOP_HOST:?}}/assets
+      PREVIEW_ORIGIN: ${PUBLIC_SCHEME:-https}://${SHOP_HOST:?}:${PUBLIC_PREVIEW_PORT:-9443}
+      MERQA_PREVIEW_LISTEN_ADDR: ":9080"
+    ports:
+      - "127.0.0.1:${SHOP_PORT:-8080}:8080"
+      - "127.0.0.1:${PREVIEW_PORT:-9080}:9080"
+    volumes:
+      - assets:/var/lib/merqa
+volumes:
+  assets:
+  database:

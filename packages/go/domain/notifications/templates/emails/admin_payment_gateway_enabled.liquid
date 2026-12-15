@@ -1,0 +1,17 @@
+<!-- subject -->
+{{ gateway_title }} was enabled on {{ shop.name }}
+<!-- preheader -->
+A payment method was turned on in your store.
+<!-- meta -->
+<!-- content -->
+{% capture heading %}{{ gateway_title | escape }} was enabled{% endcapture %}
+{% capture intro -%}
+  {{ username | escape }} turned on {{ gateway_title | escape }} for {{ shop.name | escape }}.
+  Customers can now choose it at checkout.
+{%- endcapture %}
+{% assign button_url = gateway_settings_url %}
+{% assign button_label = 'Review payment settings' %}
+{% assign fine_print = "If you didn't expect this change, review your payment settings and team access now." %}
+<!-- part:hero -->
+<!-- footer -->
+<!-- part:footer_staff -->

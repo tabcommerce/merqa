@@ -1,0 +1,180 @@
+/* Opens 6px below its field, at the field's width, like every other picker:
+   a search row, a hairline, then the list. Rows follow the shared menu
+   tokens: a 6% highlight under the pointer and a blue check on the chosen
+   row. */
+.loom-SearchSelect {
+  z-index: var(--p-z-index-12, 520);
+  display: flex;
+  flex-direction: column;
+  width: var(--radix-popover-trigger-width, 250px);
+  min-width: 12rem;
+  max-width: calc(100vw - 2rem);
+  max-height: min(412px, var(--radix-popover-content-available-height, 412px));
+  overflow: hidden;
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  background: var(--p-color-bg-surface, #ffffff);
+  border-radius: var(--p-border-radius-popover, 0.625rem);
+  box-shadow: var(--p-shadow-popover);
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-325, 0.8125rem);
+  transform-origin: var(--radix-popover-content-transform-origin);
+  will-change: opacity, transform;
+}
+
+/* The shared arrival: a 4px drop and 2% grow, and a faster fade out. */
+.loom-SearchSelect[data-state="open"] {
+  animation: tabui-pop-in var(--tabui-duration-enter, 180ms)
+    var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.loom-SearchSelect[data-state="closed"] {
+  animation: tabui-pop-out var(--tabui-duration-exit, 140ms) ease forwards;
+}
+
+.loom-SearchSelect__Search {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-bottom: 0.5px solid var(--p-color-border-secondary, rgba(0, 0, 0, 0.06));
+}
+
+.loom-SearchSelect__SearchIcon {
+  position: absolute;
+  left: var(--p-space-300, 0.75rem);
+  display: inline-flex;
+  width: var(--tabui-icon-size, 1rem);
+  height: var(--tabui-icon-size, 1rem);
+  color: var(--p-color-icon-secondary, rgba(0, 0, 0, 0.45));
+  pointer-events: none;
+}
+
+.loom-SearchSelect__SearchIcon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.loom-SearchSelect__SearchInput {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--tabui-menu-search-height, 2.25rem);
+  padding: 0 2rem 0 2.5rem;
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: var(--p-font-size-325, 0.8125rem);
+  outline: none;
+  caret-color: var(--tabui-color-accent, rgba(0, 96, 226, 0.765));
+}
+
+.loom-SearchSelect__SearchInput::placeholder {
+  color: var(--p-color-text-tertiary, rgba(0, 0, 0, 0.55));
+}
+
+.loom-SearchSelect__List {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: var(--p-space-100, 0.25rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.loom-SearchSelect__Option {
+  display: flex;
+  gap: var(--tabui-menu-item-gap, 0.5rem);
+  align-items: center;
+  min-height: var(--tabui-menu-item-height, 2rem);
+  padding: 0.375rem var(--tabui-menu-item-padding-inline, 0.5rem);
+  border-radius: var(--p-border-radius-element, 0.375rem);
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  line-height: var(--p-font-line-height-500, 1.25rem);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* The highlight arrives in 90ms and lets go over 140ms. */
+  transition: background-color var(--tabui-duration-fast, 140ms) ease;
+}
+
+.loom-SearchSelect__Option + .loom-SearchSelect__Option {
+  margin-top: 1px;
+}
+
+.loom-SearchSelect__Option--active {
+  background: var(--p-color-bg-fill-hover, rgba(0, 0, 0, 0.06));
+  transition-duration: var(--tabui-duration-hover, 90ms);
+}
+
+.loom-SearchSelect__Option:active {
+  background: var(--p-color-bg-fill-tertiary, rgba(0, 0, 0, 0.08));
+}
+
+/* Marked by weight and the check, not a fill, so it never reads as a second
+   highlight. */
+.loom-SearchSelect__Option--selected {
+  font-weight: var(--p-font-weight-medium, 500);
+}
+
+.loom-SearchSelect__OptionLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.loom-SearchSelect__Check {
+  display: inline-flex;
+  flex: none;
+  width: var(--tabui-icon-size, 1rem);
+  height: var(--tabui-icon-size, 1rem);
+  color: var(--tabui-color-accent, rgba(0, 96, 226, 0.765));
+  animation:
+    tabui-fade-in 160ms ease both,
+    tabui-land 380ms var(--tabui-ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1)) both;
+}
+
+.loom-SearchSelect__Check svg {
+  width: 100%;
+  height: 100%;
+}
+
+.loom-SearchSelect__Empty {
+  margin: 0;
+  padding: var(--p-space-400, 1rem) var(--p-space-300, 0.75rem);
+  color: var(--p-color-text-secondary, rgba(0, 0, 0, 0.61));
+  text-align: center;
+  animation: tabui-rise-in var(--tabui-duration-enter, 180ms)
+    var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.loom-SearchSelect__Placeholder {
+  color: var(--p-color-text-secondary, rgba(0, 0, 0, 0.61));
+}
+
+.loom-SearchSelect__Clear {
+  position: absolute;
+  right: var(--p-space-200, 0.5rem);
+  display: inline-grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--p-border-radius-100, 0.25rem);
+  background: transparent;
+  color: var(--p-color-icon-secondary, rgba(0, 0, 0, 0.45));
+  cursor: pointer;
+}
+
+.loom-SearchSelect__Clear:hover {
+  background: var(--p-color-bg-fill-hover, rgba(0, 0, 0, 0.06));
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+}
+
+.loom-SearchSelect__Clear svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}

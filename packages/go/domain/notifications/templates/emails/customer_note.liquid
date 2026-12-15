@@ -1,0 +1,19 @@
+<!-- subject -->
+[[note.subject]]
+<!-- preheader -->
+[[note.preheader]]
+<!-- meta -->
+[[order.header_number]]
+<!-- content -->
+{% assign heading = '[[note.heading]]' %}
+{% capture intro -%}
+  [[note.intro]]
+{%- endcapture %}
+{% assign quote = note %}
+{% capture callout -%}
+  <!-- part:quote -->
+{%- endcapture %}
+{% assign button_url = order.url %}
+{% assign button_label = '[[button.view_your_order]]' %}
+<!-- part:hero -->
+<!-- part:order_summary -->

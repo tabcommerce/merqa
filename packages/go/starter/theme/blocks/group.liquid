@@ -1,0 +1,76 @@
+{%- liquid
+  case block.settings.direction
+    when 'row'
+      assign dir = 'row'
+    else
+      assign dir = 'column'
+  endcase
+  case block.settings.align
+    when 'center'
+      assign align = 'center'
+    when 'end'
+      assign align = 'flex-end'
+    when 'stretch'
+      assign align = 'stretch'
+    else
+      assign align = 'flex-start'
+  endcase
+  case block.settings.justify
+    when 'center'
+      assign justify = 'center'
+    when 'end'
+      assign justify = 'flex-end'
+    when 'between'
+      assign justify = 'space-between'
+    else
+      assign justify = 'flex-start'
+  endcase
+-%}
+<div class="merqa-block group{% if block.settings.background == 'surface' %} bg-surface{% endif %}{% if block.settings.align_text == 'center' %} text-center{% endif %}" {{ block.editor_attributes }} style="--dir: {{ dir }}; --gap: {{ block.settings.gap | escape }}px; --align: {{ align }}; --justify: {{ justify }};{% if block.settings.wrap %} --wrap: wrap;{% endif %} --pad: {{ block.settings.padding | escape }}px;"{% if block.settings.padding > 0 or block.settings.background == 'surface' %} data-padded{% endif %}{% if block.settings.stack_mobile %} data-stack-mobile{% endif %}>
+  {%- content_for 'blocks' -%}
+</div>
+{% schema %}
+{
+  "name": "t:names.group",
+  "tag": null,
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "select", "id": "direction", "label": "t:labels.direction", "default": "column", "options": [{ "value": "column", "label": "t:options.vertical" }, { "value": "row", "label": "t:options.horizontal" }] },
+    { "type": "checkbox", "id": "stack_mobile", "label": "t:labels.stack_on_phones", "default": true, "visible_if": "{{ block.settings.direction == 'row' }}" },
+    { "type": "checkbox", "id": "wrap", "label": "t:labels.wrap_items", "default": false, "visible_if": "{{ block.settings.direction == 'row' }}" },
+    { "type": "select", "id": "align", "label": "t:labels.cross_axis_alignment", "default": "start", "options": [{ "value": "start", "label": "t:options.start" }, { "value": "center", "label": "t:options.center" }, { "value": "end", "label": "t:options.end" }, { "value": "stretch", "label": "t:options.stretch" }] },
+    { "type": "select", "id": "justify", "label": "t:labels.main_axis_alignment", "default": "start", "options": [{ "value": "start", "label": "t:options.start" }, { "value": "center", "label": "t:options.center" }, { "value": "end", "label": "t:options.end" }, { "value": "between", "label": "t:options.space_between" }] },
+    { "type": "select", "id": "align_text", "label": "t:labels.text_alignment", "default": "start", "options": [{ "value": "start", "label": "t:options.start" }, { "value": "center", "label": "t:options.center" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 64, "step": 4, "unit": "px", "default": 16 },
+    { "type": "select", "id": "background", "label": "t:labels.background", "default": "none", "options": [{ "value": "none", "label": "t:options.none" }, { "value": "surface", "label": "t:options.card" }] },
+    { "type": "range", "id": "padding", "label": "t:labels.padding", "min": 0, "max": 64, "step": 4, "unit": "px", "default": 0 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.group",
+      "blocks": {
+        "heading": { "type": "heading", "settings": { "heading": "Group heading", "size": "h3", "tag": "h3" } },
+        "text": { "type": "text", "settings": { "text": "<p>Pair a heading, text and buttons. Groups can hold other groups.</p>" } }
+      },
+      "block_order": ["heading", "text"]
+    },
+    {
+      "name": "t:names.icon_with_text",
+      "settings": { "direction": "row", "stack_mobile": false, "gap": 12 },
+      "blocks": {
+        "icon": { "type": "icon", "settings": { "icon": "truck", "width": 24 } },
+        "copy": {
+          "type": "group",
+          "settings": { "gap": 4 },
+          "blocks": {
+            "heading": { "type": "heading", "settings": { "heading": "Free delivery", "size": "h4", "tag": "p" } },
+            "text": { "type": "text", "settings": { "text": "<p>On orders over a set amount.</p>", "size": "small", "muted": true } }
+          },
+          "block_order": ["heading", "text"]
+        }
+      },
+      "block_order": ["icon", "copy"]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,44 @@
+{%- liquid
+  case block.settings.style
+    when 'secondary'
+      assign style = 'btn btn-secondary'
+    when 'ghost'
+      assign style = 'btn btn-ghost'
+    when 'link'
+      assign style = 'link-arrow'
+    else
+      assign style = 'btn'
+  endcase
+  case block.settings.size
+    when 'small'
+      assign size = ' btn-sm'
+    when 'large'
+      assign size = ' btn-lg'
+    else
+      assign size = ''
+  endcase
+  if block.settings.style == 'link'
+    assign size = ''
+  endif
+  assign button_url = block.settings.link | default: closest.collection.url | default: closest.blog.url
+-%}
+{%- if block.settings.label != blank -%}
+  {%- if button_url != blank -%}
+    <a class="{{ style }}{{ size }}" href="{{ button_url }}"{% if block.settings.new_tab %} target="_blank" rel="noopener"{% endif %}>{% render 'copy', value: block.settings.label %}{% if block.settings.style == 'link' %}{% render 'icon', name: 'arrow', class: 'icon-sm icon-flip' %}{% endif %}</a>
+  {%- else -%}
+    <a class="{{ style }}{{ size }}" role="link" aria-disabled="true">{% render 'copy', value: block.settings.label %}{% if block.settings.style == 'link' %}{% render 'icon', name: 'arrow', class: 'icon-sm icon-flip' %}{% endif %}</a>
+  {%- endif -%}
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.button",
+  "settings": [
+    { "type": "text", "id": "label", "label": "t:labels.label", "default": "Shop now" },
+    { "type": "url", "id": "link", "label": "t:labels.link", "info": "t:info.empty_opens_the_sections_collection_or_blog" },
+    { "type": "checkbox", "id": "new_tab", "label": "t:labels.open_in_a_new_tab", "default": false },
+    { "type": "select", "id": "style", "label": "t:labels.style", "default": "primary", "options": [{ "value": "primary", "label": "t:options.primary" }, { "value": "secondary", "label": "t:options.outline" }, { "value": "ghost", "label": "t:options.subtle" }, { "value": "link", "label": "t:options.text_link" }] },
+    { "type": "select", "id": "size", "label": "t:labels.size", "default": "regular", "options": [{ "value": "small", "label": "t:options.small" }, { "value": "regular", "label": "t:options.regular" }, { "value": "large", "label": "t:options.large" }] }
+  ],
+  "presets": [{ "name": "t:names.button" }]
+}
+{% endschema %}

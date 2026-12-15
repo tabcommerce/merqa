@@ -1,0 +1,167 @@
+.loom-SelectField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p-space-100, 0.25rem);
+  min-width: 0;
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-325, 0.8125rem);
+  line-height: var(--p-font-line-height-500, 1.25rem);
+}
+
+.loom-Select__Label {
+  display: inline-flex;
+  gap: var(--p-space-050, 0.125rem);
+  width: fit-content;
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-weight: var(--p-font-weight-medium, 500);
+}
+
+.loom-Select__Error {
+  color: var(--p-color-text-critical, #ce2c31);
+}
+
+/* An error rises into place rather than shoving the layout in one frame. */
+.loom-Select__Error {
+  animation: tabui-rise-in var(--tabui-duration-enter, 180ms)
+    var(--tabui-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.loom-Select {
+  --pc-select-backdrop: 10;
+  --pc-select-content: 20;
+  --pc-select-input: 30;
+
+  position: relative;
+  min-width: var(--loom-select-min-width, var(--p-width-2400, 6rem));
+}
+
+.loom-Select select::-ms-expand {
+  display: none;
+}
+
+.loom-Select__Content {
+  position: relative;
+  z-index: var(--pc-select-content);
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--pg-control-height, var(--p-height-800, 2rem));
+  padding: var(--p-space-150, 0.375rem) var(--p-space-200, 0.5rem)
+    var(--p-space-150, 0.375rem) var(--p-space-300, 0.75rem);
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-size: var(--p-font-size-325, 0.8125rem);
+  font-weight: var(--p-font-weight-regular, 400);
+  line-height: var(--p-font-line-height-500, 1.25rem);
+  pointer-events: none;
+}
+
+.loom-Select__SelectedOption {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loom-Select__Icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--tabui-icon-size, 1rem);
+  height: var(--tabui-icon-size, 1rem);
+  margin-left: var(--p-space-100, 0.25rem);
+  color: var(--p-color-icon-secondary, rgba(0, 0, 0, 0.45));
+  transition: color var(--tabui-duration-fast, 140ms) ease;
+}
+
+.loom-Select__Icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.loom-Select__Input {
+  position: absolute;
+  z-index: var(--pc-select-input);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: var(--p-space-150, 0.375rem) var(--p-space-200, 0.5rem)
+    var(--p-space-150, 0.375rem) var(--p-space-300, 0.75rem);
+  margin: 0;
+  color: var(--p-color-text, rgba(0, 0, 0, 0.88));
+  font-family: var(--p-font-family-sans, "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: var(--p-font-size-325, 0.8125rem);
+  font-weight: var(--p-font-weight-regular, 400);
+  line-height: var(--p-font-line-height-500, 1.25rem);
+  text-rendering: auto;
+  cursor: pointer;
+  appearance: none;
+  opacity: 0;
+  border: none;
+}
+
+.loom-Select__Backdrop {
+  position: absolute;
+  z-index: var(--pc-select-backdrop);
+  inset: 0;
+  background-color: var(--p-color-input-bg-surface, #ffffff);
+  border: 0;
+  border-radius: var(--p-border-radius-control, 0.5rem);
+  box-shadow: var(--p-shadow-input);
+  pointer-events: none;
+  /* The ring is drawn in box-shadow only, so states can cross-fade without
+     the box changing size. */
+  transition:
+    box-shadow var(--tabui-duration-fast, 140ms) ease,
+    background-color var(--tabui-duration-fast, 140ms) ease;
+}
+
+.loom-Select:not(.loom-Select--error):hover:not(:focus-within)
+  .loom-Select__Backdrop {
+  background-color: var(--p-color-input-bg-surface-hover, #ffffff);
+  box-shadow: var(--p-shadow-input-hover);
+  transition-duration: var(--tabui-duration-hover, 90ms);
+}
+
+.loom-Select:not(.loom-Select--error):hover
+  .loom-Select__Icon {
+  color: var(--p-color-icon-secondary-hover, rgba(0, 0, 0, 0.72));
+  transition-duration: var(--tabui-duration-hover, 90ms);
+}
+
+.loom-Select:not(.loom-Select--error)
+  .loom-Select__Input:active
+  ~ .loom-Select__Backdrop {
+  background-color: var(--p-color-bg-surface-hover, #f7f7f7);
+  box-shadow: var(--p-shadow-input-hover);
+}
+
+.loom-Select__Input:focus {
+  outline: none;
+}
+
+.loom-Select__Input:focus-visible ~ .loom-Select__Backdrop {
+  background-color: var(--p-color-input-bg-surface-active, #ffffff);
+  box-shadow: var(--p-shadow-input-focus);
+}
+
+/* A trigger whose picker is open keeps the focus ring, so the field and the
+   panel below it read as one control. */
+.loom-Select__Input[data-state="open"] ~ .loom-Select__Backdrop {
+  box-shadow: var(--p-shadow-input-focus);
+}
+
+.loom-Select--error .loom-Select__Backdrop,
+.loom-Select--error:hover:not(:focus-within) .loom-Select__Backdrop {
+  background-color: var(--p-color-bg-surface, #ffffff);
+  box-shadow: var(--p-shadow-input-error);
+}
+
+.loom-Select--error .loom-Select__Input:focus-visible ~ .loom-Select__Backdrop {
+  background-color: var(--p-color-bg-surface, #ffffff);
+  box-shadow: var(--p-shadow-input-error-focus);
+}

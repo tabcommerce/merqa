@@ -1,0 +1,15 @@
+<!-- subject -->
+Confirm your email for {{ shop.name }}
+<!-- preheader -->
+Confirm your email address to finish setting up your account.
+<!-- meta -->
+<!-- content -->
+{% assign heading = 'Confirm your email address' %}
+{% capture intro -%}
+  Hi {{ customer.first_name | default: 'there' | escape }}, confirm that this is your email
+  address to finish setting up your account.
+{%- endcapture %}
+{% assign button_url = verify_url %}
+{% assign button_label = 'Confirm email' %}
+{% assign fine_print = "If you didn't create an account, you can ignore this email." %}
+<!-- part:hero -->

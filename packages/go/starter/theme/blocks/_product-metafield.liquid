@@ -1,0 +1,53 @@
+{%- comment -%}
+  One product custom field the merchant opened to the online store (Custom Data): Liquid reads
+  product.metafields.<namespace>.<key> with type, is_list and value. Text, numbers and booleans
+  print as they are, a date in the blog date format, and a reference's value is its target
+  (a product, variant, page or article), shown as a link to it. A list joins its entries with
+  commas, or with semicolons when an entry has a comma of its own. The block renders nothing while the product has no value, so it can sit in the template unused.
+{%- endcomment -%}
+{%- liquid
+  assign item = closest.product
+  assign field = item.metafields[block.settings.namespace][block.settings.key]
+  assign shown = false
+  assign separator = ', '
+  if field.is_list
+    unless field.type contains '_reference'
+      for entry in field.value
+        if entry contains ','
+          assign separator = '; '
+        endif
+      endfor
+    endunless
+  endif
+  if field.value != blank or field.value == false
+    assign shown = true
+  endif
+-%}
+{%- if item and shown -%}
+  <dl class="merqa-block specs-row" data-product-field="{{ block.settings.namespace | escape }}.{{ block.settings.key | escape }}" {{ block.editor_attributes }}>
+    <dt>{{ block.settings.label | escape }}</dt>
+    <dd>
+      {%- if field.is_list -%}
+        {%- for entry in field.value -%}
+          {%- render 'product-field-value', value: entry, type: field.type -%}
+          {%- unless forloop.last -%}{{ separator }}{%- endunless -%}
+        {%- endfor -%}
+      {%- else -%}
+        {%- render 'product-field-value', value: field.value, type: field.type -%}
+      {%- endif -%}
+    </dd>
+  </dl>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.product_field",
+  "tag": null,
+  "settings": [
+    { "type": "paragraph", "content": "t:content.product_field_help" },
+    { "type": "text", "id": "label", "label": "t:labels.label", "default": "Material" },
+    { "type": "text", "id": "namespace", "label": "t:labels.field_namespace", "default": "custom" },
+    { "type": "text", "id": "key", "label": "t:labels.field_key", "default": "material" }
+  ],
+  "presets": [{ "name": "t:names.product_field" }]
+}
+{% endschema %}

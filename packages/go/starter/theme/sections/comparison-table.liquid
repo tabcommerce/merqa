@@ -1,0 +1,116 @@
+{%- liquid
+  assign view_label = section.settings.view_label
+  if view_label == blank
+    assign view_label = 'products.view_product' | t
+  endif
+  assign label_yes = 'sections.comparison.yes' | t
+  assign label_no = 'sections.comparison.no' | t
+  assign columns = section.blocks | where: 'type', 'column'
+  assign rows = section.blocks | where: 'type', 'row'
+-%}
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    <div class="compare-table-layout" data-layout="{% if section.settings.content_direction == 'column' %}stacked{% else %}side{% endif %}">
+      <div data-reveal-item>
+        {%- content_for 'block', type: '_section-header', id: 'header' -%}
+      </div>
+      {%- if columns.size > 0 -%}
+        <div class="compare-table-wrap" data-reveal-item>
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <td></td>
+                {%- for column in columns -%}
+                  {%- assign col_product = column.settings.product -%}
+                  <th scope="col" {{ column.editor_attributes }}>
+                    {%- if col_product -%}
+                      <div class="compare-table-product">
+                        {%- if col_product.featured_image -%}
+                          <span class="media" style="--ratio: 1/1">{{ col_product.featured_image | image_url: width: 320 | image_tag: sizes: '160px', widths: '160, 320', loading: 'lazy', alt: '' }}</span>
+                        {%- endif -%}
+                        <a class="link-quiet" href="{{ col_product.url }}">{{ column.settings.title | default: col_product.title | escape }}</a>
+                        <span class="t-small t-muted font-normal">{% render 'price', product: col_product %}</span>
+                        <a class="btn btn-sm btn-secondary" href="{{ col_product.url }}">{{ view_label | escape }}</a>
+                      </div>
+                    {%- else -%}
+                      {{ column.settings.title | escape }}
+                    {%- endif -%}
+                  </th>
+                {%- endfor -%}
+              </tr>
+            </thead>
+            <tbody>
+              {%- for row in rows -%}
+                {%- assign values = row.settings.values | newline_to_br | split: '<br />' -%}
+                <tr {{ row.editor_attributes }}>
+                  <th scope="row">{{ row.settings.label | escape }}</th>
+                  {%- for column in columns -%}
+                    {%- assign value = values[forloop.index0] | strip -%}
+                    {%- assign mark = value | downcase -%}
+                    <td>
+                      {%- if mark == 'yes' or mark == 'true' or mark == '✓' -%}
+                        {% render 'icon', name: 'check', class: 'icon-sm', label: label_yes %}
+                      {%- elsif mark == 'no' or mark == 'false' or mark == '-' or mark == '—' -%}
+                        <span class="t-muted" aria-label="{{ label_no | escape }}">—</span>
+                      {%- else -%}
+                        {{ value | escape }}
+                      {%- endif -%}
+                    </td>
+                  {%- endfor -%}
+                </tr>
+              {%- endfor -%}
+            </tbody>
+          </table>
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.comparison_table",
+  "class": "section-comparison-table",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "select", "id": "content_direction", "label": "t:labels.direction", "default": "row", "options": [{ "value": "row", "label": "t:options.horizontal" }, { "value": "column", "label": "t:options.vertical" }], "info": "t:info.horizontal_puts_the_header_beside_the_table" },
+    { "type": "text", "id": "view_label", "label": "t:labels.product_button_label", "info": "t:info.defaults_to_view_product" },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "blocks": [
+    { "type": "column", "name": "t:names.column", "settings": [
+      { "type": "product", "id": "product", "label": "t:labels.product", "info": "t:info.optional_shows_its_image_price_and_a_link" },
+      { "type": "text", "id": "title", "label": "t:labels.title", "info": "t:info.optional_with_a_product_replaces_its_title" }
+    ] },
+    { "type": "row", "name": "t:names.row", "settings": [
+      { "type": "text", "id": "label", "label": "t:labels.feature", "default": "Feature" },
+      { "type": "textarea", "id": "values", "label": "t:labels.values", "default": "Yes\nYes", "info": "t:info.one_line_per_column_yes_no_or_text" }
+    ] }
+  ],
+  "presets": [
+    {
+      "name": "t:names.comparison_table",
+      "category": "t:categories.products",
+      "blocks": {
+        "header": {
+          "type": "_section-header",
+          "static": true,
+          "settings": { "content_direction": "row" },
+          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "Compare options" } } },
+          "block_order": ["header_heading"]
+        },
+        "col_a": { "type": "column", "settings": { "title": "Standard" } },
+        "col_b": { "type": "column", "settings": { "title": "Plus" } },
+        "row_a": { "type": "row", "settings": { "label": "Materials", "values": "Everyday cotton\nOrganic heavyweight" } },
+        "row_b": { "type": "row", "settings": { "label": "Warranty", "values": "1 year\n3 years" } },
+        "row_c": { "type": "row", "settings": { "label": "Free returns", "values": "Yes\nYes" } }
+      },
+      "block_order": ["col_a", "col_b", "row_a", "row_b", "row_c"]
+    }
+  ]
+}
+{% endschema %}

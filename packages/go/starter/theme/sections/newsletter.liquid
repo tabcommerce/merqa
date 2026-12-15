@@ -1,0 +1,47 @@
+<section class="section" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="shell" data-width="{{ section.settings.section_width | escape }}">
+    <div class="group{% if section.settings.horizontal_alignment == 'center' %} text-center{% endif %}" style="--gap: {{ section.settings.gap | escape }}px; --align: {{ section.settings.horizontal_alignment | escape }}">
+      {%- content_for 'blocks' -%}
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.newsletter",
+  "class": "section-newsletter",
+  "disabled_on": { "groups": ["header"] },
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "narrow", "options": [{ "value": "narrow", "label": "t:options.narrow" }, { "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
+    { "type": "select", "id": "horizontal_alignment", "label": "t:labels.alignment", "default": "center", "options": [{ "value": "flex-start", "label": "t:options.left" }, { "value": "center", "label": "t:options.center" }] },
+    { "type": "range", "id": "gap", "label": "t:labels.gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-2" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+  ],
+  "presets": [
+    {
+      "name": "t:names.newsletter",
+      "category": "t:categories.forms",
+      "blocks": {
+        "heading": {
+          "type": "heading",
+          "settings": { "heading": "Stay in the loop", "size": "h2", "tag": "h2", "align": "center" }
+        },
+        "text": {
+          "type": "text",
+          "settings": {
+            "text": "<p>Subscribe for new arrivals, restocks and store updates.</p>",
+            "muted": true,
+            "align": "center"
+          }
+        },
+        "form": { "type": "email-signup" }
+      },
+      "block_order": ["heading", "text", "form"]
+    }
+  ]
+}
+{% endschema %}

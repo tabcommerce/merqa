@@ -1,0 +1,63 @@
+{%- comment -%}
+  Every product field the merchant placed in the specifications (Custom data): Liquid reads
+  product.specifications, already in order and in the shopper's language, each with key, name, type,
+  is_list and value. A boolean reads Yes or No, a date in the blog date format, a reference links to
+  its target by title, and a list joins its entries with commas, or with semicolons when an entry has a
+  comma of its own. An entry with nothing to show leaves no row, and
+  a product without specifications no heading.
+{%- endcomment -%}
+{%- assign item = closest.product -%}
+{%- capture rows -%}
+  {%- for spec in item.specifications -%}
+    {%- capture text -%}
+      {%- if spec.type == 'boolean' -%}
+        {%- if spec.value == true -%}{{ 'sections.comparison.yes' | t }}{%- elsif spec.value == false -%}{{ 'sections.comparison.no' | t }}{%- endif -%}
+      {%- elsif spec.is_list -%}
+        {%- liquid
+          assign shown = false
+          assign separator = ', '
+          unless spec.type contains '_reference'
+            for entry in spec.value
+              if entry contains ','
+                assign separator = '; '
+              endif
+            endfor
+          endunless
+        -%}
+        {%- for entry in spec.value -%}
+          {%- capture part -%}{%- render 'product-field-value', value: entry, type: spec.type -%}{%- endcapture -%}
+          {%- if part == blank -%}{%- continue -%}{%- endif -%}
+          {%- if shown -%}{{ separator }}{%- endif -%}{{ part }}
+          {%- assign shown = true -%}
+        {%- endfor -%}
+      {%- else -%}
+        {%- render 'product-field-value', value: spec.value, type: spec.type -%}
+      {%- endif -%}
+    {%- endcapture -%}
+    {%- if text != blank -%}<div class="specs-row"><dt>{{ spec.name | escape }}</dt><dd>{{ text }}</dd></div>{%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+{%- if rows != blank -%}
+  {%- if block.settings.collapsed -%}
+    <details class="merqa-block accordion" data-product-specifications {{ block.editor_attributes }}>
+      <summary>{{ 'products.specifications' | t }}</summary>
+      <div class="accordion-body"><dl class="specs-list">{{ rows }}</dl></div>
+    </details>
+  {%- else -%}
+    <div class="merqa-block product-specs" data-product-specifications {{ block.editor_attributes }}>
+      <h2 class="t-h4">{{ 'products.specifications' | t }}</h2>
+      <dl class="specs-list">{{ rows }}</dl>
+    </div>
+  {%- endif -%}
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.product_specifications",
+  "tag": null,
+  "settings": [
+    { "type": "paragraph", "content": "t:content.product_specifications_help" },
+    { "type": "checkbox", "id": "collapsed", "label": "t:labels.show_inside_a_collapsible_row", "default": false }
+  ],
+  "presets": [{ "name": "t:names.product_specifications" }]
+}
+{% endschema %}

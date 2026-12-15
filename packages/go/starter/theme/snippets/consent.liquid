@@ -1,0 +1,60 @@
+{%- comment -%}
+  Privacy choices (packages/contracts/storefront-consent.md). A market that asks before tracking gets the banner for
+  a visitor who has not chosen; every market gets the choice dialog and a fallback footer control for footers without
+  one, so a shopper can opt out where the market does not ask. The platform runtime (window.MerqaConsent) keeps the
+  state; assets/consent.js shows these and loads only when needed (ui.js).
+{%- endcomment -%}
+{%- liquid
+  assign privacy_url = ''
+  for policy in shop.policies
+    if policy.type == 'privacy' and policy.url != blank
+      assign privacy_url = policy.url
+    endif
+  endfor
+-%}
+<merqa-consent class="consent" data-saved="{{ 'consent.saved' | t | escape }}">
+  {%- if consent.mode == 'required' %}
+  <section class="consent-banner" data-consent-banner role="region" aria-labelledby="merqa-consent-title" aria-describedby="merqa-consent-text" tabindex="-1" hidden>
+    <p class="consent-banner__title" id="merqa-consent-title">{{ 'consent.title' | t }}</p>
+    <p class="consent-banner__text" id="merqa-consent-text">{{ 'consent.text' | t }}</p>
+    <p class="consent-banner__links">{% if privacy_url != blank %}<a href="{{ privacy_url | escape }}">{{ 'consent.policy' | t }}</a>{% endif %}<button type="button" data-consent-manage>{{ 'consent.manage' | t }}</button></p>
+    <div class="consent-banner__actions">
+      <button type="button" class="btn btn-sm" data-consent-choice="reject">{{ 'consent.reject' | t }}</button>
+      <button type="button" class="btn btn-sm" data-consent-choice="accept">{{ 'consent.accept' | t }}</button>
+    </div>
+  </section>
+  {%- endif %}
+  <dialog class="modal consent-dialog" data-consent-dialog aria-labelledby="merqa-consent-dialog-title">
+    <div class="dialog-head">
+      <h2 class="dialog-title" id="merqa-consent-dialog-title">{{ 'consent.dialog_title' | t }}</h2>
+      <button type="button" class="icon-btn" data-consent-close aria-label="{{ 'general.close' | t | escape }}">{% render 'icon-close' %}</button>
+    </div>
+    <div class="dialog-body stack" style="--stack-gap: 1.25rem">
+      <p class="consent-note" data-consent-gpc hidden>{{ 'consent.gpc' | t }}</p>
+      <div class="consent-option">
+        <label class="consent-option__label" for="merqa-consent-essential">{{ 'consent.essential' | t }}</label>
+        <input class="switch" type="checkbox" role="switch" id="merqa-consent-essential" aria-describedby="merqa-consent-essential-text" checked disabled>
+        <p class="consent-option__text" id="merqa-consent-essential-text">{{ 'consent.essential_text' | t }}</p>
+      </div>
+      <div class="consent-option">
+        <label class="consent-option__label" for="merqa-consent-analytics">{{ 'consent.analytics' | t }}</label>
+        <input class="switch" type="checkbox" role="switch" id="merqa-consent-analytics" aria-describedby="merqa-consent-analytics-text" data-consent-purpose="analytics">
+        <p class="consent-option__text" id="merqa-consent-analytics-text">{{ 'consent.analytics_text' | t }}</p>
+      </div>
+      <div class="consent-option">
+        <label class="consent-option__label" for="merqa-consent-marketing">{{ 'consent.marketing' | t }}</label>
+        <input class="switch" type="checkbox" role="switch" id="merqa-consent-marketing" aria-describedby="merqa-consent-marketing-text" data-consent-purpose="marketing">
+        <p class="consent-option__text" id="merqa-consent-marketing-text">{{ 'consent.marketing_text' | t }}</p>
+      </div>
+      {%- if privacy_url != blank %}
+      <p><a class="link" href="{{ privacy_url | escape }}">{{ 'consent.policy' | t }}</a></p>
+      {%- endif %}
+    </div>
+    <div class="dialog-foot consent-dialog__actions">
+      <button type="button" class="btn btn-sm btn-secondary" data-consent-choice="reject">{{ 'consent.reject' | t }}</button>
+      <button type="button" class="btn btn-sm btn-secondary" data-consent-choice="accept">{{ 'consent.accept' | t }}</button>
+      <button type="button" class="btn btn-sm" data-consent-choice="save">{{ 'consent.save' | t }}</button>
+    </div>
+  </dialog>
+  <p class="consent-fallback" data-consent-fallback><button type="button" class="link-quiet" data-consent-open>{{ 'consent.settings' | t }}</button></p>
+</merqa-consent>

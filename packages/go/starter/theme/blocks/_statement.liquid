@@ -1,0 +1,27 @@
+<div class="merqa-block bigtext-item" {{ block.editor_attributes }}>
+  {%- if block.settings.title != blank -%}<p class="bigtext-title">{{ block.settings.title | escape }}</p>{%- endif -%}
+  {%- content_for 'blocks' -%}
+</div>
+{% schema %}
+{
+  "name": "t:names.statement",
+  "tag": null,
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "settings": [
+    { "type": "text", "id": "title", "label": "t:labels.display_word_or_figure", "default": "100%" }
+  ],
+  "presets": [
+    {
+      "name": "t:names.statement",
+      "blocks": {
+        "heading": { "type": "heading", "settings": { "heading": "Designed with purpose", "size": "h3", "tag": "h3" } },
+        "text": {
+          "type": "text",
+          "settings": { "text": "<p>Highlight a key milestone, guarantee or brand statement.</p>", "muted": true }
+        }
+      },
+      "block_order": ["heading", "text"]
+    }
+  ]
+}
+{% endschema %}

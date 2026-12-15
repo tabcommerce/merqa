@@ -1,0 +1,52 @@
+<section class="reveal-section section-padding" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
+  <div class="reveal-frame" style="--overlay: {{ section.settings.overlay | divided_by: 100.0 }}" data-image-reveal>
+    <div class="reveal-stage">
+      <div class="media reveal-media overlay" style="--ratio: auto">
+        {%- if section.settings.image -%}
+          {{ section.settings.image | image_url: width: 3000 | image_tag: sizes: '100vw', widths: '800, 1200, 1800, 2400, 3000', loading: 'lazy' }}
+        {%- else -%}
+          <div class="placeholder">{{ 'lifestyle-2' | placeholder_svg_tag }}</div>
+        {%- endif -%}
+      </div>
+      <div class="reveal-copy shell stack" style="--stack-gap: 1rem" data-align="{% if section.settings.horizontal_alignment == 'center' %}center{% else %}start{% endif %}">
+        {%- content_for 'blocks' -%}
+      </div>
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name": "t:names.image_reveal",
+  "class": "section-image-reveal",
+  "disabled_on": { "groups": ["header", "footer"] },
+  "settings": [
+    { "type": "image_picker", "id": "image", "label": "t:labels.image" },
+    { "type": "range", "id": "overlay", "label": "t:labels.image_overlay", "min": 0, "max": 80, "step": 5, "unit": "%", "default": 25 },
+    { "type": "header", "content": "t:content.section_layout" },
+    { "type": "select", "id": "horizontal_alignment", "label": "t:labels.alignment", "default": "center", "options": [{ "value": "flex-start", "label": "t:options.left" }, { "value": "center", "label": "t:options.center" }] },
+    { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-3" },
+    { "type": "header", "content": "t:content.padding" },
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 0 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 0 }
+  ],
+  "blocks": [{ "type": "@theme" }, { "type": "@app" }],
+  "presets": [
+    {
+      "name": "t:names.image_reveal",
+      "category": "t:categories.banners",
+      "blocks": {
+        "heading": { "type": "heading", "settings": { "heading": "Designed to be noticed", "size": "display", "tag": "h2" } },
+        "text": {
+          "type": "text",
+          "settings": { "text": "<p>Let a single image open up as customers scroll.</p>", "size": "large" }
+        },
+        "button": {
+          "type": "button",
+          "settings": { "label": "Discover", "link": "/collections/all", "style": "primary", "size": "large" }
+        }
+      },
+      "block_order": ["heading", "text", "button"]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,7 @@
+﻿product_sku,product_handle,rating,title,body,author,email,date,verified,reply,photo_urls
+MUG-1,,5,Great,"Lovely mug,
+holds heat",Ada Buyer,ada@example.test,2025-04-01,yes,Thanks!,https://cdn.example.test/a.jpg https://cdn.example.test/b.jpg
+MUG-1,,4.0,,Fine,Bob,,2025-04-02T10:00:00Z,no,,
+,stoneware-mug,3,,Chipped on arrival but replaced quickly,Dana Lee,,2025-01-05,,,
+MUG-1,,5,Great,"Lovely mug,
+holds heat",ada buyer,,2025-04-01,,,

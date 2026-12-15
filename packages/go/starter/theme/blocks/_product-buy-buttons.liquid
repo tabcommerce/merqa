@@ -1,0 +1,36 @@
+{%- liquid
+  assign item = closest.product
+  assign current_variant = item.selected_or_first_available_variant
+  assign has_volume_block = false
+  for b in section.blocks
+    if b.type == '_product-volume-pricing'
+      assign has_volume_block = true
+    endif
+  endfor
+-%}
+{%- if item and item.variants.size > 0 -%}
+  {%- capture quantity_block -%}{%- if block.settings.show_quantity -%}{% content_for 'block', type: '_product-quantity', id: 'quantity' %}{%- endif -%}{%- endcapture -%}
+  {% render 'buy-buttons', product: item, variant: current_variant, layout: block.settings.layout, show_quantity: block.settings.show_quantity, quantity_block: quantity_block, show_buy_now: block.settings.show_buy_now, button_background: block.settings.button_background, button_text: block.settings.button_text, has_volume_block: has_volume_block, attributes: block.editor_attributes %}
+{%- elsif item -%}
+  <div class="merqa-block" {{ block.editor_attributes }}>
+    <a class="btn btn-lg w-full" href="{{ item.url }}">{{ 'products.view_product' | t }}</a>
+  </div>
+{%- else -%}
+  <div class="merqa-block" {{ block.editor_attributes }}>
+    <span class="btn btn-lg w-full" aria-hidden="true">{{ 'products.add_to_cart' | t }}</span>
+  </div>
+{%- endif -%}
+{% schema %}
+{
+  "name": "t:names.buy_buttons",
+  "tag": null,
+  "settings": [
+    { "type": "select", "id": "layout", "label": "t:labels.layout", "default": "stacked", "options": [{ "value": "stacked", "label": "t:options.stacked" }, { "value": "paired", "label": "t:options.side_by_side" }] },
+    { "type": "checkbox", "id": "show_quantity", "label": "t:labels.show_quantity_selector", "default": true },
+    { "type": "checkbox", "id": "show_buy_now", "label": "t:labels.show_buy_it_now", "default": true },
+    { "type": "color", "id": "button_background", "label": "t:labels.add_to_cart_button_color" },
+    { "type": "color", "id": "button_text", "label": "t:labels.add_to_cart_button_text_color" }
+  ],
+  "presets": [{ "name": "t:names.buy_buttons", "blocks": { "quantity": { "type": "_product-quantity", "static": true } } }]
+}
+{% endschema %}
