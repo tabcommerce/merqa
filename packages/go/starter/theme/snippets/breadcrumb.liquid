@@ -90,3 +90,45 @@
     {%- if collection.handle == 'all' -%}<span aria-current="page">{{ 'collections.all_title' | t }}</span>{%- else -%}<span aria-current="page">{{ collection.title | escape }}</span>{%- endif -%}
   {%- endif -%}
 </nav>
+{%- if canonical_url != blank -%}
+  {%- liquid
+    assign position = 1
+    assign current_title = collection.title
+    if product
+      assign current_title = product.title
+    elsif collection.handle == 'all'
+      assign current_title = 'collections.all_title' | t
+    endif
+  -%}
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[
+      {"@type":"ListItem","position":1,"name":{{ 'sections.header.home' | t | json }},"item":{{ shop.url | append: routes.root_url | json }}}
+      {%- for depth in (1..3) -%}
+        {%- liquid
+          assign ancestor = grandparent
+          if depth == 2
+            assign ancestor = parent
+          elsif depth == 3
+            unless product
+              continue
+            endunless
+            assign ancestor = crumb
+          endif
+          assign label = ancestor.title
+          assign href = ancestor.url
+          if depth == 3 and href == blank
+            assign label = 'sections.header.shop_all' | t
+            assign href = routes.all_products_url
+          endif
+          assign first = href | slice: 0, 1
+          if first != '/' or label == blank
+            continue
+          endif
+          assign position = position | plus: 1
+        -%}
+        ,{"@type":"ListItem","position":{{ position }},"name":{{ label | json }},"item":{{ shop.url | append: href | json }}}
+      {%- endfor -%}
+      ,{"@type":"ListItem","position":{{ position | plus: 1 }},"name":{{ current_title | json }},"item":{{ canonical_url | json }}}
+    ]}
+  </script>
+{%- endif -%}

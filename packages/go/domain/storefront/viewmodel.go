@@ -608,10 +608,10 @@ func searchListing(out themevalues.Bindings, title, seoTitle, description, seoDe
 	if seoTitle != "" {
 		out["page_title"] = seoTitle
 	}
-	out["page_description"] = description
-	if seoDescription != "" {
-		out["page_description"] = seoDescription
+	if seoDescription == "" {
+		seoDescription = descriptionSnippet(description)
 	}
+	out["page_description"] = seoDescription
 }
 
 // Bindings turns page data into the render globals, and returns the cache
@@ -673,7 +673,7 @@ func Bindings(data *bridge.PageData, route Route, template, origin, requestPath 
 		tags["metaobject:"+m.ID] = true
 	case data.Product != nil:
 		out["product"] = ProductDrop(*data.Product, route.Variant)
-		searchListing(out, data.Product.Title, data.Product.SEOTitle, "", data.Product.SEODescription)
+		searchListing(out, data.Product.Title, data.Product.SEOTitle, data.Product.DescriptionHTML, data.Product.SEODescription)
 		tagProduct(*data.Product)
 		for _, r := range data.Product.Related {
 			tagProduct(r)
@@ -692,7 +692,7 @@ func Bindings(data *bridge.PageData, route Route, template, origin, requestPath 
 			c.URL = data.Shop.URLPrefix + "/search"
 		}
 		out["collection"] = FilteredCollection(c, query)
-		searchListing(out, c.Title, c.SEOTitle, "", c.SEODescription)
+		searchListing(out, c.Title, c.SEOTitle, c.DescriptionHTML, c.SEODescription)
 		if route.Kind == "search" {
 			collection := out["collection"].(map[string]interface{})
 			terms := strings.TrimSpace(query.Get("q"))
@@ -709,11 +709,15 @@ func Bindings(data *bridge.PageData, route Route, template, origin, requestPath 
 		}
 	case data.Page != nil:
 		out["page"] = PageDrop(*data.Page)
-		searchListing(out, data.Page.Title, data.Page.SEOTitle, "", data.Page.SEODescription)
+		searchListing(out, data.Page.Title, data.Page.SEOTitle, data.Page.ContentHTML, data.Page.SEODescription)
 		tags["page:"+data.Page.ID] = true
 	case data.Article != nil: // before its blog, which comes along
 		out["article"] = ArticleDrop(*data.Article)
-		searchListing(out, data.Article.Title, data.Article.SEOTitle, data.Article.Excerpt, data.Article.SEODescription)
+		summary := data.Article.Excerpt
+		if strings.TrimSpace(summary) == "" {
+			summary = data.Article.ContentHTML
+		}
+		searchListing(out, data.Article.Title, data.Article.SEOTitle, summary, data.Article.SEODescription)
 		tags["article:"+data.Article.ID] = true
 	case data.Blog != nil:
 		out["blog"] = BlogDrop(*data.Blog)
@@ -731,6 +735,11 @@ func Bindings(data *bridge.PageData, route Route, template, origin, requestPath 
 		if data.Shop.HomepageDescription != "" {
 			out["page_description"] = data.Shop.HomepageDescription
 		}
+	}
+	if template == "404" {
+		delete(out, "canonical_url")
+	} else if image := pageImage(data, origin); image != nil {
+		out["page_image"] = image
 	}
 	list := make([]string, 0, len(tags))
 	for tag := range tags {

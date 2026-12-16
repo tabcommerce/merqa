@@ -162,7 +162,10 @@ func TestLockedPreviewMedia(t *testing.T) {
 	db := pgtest.IsolatedPool(t)
 	key, _ := sealedbox.GenerateKey()
 	host := "locked.test"
-	store, theme := seedStore(t, db, host, "Demo")
+	store, theme := seedStore(t, db, host, "Demo", func(files map[string][]byte) {
+		// The default banner hides its cover. Exercise both the cover and rich text.
+		files["templates/collection.json"] = []byte(`{"sections":{"banner":{"type":"collection-banner","settings":{"show_image":true,"show_description":true}}},"order":["banner"]}`)
+	})
 	dir := t.TempDir()
 	body := []byte("sample")
 	digest := sha256.Sum256(body)
@@ -227,6 +230,9 @@ func TestLockedPreviewMedia(t *testing.T) {
 		r := httptest.NewRequest("GET", "https://locked.test:9443"+path, nil)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r.WithContext(platformhttp.WithFixedPreview(r.Context(), "valid")))
+		if strings.Contains(w.Body.String(), `property="og:image"`) || strings.Contains(w.Body.String(), `rel="canonical"`) {
+			t.Errorf("%s advertised preview URLs", path)
+		}
 		for _, suffix := range scoped {
 			if !strings.Contains(w.Body.String(), `src="https://locked.test:9443/__preview/valid/media/`+name+suffix+`"`) {
 				t.Errorf("%s status=%d left media %q unscoped", path, w.Code, suffix)

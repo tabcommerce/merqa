@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"log/slog"
@@ -146,8 +147,24 @@ func TestStoreSellsFromItsOwnTablesOverHTTP(t *testing.T) {
 	if !strings.Contains(index, "sitemap_products_1.xml") {
 		t.Fatalf("sitemap index: %s", index)
 	}
-	if products := s.page("/sitemap_products_1.xml", 200); !strings.Contains(products, "/products/linen-tee") || strings.Contains(products, "unreleased-coat") {
-		t.Fatalf("products sitemap: %s", products)
+	for _, prefix := range []string{"", "/fr"} {
+		body := s.page(prefix+"/sitemap_products_1.xml", 200)
+		var sitemap struct {
+			Locations []string `xml:"url>loc"`
+		}
+		if err := xml.Unmarshal([]byte(body), &sitemap); err != nil || len(sitemap.Locations) != 2 {
+			t.Fatalf("products sitemap: %v %s", err, body)
+		}
+		for _, loc := range sitemap.Locations {
+			path, ok := strings.CutPrefix(loc, "http://"+host)
+			if !ok || !strings.HasPrefix(path, prefix+"/products/") {
+				t.Fatalf("unexpected product URL %s", loc)
+			}
+			html := s.page(path, 200)
+			if strings.Count(html, `rel="canonical"`) != 1 || !strings.Contains(html, `rel="canonical" href="`+loc+`"`) {
+				t.Errorf("%s is not self-canonical", loc)
+			}
+		}
 	}
 	var listing struct {
 		Products []struct {

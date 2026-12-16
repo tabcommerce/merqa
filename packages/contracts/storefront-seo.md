@@ -10,11 +10,11 @@ The storefront generates crawler files from the same localized URLs used for can
 |---|---|---|
 | `/robots.txt` | `text/plain` | See below. |
 | `/sitemap.xml` | `application/xml` | Sitemap index: for every storefront market language prefix that lives on the requested host (shipping-only markets have none, `market-inheritance.md`; see Hosts) (`""` for a store without markets) and every non-empty kind, one entry per page: `<origin><prefix>/sitemap_<kind>_<n>.xml`. |
-| `<prefix>/sitemap_<kind>_<n>.xml` | `application/xml` | One page (at most 500) of `<url><loc>…</loc><lastmod>…</lastmod></url>` for that market language. `lastmod` is UTC and is left out when WordPress keeps no modification time. |
+| `<prefix>/sitemap_<kind>_<n>.xml` | `application/xml` | One page (at most 500) of `<url><loc>…</loc><lastmod>…</lastmod></url>` for that market language. `lastmod` is UTC and is left out when the entry has no modification time. |
 
-Kinds, in index order: `pages` (home, shop, blog pages and other public pages), `products`, `collections`, `articles`, `objects` (online-store metaobject entries with a public page, `custom-data.md`).
+The native index lists `pages` (home and published pages), `products`, `collections` and `articles` (blogs and their published articles), in that order. The `objects` kind is reserved. Public data access alone cannot establish whether the active theme renders an object page.
 
-Unknown kinds, page `0`, pages past the end, a page of a market language that lives on another host, and a Bridge that predates these files answer `404`; other `.xml` names are ordinary storefront paths.
+Unknown kinds, page zero, pages past the end and pages belonging to a different host return 404.
 
 ### Hosts (2026-11-29)
 
@@ -47,19 +47,21 @@ On any password-protected storefront, redirecting host or preview host, robots.t
 
 ## What is listed
 
-The same rules as the public pages (collections boundary):
+The native reader applies market catalog membership **before** counting and paging products. An active online-store product needs a slug and at least one listing in the market. A simple product needs a usable regular or sale price. A variable product needs a published variant admitted by at least one applicable catalog, or any published variant when unrestricted. A published unpriced variant can remain selectable. Sold-out products remain listed when their detail page remains public.
 
-- products: published, no password, allowed by the market's catalog, visibility not "hidden" (search-only products open by address, so they are listed), and in stock while the store hides out-of-stock items;
-- categories: retired; no category sitemap or archive links (legacy Bridge count is zero);
-- collections: `merqa_collection` terms marked storefront-visible;
-- published pages, blogs and articles with a published parent blog, each under its own URL prefix;
-- `pages` always starts with the home page, then Woo's shop page and the posts page when they exist.
+Collections must be storefront-visible. Published articles require a published parent blog. The pages sitemap starts with the market home page.
+
+## Canonical and language links
+
+The canonical URL retains a listing's page number above one and drops tracking, filter, sort and variant parameters. Each target market resolves the original resource slug independently, including both segments of an article. The language selector uses the same resource destinations as the head. Product targets must admit at least one published variant or the simple product. Descendant markets take precedence for duplicate language and country labels. The primary language supplies `x-default` when visible.
+
+Base emits language links through `content_for_header` when there are at least two market languages. Pages after the first omit these links because the target market may have fewer pages. A missing page returns 404 with `X-Robots-Tag: noindex` and no canonical binding. Base also emits a robots meta directive. Theme previews omit the canonical and page image bindings and language links.
 
 ## Caching and failure
 
-Responses are `Cache-Control: public, max-age=0, s-maxage=3600` with `Cache-Tag: store:<store id>`; behind the Edge the origin guard shortens this to 60 seconds, so changes in WordPress reach crawlers within a minute without per-product purges. The protected SaaS platform subdomain and a platform host that aliases a primary custom domain add `X-Robots-Tag: noindex`.
+Responses are `Cache-Control: public, max-age=0, s-maxage=3600` with `Cache-Tag: store:<store id>`; behind the Edge the origin guard shortens this to 60 seconds, so catalog changes reach crawlers within a minute without per-product purges. The protected SaaS platform subdomain and a platform host that aliases a primary custom domain add `X-Robots-Tag: noindex`.
 
-A sitemap page is one Bridge call of at most 500 entries, so large catalogs cost one bounded call per crawled page. When the Bridge fails the response is `503` with `Retry-After`, not cached.
+Each sitemap page reads at most 500 entries in a single database snapshot. An unavailable catalog returns a non-cacheable 503 with `Retry-After`.
 
 Homepage title and description overrides follow the `storefront` group in [commerce-settings.md](commerce-settings.md). They affect only the index route; robots/sitemap and product/page SEO retain their current rules.
 
@@ -74,13 +76,13 @@ Every page render sets two Liquid globals, `page_title` and `page_description` (
 <meta property="og:description" content="{{ page_description | escape }}">   {%- comment -%} only when not blank {%- endcomment -%}
 ```
 
-Products, pages, blog posts, blogs, collections and online-store metaobject entries have a merchant search title and meta description (Admin "Search engine listing"). The Bridge page data carries the *effective* value as `seo_title` / `seo_description`, and the storefront maps it unchanged. Fallbacks when the merchant leaves a field empty are below. The Admin preview applies the same rules to its own plain-text conversion, so it can differ from the storefront on markup the Bridge strips differently (shortcodes, embedded elements, adjacent inline tags) and, for blog posts without a manual excerpt, it cuts the body at 160 characters where the storefront uses the first 55 words:
+The native reader uses search overrides for the requested locale. Stored source overrides only apply in the primary language. Otherwise the title and summary come from the localized resource, using the ordinary content fallback chain.
 
 | Route | `page_title` | `page_description` |
 |---|---|---|
 | product | override, else product name | override, else the description as plain text, first 160 characters |
 | page | override, else page title | override, else the page content as plain text, first 160 characters |
-| article (blog post) | override, else post title | override, else the excerpt (manual, else the first 55 words) |
+| article (blog post) | override, else post title | override, else a plain-text excerpt or body summary (up to 160 characters) |
 | blog | override, else blog title | override, else none |
 | collection | override, else collection title | override, else the description as plain text, first 160 characters |
 | metaobject | override, else display name | override, else none |
@@ -88,12 +90,18 @@ Products, pages, blog posts, blogs, collections and online-store metaobject entr
 | search | `Search` | none |
 | all products (`/collections/all`) | shop page title | none |
 
-Plain text: tags become spaces, entities are decoded, whitespace collapses to single spaces. Overrides are stored in Woo meta `_merqa_seo_title` / `_merqa_seo_description` (post meta for products, pages, blogs and posts; term meta for `merqa_collection`); content overrides are at most 70 and 320 characters on one line. Third-party plugin values are never read at render time. Merchants can copy supported values once through [SEO import](imports.md). In another market language the source-language override is not used: products use their translated SEO fields, other resources the fallback from their translated text. A Bridge that predates `seo_title` / `seo_description` on pages, posts, blogs and collections leaves the title (and the post excerpt) fallback.
+Generated summaries separate adjacent text nodes, decode entities once, collapse whitespace and stop at 160 Unicode characters. Script, style, template and noscript content is skipped.
+
+## Base metadata (2.18.15)
+
+Base renders canonical and Open Graph URLs from `canonical_url`. The `page_image` binding supplies the first product image, collection cover or article cover with an absolute URL. Base falls back to the configured sharing image. Open Graph and Twitter use the same image, title and description. With no image the card uses `summary`.
+
+The home page emits WebSite and Organization, article pages emit BlogPosting, and the visible product and collection trails emit BreadcrumbList. Custom themes can adopt the corresponding snippets without adding a second Product node.
 
 ## Product structured data (2026-11-23)
 
 `{{ product | structured_data }}` prints one `<script type="application/ld+json">` schema.org `Product` node (Shopify's behaviour); any other value keeps the plain JSON output. The Base starter theme (1.3.0) prints it once in `main-product`; a theme printing its own Product JSON-LD should not also use the filter.
 
-- `@id` is the product's absolute URL + `#product` (so other nodes can refer to it), `url`, `name` (plain text), up to five absolute `image` URLs, `description` (plain text, ≤5,000 characters), `sku`, `brand` (vendor), and `offers`: an `Offer` (`price`, `priceCurrency` of the shop, `availability`) or, when variant prices differ, an `AggregateOffer` (`lowPrice`, `highPrice`). Prices are the drop's minor units in the shop's currency decimals.
+- `@id` is the product's absolute URL + `#product` (so other nodes can refer to it), `url`, `name` (plain text), up to five absolute `image` URLs, `description` (plain text, ≤5,000 characters), `sku`, `brand` (vendor), and `offers`: an `Offer` (`price`, `priceCurrency` of the selected market, `availability`) or, when variant prices differ, an `AggregateOffer` (`lowPrice`, `highPrice`). Prices are the drop's minor units in the selected market's currency decimals.
 - Ratings (Google review snippets): reviews are built into the store (product-reviews.md "Built-in reviews"), so no app or scope decides this; the rating is printed whenever the product has approved reviews: `aggregateRating` (`ratingValue` = Woo's approved average to one decimal, `reviewCount` = Woo's approved review count, the numbers the star rating shows, `bestRating` 5, `worstRating` 1) and at most five `review` items taken from the approved public reviews the page already carries (`product.reviews.items`: author, rating, text, title, date). Pending, spam or trashed reviews are never part of it. The app's blocks print no JSON-LD of their own, so a page never has a second Product node.
 - Text is JSON-encoded with `<`, `>` and `&` escaped, so product or review text cannot end the script element.

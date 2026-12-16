@@ -78,3 +78,11 @@ func TestProductPriceCacheLifetime(t *testing.T) {
 		})
 	}
 }
+
+func TestMissingPageCannotBeIndexed(t *testing.T) {
+	h := http.Header{}
+	pageHeaders(h, pages.Result{Status: http.StatusNotFound})
+	if h.Get("X-Robots-Tag") != "noindex" {
+		t.Fatal(h)
+	}
+}

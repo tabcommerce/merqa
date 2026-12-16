@@ -233,7 +233,6 @@
   if settings.variant_swatch_border_style != 'none'
     assign swatch_border_width = settings.variant_swatch_border_width | default: 0
   endif
-  assign share_image = page_image | default: settings.share_image
 
   comment
     The withdrawal page (templates/withdrawal.liquid) wears the store's header and footer when the platform passes
@@ -281,17 +280,11 @@
   -%}
   <title>{% if head_title != blank %}{{ head_title | escape }} &ndash; {% endif %}{{ shop.name | escape }}</title>
   {%- endif %}
-  {%- if page_description != blank -%}
-    <meta name="description" content="{{ page_description | escape }}">
+  {%- if template.name == '404' -%}
+    <meta name="robots" content="noindex">
+  {%- elsif canonical_url != blank -%}
+    {% render 'page-metadata', title: head_title %}
   {%- endif -%}
-  {%- if canonical_url != blank -%}
-    <link rel="canonical" href="{{ canonical_url | escape }}">
-  {%- endif -%}
-  <meta property="og:site_name" content="{{ shop.name | escape }}">
-  <meta property="og:title" content="{{ head_title | default: shop.name | escape }}">
-  {%- if page_description != blank %}<meta property="og:description" content="{{ page_description | escape }}">{% endif -%}
-  {%- if share_image %}<meta property="og:image" content="{{ share_image | image_url: width: 1200 }}">{% endif %}
-  <meta name="twitter:card" content="summary_large_image">
   {%- assign favicon = settings.favicon | default: shop.brand.square_logo -%}
   {%- if favicon -%}
     <link rel="icon" href="{{ favicon | image_url: width: 64 }}">

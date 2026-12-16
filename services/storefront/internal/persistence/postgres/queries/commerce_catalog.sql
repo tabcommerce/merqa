@@ -143,16 +143,26 @@ WHERE f.sha256 = sqlc.arg(sha256)::bytea AND f.filename = sqlc.arg(filename)::te
 ORDER BY f.id LIMIT 1;
 
 -- name: NativeSitemapCounts :one
-SELECT (SELECT count(*) FROM commerce.products p WHERE p.status = 'active' AND COALESCE(p.online_store, true))::bigint AS products,
-       (SELECT count(*) FROM commerce.collections c WHERE COALESCE(c.storefront_visible, true))::bigint AS collections,
+SELECT (SELECT count(*) FROM commerce.collections c WHERE COALESCE(c.storefront_visible, true))::bigint AS collections,
        (SELECT count(*) FROM commerce.content_entries e WHERE e.status = 'publish' AND e.kind = 'page')::bigint AS pages,
        (SELECT count(*) FROM commerce.content_entries e WHERE e.status = 'publish' AND e.kind IN ('article', 'blog')
          AND (e.kind <> 'article' OR EXISTS (SELECT FROM commerce.content_entries b WHERE b.id = e.blog_id AND b.kind = 'blog' AND b.status = 'publish')))::bigint AS articles;
 
 -- name: NativeSitemapProducts :many
-SELECT p.id, p.slug::text AS slug, p.updated_at FROM commerce.products p
-WHERE p.status = 'active' AND COALESCE(p.online_store, true)
-ORDER BY p.id LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(start_at)::int;
+-- Count and slice the same eligible set. Only the requested branch runs.
+WITH eligible AS NOT MATERIALIZED (
+    SELECT p.id, p.slug::text AS slug, p.updated_at FROM commerce.products p
+    WHERE p.status = 'active' AND COALESCE(p.online_store, true) AND p.slug <> ''
+      AND (@open_catalog::boolean <> (p.id = ANY(@product_ids::bigint[])))
+      AND CASE WHEN p.product_kind = 'variable' THEN EXISTS (
+          SELECT FROM commerce.product_variants v WHERE v.product_id = p.id AND v.status = 'publish'
+            AND NOT (v.id = ANY(@excluded_variants::bigint[]))
+      ) ELSE p.regular_price >= 0 OR p.sale_price >= 0 END
+)
+(SELECT id, slug, updated_at, 0::bigint AS total FROM eligible WHERE NOT @summary::boolean
+ ORDER BY id LIMIT @page_size::int OFFSET @start_at::bigint)
+UNION ALL
+SELECT 0::bigint, ''::text, now(), count(*)::bigint FROM eligible WHERE @summary::boolean HAVING @summary::boolean;
 
 -- name: NativeSitemapCollections :many
 SELECT c.id, COALESCE(c.slug, '')::text AS slug, c.updated_at FROM commerce.collections c

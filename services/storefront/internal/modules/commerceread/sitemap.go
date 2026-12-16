@@ -22,18 +22,35 @@ func (r Reader) Sitemap(ctx context.Context, store uuid.UUID, sel markets.Select
 	var summary *storeapi.SitemapSummary
 	var entries []storeapi.SitemapEntry
 	err := r.read(ctx, store, sel.Context(), func(s *snapshot) error {
+		if kind != "" && page < 1 {
+			return storeapi.NotFound("No such sitemap page.")
+		}
+		var products []sqlc.NativeSitemapProductsRow
+		if kind == "" || kind == "products" {
+			filter, err := s.market.ListingFilter()
+			if err != nil {
+				return err
+			}
+			products, err = s.q.NativeSitemapProducts(ctx, sqlc.NativeSitemapProductsParams{
+				OpenCatalog: filter.Open, ProductIds: filter.Products, ExcludedVariants: filter.ExcludedVariants,
+				Summary: kind == "", StartAt: int64(max(page-1, 0)) * sitemapPageSize, PageSize: sitemapPageSize,
+			})
+			if err != nil {
+				return err
+			}
+		}
 		if kind == "" {
+			if len(products) != 1 {
+				return ErrUnavailable
+			}
 			counts, err := s.q.NativeSitemapCounts(ctx)
 			if err != nil {
 				return err
 			}
 			// The home page is always listed with the pages.
 			summary = &storeapi.SitemapSummary{PageSize: sitemapPageSize, Counts: map[string]int{
-				"pages": int(counts.Pages) + 1, "products": int(counts.Products), "collections": int(counts.Collections), "articles": int(counts.Articles), "objects": 0}}
+				"pages": int(counts.Pages) + 1, "products": int(products[0].Total), "collections": int(counts.Collections), "articles": int(counts.Articles), "objects": 0}}
 			return nil
-		}
-		if page < 1 {
-			return storeapi.NotFound("No such sitemap page.")
 		}
 		start := int32((page - 1) * sitemapPageSize)
 		stamp := func(t time.Time) *string {
@@ -43,10 +60,7 @@ func (r Reader) Sitemap(ctx context.Context, store uuid.UUID, sel markets.Select
 		entries = []storeapi.SitemapEntry{}
 		switch kind {
 		case "products":
-			rows, err := s.q.NativeSitemapProducts(ctx, sqlc.NativeSitemapProductsParams{StartAt: start, PageSize: sitemapPageSize})
-			if err != nil {
-				return err
-			}
+			rows := products
 			ids := make([]int64, len(rows))
 			for i, row := range rows {
 				ids[i] = row.ID

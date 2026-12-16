@@ -11,9 +11,10 @@ import (
 
 // CatalogResource is the canonical object selected by the catalog reader.
 type CatalogResource struct {
-	Type string
-	ID   int64
-	Path string
+	Type   string
+	ID     int64
+	Path   string // Native path, before translation into the requesting language.
+	BlogID int64  // An article also translates its parent blog.
 }
 
 // ReadCatalogAlternates is called within the same snapshot that admitted
@@ -25,7 +26,10 @@ func ReadCatalogAlternates(ctx context.Context, q *sqlc.Queries, store uuid.UUID
 	if resource.ID == 0 {
 		return CatalogAlternates(dir, visible, resource.Path, nil), nil
 	}
-	args := sqlc.CatalogAlternateSlugsParams{ObjectType: resource.Type, ObjectID: resource.ID}
+	args := sqlc.CatalogAlternateSlugsParams{ObjectType: resource.Type, ObjectIds: []int64{resource.ID}}
+	if resource.BlogID != 0 {
+		args.ObjectIds = append(args.ObjectIds, resource.BlogID)
+	}
 	for _, m := range dir.Markets {
 		if _, ok := visible[m.ID]; !ok {
 			continue
@@ -43,8 +47,14 @@ func ReadCatalogAlternates(ctx context.Context, q *sqlc.Queries, store uuid.UUID
 		return nil, err
 	}
 	slugs := make(map[data.Context]string, len(rows))
+	parents := map[data.Context]string{}
 	for _, r := range rows {
-		slugs[data.Context{Market: r.MarketID, Locale: r.Locale}] = r.Value
+		key := data.Context{Market: r.MarketID, Locale: r.Locale}
+		if r.ObjectID == resource.BlogID {
+			parents[key] = r.Value
+		} else {
+			slugs[key] = r.Value
+		}
 	}
-	return CatalogAlternates(dir, visible, resource.Path, slugs), nil
+	return localizedAlternates(dir, visible, resource.Path, slugs, parents), nil
 }

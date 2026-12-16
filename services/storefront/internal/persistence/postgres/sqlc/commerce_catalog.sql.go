@@ -812,15 +812,13 @@ func (q *Queries) NativeSitemapContent(ctx context.Context, arg NativeSitemapCon
 }
 
 const nativeSitemapCounts = `-- name: NativeSitemapCounts :one
-SELECT (SELECT count(*) FROM commerce.products p WHERE p.status = 'active' AND COALESCE(p.online_store, true))::bigint AS products,
-       (SELECT count(*) FROM commerce.collections c WHERE COALESCE(c.storefront_visible, true))::bigint AS collections,
+SELECT (SELECT count(*) FROM commerce.collections c WHERE COALESCE(c.storefront_visible, true))::bigint AS collections,
        (SELECT count(*) FROM commerce.content_entries e WHERE e.status = 'publish' AND e.kind = 'page')::bigint AS pages,
        (SELECT count(*) FROM commerce.content_entries e WHERE e.status = 'publish' AND e.kind IN ('article', 'blog')
          AND (e.kind <> 'article' OR EXISTS (SELECT FROM commerce.content_entries b WHERE b.id = e.blog_id AND b.kind = 'blog' AND b.status = 'publish')))::bigint AS articles
 `
 
 type NativeSitemapCountsRow struct {
-	Products    int64
 	Collections int64
 	Pages       int64
 	Articles    int64
@@ -829,34 +827,52 @@ type NativeSitemapCountsRow struct {
 func (q *Queries) NativeSitemapCounts(ctx context.Context) (NativeSitemapCountsRow, error) {
 	row := q.db.QueryRow(ctx, nativeSitemapCounts)
 	var i NativeSitemapCountsRow
-	err := row.Scan(
-		&i.Products,
-		&i.Collections,
-		&i.Pages,
-		&i.Articles,
-	)
+	err := row.Scan(&i.Collections, &i.Pages, &i.Articles)
 	return i, err
 }
 
 const nativeSitemapProducts = `-- name: NativeSitemapProducts :many
-SELECT p.id, p.slug::text AS slug, p.updated_at FROM commerce.products p
-WHERE p.status = 'active' AND COALESCE(p.online_store, true)
-ORDER BY p.id LIMIT $2::int OFFSET $1::int
+WITH eligible AS NOT MATERIALIZED (
+    SELECT p.id, p.slug::text AS slug, p.updated_at FROM commerce.products p
+    WHERE p.status = 'active' AND COALESCE(p.online_store, true) AND p.slug <> ''
+      AND ($1::boolean <> (p.id = ANY($2::bigint[])))
+      AND CASE WHEN p.product_kind = 'variable' THEN EXISTS (
+          SELECT FROM commerce.product_variants v WHERE v.product_id = p.id AND v.status = 'publish'
+            AND NOT (v.id = ANY($3::bigint[]))
+      ) ELSE p.regular_price >= 0 OR p.sale_price >= 0 END
+)
+(SELECT id, slug, updated_at, 0::bigint AS total FROM eligible WHERE NOT $4::boolean
+ ORDER BY id LIMIT $6::int OFFSET $5::bigint)
+UNION ALL
+SELECT 0::bigint, ''::text, now(), count(*)::bigint FROM eligible WHERE $4::boolean HAVING $4::boolean
 `
 
 type NativeSitemapProductsParams struct {
-	StartAt  int32
-	PageSize int32
+	OpenCatalog      bool
+	ProductIds       []int64
+	ExcludedVariants []int64
+	Summary          bool
+	StartAt          int64
+	PageSize         int32
 }
 
 type NativeSitemapProductsRow struct {
 	ID        int64
 	Slug      string
 	UpdatedAt time.Time
+	Total     int64
 }
 
+// Count and slice the same eligible set. Only the requested branch runs.
 func (q *Queries) NativeSitemapProducts(ctx context.Context, arg NativeSitemapProductsParams) ([]NativeSitemapProductsRow, error) {
-	rows, err := q.db.Query(ctx, nativeSitemapProducts, arg.StartAt, arg.PageSize)
+	rows, err := q.db.Query(ctx, nativeSitemapProducts,
+		arg.OpenCatalog,
+		arg.ProductIds,
+		arg.ExcludedVariants,
+		arg.Summary,
+		arg.StartAt,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -864,7 +880,12 @@ func (q *Queries) NativeSitemapProducts(ctx context.Context, arg NativeSitemapPr
 	items := []NativeSitemapProductsRow{}
 	for rows.Next() {
 		var i NativeSitemapProductsRow
-		if err := rows.Scan(&i.ID, &i.Slug, &i.UpdatedAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.UpdatedAt,
+			&i.Total,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

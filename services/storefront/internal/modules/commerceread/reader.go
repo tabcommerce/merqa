@@ -6,6 +6,7 @@ package commerceread
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,17 +38,18 @@ type Reader struct {
 // snapshot is one request's view: the shop, the selected market language and
 // its money, all read inside the same transaction.
 type snapshot struct {
-	discovery *discovery.Queries
-	ctx       context.Context
-	q         *sqlc.Queries
-	store     uuid.UUID
-	rows      []catalogstock.MarketRow
-	taxRules  []pricing.TaxRule
-	shop      catalogstock.NativeShopRow
-	dir       *data.MarketDirectory
-	sel       markets.Selection
-	market    Market
-	now       time.Time
+	discovery      *discovery.Queries
+	ctx            context.Context
+	q              *sqlc.Queries
+	store          uuid.UUID
+	rows           []catalogstock.MarketRow
+	taxRules       []pricing.TaxRule
+	shop           catalogstock.NativeShopRow
+	dir            *data.MarketDirectory
+	sel            markets.Selection
+	market         Market
+	sourceLanguage bool
+	now            time.Time
 }
 
 func (r Reader) read(ctx context.Context, store uuid.UUID, mc data.Context, f func(*snapshot) error) error {
@@ -79,6 +81,8 @@ func (r Reader) read(ctx context.Context, store uuid.UUID, mc data.Context, f fu
 			return ErrUnavailable
 		}
 		s.sel = sel
+		primary, _ := markets.Find(s.dir, "", "")
+		s.sourceLanguage = sel.Locale == primary.Locale
 		return f(s)
 	})
 }
@@ -89,6 +93,17 @@ func (s *snapshot) locale() string {
 		return "en_US"
 	}
 	return s.sel.Locale
+}
+
+// Source overrides belong to the primary language. A different language
+// uses its own overrides or the localized title and body.
+func (s *snapshot) searchListing(text map[string]string, title, seoTitle, description string) (string, string) {
+	if !s.sourceLanguage && s.sel.Locale != "" {
+		seoTitle, description = "", ""
+	}
+	seoTitle = pick(strings.TrimSpace(text["seo_title"]), strings.TrimSpace(seoTitle))
+	description = pick(strings.TrimSpace(text["seo_description"]), strings.TrimSpace(description))
+	return pick(seoTitle, title), description
 }
 
 // shopData is the shop as themes see it in the selected market language.

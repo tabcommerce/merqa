@@ -17,7 +17,7 @@ import (
 // seedStore writes a store named name that answers host with the starter as
 // its live theme, the way the API does, and returns the store and theme ids.
 // The store sells from its own commerce tables; it has no other origin.
-func seedStore(t *testing.T, pool *pgxpool.Pool, host, name string) (uuid.UUID, uuid.UUID) {
+func seedStore(t *testing.T, pool *pgxpool.Pool, host, name string, configure ...func(map[string][]byte)) (uuid.UUID, uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
 	var store, themeID uuid.UUID
@@ -36,6 +36,9 @@ func seedStore(t *testing.T, pool *pgxpool.Pool, host, name string) (uuid.UUID, 
 	must(pool.QueryRow(ctx, `INSERT INTO themes (name, role) VALUES ('Atelier', 'main') RETURNING id`).Scan(&themeID))
 	files, err := starter.Files()
 	must(err)
+	for _, apply := range configure {
+		apply(files)
+	}
 	for p, body := range files {
 		sum := sha256.Sum256(body)
 		if !themeproto.IsAsset(p) {

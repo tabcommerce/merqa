@@ -50,8 +50,9 @@ func (s *snapshot) content(ids []int64, slug string, kinds []string) ([]sqlc.Nat
 func (s *snapshot) page(r sqlc.NativeContentRow, text map[string]string) data.Page {
 	slug := pick(text["slug"], r.Slug)
 	title := pick(text["title"], r.Title)
+	seoTitle, desc := s.searchListing(text, title, r.SeoTitle, r.SeoDescription)
 	return data.Page{ID: strconv.FormatInt(r.ID, 10), Slug: slug, URL: s.sel.Prefix + data.PagePath(slug), Title: title, ContentHTML: pick(text["content"], r.BodyHtml),
-		SEOTitle: pick(r.SeoTitle, title), SEODescription: r.SeoDescription, TemplateSuffix: r.TemplateSuffix}
+		SEOTitle: seoTitle, SEODescription: desc, TemplateSuffix: r.TemplateSuffix}
 }
 
 // image is a record's own picture, scoped to the preview that reads it.
@@ -65,16 +66,18 @@ func (s *snapshot) image(raw []byte) *data.Image {
 
 func (s *snapshot) article(id int64, blogSlug, slug, title, excerpt, body, author string, img []byte, seoTitle, seoDescription, suffix string, published time.Time, text map[string]string) data.Article {
 	slug, title = pick(text["slug"], slug), pick(text["title"], title)
+	seoTitle, seoDescription = s.searchListing(text, title, seoTitle, seoDescription)
 	return data.Article{ID: strconv.FormatInt(id, 10), Slug: slug, URL: s.sel.Prefix + data.ArticlePath(blogSlug, slug), Title: title, Excerpt: pick(text["excerpt"], excerpt),
 		ContentHTML: pick(text["content"], body), PublishedAt: published.UTC().Format(time.RFC3339), Author: author, Image: s.image(img),
-		SEOTitle: pick(seoTitle, title), SEODescription: seoDescription, TemplateSuffix: suffix}
+		SEOTitle: seoTitle, SEODescription: seoDescription, TemplateSuffix: suffix}
 }
 
 // blog is a blog with one page of its articles, newest first.
 func (s *snapshot) blog(r sqlc.NativeContentRow, text map[string]string, page, size int) (data.Blog, error) {
 	slug, title := pick(text["slug"], r.Slug), pick(text["title"], r.Title)
+	seoTitle, desc := s.searchListing(text, title, r.SeoTitle, r.SeoDescription)
 	out := data.Blog{ID: strconv.FormatInt(r.ID, 10), Slug: slug, URL: s.sel.Prefix + data.BlogPath(slug), Title: title, Articles: []data.Article{}, Page: max(page, 1),
-		SEOTitle: pick(r.SeoTitle, title), SEODescription: r.SeoDescription, TemplateSuffix: r.TemplateSuffix}
+		SEOTitle: seoTitle, SEODescription: desc, TemplateSuffix: r.TemplateSuffix}
 	if size <= 0 {
 		size = 12
 	}
@@ -105,6 +108,10 @@ func (s *snapshot) blog(r sqlc.NativeContentRow, text map[string]string, page, s
 
 // collections reads storefront-visible collections by id or slug.
 func (s *snapshot) collections(ids []int64, slugs []string) ([]data.Collection, error) {
+	return s.loadCollections(ids, slugs, nil)
+}
+
+func (s *snapshot) loadCollections(ids []int64, slugs []string, source *routeSource) ([]data.Collection, error) {
 	if len(ids) == 0 && len(slugs) == 0 {
 		return []data.Collection{}, nil
 	}
@@ -128,10 +135,14 @@ func (s *snapshot) collections(ids []int64, slugs []string) ([]data.Collection, 
 	}
 	out := make([]data.Collection, 0, len(rows))
 	for _, r := range rows {
+		if source != nil {
+			source.slug = r.Slug
+		}
 		text := texts[r.ID]
 		slug, title := pick(text["slug"], r.Slug), pick(text["title"], r.Title)
+		seoTitle, desc := s.searchListing(text, title, r.SeoTitle, r.SeoDescription)
 		out = append(out, data.Collection{ID: strconv.FormatInt(r.ID, 10), Slug: slug, URL: s.sel.Prefix + data.CollectionPath(slug), Title: title, DescriptionHTML: pick(text["description"], r.Description),
-			SEOTitle: pick(r.SeoTitle, title), SEODescription: r.SeoDescription, Image: s.image(r.Image), ProductCount: int(r.ProductCount),
+			SEOTitle: seoTitle, SEODescription: desc, Image: s.image(r.Image), ProductCount: int(r.ProductCount),
 			TemplateSuffix: r.TemplateSuffix, Products: []data.Product{}, Facets: []data.Facet{}, Page: 1, Pages: 1, FiltersAvailable: true})
 	}
 	var images []*data.Image

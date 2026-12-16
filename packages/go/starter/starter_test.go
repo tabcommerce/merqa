@@ -2496,3 +2496,26 @@ func TestFeaturedCollectionFillsFromAllProducts(t *testing.T) {
 		t.Fatalf("the unset section marks its two example cards")
 	}
 }
+
+func TestSharingImageFallback(t *testing.T) {
+	b := bindings()
+	b["shop"].(map[string]interface{})["url"] = "https://shop.test"
+	b["canonical_url"] = "https://shop.test/pages/about"
+	settings := map[string][]byte{"config/settings_data.json": []byte(`{"current":{"share_image":{"kind":"image","id":"7"}}}`)}
+	for _, tc := range []struct{ page, expected string }{{"", "hero"}, {"cover", "cover"}} {
+		if tc.page != "" {
+			b["page_image"] = image(tc.page)
+		}
+		html := renderWith(t, settings, "page", b)
+		for _, key := range []string{`property="og:image"`, `name="twitter:image"`} {
+			if !strings.Contains(html, key+` content="https://media.example.com/`+tc.expected+`.jpg"`) {
+				t.Errorf("missing %s for %s", key, tc.expected)
+			}
+		}
+	}
+	delete(b, "page_image")
+	html := renderWith(t, map[string][]byte{"config/settings_data.json": []byte(`{"current":{}}`)}, "page", b)
+	if !strings.Contains(html, `name="twitter:card" content="summary"`) || strings.Contains(html, `property="og:image"`) {
+		t.Error("empty share image must use the summary card")
+	}
+}
