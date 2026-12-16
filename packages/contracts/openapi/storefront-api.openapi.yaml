@@ -2485,7 +2485,7 @@ components:
       additionalProperties: false
       properties:
         search: { type: string, maxLength: 100, description: Literal effective title/description/short-description in the selected locale (missing fields fall back to source), or language-independent product/visible-variation SKU search. Other locales never match. }
-        prefix: { type: boolean, default: false, description: Prefix-match effective localized title and SKU only for predictive search; requires at least two trimmed characters. }
+        prefix: { type: boolean, default: false, description: Match prefixes at word starts in the localized title or at the start of a product or published variant SKU for predictive search; requires at least two trimmed characters. }
         collection: { type: integer, minimum: 0, default: 0, description: Published collection ID. Hidden or missing collections return 404. }
         page: { type: integer, minimum: 1, maximum: 25000, default: 1, description: Legacy theme page; additionally bounded by 1000 search or 25000 non-search items. }
         per_page: { type: integer, minimum: 1, maximum: 250, default: 24 }

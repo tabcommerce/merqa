@@ -97,7 +97,7 @@ func TestStoreSellsFromItsOwnTablesOverHTTP(t *testing.T) {
 	tee := store.Product("Linen Tee", "linen-tee", "10")
 	store.TrackProduct(tee, 3)
 	shirt := store.Variable("Oxford Shirt", "oxford-shirt", "Size", "Compact", "Roomy")
-	store.Variant(shirt, "Compact", "12", "publish")
+	published := store.Variant(shirt, "Compact", "12", "publish")
 	hidden := store.Variant(shirt, "Roomy", "12", "private")
 	draft := store.Product("Unreleased Coat", "unreleased-coat", "90")
 	store.Exec(`UPDATE commerce.products SET status = 'draft' WHERE id = $1`, draft)
@@ -162,6 +162,21 @@ func TestStoreSellsFromItsOwnTablesOverHTTP(t *testing.T) {
 	s.data("POST", products, `{"sort":"title-ascending","per_page":10}`, "", &listing)
 	if len(listing.Products) != 2 || listing.Products[0].Title != "Linen Tee" || listing.Products[1].Title != "Oxford Shirt" {
 		t.Fatalf("product query: %+v", listing)
+	}
+	store.Exec(`UPDATE commerce.products SET sku='OXFORD-01',short_description='Cotton' WHERE id=$1`, shirt)
+	store.Exec(`UPDATE commerce.product_variants SET sku='BLUE-01' WHERE id=$1`, published)
+	store.Exec(`UPDATE commerce.product_variants SET sku='SECRET-01' WHERE id=$1`, hidden)
+	for _, term := range []string{"shi", "SHIRT", "oxford sh", "blue-0", "oxford-0"} {
+		s.data("POST", products, fmt.Sprintf(`{"search":%q,"prefix":true}`, term), "", &listing)
+		if len(listing.Products) != 1 || listing.Products[0].Title != "Oxford Shirt" {
+			t.Errorf("suggestions for %q: %+v", term, listing.Products)
+		}
+	}
+	for _, term := range []string{"hirt", "cotton", "secret", "coat", "%_"} {
+		s.data("POST", products, fmt.Sprintf(`{"search":%q,"prefix":true}`, term), "", &listing)
+		if len(listing.Products) != 0 {
+			t.Errorf("unexpected suggestions for %q: %+v", term, listing.Products)
+		}
 	}
 	var first struct {
 		PageInfo struct {

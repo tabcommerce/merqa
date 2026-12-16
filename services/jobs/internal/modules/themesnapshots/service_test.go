@@ -3,13 +3,10 @@ package themesnapshots
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
 	"image/png"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,9 +19,15 @@ import (
 	cloudsqlc "tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	jobsqlc "tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/assetstore"
-	"tabcommerce.io/platform/cfbrowser"
 	"tabcommerce.io/platform/pgtest"
+	"tabcommerce.io/platform/themecover"
 )
+
+type captureFunc func(context.Context, string) (themecover.Image, error)
+
+func (f captureFunc) CaptureTrustedDesktop(ctx context.Context, url string) (themecover.Image, error) {
+	return f(ctx, url)
+}
 
 func testPNG(t *testing.T, w, h int) []byte {
 	t.Helper()
@@ -34,6 +37,7 @@ func testPNG(t *testing.T, w, h int) []byte {
 			img.Set(x, y, color.RGBA{R: 48, G: 120, B: 220, A: 255})
 		}
 	}
+	img.Set(0, 0, color.White)
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		t.Fatal(err)
@@ -64,36 +68,24 @@ func TestThemeSnapshotWorkerLifecycleAndRecovery(t *testing.T) {
 	var seenURLs []string
 	rawShot := append(testPNG(t, 1280, 800), []byte("SNAPSHOT-TAIL-JUNK")...)
 
-	cfServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			URL string `json:"url"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		seenURLs = append(seenURLs, req.URL)
+	capture := captureFunc(func(ctx context.Context, url string) (themecover.Image, error) {
+		seenURLs = append(seenURLs, url)
 		if failNext.Load() {
-			w.WriteHeader(http.StatusBadGateway)
-			return
+			return themecover.Image{}, errors.New("capture failed")
 		}
 		if bumpDuringCapture.Swap(false) {
 			// Simulate the merchant saving a newer theme version mid-screenshot.
 			_, _ = db.Exec(ctx, `UPDATE themes SET version = version + 1 WHERE id=$1`, mainTheme)
 		}
-		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write(rawShot)
-	}))
-	defer cfServer.Close()
+		return themecover.DesktopJPEG(rawShot)
+	})
 
 	svc := &Service{
 		DB:            db,
 		Objects:       objects,
 		PreviewOrigin: "https://{token}.preview.merqa.test",
 		Now:           func() time.Time { return now },
-		Browser: &cfbrowser.Client{
-			HTTP:      cfServer.Client(),
-			BaseURL:   cfServer.URL,
-			AccountID: "0123456789abcdef0123456789abcdef",
-			Token:     "cf-browser-token",
-		},
+		Capturer:      capture,
 	}
 
 	// 1. Live theme is prioritized first even though draft had an earlier next_attempt_at;

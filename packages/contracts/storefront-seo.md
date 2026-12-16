@@ -43,7 +43,7 @@ Disallow: /__merqa/
 Sitemap: <origin>/sitemap.xml
 ```
 
-On a protected SaaS platform subdomain, a platform subdomain that aliases a primary custom domain, or a preview host, robots.txt disallows crawling and omits the sitemap without calling Bridge. On a protected SaaS platform subdomain, the sitemap index and sitemap pages are unavailable even after entering the password.
+On any password-protected storefront, redirecting host or preview host, robots.txt disallows crawling and omits the sitemap without reading the catalog. Admitting a visitor does not change this policy. On a protected SaaS platform subdomain, the sitemap index and sitemap pages are unavailable even after entering the password.
 
 ## What is listed
 

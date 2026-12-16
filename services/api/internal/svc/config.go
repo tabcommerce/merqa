@@ -9,9 +9,9 @@ import (
 
 	"tabcommerce.io/api/internal/modules/paymentledger"
 	"tabcommerce.io/platform/assetstore"
-	"tabcommerce.io/platform/cfbrowser"
 	"tabcommerce.io/platform/clientip"
 	platformconfig "tabcommerce.io/platform/config"
+	"tabcommerce.io/platform/themecover"
 )
 
 type Config struct {
@@ -61,7 +61,7 @@ type Config struct {
 	StorefrontSealingPublicKey string
 	// PreviewOrigin is the preview origin pattern, fixed or with a {token} label.
 	PreviewOrigin string
-	// ThemeSnapshots: the jobs of this deployment capture store theme previews (cfbrowser.ThemeCapture).
+	// ThemeSnapshots: the jobs of this deployment capture store theme previews.
 	ThemeSnapshots bool
 	// StorefrontOrigin is the storefront origin pattern, with {handle}; new
 	// stores get the platform host <handle>.<domain>.
@@ -137,7 +137,7 @@ func NewConfig() (Config, error) {
 	if _, err := platformconfig.ParsePreview(cfg.PreviewOrigin, platformconfig.String("PREVIEW_DOMAIN", ""), cfg.Environment); err != nil {
 		return Config{}, err
 	}
-	cfg.ThemeSnapshots = cfbrowser.ThemeCaptureFromEnv(cfg.Environment).Enabled()
+	cfg.ThemeSnapshots = themecover.ChromePath(cfg.Environment) != ""
 	cfg.SealingKeyPrevious = platformconfig.String("SEALING_KEY_PREVIOUS", "")
 	cfg.KeyDerivationRoot = platformconfig.String("KEY_DERIVATION_ROOT", "")
 	cfg.PaymentRefunds, err = paymentledger.NewAdminClient(platformconfig.String("ADMIN_PAYMENTS_ADDRESS", ""), platformconfig.String("ADMIN_PAYMENTS_SIGNING_SEED", ""))

@@ -40,3 +40,15 @@ test('bundles carry no window messaging with the editor', () => {
     for (const banned of ['merqa-editor', 'merqa-preview', 'postMessage', 'addEventListener("message"']) assert.ok(!source.includes(banned), `${file} contains ${banned}`)
   }
 })
+
+test('checkout uses consistent separators and neutral control edges', () => {
+  const css = readFileSync(new URL('./src/page/checkout.css', import.meta.url), 'utf8')
+  const rule = (selector) => css.split('\n' + selector + ' {')[1]?.split('}')[0] ?? ''
+  for (const selector of ['.merqa-co-totals', '.merqa-co-grand']) {
+    assert.match(rule(selector), /border-block-start: 1px solid var\(--co-line\)/)
+  }
+  for (const selector of ['.merqa-co-tiles > *', '.merqa-co-tiles--single > :has(.merqa-co-tile__input:checked)', '.merqa-co-coupon-button']) {
+    assert.match(rule(selector), /var\(--co-field-line\)/)
+  }
+  assert.doesNotMatch(rule('.merqa-co-coupon-button:disabled'), /opacity:/)
+})

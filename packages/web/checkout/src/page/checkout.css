@@ -253,7 +253,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 /* Each option has its own border, shared edges collapsed; the chosen option — its row and the
    fields under it — is one block inside the accent edge. */
 .merqa-co-tiles { display: flex; flex-direction: column; }
-.merqa-co-tiles > * { position: relative; overflow: hidden; border: 1px solid var(--co-line-strong); background: var(--co-page); transition: border-color 150ms var(--co-ease); }
+.merqa-co-tiles > * { position: relative; overflow: hidden; border: 1px solid var(--co-field-line); background: var(--co-page); transition: border-color 150ms var(--co-ease); }
 .merqa-co-tiles > * + * { margin-block-start: -1px; }
 .merqa-co-tiles > :first-child { border-start-start-radius: var(--co-r); border-start-end-radius: var(--co-r); }
 .merqa-co-tiles > :last-child { border-end-start-radius: var(--co-r); border-end-end-radius: var(--co-r); }
@@ -419,7 +419,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-coupon-form .merqa-co-field:has(> .merqa-co-input:not(:placeholder-shown)) > .merqa-co-input { padding-block: 20px 4px; }
 .merqa-co-coupon-button { position: relative; flex: none; min-width: 78px; height: 46px; padding: 0 18px; border: 1px solid var(--co-field-line); border-radius: var(--co-r); background: var(--co-field); color: var(--co-field-ink); font-size: 14px; font-weight: 500; cursor: pointer; box-shadow: 0 1px 2px color-mix(in srgb, var(--co-ink) 3%, transparent); transition: border-color 150ms var(--co-ease), background-color 150ms var(--co-ease), opacity 150ms var(--co-ease); }
 .merqa-co-coupon-button:hover:not(:disabled) { border-color: var(--co-field-ink); }
-.merqa-co-coupon-button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+.merqa-co-coupon-button:disabled { color: color-mix(in srgb, var(--co-field-ink) 45%, var(--co-field)); cursor: not-allowed; box-shadow: none; }
 .merqa-co-coupon-button[aria-busy="true"] { color: transparent; opacity: 1; cursor: progress; }
 .merqa-co-coupon-button[aria-busy="true"]::after { content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--co-field-ink); border-inline-end-color: transparent; animation: merqa-co-spin 700ms linear infinite; }
 .merqa-co-error--dark { color: var(--co-error); }
@@ -439,7 +439,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-totals .merqa-co-totals__included { color: var(--co-muted); }
 .merqa-co-pill { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px; border-radius: 999px; background: var(--co-saving-bg); color: var(--co-saving); font-size: 12px; font-weight: 500; }
 .merqa-co-pill span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.merqa-co-grand { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-block-start: 16px; padding-block-start: 16px; border-block-start: 1px solid var(--co-line-strong); }
+.merqa-co-grand { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-block-start: 16px; padding-block-start: 16px; border-block-start: 1px solid var(--co-line); }
 .merqa-co-grand__label { font-size: 16px; font-weight: 600; }
 .merqa-co-grand__amount { display: inline-flex; align-items: baseline; gap: 8px; font-family: var(--co-display); font-size: 22px; font-weight: 600; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
 .merqa-co-grand__currency { color: var(--co-muted); font-family: var(--co-font); font-size: 12px; font-weight: 500; }
@@ -564,7 +564,7 @@ body > .merqa-co-footer { width: 100%; max-width: var(--co-form); margin: 0 auto
 .merqa-co-combo__empty { padding: 10px; color: var(--co-placeholder); font-size: 14px; }
 
 /* One payment method: nothing to choose — no radio, a neutral edge, its name heading its fields. */
-.merqa-co-tiles--single > :has(.merqa-co-tile__input:checked) { border-color: var(--co-line-strong); }
+.merqa-co-tiles--single > :has(.merqa-co-tile__input:checked) { border-color: var(--co-field-line); }
 .merqa-co-tiles--single .merqa-co-tile, .merqa-co-tiles--single .merqa-co-tile:has(.merqa-co-tile__input:checked) { grid-template-columns: minmax(0, 1fr) auto; background: var(--co-page); cursor: default; }
 .merqa-co-tiles--single .merqa-co-tile__mark { display: none; }
 .merqa-co-tiles--single .merqa-co-tile__title { font-weight: 500; }

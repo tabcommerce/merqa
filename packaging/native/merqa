@@ -184,6 +184,7 @@ def packages(codename, major):
     apt(
         "install",
         "libpq5",
+        *(["chromium-headless-shell", "fonts-liberation"] if codename in ("bookworm", "trixie") else []),
         "qpdf",
         "libjpeg-turbo-progs",
         "imagemagick",

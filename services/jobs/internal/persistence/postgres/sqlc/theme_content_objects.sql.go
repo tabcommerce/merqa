@@ -15,7 +15,8 @@ const claimThemeContentCandidates = `-- name: ClaimThemeContentCandidates :many
 UPDATE theme_content_objects o SET retiring=true
 WHERE o.id IN (
  SELECT x.id FROM theme_content_objects x
- WHERE NOT (x.id=ANY($1::uuid[])) AND x.protected_until<=now() AND (x.retiring OR x.candidate_at<now()-interval '48 hours')
+ WHERE (NOT $1::boolean OR x.kind='snapshots')
+ AND NOT (x.id=ANY($2::uuid[])) AND x.protected_until<=now() AND (x.retiring OR x.candidate_at<now()-interval '48 hours')
  AND NOT EXISTS(SELECT 1 FROM preview_sessions p WHERE p.overlay_object_id=x.id)
  AND NOT EXISTS(SELECT 1 FROM runtime_manifest_files f WHERE f.object_id=x.id)
  AND NOT EXISTS(SELECT 1 FROM theme_snapshots s WHERE s.object_id=x.id)
@@ -26,6 +27,11 @@ WHERE o.id IN (
 RETURNING o.id,o.kind,o.sha256,o.size
 `
 
+type ClaimThemeContentCandidatesParams struct {
+	SnapshotsOnly bool
+	FailedIds     []uuid.UUID
+}
+
 type ClaimThemeContentCandidatesRow struct {
 	ID     uuid.UUID
 	Kind   string
@@ -33,8 +39,8 @@ type ClaimThemeContentCandidatesRow struct {
 	Size   int64
 }
 
-func (q *Queries) ClaimThemeContentCandidates(ctx context.Context, failedIds []uuid.UUID) ([]ClaimThemeContentCandidatesRow, error) {
-	rows, err := q.db.Query(ctx, claimThemeContentCandidates, failedIds)
+func (q *Queries) ClaimThemeContentCandidates(ctx context.Context, arg ClaimThemeContentCandidatesParams) ([]ClaimThemeContentCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, claimThemeContentCandidates, arg.SnapshotsOnly, arg.FailedIds)
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +77,7 @@ const markThemeContentCandidates = `-- name: MarkThemeContentCandidates :execrow
 UPDATE theme_content_objects o SET candidate_at=now()
 WHERE o.id IN (
  SELECT x.id FROM theme_content_objects x WHERE x.candidate_at IS NULL AND NOT x.retiring
+ AND (NOT $1::boolean OR x.kind='snapshots')
  AND x.protected_until<=now()
  AND NOT EXISTS(SELECT 1 FROM preview_sessions p WHERE p.overlay_object_id=x.id)
  AND NOT EXISTS(SELECT 1 FROM runtime_manifest_files f WHERE f.object_id=x.id)
@@ -81,8 +88,8 @@ WHERE o.id IN (
 ) AND o.protected_until<=now()
 `
 
-func (q *Queries) MarkThemeContentCandidates(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, markThemeContentCandidates)
+func (q *Queries) MarkThemeContentCandidates(ctx context.Context, snapshotsOnly bool) (int64, error) {
+	result, err := q.db.Exec(ctx, markThemeContentCandidates, snapshotsOnly)
 	if err != nil {
 		return 0, err
 	}
@@ -93,6 +100,7 @@ const resetReferencedThemeContentCandidates = `-- name: ResetReferencedThemeCont
 UPDATE theme_content_objects o SET candidate_at=NULL
 WHERE o.id IN (
  SELECT x.id FROM theme_content_objects x WHERE x.candidate_at IS NOT NULL AND NOT x.retiring
+ AND (NOT $1::boolean OR x.kind='snapshots')
  AND (x.protected_until>now() OR EXISTS(SELECT 1 FROM preview_sessions p WHERE p.overlay_object_id=x.id)
  OR EXISTS(SELECT 1 FROM runtime_manifest_files f WHERE f.object_id=x.id)
  OR EXISTS(SELECT 1 FROM theme_snapshots s WHERE s.object_id=x.id)
@@ -102,8 +110,8 @@ WHERE o.id IN (
 )
 `
 
-func (q *Queries) ResetReferencedThemeContentCandidates(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, resetReferencedThemeContentCandidates)
+func (q *Queries) ResetReferencedThemeContentCandidates(ctx context.Context, snapshotsOnly bool) (int64, error) {
+	result, err := q.db.Exec(ctx, resetReferencedThemeContentCandidates, snapshotsOnly)
 	if err != nil {
 		return 0, err
 	}

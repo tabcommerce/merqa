@@ -65,4 +65,7 @@ The optional capabilities read their environment with the rest of the configurat
 | Capability | Variables |
 |---|---|
 | `merchant_media` | `MEDIA_API_ORIGIN`, `MEDIA_PUBLIC_BASE`, `MEDIA_R2_STAGING_ENDPOINT`, `MEDIA_R2_STAGING_BUCKET`, `MEDIA_R2_STAGING_ACCESS_KEY_ID`, `MEDIA_R2_STAGING_SECRET_ACCESS_KEY` (HTTPS origins) |
-| `theme_cover_capture` | `CLOUDFLARE_BROWSER_API_TOKEN` with `CLOUDFLARE_BROWSER_ACCOUNT_ID` (or `CLOUDFLARE_ACCOUNT_ID`); optional `CLOUDFLARE_API_URL` |
+
+Theme covers use a [local Chromium browser](../server/README.md) with a valid
+`PREVIEW_ORIGIN`. The API reports an unavailable preview when the executable
+cannot be found and no previously captured image is ready.

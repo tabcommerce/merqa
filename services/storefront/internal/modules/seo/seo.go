@@ -101,7 +101,7 @@ func (s *Service) Locate(ctx context.Context, storeID uuid.UUID, path string) (F
 
 // Robots is robots.txt: each market language's own cart, checkout and
 // account pages and search are disallowed. Hosts that must not be indexed
-// (the platform subdomain, previews) disallow everything.
+// (protected stores, aliases and previews) disallow everything.
 func (s *Service) Robots(ctx context.Context, storeID uuid.UUID, origin string, indexable bool) ([]byte, error) {
 	if !indexable {
 		return []byte("User-agent: *\nDisallow: /\n"), nil

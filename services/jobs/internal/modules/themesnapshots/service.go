@@ -1,5 +1,5 @@
 // Package themesnapshots captures private 1280x800 desktop preview screenshots
-// for store themes using Cloudflare Browser Rendering and stores them in the
+// for store themes using local Chromium and stores them in the
 // private theme object bucket. All external network I/O runs strictly outside
 // PostgreSQL transactions and locks.
 package themesnapshots
@@ -21,9 +21,9 @@ import (
 
 	cloudsqlc "tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/assetstore"
-	"tabcommerce.io/platform/cfbrowser"
 	"tabcommerce.io/platform/config"
 	platformdb "tabcommerce.io/platform/db"
+	"tabcommerce.io/platform/themecover"
 )
 
 const (
@@ -37,26 +37,15 @@ const (
 var tokenEncoding = base32.HexEncoding.WithPadding(base32.NoPadding)
 
 type Capturer interface {
-	CaptureTrustedDesktop(ctx context.Context, rawURL string) (cfbrowser.Image, error)
+	CaptureTrustedDesktop(ctx context.Context, rawURL string) (themecover.Image, error)
 }
 
 type Service struct {
 	DB            *pgxpool.Pool
 	Objects       *assetstore.ThemeObjects
-	Browser       *cfbrowser.Client
 	Capturer      Capturer
 	PreviewOrigin string
 	Now           func() time.Time
-}
-
-func (s *Service) capturer() Capturer {
-	if s.Capturer != nil {
-		return s.Capturer
-	}
-	if s.Browser != nil && s.Browser.Configured() {
-		return s.Browser
-	}
-	return nil
 }
 
 func (s *Service) now() time.Time {
@@ -71,7 +60,7 @@ func (s *Service) Run(ctx context.Context) error {
 }
 
 func (s *Service) RunBatch(ctx context.Context, limit int) error {
-	cap := s.capturer()
+	cap := s.Capturer
 	if _, err := config.ParsePreview(s.PreviewOrigin, "", ""); s.DB == nil || s.Objects == nil || cap == nil || err != nil {
 		return nil
 	}
@@ -223,11 +212,11 @@ func backoffForAttempt(attempt int) time.Duration {
 
 func classifyError(err error) string {
 	switch {
-	case errors.Is(err, cfbrowser.ErrInvalidURL):
+	case errors.Is(err, themecover.ErrInvalidURL):
 		return "invalid_preview_url"
-	case errors.Is(err, cfbrowser.ErrInvalidImage):
+	case errors.Is(err, themecover.ErrInvalidImage):
 		return "invalid_screenshot"
-	case errors.Is(err, cfbrowser.ErrNotConfigured):
+	case errors.Is(err, themecover.ErrNotConfigured):
 		return "browser_not_configured"
 	default:
 		return "browser_capture_unavailable"

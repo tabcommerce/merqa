@@ -45,7 +45,7 @@ Online Store › Preferences shows "Store access" with a status badge, an inline
 
 ## Indexing
 
-A protected SaaS platform storefront answers `X-Robots-Tag: noindex` even for password-admitted visitors. Its robots.txt does not advertise a sitemap and its sitemap index and pages do not return XML. An open platform storefront is indexable while it is the primary. The password page itself is never indexed.
+While password protection is enabled, robots.txt disallows crawling and omits the sitemap on every host. A protected SaaS platform storefront answers `X-Robots-Tag: noindex` even for password-admitted visitors. Its sitemap index and pages do not return XML. An open platform storefront is indexable while it is the primary. The password page itself is never indexed.
 
 ## Regional authority
 

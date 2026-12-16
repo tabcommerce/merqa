@@ -36,7 +36,7 @@ func (s *Service) snapshotMeta(t Theme, hasObject bool, state string, capturedVe
 
 // ReadSnapshot loads the private desktop snapshot for a theme owned by storeID.
 func (s *Service) ReadSnapshot(ctx context.Context, storeID, themeID uuid.UUID) (SnapshotImage, error) {
-	if s.deps.ContentObjects == nil {
+	if s.deps.SnapshotObjects == nil {
 		return SnapshotImage{}, ErrSnapshotNotFound
 	}
 	row, err := sqlc.New(s.deps.DB).GetThemeSnapshot(ctx, themeID)
@@ -55,7 +55,7 @@ func (s *Service) ReadSnapshot(ctx context.Context, storeID, themeID uuid.UUID) 
 		Size:       row.Size.Int64,
 		Generation: uuid.UUID(row.ObjectID.Bytes),
 	}
-	body, err := s.deps.ContentObjects.Read(ctx, ref)
+	body, err := s.deps.SnapshotObjects.Read(ctx, ref)
 	if errors.Is(err, assetstore.ErrObjectMissing) {
 		return SnapshotImage{}, ErrSnapshotNotFound
 	}

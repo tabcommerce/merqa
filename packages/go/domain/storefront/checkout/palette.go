@@ -375,6 +375,23 @@ func (b Brand) Palette() SurfacePalette {
 		out[part.name] = surfaceColors(bg, textOn(bg, part.s.Text, mainText.String(), themeText), sh)
 	}
 
+	// Adjacent light (or dark) tones share one set of edges. Take the
+	// edges from the tone closer to the ink so neither loses contrast.
+	if out["main"]["text"] == out["summary"]["text"] && ratio(mainBg, summaryBg) <= 1.1 {
+		source := out["main"]
+		if ratio(summaryBg, mainText) < ratio(mainBg, mainText) {
+			source = out["summary"]
+		}
+		for _, name := range []string{"main", "summary", "header", "footer"} {
+			surface := out[name]
+			if surface["text"] == source["text"] && (surface["bg"] == mainBg.String() || surface["bg"] == summaryBg.String()) {
+				for _, role := range []string{"border", "border-strong", "field-border"} {
+					surface[role] = source[role]
+				}
+			}
+		}
+	}
+
 	// Customer accounts.
 	acBg := colour(p.CustomerAccounts.Main.Background, accountCanvas)
 	acText := textOn(acBg, p.CustomerAccounts.Main.Text, themeText)

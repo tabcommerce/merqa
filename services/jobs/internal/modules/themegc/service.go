@@ -23,6 +23,8 @@ import (
 type Service struct {
 	DB        *pgxpool.Pool
 	AssetsDir string
+	// SnapshotsOnly limits local fallback cleanup to the objects it owns.
+	SnapshotsOnly bool
 	// ContentObjects is the private object store; deletion happens after the DB claim commits.
 	ContentObjects interface {
 		Delete(context.Context, assetstore.ThemeObjectRef) error

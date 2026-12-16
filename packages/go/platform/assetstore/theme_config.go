@@ -4,7 +4,21 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 )
+
+// SnapshotObjects keeps native previews outside the public tree even when
+// the store keeps theme source in PostgreSQL. Never change the source backend.
+func SnapshotObjects(configured *ThemeObjects, assetsDir string) *ThemeObjects {
+	if configured != nil || assetsDir == "" {
+		return configured
+	}
+	root := filepath.Clean(assetsDir) + ".private"
+	if ValidatePrivateRoot(root, assetsDir) != nil || ValidatePrivateRoot(filepath.Join(root, string(ThemeSnapshot)), assetsDir) != nil {
+		return nil
+	}
+	return NewDirectoryThemeObjects(root)
+}
 
 // ThemeObjectConfig selects a private backend. Its zero value leaves object
 // storage disabled during schema expansion or in legacy development setups.

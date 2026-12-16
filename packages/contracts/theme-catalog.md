@@ -72,9 +72,15 @@ Use a placeholder on failure. Browsing fetches only metadata and requested cover
 ## Snapshots
 
 After publication, save, import, install, copy or update, Jobs coalesces
-`theme_snapshots` work. A short-lived [preview session](admin-host.md) captures
-a 1280 × 800 desktop image outside the transaction. Store a private JPEG at
+`theme_snapshots` work. Jobs starts local Chromium in an isolated profile with a
+short-lived [preview session](admin-host.md) to capture a 1280 × 800 desktop
+image outside the transaction. Reject blank or incorrectly sized frames. Store a private JPEG at
 `snapshots/<sha256>/<generation>` and remove the temporary session after commit.
+
+In the absence of a configured private backend, API and Jobs share the
+`snapshots` directory under `<ASSETS_DIR>.private`, outside the public asset
+tree. Local snapshot cleanup can retire only snapshot generations. This does
+not change where the store keeps theme source files.
 
 Theme list and detail responses include `catalog_source.image_url`, `demo_url`,
 `snapshot_url`, `snapshot_state` and `snapshot_version`. Read private snapshots

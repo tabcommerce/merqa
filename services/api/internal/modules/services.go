@@ -154,7 +154,8 @@ func New(sc *svc.ServiceContext, options ...Options) *Services {
 		mirror = sc.ThemeObjects
 	}
 	apps := externalapps.New(sc.DB, sc.Config.AdminOrigin, sc.Now).WithDirectory(sc.Config.AppDirectoryURL).WithSealing(sc.SealingKey)
-	themeService := themes.New(themes.Deps{Catalog: themecatalog.New(apps.ThemeDirectory), DevelopmentEnabled: sc.Config.ThemeDevelopmentEnabled, DB: sc.DB, Assets: sc.Assets, ContentObjects: primary, MirrorObjects: mirror, CatalogEnabled: sc.Config.CatalogEnabled, SnapshotsEnabled: sc.ThemeObjects != nil && sc.Config.ThemeSnapshots, MarketOverrides: policy.ThemeMarketOverrides})
+	snapshots := assetstore.SnapshotObjects(sc.ThemeObjects, sc.Config.AssetsDir)
+	themeService := themes.New(themes.Deps{Catalog: themecatalog.New(apps.ThemeDirectory), DevelopmentEnabled: sc.Config.ThemeDevelopmentEnabled, DB: sc.DB, Assets: sc.Assets, ContentObjects: primary, MirrorObjects: mirror, CatalogEnabled: sc.Config.CatalogEnabled, SnapshotObjects: snapshots, SnapshotsEnabled: snapshots != nil && sc.Config.ThemeSnapshots, MarketOverrides: policy.ThemeMarketOverrides})
 	storeService := stores.New(stores.Deps{ExitGuard: policy.ExitGuard, ExitOriginGuard: policy.ExitOriginGuard, PasswordSubscription: policy.PasswordSubscription, IncludeServicePauses: policy.IncludeServicePauses, MemberStores: policy.MemberStores,
 		DB: sc.DB, AdminKey: sc.SealingKey,
 		Origin: sc.StorefrontOrigin, PrepareThemeExport: func(ctx context.Context, id uuid.UUID) (stores.ThemeArchive, error) {

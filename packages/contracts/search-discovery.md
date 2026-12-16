@@ -28,8 +28,8 @@ Admin `GET/PUT /api/v1/products/discovery` reads and saves a versioned configura
   - Public search splits normalized queries on whitespace into up to 6 distinct tokens
     and requires every token (`AND`) to match translated title, translated description,
     translated short description, parent SKU, or visible variation SKU. Predictive
-    (`prefix: true`) search matches every token against translated title or SKU.
-  - Titles and SKUs match a token anywhere in the text (case- and accent-insensitive per
+    (`prefix: true`) search matches prefixes of words in the translated title or the start of a product or published variant SKU. It excludes descriptions.
+  - In full search, titles and SKUs match a token anywhere in the text (case- and accent-insensitive per
     the store's database collation). Descriptions and short descriptions match the same
     way until the Bridge's search index covers every product; from then on a token made
     of Latin, Greek or Cyrillic letters (except ß æ œ ĳ ŉ ſ) and digits, within the

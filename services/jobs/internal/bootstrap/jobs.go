@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"context"
-	"net/http"
 	"tabcommerce.io/platform/assetstore"
 	"time"
 
@@ -28,10 +27,10 @@ import (
 	"tabcommerce.io/jobs/internal/modules/themesnapshots"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/jobs/internal/svc"
-	"tabcommerce.io/platform/cfbrowser"
 	platformconfig "tabcommerce.io/platform/config"
 	"tabcommerce.io/platform/email"
 	"tabcommerce.io/platform/fxrates"
+	"tabcommerce.io/platform/themecover"
 )
 
 // NewJobs builds the periodic jobs and the scheduler that runs them.
@@ -95,8 +94,9 @@ func NewJobs(sc *svc.ServiceContext) (*schedule.Service, []schedule.Job, *storej
 		}
 	}})
 	gc := &themegc.Service{DB: sc.DB, AssetsDir: sc.Config.AssetsDir}
-	if sc.ThemeObjects != nil {
-		gc.ContentObjects = sc.ThemeObjects
+	if objects := assetstore.SnapshotObjects(sc.ThemeObjects, sc.Config.AssetsDir); objects != nil {
+		gc.ContentObjects = objects
+		gc.SnapshotsOnly = sc.ThemeObjects == nil
 	}
 	jobs = append(jobs, schedule.Job{Name: "theme_gc", Every: time.Minute, Timeout: 30 * time.Second, Close: gc.Close, Run: func(ctx context.Context) {
 		if err := gc.Run(ctx); err != nil {
@@ -149,17 +149,13 @@ func platformJobs(sc *svc.ServiceContext) []schedule.Job {
 	return append(jobs, schedule.Job{Name: "market_fx", Every: time.Hour, Timeout: 10 * time.Minute, Run: fx.Run})
 }
 
-// themeSnapshots captures theme previews as cfbrowser.ThemeCapture says; nil without it or without
-// theme objects. Without it the Admin shows that there is no preview.
+// Register the sweep only when a local browser and private storage are available.
 func themeSnapshots(sc *svc.ServiceContext) *themesnapshots.Service {
-	capture := cfbrowser.ThemeCaptureFromEnv(sc.Config.Environment)
-	if sc.ThemeObjects == nil || !capture.Enabled() {
+	binary := themecover.ChromePath(sc.Config.Environment)
+	objects := assetstore.SnapshotObjects(sc.ThemeObjects, sc.Config.AssetsDir)
+	if objects == nil || binary == "" {
 		return nil
 	}
-	var capturer themesnapshots.Capturer = &cfbrowser.Client{HTTP: &http.Client{Timeout: 45 * time.Second}, BaseURL: capture.BaseURL, AccountID: capture.AccountID, Token: capture.Token}
-	if capture.Chrome != "" {
-		capturer = &themesnapshots.LocalChromeCapturer{Binary: capture.Chrome, Timeout: 30 * time.Second}
-		sc.Logger.Info("theme snapshots enabled via local chrome (development only)", "binary", capture.Chrome)
-	}
-	return &themesnapshots.Service{DB: sc.DB, Objects: sc.ThemeObjects, PreviewOrigin: platformconfig.String("PREVIEW_ORIGIN", ""), Now: sc.Now, Capturer: capturer}
+	capturer := &themesnapshots.LocalChromeCapturer{Binary: binary, AssetsBaseURL: platformconfig.String("ASSETS_BASE_URL", "")}
+	return &themesnapshots.Service{DB: sc.DB, Objects: objects, PreviewOrigin: platformconfig.String("PREVIEW_ORIGIN", ""), Now: sc.Now, Capturer: capturer}
 }

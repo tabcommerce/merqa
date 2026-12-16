@@ -27,10 +27,6 @@
     "reason": "synthetic input for tests",
     "sha256": "fce6493fbe788ef555685d5483cc9b0e4167b733b4be7c61a3e7db8270aa16c2"
   },
-  "packages/go/platform/cfbrowser/client_test.go": {
-    "reason": "synthetic input for tests",
-    "sha256": "788c2987a19f1d9533a51bae554964ec9d980f3474053520a0105e866971c362"
-  },
   "packages/go/platform/externalapp/clientid_test.go": {
     "reason": "synthetic input for tests",
     "sha256": "4e74502485916d6ce93d88d528c9bb936e950a6b4d5e4a75935abd55e0c2d38b"
@@ -198,10 +194,6 @@
   "services/jobs/internal/modules/reviews/media_worker.go": {
     "reason": "field selector in source",
     "sha256": "485695d64ecc2842b8ff337334b799e9f05874d4a1fdc8c0fbe163cce1ab5b1f"
-  },
-  "services/jobs/internal/modules/themesnapshots/service_test.go": {
-    "reason": "synthetic input for tests",
-    "sha256": "100222905c526eed0d55166256a31a7534e9ffa38ff18f40eb265b3607386f16"
   },
   "services/server/internal/bootstrap/native_webhook_test.go": {
     "reason": "synthetic input for tests",

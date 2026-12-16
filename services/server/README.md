@@ -72,6 +72,19 @@ checks the request origin for Admin sessions. Prefer separate subdomains.
 Use a separate preview listener (`MERQA_PREVIEW_LISTEN_ADDR=:9443` with
 `PREVIEW_ORIGIN=https://shop.example.com:9443`) or a dedicated preview host.
 Only wildcard previews use both `PREVIEW_DOMAIN` and a `{token}` template.
+
+For desktop theme previews, install Chromium or Chrome on the server. Jobs
+looks for `chromium-headless-shell`, `chromium`, `chromium-browser` or
+`google-chrome` on PATH. Set `THEME_SNAPSHOT_CHROME_PATH` to choose another
+executable. Restart the server after installing or changing the browser.
+The service user must be able to run the browser with its sandbox enabled
+and reach the configured preview and theme asset origins. Without a private object backend,
+API and Jobs must share the writable directory `<ASSETS_DIR>.private` beside
+the public asset tree. Keep it out of web server mappings. Each capture uses a temporary
+profile and only allows direct requests to the preview origin and the origin
+of an absolute `ASSETS_BASE_URL`. Without a browser the
+Admin can still show saved snapshots and sample covers.
+
 For review attachments route a distinct HTTPS `MERQA_UGC_HOST` to the main listener.
 Use the same private `REVIEW_R2_ENDPOINT`, `REVIEW_R2_BUCKET`,
 `REVIEW_R2_ACCESS_KEY_ID` and `REVIEW_R2_SECRET_ACCESS_KEY` as the API and Jobs.

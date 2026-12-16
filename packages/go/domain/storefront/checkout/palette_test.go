@@ -166,3 +166,22 @@ func TestContrastSelection(t *testing.T) {
 		t.Error("readable picks the wrong side")
 	}
 }
+
+func TestCheckoutBordersMatchAcrossRelatedSurfaces(t *testing.T) {
+	brand := BrandOf(nil)
+	pal := brand.Palette()
+	for _, surface := range []string{"summary", "header", "footer"} {
+		for _, role := range []string{"border", "field-border"} {
+			if pal[surface][role] != pal["main"][role] {
+				t.Errorf("%s %s = %s, main = %s", surface, role, pal[surface][role], pal["main"][role])
+			}
+		}
+	}
+	brand.Branding.Checkout.OrderSummary.Background = "#111111"
+	dark := brand.Palette()
+	for _, role := range []string{"border", "field-border"} {
+		if dark["summary"][role] == dark["main"][role] {
+			t.Errorf("an independently branded dark summary must keep its own %s", role)
+		}
+	}
+}

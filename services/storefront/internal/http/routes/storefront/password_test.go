@@ -410,3 +410,34 @@ func TestPasswordChangeRevokesAccessCookies(t *testing.T) {
 		t.Fatal("old admission remained valid after password token rotation")
 	}
 }
+
+func TestSelfHostedRobotsTracksPasswordProtection(t *testing.T) {
+	db := pgtest.IsolatedPool(t)
+	pgtest.Store(t, db)
+	ctx := context.Background()
+	const host = "shop.test"
+	if _, err := db.Exec(ctx, `INSERT INTO domains(host,kind,is_primary) VALUES($1,'custom',true)`, host); err != nil {
+		t.Fatal(err)
+	}
+	for _, locked := range []bool{true, false} {
+		if _, err := db.Exec(ctx, `UPDATE stores SET password_enabled=$1 WHERE singleton`, locked); err != nil {
+			t.Fatal(err)
+		}
+		h := NewHandler(Deps{Sites: sites.New(sites.Deps{DB: db}), SEO: seo.New(seo.Deps{}), Logger: slog.Default()})
+		r := chi.NewRouter()
+		r.Use(h.PasswordGate)
+		h.Register(r)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://"+host+"/robots.txt", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("robots.txt status %d", w.Code)
+		}
+		if locked {
+			if w.Body.String() != "User-agent: *\nDisallow: /\n" || w.Header().Get("X-Robots-Tag") != "noindex" || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+				t.Errorf("protected robots.txt: %v %s", w.Header(), w.Body)
+			}
+		} else if !strings.Contains(w.Body.String(), "Sitemap: http://"+host+"/sitemap.xml") || w.Header().Get("X-Robots-Tag") != "" {
+			t.Errorf("open robots.txt: %v %s", w.Header(), w.Body)
+		}
+	}
+}

@@ -69,7 +69,7 @@ type Password struct {
 func (s Site) ProtectedPlatform() bool { return s.saas && s.Platform && s.Password.Enabled }
 
 // Indexable identifies hosts that can advertise public storefront pages.
-func (s Site) Indexable() bool { return s.Redirect == "" && !s.ProtectedPlatform() }
+func (s Site) Indexable() bool { return s.Redirect == "" && !s.Password.Enabled }
 
 type Preview struct {
 	CustomDataGrant string

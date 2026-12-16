@@ -26,7 +26,12 @@ WITH needle AS MATERIALIZED (
 ), found AS MATERIALIZED (
     SELECT DISTINCT s.product_id FROM commerce.translation_search_texts s CROSS JOIN needle n
     WHERE n.term <> '' AND s.market_id IN ('', $6::text) AND s.locale = ANY(n.locales)
-      AND (($8::boolean AND (starts_with(s.title_lower,n.term) OR starts_with(s.sku_lower,n.term))) OR (NOT $8 AND (strpos(s.title_lower, n.term) > 0 OR strpos(s.summary_lower, n.term) > 0 OR strpos(s.sku_lower, n.term) > 0)))
+      -- Match literal prefixes at word boundaries and at each newline-delimited SKU.
+      AND (($8::boolean AND (
+               starts_with(s.title_lower, n.term) OR strpos(s.title_lower, ' ' || n.term) > 0
+            OR starts_with(s.sku_lower, n.term) OR strpos(s.sku_lower, E'\n' || n.term) > 0))
+        OR (NOT $8 AND (strpos(s.title_lower, n.term) > 0 OR strpos(s.summary_lower, n.term) > 0
+            OR strpos(s.sku_lower, n.term) > 0)))
 )
  SELECT p.id
     FROM commerce.products p

@@ -3,65 +3,81 @@ package themesnapshots
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
 
-	"tabcommerce.io/platform/cfbrowser"
+	"tabcommerce.io/platform/config"
+	"tabcommerce.io/platform/themecover"
 )
 
-// LocalChromeCapturer is a development-only desktop screenshot capturer for
-// local *.preview.localhost storefronts that Cloudflare Browser Rendering
-// cannot reach. Production and staging always use cfbrowser.Client.
+// LocalChromeCapturer renders only preview URLs created by the worker.
 type LocalChromeCapturer struct {
-	Binary  string
-	Timeout time.Duration
+	Binary        string
+	AssetsBaseURL string
 }
 
-func (c *LocalChromeCapturer) CaptureTrustedDesktop(ctx context.Context, rawURL string) (cfbrowser.Image, error) {
-	if strings.TrimSpace(c.Binary) == "" {
-		return cfbrowser.Image{}, fmt.Errorf("local chrome binary not configured")
+func (c *LocalChromeCapturer) CaptureTrustedDesktop(ctx context.Context, rawURL string) (themecover.Image, error) {
+	if c.Binary == "" {
+		return themecover.Image{}, themecover.ErrNotConfigured
 	}
-	u, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return cfbrowser.Image{}, fmt.Errorf("invalid local preview url")
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+		return themecover.Image{}, themecover.ErrInvalidURL
 	}
-	timeout := c.Timeout
-	if timeout <= 0 {
-		timeout = 30 * time.Second
-	}
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-
-	tmpDir, err := os.MkdirTemp("", "pw-theme-snap-*")
+	dir, err := os.MkdirTemp("", "merqa-theme-snap-*")
 	if err != nil {
-		return cfbrowser.Image{}, err
+		return themecover.Image{}, err
 	}
-	defer os.RemoveAll(tmpDir)
-	outFile := filepath.Join(tmpDir, "desktop.png")
+	defer os.RemoveAll(dir)
+	outFile := filepath.Join(dir, "desktop.png")
 
-	cmd := exec.CommandContext(
-		runCtx,
-		c.Binary,
-		"--headless=new",
-		"--disable-gpu",
-		"--no-first-run",
-		"--no-default-browser-check",
-		"--hide-scrollbars",
-		"--window-size=1280,800",
-		"--virtual-time-budget=4000",
-		"--screenshot="+outFile,
-		u.String(),
+	// Disable implicit loopback access. Only the preview and the configured
+	// theme asset origin may load directly, including on different ports.
+	bypass := "<-loopback>;" + chromeOrigin(u)
+	if assets, err := url.Parse(c.AssetsBaseURL); err == nil && assets.User == nil && assets.Host != "" {
+		// Validate the authority before appending to Chrome's rule list.
+		if _, err := config.ParsePreview(assets.Scheme+"://"+assets.Host, "", ""); err == nil {
+			bypass += ";" + chromeOrigin(assets)
+		}
+	}
+	cmd := exec.CommandContext(runCtx, c.Binary,
+		"--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+		"--password-store=basic", "--use-mock-keychain", "--disable-background-networking", "--disable-extensions", "--hide-scrollbars",
+		"--user-data-dir="+filepath.Join(dir, "profile"),
+		"--proxy-server=http://127.0.0.1:1",
+		"--proxy-bypass-list="+bypass,
+		fmt.Sprintf("--window-size=%d,%d", themecover.DesktopWidth, themecover.DesktopHeight),
+		"--virtual-time-budget=4000", "--screenshot="+outFile, rawURL,
 	)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return cfbrowser.Image{}, fmt.Errorf("local chrome screenshot failed: %w (%s)", err, strings.TrimSpace(string(out)))
+	// Neither pass service credentials to Chrome nor log the session URL.
+	cmd.Dir = dir
+	cmd.Env = []string{"HOME=" + dir, "TMPDIR=" + dir, "PATH=" + os.Getenv("PATH")}
+	if err := cmd.Run(); err != nil {
+		return themecover.Image{}, fmt.Errorf("chromium screenshot: %w", err)
 	}
-	raw, err := os.ReadFile(outFile)
+	file, err := os.Open(outFile)
 	if err != nil {
-		return cfbrowser.Image{}, err
+		return themecover.Image{}, err
 	}
-	return cfbrowser.ReencodeJPEG(raw)
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, themecover.MaxCoverBytes+1))
+	if err != nil {
+		return themecover.Image{}, err
+	}
+	return themecover.DesktopJPEG(raw)
+}
+
+// An omitted port in a Chromium bypass rule matches every port.
+func chromeOrigin(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return u.Scheme + "://" + u.Hostname() + ":" + port
 }

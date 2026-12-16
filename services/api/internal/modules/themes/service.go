@@ -38,9 +38,10 @@ type Deps struct {
 	Assets             assetstore.Dir
 	ContentObjects     *assetstore.ThemeObjects
 	MirrorObjects      *assetstore.ThemeObjects
+	SnapshotObjects    *assetstore.ThemeObjects
 	CatalogEnabled     bool
 	Catalog            *themecatalog.Service
-	// SnapshotsEnabled: this deployment captures desktop previews of store themes (cfbrowser.ThemeCapture).
+	// SnapshotsEnabled: this deployment captures desktop previews of store themes.
 	SnapshotsEnabled bool
 
 	// Starter is the build this process installs and offers as the update

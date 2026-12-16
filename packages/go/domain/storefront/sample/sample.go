@@ -34,10 +34,10 @@ func Product(prefix string) data.Product {
 func Query(in data.ProductQuery, sel storefront.Selection) data.ProductQueryResult {
 	products := []data.Product{}
 	p := Product(sel.Prefix)
-	search := strings.ToLower(strings.TrimSpace(in.Search))
+	search := strings.ToLower(strings.Join(strings.Fields(in.Search), " "))
 	matches := search == "" || strings.Contains(strings.ToLower(p.Title), search) || strings.Contains(strings.ToLower(p.SKU), search)
 	if in.Prefix {
-		matches = strings.HasPrefix(strings.ToLower(p.Title), search) || strings.HasPrefix(strings.ToLower(p.SKU), search)
+		matches = strings.Contains(" "+strings.ToLower(p.Title), " "+search) || strings.HasPrefix(strings.ToLower(p.SKU), search)
 	}
 	if matches && (in.Collection == 0 || in.Collection == 2001) {
 		products = append(products, p)

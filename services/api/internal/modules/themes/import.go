@@ -15,7 +15,7 @@ import (
 
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/domain/themedev"
-	"tabcommerce.io/platform/cfbrowser"
+	"tabcommerce.io/platform/themecover"
 	"tabcommerce.io/themeproto"
 	"tabcommerce.io/themeproto/client"
 )
@@ -38,7 +38,7 @@ func (s *Service) ValidateZIP(ctx context.Context, raw []byte) (map[string][]byt
 // validateCatalogZIP validates a catalog release package: its theme files as
 // ValidateZIP does, and its optional listing cover (theme-catalog.md), decoded
 // and re-encoded here so an unusable image refuses the release before any write.
-func (s *Service) validateCatalogZIP(ctx context.Context, raw io.ReaderAt, size int64) (map[string][]byte, *cfbrowser.Image, error) {
+func (s *Service) validateCatalogZIP(ctx context.Context, raw io.ReaderAt, size int64) (map[string][]byte, *themecover.Image, error) {
 	files, listing, err := themedev.ReadCatalogArchive(ctx, raw, size)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", ErrUploadInvalid, err)
@@ -49,7 +49,7 @@ func (s *Service) validateCatalogZIP(ctx context.Context, raw io.ReaderAt, size 
 	if listing == nil {
 		return files, nil, nil
 	}
-	cover, err := cfbrowser.SanitizeCover(listing.Body)
+	cover, err := themecover.SanitizeCover(listing.Body)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %s: %w", ErrUploadInvalid, listing.Path, err)
 	}

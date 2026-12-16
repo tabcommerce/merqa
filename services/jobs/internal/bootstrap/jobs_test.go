@@ -4,11 +4,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"tabcommerce.io/jobs/internal/modules/feeds"
+	"tabcommerce.io/jobs/internal/modules/themesnapshots"
 	"tabcommerce.io/jobs/internal/svc"
 	"tabcommerce.io/platform/assetstore"
 	"tabcommerce.io/platform/pgtest"
@@ -80,4 +83,54 @@ func TestProductFeedSweepTimeout(t *testing.T) {
 		}
 	}
 	t.Fatalf("job %q not registered", feeds.Job)
+}
+
+func TestNativeSnapshotStorage(t *testing.T) {
+	t.Setenv("THEME_SNAPSHOT_CHROME_PATH", "/usr/bin/true")
+	t.Setenv("PREVIEW_ORIGIN", "https://shop.example:9443")
+	t.Setenv("ASSETS_BASE_URL", "https://shop.example/assets")
+	t.Setenv("PREVIEW_DOMAIN", "")
+	root := filepath.Join(t.TempDir(), "assets")
+	sc := &svc.ServiceContext{Config: svc.Config{AssetsDir: root}, Now: time.Now, HTTP: http.DefaultClient, Logger: slog.Default()}
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root, root+".private"); err != nil {
+		t.Fatal(err)
+	}
+	if themeSnapshots(sc) != nil {
+		t.Fatal("snapshot directory resolved into public assets")
+	}
+	if err := os.Remove(root + ".private"); err != nil {
+		t.Fatal(err)
+	}
+	sc.DB = pgtest.IsolatedPool(t)
+	pgtest.Store(t, sc.DB)
+	worker := themeSnapshots(sc)
+	if worker == nil || worker.Objects == nil {
+		t.Fatal("snapshot worker disabled on a local store")
+	}
+	if c, ok := worker.Capturer.(*themesnapshots.LocalChromeCapturer); !ok || c.AssetsBaseURL != "https://shop.example/assets" {
+		t.Fatal("worker did not receive the configured theme asset origin")
+	}
+	ctx := t.Context()
+	db := sc.DB
+	if _, err := db.Exec(ctx, `INSERT INTO theme_content_objects(kind,sha256,size,verified,protected_until,candidate_at)
+		SELECT k,sha256(k::bytea),1,true,now()-interval '50 hours',now()-interval '49 hours'
+		FROM unnest(ARRAY['objects','snapshots']) k`); err != nil {
+		t.Fatal(err)
+	}
+	_, jobs, _ := NewJobs(sc)
+	for _, job := range jobs {
+		if job.Close != nil {
+			defer job.Close()
+		}
+		if job.Name == "theme_gc" {
+			job.Run(ctx)
+		}
+	}
+	var remaining string
+	if err := db.QueryRow(ctx, `SELECT string_agg(kind,',') FROM theme_content_objects`).Scan(&remaining); err != nil || remaining != "objects" {
+		t.Fatalf("local GC should retire only the snapshot: %q %v", remaining, err)
+	}
 }

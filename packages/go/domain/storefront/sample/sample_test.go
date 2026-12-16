@@ -48,3 +48,12 @@ func TestSampleResolvesImagesAndMenus(t *testing.T) {
 		t.Fatal("assets escape their directory")
 	}
 }
+
+func TestPredictiveSearch(t *testing.T) {
+	for term, want := range map[string]int{"SHI": 1, "sample sh": 1, "sample-0": 1, "hirt": 0, "001": 0, "cotton": 0} {
+		got := Query(data.ProductQuery{Search: term, Prefix: true}, storefront.Selection{})
+		if got.Total != want {
+			t.Errorf("suggestions for %q: got %d, want %d", term, got.Total, want)
+		}
+	}
+}

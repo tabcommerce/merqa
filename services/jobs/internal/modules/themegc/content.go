@@ -57,15 +57,15 @@ func (s *Service) claimContent(ctx context.Context, failed []uuid.UUID) ([]sqlc.
 	if err := q.LockThemeGC(ctx); err != nil {
 		return nil, false, err
 	}
-	reset, err := q.ResetReferencedThemeContentCandidates(ctx)
+	reset, err := q.ResetReferencedThemeContentCandidates(ctx, s.SnapshotsOnly)
 	if err != nil {
 		return nil, false, err
 	}
-	marked, err := q.MarkThemeContentCandidates(ctx)
+	marked, err := q.MarkThemeContentCandidates(ctx, s.SnapshotsOnly)
 	if err != nil {
 		return nil, false, err
 	}
-	candidates, err := q.ClaimThemeContentCandidates(ctx, failed)
+	candidates, err := q.ClaimThemeContentCandidates(ctx, sqlc.ClaimThemeContentCandidatesParams{FailedIds: failed, SnapshotsOnly: s.SnapshotsOnly})
 	if err != nil {
 		return nil, false, err
 	}

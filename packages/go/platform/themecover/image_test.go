@@ -1,15 +1,11 @@
-package cfbrowser
+package themecover
 
 import (
 	"bytes"
-	"context"
-	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
 	"image/png"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 )
 
@@ -21,6 +17,7 @@ func samplePNG(t *testing.T, w, h int) []byte {
 			img.Set(x, y, color.RGBA{R: 32, G: 96, B: 210, A: 255})
 		}
 	}
+	img.Set(0, 0, color.White)
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		t.Fatal(err)
@@ -28,60 +25,11 @@ func samplePNG(t *testing.T, w, h int) []byte {
 	return buf.Bytes()
 }
 
-func TestScreenshotValidatesURLAndReencodesBitmap(t *testing.T) {
-	ctx := context.Background()
+func TestDesktopJPEGStripsTrailingData(t *testing.T) {
 	rawWithJunk := append(samplePNG(t, 1280, 800), []byte("TRAILING-METADATA-JUNK")...)
-
-	var capturedPath, capturedAuth string
-	var capturedBody map[string]any
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		capturedPath = r.URL.Path
-		capturedAuth = r.Header.Get("Authorization")
-		if err := json.NewDecoder(r.Body).Decode(&capturedBody); err != nil {
-			t.Errorf("decode request: %v", err)
-		}
-		w.Header().Set("Content-Type", "image/png")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(rawWithJunk)
-	}))
-	defer server.Close()
-
-	client := &Client{
-		HTTP:      server.Client(),
-		BaseURL:   server.URL,
-		AccountID: "0123456789abcdef0123456789abcdef",
-		Token:     "cf-test-token",
-	}
-
-	for _, bad := range []string{
-		"",
-		"http://demo.example.com/",
-		"https://127.0.0.1/",
-		"https://localhost/",
-		"https://10.0.0.1/",
-		"https://192.168.1.5/",
-		"https://[::1]/",
-		"https://user:pass@demo.example.com/",
-		"https://demo.example.com:8443/",
-	} {
-		if _, err := client.CaptureDesktop(ctx, bad); !errors.Is(err, ErrInvalidURL) {
-			t.Fatalf("expected ErrInvalidURL for %q, got %v", bad, err)
-		}
-	}
-
-	img, err := client.CaptureDesktop(ctx, "https://demo.example.com/")
+	img, err := DesktopJPEG(rawWithJunk)
 	if err != nil {
-		t.Fatalf("CaptureDesktop: %v", err)
-	}
-	if capturedPath != "/accounts/0123456789abcdef0123456789abcdef/browser-rendering/screenshot" {
-		t.Fatalf("unexpected path: %s", capturedPath)
-	}
-	if capturedAuth != "Bearer cf-test-token" {
-		t.Fatalf("unexpected auth: %s", capturedAuth)
-	}
-	viewport, _ := capturedBody["viewport"].(map[string]any)
-	if viewport["width"] != float64(DesktopWidth) || viewport["height"] != float64(DesktopHeight) {
-		t.Fatalf("unexpected viewport: %#v", viewport)
+		t.Fatal(err)
 	}
 	if img.ContentType != "image/jpeg" || img.Extension != "jpg" {
 		t.Fatalf("unexpected image type: %+v", img)
@@ -112,5 +60,17 @@ func TestSanitizeCoverReencodesAndRejectsInvalid(t *testing.T) {
 	}
 	if _, err := SanitizeCover(samplePNG(t, MaxImageSide+1, 10)); !errors.Is(err, ErrInvalidImage) {
 		t.Fatalf("expected ErrInvalidImage for oversized dimension, got %v", err)
+	}
+}
+
+func TestDesktopJPEGRejectsEmptyFrames(t *testing.T) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 1280, 800))); err != nil {
+		t.Fatal(err)
+	}
+	for _, frame := range [][]byte{buf.Bytes(), samplePNG(t, 10, 10)} {
+		if _, err := DesktopJPEG(frame); !errors.Is(err, ErrInvalidImage) {
+			t.Fatalf("accepted invalid frame: %v", err)
+		}
 	}
 }

@@ -171,6 +171,11 @@ func TestThemeCatalogOpenWhenAllowlistEmpty(t *testing.T) {
 }
 
 func TestThemeSnapshotReadIsolationAndMetadata(t *testing.T) {
+	t.Run("primary", func(t *testing.T) { testSnapshotRead(t, true) })
+	t.Run("local", func(t *testing.T) { testSnapshotRead(t, false) })
+}
+
+func testSnapshotRead(t *testing.T, primary bool) {
 	ctx := context.Background()
 	db := pgtest.IsolatedPool(t)
 	peerDB := pgtest.IsolatedPool(t)
@@ -188,6 +193,13 @@ func TestThemeSnapshotReadIsolationAndMetadata(t *testing.T) {
 		Config: svc.Config{Environment: "development", PreviewOrigin: "https://{token}.preview.test", CatalogEnabled: true,
 			ThemeObjects: assetstore.ThemeObjectConfig{Mode: "primary"}},
 	}
+	if !primary {
+		sc.Config.AssetsDir = sc.Assets.Root
+		sc.Config.ThemeObjects = assetstore.ThemeObjectConfig{}
+		sc.ThemeObjects = nil
+		objects = assetstore.NewDirectoryThemeObjects(sc.Config.AssetsDir + ".private")
+	}
+	sc.Config.ThemeSnapshots = true
 	router := newRouter(sc)
 	peerSC := *sc
 	peerSC.DB = peerDB
@@ -212,6 +224,11 @@ func TestThemeSnapshotReadIsolationAndMetadata(t *testing.T) {
 	th, err := m.Themes.InstallStarter(ctx, store, "")
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	listed, err := m.Themes.List(ctx, store)
+	if err != nil || len(listed) != 1 || listed[0].SnapshotState != "pending" {
+		t.Fatalf("installed theme should be awaiting capture: %+v %v", listed, err)
 	}
 
 	// Stage a private snapshot object and attach it to theme_snapshots.

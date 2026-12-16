@@ -2,6 +2,7 @@
 UPDATE theme_content_objects o SET candidate_at=NULL
 WHERE o.id IN (
  SELECT x.id FROM theme_content_objects x WHERE x.candidate_at IS NOT NULL AND NOT x.retiring
+ AND (NOT @snapshots_only::boolean OR x.kind='snapshots')
  AND (x.protected_until>now() OR EXISTS(SELECT 1 FROM preview_sessions p WHERE p.overlay_object_id=x.id)
  OR EXISTS(SELECT 1 FROM runtime_manifest_files f WHERE f.object_id=x.id)
  OR EXISTS(SELECT 1 FROM theme_snapshots s WHERE s.object_id=x.id)
@@ -14,6 +15,7 @@ WHERE o.id IN (
 UPDATE theme_content_objects o SET candidate_at=now()
 WHERE o.id IN (
  SELECT x.id FROM theme_content_objects x WHERE x.candidate_at IS NULL AND NOT x.retiring
+ AND (NOT @snapshots_only::boolean OR x.kind='snapshots')
  AND x.protected_until<=now()
  AND NOT EXISTS(SELECT 1 FROM preview_sessions p WHERE p.overlay_object_id=x.id)
  AND NOT EXISTS(SELECT 1 FROM runtime_manifest_files f WHERE f.object_id=x.id)
@@ -27,7 +29,8 @@ WHERE o.id IN (
 UPDATE theme_content_objects o SET retiring=true
 WHERE o.id IN (
  SELECT x.id FROM theme_content_objects x
- WHERE NOT (x.id=ANY(@failed_ids::uuid[])) AND x.protected_until<=now() AND (x.retiring OR x.candidate_at<now()-interval '48 hours')
+ WHERE (NOT @snapshots_only::boolean OR x.kind='snapshots')
+ AND NOT (x.id=ANY(@failed_ids::uuid[])) AND x.protected_until<=now() AND (x.retiring OR x.candidate_at<now()-interval '48 hours')
  AND NOT EXISTS(SELECT 1 FROM preview_sessions p WHERE p.overlay_object_id=x.id)
  AND NOT EXISTS(SELECT 1 FROM runtime_manifest_files f WHERE f.object_id=x.id)
  AND NOT EXISTS(SELECT 1 FROM theme_snapshots s WHERE s.object_id=x.id)
