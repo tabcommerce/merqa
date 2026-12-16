@@ -70,7 +70,11 @@ func TestLocalAndCloudRenderParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		globals, _ := storefront.Bindings(&after, route, test.Template, "http://127.0.0.1:9292", u.Path, u.Query())
-		if globals["canonical_url"] != "http://127.0.0.1:9292"+u.Path {
+		if test.Status == 404 {
+			if _, ok := globals["canonical_url"]; ok {
+				t.Fatal("404 advertises a canonical URL")
+			}
+		} else if globals["canonical_url"] != "http://127.0.0.1:9292"+u.Path {
 			t.Fatalf("origin escaped: %+v", globals)
 		}
 		if route.Kind == "product" {

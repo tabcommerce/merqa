@@ -380,6 +380,9 @@ func pageHeaders(header http.Header, result pages.Result) {
 
 func pageHeadersAt(header http.Header, result pages.Result, now time.Time) {
 	header.Set("Content-Type", "text/html; charset=utf-8")
+	if result.Status == http.StatusNotFound {
+		header.Set("X-Robots-Tag", "noindex")
+	}
 	switch {
 	case result.Private:
 		header.Set("Cache-Control", "private, no-store")

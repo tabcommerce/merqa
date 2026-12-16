@@ -118,18 +118,19 @@ func HreflangLinks(origin string, alternates []bridge.Alternate, dir *bridge.Mar
 		}
 	}
 	visible := make([]bridge.Alternate, 0, len(alternates))
+	versions := map[string]bool{}
 	for _, a := range alternates {
 		if known[a.Market+"/"+a.Locale] {
 			visible = append(visible, a)
+			versions[a.Market+"/"+a.Locale] = true
 		}
 	}
-	alternates = visible
-	if len(alternates) < 3 {
-		// One market language plus its x-default: nothing to choose between.
+	// Count market languages, since a hidden primary can leave two versions without x-default.
+	if len(versions) < 2 {
 		return ""
 	}
 	var b strings.Builder
-	for _, a := range alternates {
+	for _, a := range visible {
 		fmt.Fprintf(&b, `<link rel="alternate" hreflang="%s" href="%s">`, html.EscapeString(a.Hreflang), html.EscapeString(alternateURL(origin, dir, a)))
 	}
 	return b.String()

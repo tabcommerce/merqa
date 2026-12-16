@@ -4,6 +4,7 @@ SELECT DISTINCT ON (object_id,field) object_id, field, value
 FROM commerce.translation_fields CROSS JOIN chain
 WHERE object_type = @object_type AND object_id=ANY(@column_2::bigint[])
   AND market_id IN ('',@market_id) AND locale=ANY(chain.locales) AND value<>''
+  AND (field NOT IN ('seo_title','seo_description') OR locale = @locale)
 ORDER BY object_id,field,array_position(chain.locales,locale),(market_id<>'') DESC;
 
 -- name: FindTranslatedSlug :one
@@ -28,11 +29,11 @@ WITH requested AS (
 ), chains AS MATERIALIZED (
  SELECT r.market_id,r.locale,commerce.translation_locales(r.market_id,r.locale) AS locales FROM requested r
 )
-SELECT DISTINCT ON (r.market_id,r.locale) r.market_id::text AS market_id, r.locale::text AS locale, t.value
+SELECT DISTINCT ON (r.market_id,r.locale,t.object_id) t.object_id, r.market_id::text AS market_id, r.locale::text AS locale, t.value
 FROM chains r JOIN commerce.translation_fields t ON t.market_id IN ('',r.market_id) AND t.locale=ANY(r.locales)
-WHERE t.object_type = @object_type AND t.object_id = @object_id
+WHERE t.object_type = @object_type AND t.object_id = ANY(@object_ids::bigint[])
   AND t.field='slug' AND t.value<>'' AND r.market_id IS NOT NULL AND r.locale IS NOT NULL
-ORDER BY r.market_id,r.locale,array_position(r.locales,t.locale),(t.market_id<>'') DESC;
+ORDER BY r.market_id,r.locale,t.object_id,array_position(r.locales,t.locale),(t.market_id<>'') DESC;
 
 -- name: ProjectChildTitles :many
 -- Resolve all children of the visible menus or products in one request snapshot.

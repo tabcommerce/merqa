@@ -221,6 +221,11 @@ func withQuery(target string, query url.Values) string {
 // render builds worker options and globals for a located page.
 func (s *Service) render(ctx context.Context, req Request, loc located, data *data.PageData, template string) (client.Options, themevalues.Bindings, []string) {
 	globals, tags := bindings(data, loc.route, template, req.Origin, req.Path, req.Query)
+	if req.Fresh {
+		// Scoped media links may carry the preview grant.
+		delete(globals, "canonical_url")
+		delete(globals, "page_image")
+	}
 	routes := routesDrop(data.Shop.URLPrefix, shared.ShopPath)
 	if loc.sel.WithdrawalEnabled() {
 		routes["withdrawal_url"] = loc.sel.Prefix + "/withdrawal"
@@ -398,7 +403,10 @@ func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Res
 		}
 		r.Header += `>`
 	}
-	r.Header += hreflangLinks(req.Origin, data.Alternates, loc.dir)
+	// Other markets need not have the same number of pages.
+	if status == http.StatusOK && loc.route.Page <= 1 && !req.Fresh {
+		r.Header += hreflangLinks(req.Origin, data.Alternates, loc.dir)
+	}
 	if status == http.StatusOK && strings.HasSuffix(req.AnalyticsScript, "&meta=1") && strings.Contains(r.Header, `<script src="/__merqa/consent.js"></script>`) {
 		r.Header = funnelHead(r.Header, req.AnalyticsScript, loc.sel.Market.ID, item, data.Shop.Currency, price, data.Shop.CurrencyDecimals)
 	} else {

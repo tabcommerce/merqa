@@ -122,6 +122,10 @@ func (s *snapshot) available(tracked bool, stock, held int64, backorders, status
 // selected market: its prices, translated texts and prefixed URLs. A product
 // the market's catalogs leave out is not returned.
 func (s *snapshot) products(ids []int64, slugs []string) ([]data.Product, error) {
+	return s.loadProducts(ids, slugs, nil)
+}
+
+func (s *snapshot) loadProducts(ids []int64, slugs []string, source *routeSource) ([]data.Product, error) {
 	if s.market.DisplayShop != s.shop.PricesIncludeTax && s.taxRules == nil {
 		var err error
 		s.taxRules, _, err = s.q.CatalogStock().TaxRules(s.ctx)
@@ -168,7 +172,7 @@ func (s *snapshot) products(ids []int64, slugs []string) ([]data.Product, error)
 	var images []*data.Image
 	out := make([]data.Product, 0, len(rows))
 	for i, r := range rows {
-		p, visible, err := s.product(r, texts[r.ID])
+		p, visible, err := s.product(r, texts[r.ID], source)
 		if err != nil {
 			return nil, err
 		}
@@ -210,20 +214,17 @@ type collectionRef struct {
 	Slug, Title string
 }
 
-func (s *snapshot) product(r sqlc.NativeProductsRow, text map[string]string) (data.Product, bool, error) {
+func (s *snapshot) product(r sqlc.NativeProductsRow, text map[string]string, source *routeSource) (data.Product, bool, error) {
 	id := strconv.FormatInt(r.ID, 10)
 	slug := pick(text["slug"], r.Slug)
 	p := data.Product{
 		ID: id, Slug: slug, URL: s.sel.Prefix + data.ProductPath(slug), Type: r.ProductKind, ProductType: r.ProductType,
 		Title: pick(text["title"], r.Title), SKU: r.Sku, DescriptionHTML: pick(text["description"], r.Description),
 		ShortDescriptionHTML: pick(text["short_description"], r.ShortDescription),
-		SEOTitle:             pick(text["seo_title"], r.SeoTitle), SEODescription: pick(text["seo_description"], r.SeoDescription),
-		Vendor: pick(r.Vendor, r.Brand), TemplateSuffix: r.TemplateSuffix, Images: []data.Image{}, Options: []data.Option{}, Variants: []data.Variant{},
+		Vendor:               pick(r.Vendor, r.Brand), TemplateSuffix: r.TemplateSuffix, Images: []data.Image{}, Options: []data.Option{}, Variants: []data.Variant{},
 		Collections: []data.CollectionRef{}, Complementary: []data.Product{}, Related: []data.Product{}, CustomizationFields: []data.CustomizationField{},
 	}
-	if p.SEOTitle == "" {
-		p.SEOTitle = p.Title
-	}
+	p.SEOTitle, p.SEODescription = s.searchListing(text, p.Title, r.SeoTitle, r.SeoDescription)
 	var images []image
 	_ = json.Unmarshal(r.Images, &images)
 	for _, i := range images {
@@ -245,6 +246,12 @@ func (s *snapshot) product(r sqlc.NativeProductsRow, text map[string]string) (da
 		variants = []variantRow{{RegularPrice: r.RegularPrice, SalePrice: r.SalePrice, SKU: r.Sku, StockStatus: r.StockStatus, Backorders: r.Backorders}}
 		if r.ProductKind == "variable" {
 			return p, false, nil // a variable product without a published variant cannot be bought
+		}
+	}
+	if source != nil {
+		source.slug = r.Slug
+		for _, v := range variants {
+			source.variants = append(source.variants, v.ID)
 		}
 	}
 	for _, v := range variants {

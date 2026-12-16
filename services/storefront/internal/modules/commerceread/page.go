@@ -58,17 +58,37 @@ func (r Reader) Page(ctx context.Context, store uuid.UUID, mc data.Context, in d
 	return out, nil
 }
 
-// visibleMarkets ranks every storefront market for alternates.
-func (s *snapshot) visibleMarkets() map[string]int {
-	out := make(map[string]int, len(s.dir.Markets))
-	for i, m := range s.dir.Markets {
-		out[m.ID] = i
-	}
-	return out
+// routeSource retains the stored slug and all published variant IDs for
+// the route only. A target market can list different variants.
+type routeSource struct {
+	slug     string
+	variants []int64
 }
 
-func (s *snapshot) alternates(kind string, id int64, path string) ([]data.Alternate, error) {
-	return seo.ReadCatalogAlternates(s.ctx, s.q, s.store, seo.CatalogResource{Type: kind, ID: id, Path: path}, s.dir, s.visibleMarkets())
+func (s *snapshot) alternates(resource seo.CatalogResource, variants []int64) ([]data.Alternate, error) {
+	parents := make(map[string]string, len(s.dir.Markets))
+	for _, m := range s.dir.Markets {
+		parents[m.ID] = m.ParentID
+	}
+	visible := make(map[string]int, len(parents))
+	for _, m := range s.dir.Markets {
+		if resource.Type == "product" && m.ID != s.sel.Market.ID {
+			allowed, err := s.market.ListsAny(m.ID, resource.ID, variants)
+			if err != nil {
+				return nil, err
+			}
+			if !allowed {
+				continue
+			}
+		}
+		// Descendants win over ancestors for the same language and country.
+		depth := 0
+		for id := m.ParentID; id != "" && depth < len(parents); id = parents[id] {
+			depth++
+		}
+		visible[m.ID] = -depth
+	}
+	return seo.ReadCatalogAlternates(s.ctx, s.q, s.store, resource, s.dir, visible)
 }
 
 // bySlug finds the object a slug of the selected market language names: a
@@ -94,19 +114,20 @@ func (s *snapshot) route(r Reader, in data.PageDataRequest, out *data.PageData) 
 	case "missing":
 		return s.missing(in, out)
 	case "index":
-		links, err := s.alternates("", 0, "/")
+		links, err := s.alternates(seo.CatalogResource{Path: "/"}, nil)
 		out.Alternates = links
 		return err
 	case "product":
+		var source routeSource
 		var items []data.Product
 		id, err := s.bySlug("product", in.Route.Path)
 		if err != nil {
 			return err
 		}
 		if id > 0 {
-			items, err = s.products([]int64{id}, nil)
+			items, err = s.loadProducts([]int64{id}, nil, &source)
 		} else {
-			items, err = s.products(nil, []string{in.Route.Path})
+			items, err = s.loadProducts(nil, []string{in.Route.Path}, &source)
 		}
 		if err != nil {
 			return err
@@ -129,7 +150,7 @@ func (s *snapshot) route(r Reader, in data.PageDataRequest, out *data.PageData) 
 			return err
 		}
 		out.Product = &p
-		out.Alternates, err = s.alternates("product", pid, data.ProductPath(p.Slug))
+		out.Alternates, err = s.alternates(seo.CatalogResource{Type: "product", ID: pid, Path: data.ProductPath(source.slug)}, source.variants)
 		return err
 	case "shop", "search":
 		res, err := s.query(listing{}, query)
@@ -143,19 +164,20 @@ func (s *snapshot) route(r Reader, in data.PageDataRequest, out *data.PageData) 
 		fill(&c, res)
 		out.Collection = &c
 		if in.Route.Kind == "shop" {
-			out.Alternates, err = s.alternates("", 0, "/collections/all")
+			out.Alternates, err = s.alternates(seo.CatalogResource{Path: "/collections/all"}, nil)
 		}
 		return err
 	case "collection":
+		var source routeSource
 		var found []data.Collection
 		id, err := s.bySlug("merqa_collection", in.Route.Path)
 		if err != nil {
 			return err
 		}
 		if id > 0 {
-			found, err = s.collections([]int64{id}, nil)
+			found, err = s.loadCollections([]int64{id}, nil, &source)
 		} else {
-			found, err = s.collections(nil, []string{in.Route.Path})
+			found, err = s.loadCollections(nil, []string{in.Route.Path}, &source)
 		}
 		if err != nil {
 			return err
@@ -175,7 +197,7 @@ func (s *snapshot) route(r Reader, in data.PageDataRequest, out *data.PageData) 
 		}
 		fill(&c, res)
 		out.Collection = &c
-		out.Alternates, err = s.alternates("merqa_collection", cid, data.CollectionPath(c.Slug))
+		out.Alternates, err = s.alternates(seo.CatalogResource{Type: "merqa_collection", ID: cid, Path: data.CollectionPath(source.slug)}, nil)
 		return err
 	case "page":
 		return s.contentRoute(in, out)
@@ -193,7 +215,8 @@ func (s *snapshot) route(r Reader, in data.PageDataRequest, out *data.PageData) 
 		}
 		// v2's base display name is the handle; only selected public fields reach Liquid (the graph).
 		out.Metaobject = &data.MetaobjectPage{ID: strconv.FormatInt(entry.ID, 10), Type: typ, Handle: handle, Title: handle, URL: s.sel.Prefix + objectPath(typ, handle)}
-		return nil
+		out.Alternates, err = s.alternates(seo.CatalogResource{Path: objectPath(typ, handle)}, nil)
+		return err
 	}
 	return nil
 }
@@ -232,7 +255,8 @@ func (s *snapshot) contentRoute(in data.PageDataRequest, out *data.PageData) err
 				return nil
 			}
 			out.Route.Kind, out.Blog = "blog", &blog
-			return nil
+			out.Alternates, err = s.alternates(seo.CatalogResource{Type: "post", ID: row.ID, Path: data.BlogPath(row.Slug)}, nil)
+			return err
 		}
 		page := s.page(row, texts[row.ID])
 		if page.Slug != handle {
@@ -240,7 +264,8 @@ func (s *snapshot) contentRoute(in data.PageDataRequest, out *data.PageData) err
 			return nil
 		}
 		out.Page = &page
-		return nil
+		out.Alternates, err = s.alternates(seo.CatalogResource{Type: "page", ID: row.ID, Path: data.PagePath(row.Slug)}, nil)
+		return err
 	}
 	for _, row := range rows {
 		if row.Kind != "article" || row.BlogSlug == "" {
@@ -264,6 +289,10 @@ func (s *snapshot) contentRoute(in data.PageDataRequest, out *data.PageData) err
 		}
 		blog := data.Blog{ID: strconv.FormatInt(row.BlogID, 10), Slug: blogSlug, URL: s.sel.Prefix + data.BlogPath(blogSlug), Title: pick(blogTexts[row.BlogID]["title"], blogs[0].Title), Articles: []data.Article{}, Page: 1, Pages: 1}
 		out.Route.Kind, out.Article, out.Blog = "article", &article, &blog
+		out.Alternates, err = s.alternates(seo.CatalogResource{Type: "post", ID: row.ID, BlogID: row.BlogID, Path: data.ArticlePath(blogs[0].Slug, row.Slug)}, nil)
+		if err != nil {
+			return err
+		}
 		return s.translateImageAlts([]*data.Image{article.Image})
 	}
 	return s.missing(in, out)

@@ -16,21 +16,22 @@ WITH requested AS (
 ), chains AS MATERIALIZED (
  SELECT r.market_id,r.locale,commerce.translation_locales(r.market_id,r.locale) AS locales FROM requested r
 )
-SELECT DISTINCT ON (r.market_id,r.locale) r.market_id::text AS market_id, r.locale::text AS locale, t.value
+SELECT DISTINCT ON (r.market_id,r.locale,t.object_id) t.object_id, r.market_id::text AS market_id, r.locale::text AS locale, t.value
 FROM chains r JOIN commerce.translation_fields t ON t.market_id IN ('',r.market_id) AND t.locale=ANY(r.locales)
-WHERE t.object_type = $1 AND t.object_id = $2
+WHERE t.object_type = $1 AND t.object_id = ANY($2::bigint[])
   AND t.field='slug' AND t.value<>'' AND r.market_id IS NOT NULL AND r.locale IS NOT NULL
-ORDER BY r.market_id,r.locale,array_position(r.locales,t.locale),(t.market_id<>'') DESC
+ORDER BY r.market_id,r.locale,t.object_id,array_position(r.locales,t.locale),(t.market_id<>'') DESC
 `
 
 type CatalogAlternateSlugsParams struct {
 	ObjectType string
-	ObjectID   int64
+	ObjectIds  []int64
 	Markets    []string
 	Locales    []string
 }
 
 type CatalogAlternateSlugsRow struct {
+	ObjectID int64
 	MarketID string
 	Locale   string
 	Value    string
@@ -39,7 +40,7 @@ type CatalogAlternateSlugsRow struct {
 func (q *Queries) CatalogAlternateSlugs(ctx context.Context, arg CatalogAlternateSlugsParams) ([]CatalogAlternateSlugsRow, error) {
 	rows, err := q.db.Query(ctx, catalogAlternateSlugs,
 		arg.ObjectType,
-		arg.ObjectID,
+		arg.ObjectIds,
 		arg.Markets,
 		arg.Locales,
 	)
@@ -50,7 +51,12 @@ func (q *Queries) CatalogAlternateSlugs(ctx context.Context, arg CatalogAlternat
 	items := []CatalogAlternateSlugsRow{}
 	for rows.Next() {
 		var i CatalogAlternateSlugsRow
-		if err := rows.Scan(&i.MarketID, &i.Locale, &i.Value); err != nil {
+		if err := rows.Scan(
+			&i.ObjectID,
+			&i.MarketID,
+			&i.Locale,
+			&i.Value,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -164,6 +170,7 @@ SELECT DISTINCT ON (object_id,field) object_id, field, value
 FROM commerce.translation_fields CROSS JOIN chain
 WHERE object_type = $1 AND object_id=ANY($2::bigint[])
   AND market_id IN ('',$3) AND locale=ANY(chain.locales) AND value<>''
+  AND (field NOT IN ('seo_title','seo_description') OR locale = $4)
 ORDER BY object_id,field,array_position(chain.locales,locale),(market_id<>'') DESC
 `
 

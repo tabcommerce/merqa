@@ -39,3 +39,16 @@ func TestVisibleLocalizedAlternates(t *testing.T) {
 		}
 	}
 }
+
+func TestAlternatesWithoutPrimaryOrDuplicateCountryLabels(t *testing.T) {
+	dir := &data.MarketDirectory{Markets: []data.Market{
+		{ID: "us", Primary: true, Paths: []data.MarketPath{{Locale: "en_US"}}},
+		{ID: "fr", Countries: []string{"FR"}, Paths: []data.MarketPath{{Locale: "fr_FR", Prefix: "/fr"}}},
+		{ID: "ca", Countries: []string{"CA:QC", "CA:ON"}, Paths: []data.MarketPath{{Locale: "fr_CA", Prefix: "/ca"}}},
+	}}
+	links := CatalogAlternates(dir, map[string]int{"ca": 1, "fr": 1}, "/products/tee", nil)
+	head := shared.HreflangLinks("https://shop.test", links, dir)
+	if len(links) != 2 || !strings.Contains(head, `hreflang="fr-CA"`) || !strings.Contains(head, `hreflang="fr-FR"`) || strings.Contains(head, "x-default") {
+		t.Fatal(head)
+	}
+}
