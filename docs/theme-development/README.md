@@ -4,7 +4,7 @@ Merqa themes use Liquid, JSON templates and static assets. Use the CLI matching 
 
 ## Files and objects
 
-- `layout/*.liquid` wraps pages; preserve `content_for_header` and `content_for_layout`.
+- `layout/*.liquid` wraps pages; preserve `content_for_header` and `content_for_layout`. See [Verify storefront SEO in a custom theme](storefront-seo.md) for canonical links, language links and sharing images.
 - `templates/*.json` selects sections with `sections` and `order`; `templates/customers/*` defines account screens. Liquid templates are also supported.
 - Any page answers `?section_id=<id>` with just that section and `?sections=a,b` (at most 5) with JSON, as on Shopify; other query parameters such as `variant` still apply. Ids resolve to the template's sections, the layout's section groups, then section files by name (rendered with schema defaults, like `{% section 'name' %}`). Use `{{ section.id }}` to request the section a script sits in.
 - `sections/*.liquid` defines markup and one JSON `{% schema %}` block; `sections/*.json` defines section groups. `blocks/*.liquid` and `snippets/*.liquid` are reusable fragments. Blocks may contain `blocks` and `block_order`: active dynamic children occur exactly once in the order; stored children omitted from it remain inactive, validated and counted; `static: true` children are rendered by `content_for 'block', type:, id:` and stay outside the order.
