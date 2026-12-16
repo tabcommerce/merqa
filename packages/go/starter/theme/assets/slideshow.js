@@ -49,12 +49,18 @@ class MerqaSlideshow extends HTMLElement {
       if (index >= 0) { this.stop(); this.show(index); }
     }, { signal });
     // Horizontal swipe on touch screens.
-    let startX = null;
-    this.addEventListener('pointerdown', (event) => { if (event.pointerType !== 'mouse') startX = event.clientX; }, { signal });
+    let swipe = null;
+    this.addEventListener('pointerdown', (event) => {
+      swipe = event.pointerType === 'touch' && event.isPrimary
+        ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+    }, { signal });
+    this.addEventListener('pointercancel', () => { swipe = null; }, { signal });
     this.addEventListener('pointerup', (event) => {
-      if (startX === null) return;
-      const dx = event.clientX - startX; startX = null;
-      if (Math.abs(dx) < 50) return;
+      if (!swipe || swipe.id !== event.pointerId) return;
+      const dx = event.clientX - swipe.x;
+      const dy = event.clientY - swipe.y;
+      swipe = null;
+      if (Math.abs(dx) < 50 || Math.abs(dx) <= Math.abs(dy)) return;
       const rtl = getComputedStyle(this).direction === 'rtl';
       this.stop(); this.show(this.current + ((dx < 0) !== rtl ? 1 : -1));
     }, { signal });

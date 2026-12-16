@@ -1,7 +1,7 @@
 {%- if section.blocks.size > 0 -%}
   <div class="section-padding" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
     <div class="shell" data-width="{{ section.settings.section_width | escape }}">
-      <div class="footer-bottom"{% unless section.settings.show_divider %} style="border-block-start-width: 0"{% endunless %}>
+      <div class="footer-bottom flex-col items-start gap-3 md:flex-row md:items-center md:gap-6"{% unless section.settings.show_divider %} style="border-block-start-width: 0"{% endunless %}>
         {%- content_for 'blocks' -%}
       </div>
     </div>
@@ -20,7 +20,7 @@
     { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-2" },
     { "type": "header", "content": "t:content.padding" },
     { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 0 },
-    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 0 }
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 12 }
   ],
   "presets": [
     {

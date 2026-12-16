@@ -1,5 +1,5 @@
 {%- assign card_product = closest.product -%}
-<div class="merqa-block" {{ block.editor_attributes }}>
+<div class="merqa-block tabular-nums" {{ block.editor_attributes }}>
   {%- if card_product -%}
     {% render 'price', product: card_product %}
   {%- else -%}

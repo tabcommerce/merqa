@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io/fs"
 	"math"
 	"mime"
@@ -82,7 +83,7 @@ func (i *importer) content(ctx context.Context, s *content.Service) error {
 	return nil
 }
 
-// themeEdits are the imported home page and the menus of Base's header and footer.
+// themeEdits are the imported home page and Base's header and footer settings.
 func (i *importer) themeEdits() (map[string]themes.LocalEdit, error) {
 	edits := map[string]themes.LocalEdit{}
 	if i.Home != nil {
@@ -91,30 +92,46 @@ func (i *importer) themeEdits() (map[string]themes.LocalEdit, error) {
 		}
 		edits["templates/index.json"] = func([]byte) (map[string]any, error) { return i.Home, nil }
 	}
-	for _, place := range []struct {
-		slug, file string
-		path       []string
-	}{
-		{"main-menu", "sections/header-group.json", []string{"sections", "header"}},
-		{"footer", "sections/footer-group.json", []string{"sections", "footer", "blocks", "shop"}},
+	// Bind all the settings of a section group in one edit.
+	const header, footer = "sections/header-group.json", "sections/footer-group.json"
+	type setting struct {
+		path  string
+		value any
+	}
+	files := map[string][]setting{}
+	for _, place := range []struct{ slug, file, path string }{
+		{"main-menu", header, "sections.header.settings.menu"},
+		{"footer", footer, "sections.footer.blocks.shop.settings.menu"},
+		{"customer-care", footer, "sections.footer.blocks.care.settings.menu"},
 	} {
-		if !slices.ContainsFunc(i.Menus, func(m menu) bool { return m.Slug == place.slug }) {
-			continue
+		if slices.ContainsFunc(i.Menus, func(m menu) bool { return m.Slug == place.slug }) {
+			files[place.file] = append(files[place.file], setting{place.path, catalogRef{i, "menu", place.slug}})
 		}
-		edits[place.file] = func(body []byte) (map[string]any, error) {
+	}
+	if text := strings.TrimSpace(i.Footer.Description); text != "" {
+		files[footer] = append(files[footer], setting{"sections.footer.blocks.brand.blocks.title.settings.text", text})
+	}
+	if text := strings.TrimSpace(i.Footer.Signup); text != "" {
+		files[footer] = append(files[footer], setting{"sections.footer.blocks.signup.settings.text", "<p>" + html.EscapeString(text) + "</p>"})
+	}
+	for file, changes := range files {
+		edits[file] = func(body []byte) (map[string]any, error) {
 			var group map[string]any
 			if err := json.Unmarshal(body, &group); err != nil {
 				return nil, err
 			}
-			node := group
-			for _, key := range append(slices.Clone(place.path), "settings") {
-				next, ok := node[key].(map[string]any)
-				if !ok {
-					return nil, fmt.Errorf("missing %s", key)
+			for _, change := range changes {
+				node := group
+				keys := strings.Split(change.path, ".")
+				for _, key := range keys[:len(keys)-1] {
+					next, ok := node[key].(map[string]any)
+					if !ok {
+						return nil, fmt.Errorf("%s: missing %s in %s", file, key, change.path)
+					}
+					node = next
 				}
-				node = next
+				node[keys[len(keys)-1]] = change.value
 			}
-			node["menu"] = catalogRef{i, "menu", place.slug}
 			return group, nil
 		}
 	}

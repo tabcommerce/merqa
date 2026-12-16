@@ -19,24 +19,26 @@
 -%}
 {%- capture extra_blocks -%}{%- content_for 'blocks' -%}{%- endcapture -%}
 {%- if has_image -%}
-  <section class="hero" data-scheme="{{ section.settings.color_scheme | escape }}" data-height="banner" data-media data-tone="light" data-position="{{ vpos | escape }}" data-align="{{ align | escape }}"{% if section.settings.allow_transparent_header %} data-allow-transparent-header{% endif %} style="--overlay: {{ section.settings.overlay | divided_by: 100.0 }}; {% render 'hero-position', alignment: align, position: vpos %}">
+  <section class="hero" data-scheme="{{ section.settings.color_scheme | escape }}" data-height="banner" data-media data-tone="light" data-position="{{ vpos | escape }}" data-align="{{ align | escape }}"{% if section.settings.allow_transparent_header %} data-allow-transparent-header{% endif %} style="--hero-height: clamp(15rem, 32svh, 23rem); --overlay: {{ section.settings.overlay | divided_by: 100.0 }}; {% render 'hero-position', alignment: align, position: vpos %}">
     <div class="hero-media">{{ collection.image | image_url: width: 2400 | image_tag: sizes: '100vw', widths: '800, 1200, 1600, 2400', preload: true, alt: '' }}</div>
     <div class="shell hero-content" data-width="{{ section.settings.section_width | escape }}">
       <div class="hero-copy stack" style="--stack-gap: 0.75rem">
         {% render 'breadcrumb', collection: collection, class: 'breadcrumb--media' %}
-        <h1 class="t-banner">{{ collection_title | escape }}</h1>
-        {%- if section.settings.show_description and collection.description != blank -%}<div class="rte banner-text">{{ collection.description }}</div>{%- endif -%}
+        <h1 class="t-banner text-balance">{{ collection_title | escape }}</h1>
+        {%- if section.settings.show_description and collection.description != blank -%}<div class="rte banner-text text-pretty">{{ collection.description }}</div>{%- endif -%}
         {{ extra_blocks }}
       </div>
     </div>
   </section>
 {%- else -%}
   <section class="section-tight" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
-    <div class="shell stack{% if align == 'center' %} items-center text-center{% endif %}" data-width="{{ section.settings.section_width | escape }}" style="--stack-gap: 0.625rem">
+    <div class="shell flex flex-col{% if align == 'center' %} items-center text-center{% else %} items-start text-start{% endif %}" data-width="{{ section.settings.section_width | escape }}">
       {% render 'breadcrumb', collection: collection %}
-      <h1 class="t-h1">{{ collection_title | escape }}</h1>
-      {%- if section.settings.show_description and collection.description != blank -%}<div class="rte t-muted max-w-prose">{{ collection.description }}</div>{%- endif -%}
-      {{ extra_blocks }}
+      <div class="stack w-full{% if align == 'center' %} items-center{% else %} items-start{% endif %}" style="--stack-gap: 0.375rem">
+        <h1 class="t-h1 text-balance">{{ collection_title | escape }}</h1>
+        {%- if section.settings.show_description and collection.description != blank -%}<div class="rte t-muted text-sm text-pretty max-w-prose">{{ collection.description }}</div>{%- endif -%}
+        {{ extra_blocks }}
+      </div>
     </div>
   </section>
 {%- endif -%}
@@ -48,17 +50,17 @@
   "settings": [
     { "type": "checkbox", "id": "show_image", "label": "t:labels.show_collection_image", "default": true },
     { "type": "checkbox", "id": "show_description", "label": "t:labels.show_collection_description", "default": true },
-    { "type": "range", "id": "overlay", "label": "t:labels.image_overlay", "min": 0, "max": 80, "step": 5, "unit": "%", "default": 35, "visible_if": "{{ section.settings.show_image }}" },
+    { "type": "range", "id": "overlay", "label": "t:labels.image_overlay", "min": 0, "max": 80, "step": 5, "unit": "%", "default": 45, "visible_if": "{{ section.settings.show_image }}" },
     { "type": "header", "content": "t:content.layout" },
     { "type": "select", "id": "horizontal_alignment", "label": "t:labels.alignment", "default": "flex-start", "options": [{ "value": "flex-start", "label": "t:options.left" }, { "value": "center", "label": "t:options.center" }] },
     { "type": "select", "id": "vertical_alignment", "label": "t:labels.position", "default": "flex-end", "options": [{ "value": "center", "label": "t:options.center" }, { "value": "flex-end", "label": "t:options.bottom" }], "visible_if": "{{ section.settings.show_image }}" },
     { "type": "header", "content": "t:content.section_layout" },
     { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
     { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
-    { "type": "checkbox", "id": "allow_transparent_header", "label": "t:labels.allow_a_transparent_header", "default": true },
+    { "type": "checkbox", "id": "allow_transparent_header", "label": "t:labels.allow_a_transparent_header", "default": true, "visible_if": "{{ section.settings.show_image }}" },
     { "type": "header", "content": "t:content.padding" },
     { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20, "info": "t:info.applies_when_the_banner_shows_no_image" },
-    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 8, "info": "t:info.applies_when_the_banner_shows_no_image" }
   ],
   "blocks": [{ "type": "@theme" }, { "type": "@app" }],
   "presets": [{ "name": "t:names.collection_banner", "category": "t:categories.banners" }]

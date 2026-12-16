@@ -2,10 +2,13 @@ package starter_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -414,6 +417,62 @@ func TestStarterReleaseIsRecorded(t *testing.T) {
 	want := hex.EncodeToString(starter.Digest(files))
 	if len(releases) == 0 || releases[len(releases)-1].Version != starter.Version || releases[len(releases)-1].Digest != want {
 		t.Fatalf("the starter's files changed or its version did not: append {\"version\": <new version>, \"digest\": %q} to releases.json and set starter.Version and theme_info.theme_version to it", want)
+	}
+}
+
+// Derived themes use a fingerprint of protected files, separate from the full release digest.
+func TestBaseSyncManifest(t *testing.T) {
+	files, err := starter.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "docs/theme-development/sync.md"
+	_, block, ok := strings.Cut(string(files[path]), "```json\n")
+	if !ok {
+		t.Fatalf("missing JSON in %s", path)
+	}
+	body, _, _ := strings.Cut(block, "\n```")
+	var manifest struct {
+		Version, Fingerprint string
+		Bytes                []string
+		Contracts, Regions   map[string]json.RawMessage
+	}
+	if err := json.Unmarshal([]byte(body), &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Version != starter.Version {
+		t.Errorf("%s version %s, want %s", path, manifest.Version, starter.Version)
+	}
+	protected := map[string]bool{}
+	for _, name := range manifest.Bytes {
+		protected[name] = true
+	}
+	for name := range manifest.Contracts {
+		protected[name] = true
+	}
+	for name := range manifest.Regions {
+		protected[name] = true
+	}
+	for name := range files {
+		if strings.HasPrefix(name, "locales/") && strings.HasSuffix(name, ".json") {
+			protected[name] = true
+		}
+	}
+	var names []string
+	for name := range protected {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	hash := sha256.New()
+	for _, name := range names {
+		data, ok := files[name]
+		if !ok {
+			t.Fatalf("missing protected file %s", name)
+		}
+		fmt.Fprintf(hash, "%s\x00%x\n", name, sha256.Sum256(data))
+	}
+	if want := hex.EncodeToString(hash.Sum(nil)); manifest.Fingerprint != want {
+		t.Errorf("review protected files and update %s fingerprint to %s", path, want)
 	}
 }
 
@@ -1082,6 +1141,9 @@ func TestStarterSectionInventory(t *testing.T) {
 // the wishlist (plan D9).
 func TestStarterProductCapabilities(t *testing.T) {
 	plain := renderWith(t, nil, "product", bindings())
+	if strings.Contains(plain, "data-recently-viewed") {
+		t.Fatal("recently viewed should be opt-in on product pages")
+	}
 	for _, absent := range []string{"<table"} {
 		if strings.Contains(between(plain, `data-product>`, `data-product-json`), absent) {
 			t.Errorf("a product without capabilities renders %q", absent)
@@ -1491,14 +1553,14 @@ func TestStarterHeaderIconsAreOptIn(t *testing.T) {
 	if strings.Contains(plain, `data-wishlist-link`) {
 		t.Error("the header bar shows the wishlist icon by default")
 	}
-	if !strings.Contains(plain, `M16 10a4 4 0 0 1-8 0`) {
+	if !strings.Contains(plain, `data-glyph="bag"`) {
 		t.Error("the default cart icon is not the bag")
 	}
 	opted := render(`{"show_wishlist":true,"cart_icon":"cart"}`)
 	if !strings.Contains(opted, `data-wishlist-link`) {
 		t.Error("show_wishlist does not add the wishlist icon")
 	}
-	if !strings.Contains(opted, `M4.563 5h16.435`) {
+	if !strings.Contains(opted, `data-glyph="cart"`) {
 		t.Error("cart_icon=cart does not draw a cart")
 	}
 }
@@ -1693,8 +1755,15 @@ func TestStarterStockLineShowsPublicCount(t *testing.T) {
 
 // The cached theme page carries a form reference only. Definitions and inputs come from the platform.
 func TestFormBlockRendersSelectedForm(t *testing.T) {
-	html := renderWith(t, map[string][]byte{"templates/index.json": []byte(`{"sections":{"form":{"type":"form","settings":{"form":7}}},"order":["form"]}`)}, "index", bindings())
-	for _, want := range []string{`data-merqa-built-in-form`, `data-id="7"`, `src="/__merqa/form.js"`, `data-choose=`, `disabled`} {
+	render := func(sectionID, blockID string) string {
+		template := `{"sections":{
+			"form":{"type":"form","settings":{"form":` + sectionID + `}},
+			"custom":{"type":"custom-section","blocks":{"contact":{"type":"form","settings":{"form":` + blockID + `}}},"block_order":["contact"]}
+		},"order":["form","custom"]}`
+		return renderWith(t, map[string][]byte{"templates/index.json": []byte(template)}, "index", bindings())
+	}
+	html := render("7", "12")
+	for _, want := range []string{`data-merqa-built-in-form`, `data-id="7"`, `data-id="12"`, `src="/__merqa/form.js"`, `data-choose=`, `disabled`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("form missing %s", want)
 		}
@@ -1702,8 +1771,7 @@ func TestFormBlockRendersSelectedForm(t *testing.T) {
 	// Invalid saved values cannot become a resource URL, even when rendering
 	// a theme that was saved before schema validation ran.
 	for _, value := range []string{`"7"`, `-1`, `1.5`, `null`} {
-		template := `{"sections":{"form":{"type":"form","settings":{"form":` + value + `}}},"order":["form"]}`
-		page := renderWith(t, map[string][]byte{"templates/index.json": []byte(template)}, "index", bindings())
+		page := render(value, value)
 		if strings.Contains(page, "data-merqa-built-in-form") {
 			t.Errorf("rendered a form for invalid reference %s", value)
 		}
@@ -2081,6 +2149,24 @@ func TestStarterHasNoPickup(t *testing.T) {
 	main := between(renderWith(t, nil, "product", b), `data-merqa-section-id="main"`, `data-product-json`)
 	if strings.Contains(strings.ToLower(main), "pickup") || strings.Contains(main, "Studio counter") {
 		t.Errorf("the product page shows pickup: %s", main)
+	}
+}
+
+func TestHeroImageFocus(t *testing.T) {
+	b := bindings()
+	b[refs.ResourcesBinding] = map[string]any{"image:7": image("room"), "image:8": image("portrait")}
+	page := renderWith(t, map[string][]byte{
+		"templates/index.json": []byte(`{"sections":{
+			"hero":{"type":"hero","settings":{"image":{"kind":"image","id":"7"},"image_focus_x":0,"image_focus_y":100}},
+			"show":{"type":"slideshow","blocks":{
+				"first":{"type":"_slide","settings":{"image":{"kind":"image","id":"7"},"image_focus_x":96,"image_focus_y":40,"image_mobile":{"kind":"image","id":"8"}}},
+				"next":{"type":"_slide","settings":{"image":{"kind":"image","id":"7"}}}},"block_order":["first","next"]}
+		},"order":["hero","show"]}`),
+	}, "index", b)
+	for _, want := range []string{"--image-focus: 0% 100%", "--image-focus: 96% 40%", "--image-focus: 50% 50%", `<source media="(max-width: 767px)"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("missing image placement %q", want)
+		}
 	}
 }
 

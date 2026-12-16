@@ -27,8 +27,8 @@
     endif
   endfor
 -%}
-<div class="merqa-block slide hero" data-slide role="group" aria-roledescription="{{ 'sections.slideshow.slide_role' | t | escape }}" data-scheme="{{ block.settings.color_scheme | default: 'scheme-2' | escape }}" data-height="{{ section.settings.height | default: 'medium' | escape }}" data-position="{{ position | escape }}" data-align="{{ alignment | escape }}"{% if has_media %} data-media{% endif %} style="--overlay: {{ overlay | escape }}; {% render 'hero-position', alignment: alignment, position: position %}{% if has_media %} --hero-text-color: {{ text_color }};{% endif %}" data-tone="{{ tone }}" {{ block.editor_attributes }} data-merqa-promotion-id="{{ section.id }}-{{ block.id }}" data-merqa-promotion-name="{% render 'copy', value: promo_name %}" data-merqa-promotion-creative="{{ section.type | default: 'hero-slide' }}">
-  <div class="hero-media">
+<div class="merqa-block slide hero" data-slide role="group" aria-roledescription="{{ 'sections.slideshow.slide_role' | t | escape }}" data-scheme="{{ block.settings.color_scheme | default: 'scheme-2' | escape }}" data-height="{{ section.settings.slide_height | default: 'medium' | escape }}" data-position="{{ position | escape }}" data-align="{{ alignment | escape }}"{% if has_media %} data-media{% endif %} style="--overlay: {{ overlay | escape }}; {% render 'hero-position', alignment: alignment, position: position %}{% if has_media %} --hero-text-color: {{ text_color }};{% endif %}" data-tone="{{ tone }}" {{ block.editor_attributes }} data-merqa-promotion-id="{{ section.id }}-{{ block.id }}" data-merqa-promotion-name="{% render 'copy', value: promo_name %}" data-merqa-promotion-creative="{{ section.type | default: 'hero-slide' }}">
+  <div class="hero-media"{% if has_media %} style="--image-focus: {{ block.settings.image_focus_x | default: 50 | escape }}% {{ block.settings.image_focus_y | default: 50 | escape }}%"{% endif %}>
     {%- if has_media -%}
       {%- if block.settings.image_mobile -%}
         <picture>
@@ -43,7 +43,7 @@
     {%- endif -%}
   </div>
   <div class="shell hero-content">
-    <div class="hero-copy stack" style="--stack-gap: 1.125rem">
+    <div class="hero-copy stack min-w-0" style="--stack-gap: 0.875rem; --hero-copy: 38rem">
       {%- content_for 'blocks' -%}
     </div>
   </div>
@@ -56,6 +56,8 @@
   "settings": [
     { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-2", "info": "t:info.used_when_no_image_is_selected" },
     { "type": "image_picker", "id": "image", "label": "t:labels.image" },
+    { "type": "range", "id": "image_focus_x", "label": "t:labels.image_focus_x", "min": 0, "max": 100, "step": 1, "unit": "%", "default": 50 },
+    { "type": "range", "id": "image_focus_y", "label": "t:labels.image_focus_y", "min": 0, "max": 100, "step": 1, "unit": "%", "default": 50 },
     { "type": "image_picker", "id": "image_mobile", "label": "t:labels.image_on_phones", "info": "t:info.optional_a_taller_crop_works_best_on_small_screens" },
     { "type": "range", "id": "overlay", "label": "t:labels.image_scrim_strength", "min": 0, "max": 80, "step": 5, "unit": "%", "default": 40 },
     { "type": "color", "id": "text_color", "label": "t:labels.text_color_over_image", "default": "#ffffff" },

@@ -37,6 +37,7 @@ type document struct {
 	Collections, Pages, Blogs, Articles []entry
 	Menus                               []menu
 	Home                                map[string]any
+	Footer                              struct{ Description, Signup string }
 	Alt                                 map[string]string
 }
 type product struct {

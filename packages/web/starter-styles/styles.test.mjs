@@ -16,6 +16,20 @@ test('compiled theme.css matches the source', () => {
   assert.equal(css(), build(), 'assets/theme.css is stale: run pnpm --filter @project-w/starter-styles build');
 });
 
+test('Base uses the same corners after install, reset and switching back to the preset', () => {
+  const config = (name) => JSON.parse(readFileSync(join(THEME, 'config', name), 'utf8'));
+  const { current, presets } = config('settings_data.json');
+  const schema = config('settings_schema.json').flatMap((group) => group.settings || []);
+  const radii = schema.filter(({ id }) => id?.endsWith('_radius') || id?.startsWith('button_border_radius_'));
+  for (const { id, default: value } of radii) {
+    const expected = id === 'variant_swatch_radius' ? 100 : 4;
+    assert.equal(value, expected, id);
+    for (const settings of [current, presets.Base]) {
+      assert.equal(settings[id] ?? value, expected, id);
+    }
+  }
+});
+
 // Tailwind only sees literal class names. A class assembled in Liquid
 // (grid-cols-{{ n }}) silently has no CSS, so variable values go through
 // CSS variables instead (DESIGN.md "Utilities").

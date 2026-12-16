@@ -6,7 +6,15 @@
 {%- capture children -%}{%- content_for 'blocks' -%}{%- endcapture -%}
 {%- assign children = children | strip -%}
 {%- if children != blank -%}
-  <div class="merqa-block section-head" {{ block.editor_attributes }} data-direction="{{ block.settings.content_direction | escape }}"{% if block.settings.content_direction == 'column' %} data-align="{{ block.settings.horizontal_alignment | escape }}"{% endif %} style="--head-gap: {{ block.settings.gap | escape }}px">
+  {%- liquid
+    assign first_child = block.blocks | first
+    assign last_child = block.blocks | last
+    assign inline_link = false
+    if block.settings.content_direction == 'row' and block.blocks.size == 2 and first_child.type == 'heading' and last_child.type == 'button' and last_child.settings.style == 'link'
+      assign inline_link = true
+    endif
+  -%}
+  <div class="merqa-block section-head{% if inline_link %} w-full flex-row flex-wrap items-center justify-between{% endif %}" {{ block.editor_attributes }} data-direction="{{ block.settings.content_direction | escape }}"{% if block.settings.content_direction == 'column' %} data-align="{{ block.settings.horizontal_alignment | escape }}"{% endif %} style="--head-gap: {{ block.settings.gap | escape }}px">
     {{- children -}}
   </div>
 {%- endif -%}

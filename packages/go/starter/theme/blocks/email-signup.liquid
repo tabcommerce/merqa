@@ -1,4 +1,4 @@
-<div class="stack w-full" style="--stack-gap: 0.75rem; max-width: {{ block.settings.max_width | escape }}">
+<div class="merqa-block stack w-full min-w-0{% if section.type == 'footer' %} col-span-full md:col-span-1{% if section.settings.columns == 4 and section.blocks.size == 4 %} lg:col-span-2{% endif %}{% endif %}" {{ block.editor_attributes }} style="--stack-gap: 0.75rem; max-width: {{ block.settings.max_width | escape }}">
   {%- if block.settings.heading != blank -%}<p class="footer-title">{% render 'copy', value: block.settings.heading %}</p>{%- endif -%}
   {%- if block.settings.text != blank -%}<div class="rte t-small t-muted">{% render 'copy', value: block.settings.text, markup: true %}</div>{%- endif -%}
   {% render 'newsletter-form', id: section.id | append: '-' | append: block.id, compact: block.settings.compact %}
@@ -6,6 +6,7 @@
 {% schema %}
 {
   "name": "t:names.email_signup",
+  "tag": null,
   "settings": [
     { "type": "text", "id": "heading", "label": "t:labels.heading" },
     { "type": "richtext", "id": "text", "label": "t:labels.text" },

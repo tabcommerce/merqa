@@ -90,3 +90,23 @@ test('the theme editor shows every slide and selects a slide that was never show
   assert.deepEqual(editor.ready(), [0, 1, 2], 'editor preview skips slides the merchant may hover or select');
   assert.ok(editor.slides.every((slide) => slide.hasAttribute('data-ready')));
 });
+
+test('horizontal touch swipes switch slides, vertical and interrupted gestures do not', () => {
+  const { frame, active } = mount({ count: 2 });
+  const touch = { pointerId: 1, isPrimary: true, pointerType: 'touch', clientX: 120, clientY: 100 };
+  const start = () => frame.fire('pointerdown', touch);
+  const end = (clientX, clientY = 110) => frame.fire('pointerup', { ...touch, clientX, clientY });
+  start();
+  end(60, 220);
+  assert.equal(active(), 0);
+  start();
+  frame.fire('pointercancel', touch);
+  end(20);
+  assert.equal(active(), 0);
+  start();
+  end(20);
+  assert.equal(active(), 1);
+  start();
+  end(220);
+  assert.equal(active(), 0);
+});

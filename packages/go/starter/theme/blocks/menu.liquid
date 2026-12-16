@@ -7,16 +7,45 @@
   endif
   assign heading = heading | default: menu.title
   assign menu_label = 'sections.header.menu' | t
+  assign service_links = block.settings.service_links
+  assign shown = '|'
+  if menu.links.size > 0
+    assign shown = menu.links | map: 'url' | join: '|' | prepend: '|' | append: '|'
+  endif
 -%}
-<nav class="merqa-block" aria-label="{{ heading | default: menu_label | escape }}" {{ block.editor_attributes }}>
+<nav class="merqa-block min-w-0 text-pretty" aria-label="{{ heading | default: menu_label | escape }}" {{ block.editor_attributes }}>
   {%- if heading != blank -%}
-    <p class="footer-title">{{ heading | escape }}</p>
+    <p class="footer-title text-balance">{{ heading | escape }}</p>
   {%- endif -%}
   <ul class="footer-links" role="list">
-    {%- if menu.links.size > 0 -%}
+    {%- if menu.links.size > 0 or service_links -%}
       {%- for link in menu.links -%}
         <li><a href="{{ link.url | escape }}">{{ link.title | escape }}</a></li>
       {%- endfor -%}
+      {%- if service_links -%}
+        {%- comment -%}The store's own shipping and returns pages, then the account. A link the menu already has is not repeated.{%- endcomment -%}
+        {%- for policy in shop.policies -%}
+          {%- if policy.url == blank -%}{%- continue -%}{%- endif -%}
+          {%- unless policy.type == 'shipping' or policy.type == 'returns' or policy.type == 'refund' -%}{%- continue -%}{%- endunless -%}
+          {%- assign needle = '|' | append: policy.url | append: '|' -%}
+          {%- unless shown contains needle -%}
+            <li><a href="{{ policy.url | escape }}">{{ policy.title | escape }}</a></li>
+            {%- assign shown = shown | append: policy.url | append: '|' -%}
+          {%- endunless -%}
+        {%- endfor -%}
+        {%- assign needle = '|' | append: routes.account_url | append: '|' -%}
+        {%- if routes.account_url != blank -%}{%- unless shown contains needle -%}
+          <li><a href="{{ routes.account_url | escape }}">{{ 'customer.account.orders' | t }}</a></li>
+        {%- endunless -%}{%- endif -%}
+        {%- assign needle = '|' | append: routes.account_addresses_url | append: '|' -%}
+        {%- if routes.account_addresses_url != blank -%}{%- unless shown contains needle -%}
+          <li><a href="{{ routes.account_addresses_url | escape }}">{{ 'customer.account.addresses' | t }}</a></li>
+        {%- endunless -%}{%- endif -%}
+        {%- assign needle = '|' | append: routes.account_profile_url | append: '|' -%}
+        {%- if routes.account_profile_url != blank -%}{%- unless shown contains needle -%}
+          <li><a href="{{ routes.account_profile_url | escape }}">{{ 'customer.account.profile' | t }}</a></li>
+        {%- endunless -%}{%- endif -%}
+      {%- endif -%}
     {%- else -%}
       <li><a href="{{ routes.all_products_url }}">{{ 'sections.header.shop_all' | t }}</a></li>
       <li><a href="{{ routes.search_url }}">{{ 'sections.header.search' | t }}</a></li>
@@ -30,7 +59,8 @@
   "tag": null,
   "settings": [
     { "type": "text", "id": "heading", "label": "t:labels.heading", "info": "t:info.defaults_to_the_menus_title" },
-    { "type": "link_list", "id": "menu", "label": "t:labels.menu" }
+    { "type": "link_list", "id": "menu", "label": "t:labels.menu" },
+    { "type": "checkbox", "id": "service_links", "label": "t:labels.service_links", "info": "t:content.pages_come_from_settings_policies", "default": false }
   ],
   "presets": [{ "name": "t:names.menu" }]
 }

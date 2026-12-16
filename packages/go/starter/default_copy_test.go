@@ -105,6 +105,27 @@ func TestTemplateCopyReadsInTheStoreLanguage(t *testing.T) {
 // The 404 page and its announcement bar render in German for a German store.
 func TestNotFoundPageReadsInGerman(t *testing.T) {
 	r, _ := reader(t)
+	// Exercise the optional announcement with its actual translated default.
+	const header = "sections/header-group.json"
+	files, err := starter.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var group map[string]any
+	if err := json.Unmarshal(files[header], &group); err != nil {
+		t.Fatal(err)
+	}
+	sections, _ := group["sections"].(map[string]any)
+	announcement, _ := sections["announcement"].(map[string]any)
+	if announcement["disabled"] != true {
+		t.Fatal("expected the placeholder announcement to be off by default")
+	}
+	delete(announcement, "disabled")
+	enabled, err := json.Marshal(group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r = themeproto.OverlayReader{Base: r, Files: map[string][]byte{header: enabled}}
 	german := flatLocale(t, "de")
 	out, err := client.RenderPage(workerContext(t), r, "404", bindings(), client.Options{Locale: "de_DE"})
 	if err != nil {

@@ -9,10 +9,12 @@
     when 'landscape'
       assign ratio = '4 / 3'
     when 'natural'
-      assign ratio = 'auto'
+      if card_product.featured_image.aspect_ratio > 0
+        assign ratio = card_product.featured_image.aspect_ratio
+      endif
   endcase
 -%}
-<div class="merqa-block media pcard-media" {{ block.editor_attributes }} style="--ratio: {{ ratio }}">
+<div class="merqa-block media pcard-media" {{ block.editor_attributes }} style="--ratio: {{ ratio | escape }}">
   {%- if card_product -%}
     {%- if card_product.featured_image -%}
       {%- assign image_alt = card_product.featured_image.alt | default: card_product.title -%}

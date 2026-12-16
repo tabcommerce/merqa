@@ -13,9 +13,9 @@
   --merqa-rev-canvas: var(--merqa-canvas, Canvas);
   --merqa-rev-btn: var(--merqa-btn, var(--merqa-rev-ink));
   --merqa-rev-btn-fg: var(--merqa-btn-fg, var(--merqa-rev-canvas));
-  --merqa-rev-radius: var(--merqa-radius, 6px);
+  --merqa-rev-radius: var(--merqa-radius, 4px);
   --merqa-rev-radius-btn: var(--merqa-radius-button, var(--merqa-rev-radius));
-  --merqa-rev-radius-card: var(--merqa-radius-card, 8px);
+  --merqa-rev-radius-card: var(--merqa-radius-card, 4px);
   --merqa-rev-star: var(--merqa-rev-star-color, var(--merqa-rev-ink));
   --merqa-rev-star-off: color-mix(in srgb, var(--merqa-rev-star) 18%, transparent);
   --merqa-rev-star-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8l3.09 6.26 6.91 1-5 4.87 1.18 6.88L12 17.56l-6.18 3.25L7 13.93 2 9.06l6.91-1z'/%3E%3C/svg%3E");
@@ -440,7 +440,7 @@ video.merqa-rev-thumb { object-fit: cover; cursor: auto; }
 .merqa-rev-dialog-loading[hidden] { display: none; }
 .merqa-rev-dialog-loading span {
   height: 0.875rem;
-  border-radius: 4px;
+  border-radius: var(--merqa-rev-radius);
   background: linear-gradient(90deg, var(--merqa-rev-surface) 25%, color-mix(in srgb, var(--merqa-rev-ink) 8%, transparent) 50%, var(--merqa-rev-surface) 75%) 0 0 / 200% 100%;
   animation: merqa-rev-shimmer 1.2s linear infinite;
 }
@@ -567,7 +567,7 @@ video.merqa-rev-thumb { object-fit: cover; cursor: auto; }
   inset-block-start: 0.25rem;
   inset-inline-start: 0.25rem;
   padding: 0.0625rem 0.3125rem;
-  border-radius: 3px;
+  border-radius: var(--merqa-radius-badge, var(--merqa-rev-radius));
   background: rgb(0 0 0 / 0.6);
   color: #fff;
   font-size: 0.5625rem;

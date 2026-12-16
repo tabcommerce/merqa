@@ -8,7 +8,7 @@
           <div class="shell slideshow-controls-inner">
             <div class="slideshow-dock">
               <span class="slideshow-counter" aria-live="polite"><span data-slideshow-current>01</span><span class="slideshow-counter-sep">/</span><span>{% if slide_count < 10 %}0{% endif %}{{ slide_count }}</span></span>
-              <div class="slideshow-bars" role="tablist" aria-label="{{ 'sections.slideshow.label' | t | escape }}">
+              <div class="slideshow-bars" role="group" aria-label="{{ 'sections.slideshow.label' | t | escape }}">
                 {%- for block in section.blocks -%}
                   <button type="button" class="slideshow-bar" data-slide-to="{{ forloop.index0 }}" aria-label="{{ 'sections.slideshow.slide' | t | replace: '%n', forloop.index }}" aria-current="{% if forloop.first %}true{% else %}false{% endif %}">
                     <span class="slideshow-bar-track"><span class="slideshow-bar-fill"></span></span>

@@ -11,6 +11,7 @@
   text falls back to the scheme's text where it would not read.
 {%- endcomment -%}
 {%- liquid
+  assign brightness = background | color_brightness
   assign muted = text | color_mix: background, 75
   assign accent_contrast = accent | color_contrast: background
   if accent_contrast < 3
@@ -60,4 +61,4 @@
     endif
   endif
 -%}
---merqa-canvas:{{ background }};--merqa-canvas-image:{% if background_end != blank %}linear-gradient(90deg, {{ background }}, {{ background_end }}){% else %}none{% endif %};--merqa-ink:{{ text }};--merqa-surface:{{ surface }};--merqa-line:{{ border }};--merqa-muted:{{ muted }};--merqa-btn:{{ btn }};--merqa-btn-fg:{{ btn_fg }};--merqa-btn-border:{{ btn_border }};--merqa-btn2:{{ btn2 }};--merqa-btn2-fg:{{ btn2_fg }};--merqa-btn2-border:{{ btn2_border }};--merqa-card-ink:{{ card_ink }};--merqa-media-blend:{{ media_blend }};
+--merqa-control-scheme:{% if brightness < 128 %}dark{% else %}light{% endif %};--merqa-canvas:{{ background }};--merqa-canvas-image:{% if background_end != blank %}linear-gradient(90deg, {{ background }}, {{ background_end }}){% else %}none{% endif %};--merqa-ink:{{ text }};--merqa-surface:{{ surface }};--merqa-line:{{ border }};--merqa-muted:{{ muted }};--merqa-btn:{{ btn }};--merqa-btn-fg:{{ btn_fg }};--merqa-btn-border:{{ btn_border }};--merqa-btn2:{{ btn2 }};--merqa-btn2-fg:{{ btn2_fg }};--merqa-btn2-border:{{ btn2_border }};--merqa-card-ink:{{ card_ink }};--merqa-media-blend:{{ media_blend }};

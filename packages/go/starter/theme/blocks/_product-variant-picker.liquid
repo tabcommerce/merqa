@@ -1,5 +1,5 @@
 {%- assign item = closest.product -%}
-{%- if item and item.variants.size > 0 -%}
+{%- if item and item.variants.size > 0 and item.options_with_values.size > 0 -%}
   <div class="merqa-block" data-swap="options" {{ block.editor_attributes }}>
     {%- capture form_id -%}{{ section.id }}-{{ block.id }}{%- endcapture -%}
     {% render 'variant-picker', product: item, shape: block.settings.swatch_shape, form: form_id %}

@@ -33,7 +33,7 @@
     {%- if layout == 'carousel' -%}<merqa-carousel class="carousel">{%- endif -%}
     {%- if header != blank or layout == 'carousel' -%}
       <div class="section-head">
-        {%- if header != blank -%}<div class="flex-1">{{ header }}</div>{%- endif -%}
+        {%- if header != blank -%}<div class="flex-1 w-full min-w-0">{{ header }}</div>{%- endif -%}
         {%- if layout == 'carousel' -%}{% render 'carousel-nav', icons_style: section.settings.icons_style, icons_shape: section.settings.icons_shape %}{%- endif -%}
       </div>
     {%- endif -%}
@@ -65,8 +65,8 @@
     { "type": "range", "id": "columns", "label": "t:labels.columns", "min": 1, "max": 8, "step": 1, "default": 4, "visible_if": "{{ section.settings.layout_type != 'editorial' }}" },
     { "type": "select", "id": "mobile_columns", "label": "t:labels.mobile_columns", "default": "2", "options": [{ "value": "1", "label": "t:options.1" }, { "value": "2", "label": "t:options.2" }], "visible_if": "{{ section.settings.layout_type == 'grid' and section.settings.carousel_on_mobile == false }}" },
     { "type": "select", "id": "mobile_card_size", "label": "t:labels.mobile_columns", "default": "60cqw", "options": [{ "value": "60cqw", "label": "t:options.1" }, { "value": "44cqw", "label": "t:options.2" }], "visible_if": "{{ section.settings.layout_type == 'carousel' or section.settings.carousel_on_mobile == true }}" },
-    { "type": "range", "id": "columns_gap", "label": "t:labels.horizontal_gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 8 },
-    { "type": "range", "id": "rows_gap", "label": "t:labels.vertical_gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 24, "visible_if": "{{ section.settings.layout_type == 'grid' }}" },
+    { "type": "range", "id": "columns_gap", "label": "t:labels.horizontal_gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 16 },
+    { "type": "range", "id": "rows_gap", "label": "t:labels.vertical_gap", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 32, "visible_if": "{{ section.settings.layout_type == 'grid' }}" },
     { "type": "header", "content": "t:content.carousel_navigation" },
     { "type": "select", "id": "icons_style", "label": "t:labels.icon", "default": "chevron", "options": [{ "value": "arrow", "label": "t:options.arrows" }, { "value": "chevron", "label": "t:options.chevrons" }, { "value": "arrows_large", "label": "t:options.large_arrows" }, { "value": "chevron_large", "label": "t:options.large_chevrons" }, { "value": "none", "label": "t:options.none" }], "visible_if": "{{ section.settings.layout_type == 'carousel' }}" },
     { "type": "select", "id": "icons_shape", "label": "t:labels.icon_background", "default": "circle", "options": [{ "value": "none", "label": "t:options.none" }, { "value": "circle", "label": "t:options.circle" }, { "value": "square", "label": "t:options.square" }], "visible_if": "{{ section.settings.icons_style != 'none' and section.settings.layout_type == 'carousel' }}" },
@@ -88,8 +88,8 @@
         "max_products": 8,
         "columns": 4,
         "mobile_columns": "2",
-        "columns_gap": 8,
-        "rows_gap": 24
+        "columns_gap": 16,
+        "rows_gap": 32
       },
       "blocks": {
         "header": {
@@ -122,7 +122,7 @@
         "layout_type": "carousel",
         "max_products": 6,
         "columns": 4,
-        "columns_gap": 8,
+        "columns_gap": 16,
         "mobile_card_size": "60cqw",
         "icons_style": "chevron",
         "icons_shape": "circle"

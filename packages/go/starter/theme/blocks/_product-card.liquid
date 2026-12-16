@@ -1,9 +1,9 @@
 {%- assign card_product = closest.product -%}
-<article class="merqa-block pcard" {{ block.editor_attributes }}{% if block.settings.padding > 0 %} style="padding: {{ block.settings.padding | escape }}px"{% endif %}>
+<article class="merqa-block pcard" {{ block.editor_attributes }}{% if block.blocks.size == 0 and card_product == blank %} aria-hidden="true"{% endif %}{% if block.settings.padding > 0 %} style="padding: {{ block.settings.padding | escape }}px"{% endif %}>
   {%- if block.blocks.size > 0 -%}
     {%- content_for 'blocks' -%}
   {%- else -%}
-    {%- render 'product-card', product: card_product -%}
+    {%- render 'product-card', product: card_product, embedded: true -%}
   {%- endif -%}
 </article>
 {% schema %}

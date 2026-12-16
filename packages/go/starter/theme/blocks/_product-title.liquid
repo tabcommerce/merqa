@@ -13,7 +13,7 @@
       assign size = 't-h2'
   endcase
 -%}
-<{{ tag }} class="merqa-block {{ size }}" {{ block.editor_attributes }}>
+<{{ tag }} class="merqa-block text-balance {{ size }}" {{ block.editor_attributes }}>
   {%- if item -%}
     {%- if block.settings.link -%}
       <a class="link-quiet" href="{{ item.url }}" data-product-link data-product-title>{{ item.title | escape }}</a>

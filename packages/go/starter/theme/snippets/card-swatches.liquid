@@ -20,6 +20,7 @@
       endfor
     -%}
     {%- if visual and option.values.size > 1 -%}
+      {%- assign option_index = forloop.index0 -%}
       {%- assign dots = true -%}
       {%- for value in option.values limit: 5 -%}
         {%- unless value.swatch.image -%}
@@ -30,19 +31,46 @@
       {%- comment -%}Swatches › Variant images off: a value that names a color shows it rather than its variant image.{%- endcomment -%}
       <ul class="{% if block %}merqa-block {% endif %}swatches pcard-swatches" role="list" aria-label="{{ option.name | escape }}"{% if block %} {{ block.editor_attributes }}{% endif %}>
         {%- for value in option.values limit: 5 -%}
-          {%- assign tone = '' -%}
+          {%- liquid
+            assign tone = ''
+            assign target = value.product_url
+            if target == blank and product.url != blank
+              assign match_id = ''
+              for variant in product.variants
+                if variant.options[option_index] == value.name and variant.id != blank
+                  if match_id == blank or variant.available
+                    assign match_id = variant.id
+                  endif
+                  if variant.available
+                    break
+                  endif
+                endif
+              endfor
+              if match_id != blank
+                assign separator = '?variant='
+                if product.url contains '?'
+                  assign separator = '&variant='
+                endif
+                assign target = product.url | append: separator | append: match_id
+              endif
+            endif
+          -%}
+          <li>
+          {%- if target != blank -%}<a href="{{ target | escape }}" aria-label="{{ product.title | escape }} · {{ value | escape }}">{%- endif -%}
           {%- if dots and value.swatch.image and settings.show_variant_image == false and value.product_url == blank -%}
             {%- capture tone -%}{% render 'swatch-color', name: value.source_name %}{%- endcapture -%}
           {%- endif -%}
           {%- if dots and value.swatch.image and tone == blank -%}
             {%- assign swatch_url = value.swatch.image | image_url: width: 48 -%}
-            <li class="swatch" style="--swatch: url({{ swatch_url }})" title="{{ value | escape }}"{% if value.selected and value.product_url != blank %} data-current{% endif %}><span class="sr-only">{{ value | escape }}</span></li>
+            <span class="swatch" style="--swatch: url({{ swatch_url }})" title="{{ value | escape }}"{% if value.selected and value.product_url != blank %} data-current{% endif %}><span class="sr-only">{{ value | escape }}</span></span>
           {%- elsif dots -%}
             {%- if tone == blank -%}{%- capture tone -%}{% render 'swatch-color', name: value.source_name %}{%- endcapture -%}{%- endif -%}
-            <li class="swatch" style="--swatch-color: {{ tone }}" title="{{ value | escape }}"{% if value.selected and value.product_url != blank %} data-current{% endif %}><span class="sr-only">{{ value | escape }}</span></li>
+            <span class="swatch" style="--swatch-color: {{ tone }}" title="{{ value | escape }}"{% if value.selected and value.product_url != blank %} data-current{% endif %}><span class="sr-only">{{ value | escape }}</span></span>
           {%- else -%}
-            <li class="swatch-name">{{ value | escape }}</li>
+            <span class="swatch-name">{{ value | escape }}</span>
           {%- endif -%}
+          {%- if target != blank -%}</a>{%- endif -%}
+          </li>
         {%- endfor -%}
         {%- if option.values.size > 5 -%}<li class="t-small t-muted">+{{ option.values.size | minus: 5 }}</li>{%- endif -%}
       </ul>

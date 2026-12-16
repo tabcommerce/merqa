@@ -161,3 +161,40 @@ test('newsletter prompt follows marketing permission without reloading', () => {
   page.timers[0].fn();assert.equal(dialog.open,true);
   marketing=false;page.listeners['merqa:consent-change']();assert.equal(dialog.open,false);
 });
+
+test('long product galleries reveal the selected mark in either direction and leave visible marks still', () => {
+  let Carousel;
+  runInNewContext(readFileSync(new URL('./theme/assets/carousel.js', import.meta.url), 'utf8'), {
+    HTMLElement: class { toggleAttribute() {} },
+    customElements: { get() {}, define(_, ctor) { Carousel = ctor; } },
+    document: { activeElement: null },
+  });
+  for (const direction of [1, -1]) {
+    const gallery = new Carousel();
+    gallery.single = true;
+    gallery.track = { clientWidth: 300, scrollWidth: 1800, scrollLeft: 0 };
+    gallery.slides = Array.from({ length: 6 }, () => ({ toggleAttribute() {} }));
+    let offset = 0;
+    const marks = gallery.slides.map((_, i) => ({
+      setAttribute(name, value) { this[name] = value; },
+      getBoundingClientRect() {
+        const left = (direction === 1 ? i : 2 - i) * 26 - offset;
+        return { left, right: left + 26 };
+      },
+    }));
+    gallery.dots = {
+      clientWidth: 78, scrollWidth: 156, querySelectorAll: () => marks,
+      getBoundingClientRect: () => ({ left: 0, right: 78 }),
+      scrollBy({ left }) { offset = direction * Math.max(0, Math.min(78, (offset + left) * direction)); },
+    };
+    for (const index of [1, 5, 4, 0]) {
+      Object.defineProperty(gallery, 'index', { configurable: true, value: index });
+      const before = offset;
+      gallery.sync();
+      assert.deepEqual(marks.filter(mark => mark['aria-current'] === 'true'), [marks[index]]);
+      const rect = marks[index].getBoundingClientRect();
+      assert.ok(rect.left >= 0 && rect.right <= 78);
+      if (index === 1 || index === 4) assert.equal(offset, before);
+    }
+  }
+});

@@ -4,6 +4,7 @@
   "sections": {
     "announcement": {
       "type": "announcement-bar",
+      "disabled": true,
       "settings": { "color_scheme": "scheme-3", "layout_type": "rotate" },
       "blocks": { "welcome": { "type": "_announcement", "settings": { "text": "t:sections.defaults.announcement" } } },
       "block_order": ["welcome"]

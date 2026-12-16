@@ -5,7 +5,7 @@
     "footer": {
       "type": "footer",
       "settings": {
-        "color_scheme": "scheme-2",
+        "color_scheme": "scheme-3",
         "columns": 4,
         "show_copyright": false,
         "show_policies": false,
@@ -15,30 +15,18 @@
         "brand": {
           "type": "group",
           "settings": {
-            "gap": 12
+            "gap": 20
           },
           "blocks": {
             "title": {
-              "type": "heading",
-              "settings": {
-                "heading": "t:sections.defaults.footer.about_heading",
-                "size": "h4",
-                "tag": "p"
-              }
-            },
-            "about": {
-              "type": "text",
-              "settings": {
-                "text": "t:sections.defaults.footer.about_text_html",
-                "size": "small",
-                "muted": true
-              }
+              "type": "footer-brand",
+              "settings": {}
             },
             "social": {
               "type": "social-links"
             }
           },
-          "block_order": ["title", "about", "social"]
+          "block_order": ["title", "social"]
         },
         "shop": {
           "type": "menu",
@@ -47,36 +35,19 @@
           }
         },
         "care": {
-          "type": "group",
+          "type": "menu",
           "settings": {
-            "gap": 12
-          },
-          "blocks": {
-            "care_title": {
-              "type": "heading",
-              "settings": {
-                "heading": "t:sections.defaults.footer.care_heading",
-                "size": "h4",
-                "tag": "p"
-              }
-            },
-            "care_text": {
-              "type": "text",
-              "settings": {
-                "text": "t:sections.defaults.footer.care_text_html",
-                "size": "small",
-                "muted": true
-              }
-            }
-          },
-          "block_order": ["care_title", "care_text"]
+            "heading": "t:sections.defaults.footer.care_heading",
+            "service_links": true
+          }
         },
         "signup": {
           "type": "email-signup",
           "settings": {
             "heading": "t:sections.defaults.footer.signup_heading",
             "text": "t:sections.defaults.footer.signup_text_html",
-            "compact": true
+            "compact": true,
+            "max_width": "24rem"
           }
         }
       },
@@ -85,7 +56,7 @@
     "utilities": {
       "type": "footer-utilities",
       "settings": {
-        "color_scheme": "scheme-2",
+        "color_scheme": "scheme-3",
         "show_divider": true
       },
       "blocks": {

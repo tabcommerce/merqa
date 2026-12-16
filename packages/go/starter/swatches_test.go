@@ -27,5 +27,32 @@ func TestTranslatedOptionsKeepTheirSwatches(t *testing.T) {
 		if !strings.Contains(html, "Marineblau") || strings.Contains(html, ">Navy<") {
 			t.Errorf("%s does not print the translated value", template)
 		}
+		if template == "collection" && !strings.Contains(html, `href="/de/products/apron/?variant=92" aria-label="Schürze · Waldgrün"`) {
+			t.Error("the translated green swatch should open its own variant")
+		}
+	}
+}
+
+func TestCardSwatchesLinkToAvailableSizeInChosenColor(t *testing.T) {
+	product := storefront.ProductDrop(data.Product{
+		ID: "9", Title: "Apron", URL: "/products/apron/", InStock: true,
+		Options: []data.Option{
+			{Name: "Size", Values: []string{"S", "M"}},
+			{Name: "Color", Values: []string{"White", "Black", "Green"}},
+		},
+		Variants: []data.Variant{
+			{ID: "91", Options: []string{"S", "White"}, InStock: true},
+			{ID: "92", Options: []string{"S", "Black"}},
+			{ID: "93", Options: []string{"M", "Black"}, InStock: true},
+			{ID: "94", Options: []string{"M", "Green"}},
+		},
+	}, "")
+	b := bindings()
+	b["collection"].(map[string]interface{})["products"] = []interface{}{product}
+	html := renderWith(t, nil, "collection", b)
+	for id, color := range map[string]string{"91": "White", "93": "Black", "94": "Green"} {
+		if !strings.Contains(html, `href="/products/apron/?variant=`+id+`" aria-label="Apron · `+color+`"`) {
+			t.Errorf("%s should link to variant %s", color, id)
+		}
 	}
 }

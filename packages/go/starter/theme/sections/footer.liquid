@@ -1,7 +1,33 @@
 <footer class="site-footer" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
   {%- if section.blocks.size > 0 -%}
-    <div class="shell footer-grid" data-width="{{ section.settings.section_width | escape }}" style="--cols: {{ section.settings.columns | escape }}">
-      {%- content_for 'blocks' -%}
+    {%- liquid
+      assign footer_cols = section.blocks.size | at_most: section.settings.columns | at_least: 1
+      assign footer_cols_tablet = footer_cols | at_most: 2
+      assign mobile_cols = 1
+      # Pair adjacent menus only. Custom blocks keep the full phone width.
+      assign types = section.blocks | map: 'type' | join: ','
+      if types contains 'menu,menu'
+        assign mobile_cols = 2
+        for item in section.blocks
+          unless item.type == 'menu' or item.type == 'group' or item.type == 'footer-brand' or item.type == 'email-signup'
+            assign mobile_cols = 1
+            break
+          endunless
+        endfor
+      endif
+      # On a single row of four, the brand and signup take two tracks each.
+      if section.settings.columns == 4 and section.blocks.size == 4
+        for item in section.blocks
+          if item.type == 'group' or item.type == 'footer-brand' or item.type == 'email-signup'
+            assign footer_cols = footer_cols | plus: 1
+          endif
+        endfor
+      endif
+    -%}
+    <div class="shell footer-grid" data-width="{{ section.settings.section_width | escape }}">
+      <div class="grid-auto" style="--cols: {{ footer_cols }}; --cols-tablet: {{ footer_cols_tablet }}; --cols-mobile: {{ mobile_cols }}; --grid-gap: 2rem 1.25rem; --grid-gap-lg: 2.5rem 1.75rem">
+        {%- content_for 'blocks' -%}
+      </div>
     </div>
   {%- endif -%}
   {%- liquid
@@ -13,7 +39,7 @@
   {%- capture footer_meta -%}
     {%- if section.settings.show_copyright -%}<small>&copy; {{ 'now' | date: '%Y' }} {{ shop.name | escape }}</small>{%- endif -%}
     {%- if section.settings.show_policies and footer_links -%}
-      <nav aria-label="{{ 'sections.footer.policies' | t }}"><ul class="cluster" style="--cluster-gap: 0.5rem 1.25rem" role="list">{% if routes.withdrawal_url != blank %}<li><a class="link-quiet" href="{{ routes.withdrawal_url | escape }}">{{ 'withdrawal.entry' | t }}</a></li>{% endif %}{% for policy in shop.policies %}<li><a class="link-quiet" href="{{ policy.url | escape }}">{{ policy.title | escape }}</a></li>{% endfor %}{% if consent.mode != blank %}<li><button type="button" class="link-quiet" data-consent-open>{{ 'consent.settings' | t }}</button></li>{% endif %}</ul></nav>
+      <nav aria-label="{{ 'sections.footer.policies' | t }}"><ul class="cluster" style="--cluster-gap: 0.5rem 1.25rem" role="list">{% if routes.withdrawal_url != blank %}<li><a class="link-quiet" href="{{ routes.withdrawal_url | escape }}">{{ 'withdrawal.entry' | t }}</a></li>{% endif %}{% for policy in shop.policies %}{% if policy.url != blank %}<li><a class="link-quiet" href="{{ policy.url | escape }}">{{ policy.title | escape }}</a></li>{% endif %}{% endfor %}{% if consent.mode != blank %}<li><button type="button" class="link-quiet" data-consent-open>{{ 'consent.settings' | t }}</button></li>{% endif %}</ul></nav>
     {%- endif -%}
   {%- endcapture -%}
   {%- capture footer_localization -%}
@@ -23,7 +49,7 @@
   {%- assign footer_localization = footer_localization | strip -%}
   {%- if footer_meta != blank or footer_localization != blank -%}
   <div class="shell" data-width="{{ section.settings.section_width | escape }}">
-    <div class="footer-bottom">
+    <div class="footer-bottom flex-col items-start gap-3 md:flex-row md:items-center md:gap-6">
       <div class="cluster" style="--cluster-gap: 0.5rem 1.25rem">{{ footer_meta }}</div>
       {{ footer_localization }}
     </div>
@@ -35,7 +61,7 @@
   "name": "t:names.footer",
   "class": "section-footer",
   "enabled_on": { "groups": ["footer"] },
-  "blocks": [{ "type": "group" }, { "type": "menu" }, { "type": "email-signup" }, { "type": "text" }, { "type": "heading" }, { "type": "image" }, { "type": "social-links" }, { "type": "payment-icons" }, { "type": "custom-liquid" }, { "type": "@app" }],
+  "blocks": [{ "type": "group" }, { "type": "footer-brand" }, { "type": "menu" }, { "type": "email-signup" }, { "type": "text" }, { "type": "heading" }, { "type": "image" }, { "type": "social-links" }, { "type": "payment-icons" }, { "type": "custom-liquid" }, { "type": "@app" }],
   "settings": [
     { "type": "range", "id": "columns", "label": "t:labels.columns_on_desktop", "min": 2, "max": 5, "step": 1, "default": 4 },
     { "type": "checkbox", "id": "show_copyright", "label": "t:labels.show_copyright", "default": true },
@@ -55,29 +81,22 @@
       "blocks": {
         "brand": {
           "type": "group",
-          "settings": { "gap": 12 },
+          "settings": { "gap": 20 },
           "blocks": {
-            "title": { "type": "heading", "settings": { "heading": "About our store", "size": "h4", "tag": "p" } },
-            "text": {
-              "type": "text",
-              "settings": {
-                "text": "<p>Quality products crafted for everyday use. Questions? Reach out anytime.</p>",
-                "muted": true,
-                "size": "small"
-              }
-            },
+            "title": { "type": "footer-brand" },
             "social": { "type": "social-links" }
           },
-          "block_order": ["title", "text", "social"]
+          "block_order": ["title", "social"]
         },
-        "shop": { "type": "menu", "settings": { "heading": "Shop" } },
-        "info": { "type": "menu", "settings": { "heading": "Information" } },
+        "shop": { "type": "menu", "settings": { "heading": "t:sections.defaults.footer.shop_heading" } },
+        "info": { "type": "menu", "settings": { "heading": "t:sections.defaults.footer.care_heading", "service_links": true } },
         "signup": {
           "type": "email-signup",
           "settings": {
-            "heading": "Newsletter",
-            "text": "<p>Subscribe for updates, new arrivals and exclusive offers.</p>",
-            "compact": true
+            "heading": "t:sections.defaults.footer.signup_heading",
+            "text": "t:sections.defaults.footer.signup_text_html",
+            "compact": true,
+            "max_width": "24rem"
           }
         }
       },

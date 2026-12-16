@@ -20,7 +20,7 @@
       "value_type": "single_line_text_field",
       "public": true,
       "filterable": true,
-      "position": 2
+      "position": null
     },
     {
       "owner_type": "product",
@@ -70,6 +70,7 @@
       ],
       "weight": "18.5",
       "images": [
+        "images/campaign-chair.webp",
         "images/armchair-chestnut.webp",
         "images/armchair-black.webp",
         "images/armchair-sand.webp",
@@ -153,6 +154,7 @@
       ],
       "weight": "11.2",
       "images": [
+        "images/campaign-footstool.webp",
         "images/footstool-dark-brown.webp",
         "images/footstool-tan.webp",
         "images/footstool-detail.webp"
@@ -219,13 +221,14 @@
       ],
       "weight": "9.4",
       "images": [
+        "images/campaign-side-table.webp",
         "images/side-table.webp",
         "images/side-table-detail.webp"
       ],
       "metafields": {
         "custom.material": "Wood",
         "custom.color": "Natural",
-        "custom.room": "Bedroom",
+        "custom.room": "Living room",
         "custom.dimensions": "55 × 45 × 55 cm (W × D × H)",
         "custom.care": "Wipe with a damp cloth and dry straight away."
       },
@@ -248,6 +251,7 @@
       ],
       "weight": "21",
       "images": [
+        "images/campaign-coffee-table.webp",
         "images/coffee-table.webp",
         "images/coffee-table-top.webp"
       ],
@@ -277,6 +281,7 @@
       ],
       "weight": "62",
       "images": [
+        "images/campaign-cabinet.webp",
         "images/tv-cabinet.webp",
         "images/tv-cabinet-front.webp",
         "images/tv-cabinet-detail.webp"
@@ -307,6 +312,7 @@
       ],
       "weight": "38",
       "images": [
+        "images/campaign-drawer-shelf.webp",
         "images/drawer-shelf-narrow.webp",
         "images/drawer-shelf-wide.webp",
         "images/drawer-shelf-detail.webp"
@@ -375,6 +381,7 @@
       ],
       "weight": "34",
       "images": [
+        "images/campaign-cube-shelf.webp",
         "images/cube-shelf.webp",
         "images/cube-shelf-detail.webp"
       ],
@@ -404,6 +411,7 @@
       ],
       "weight": "3.1",
       "images": [
+        "images/campaign-pendant.webp",
         "images/globe-pendant.webp",
         "images/globe-pendant-sizes.webp",
         "images/globe-pendant-lit.webp"
@@ -472,6 +480,7 @@
       ],
       "weight": "1.6",
       "images": [
+        "images/campaign-vase.webp",
         "images/carafe-vase-white.webp",
         "images/carafe-vase-sand.webp",
         "images/carafe-vase-sage.webp",
@@ -554,6 +563,7 @@
       ],
       "weight": "1.9",
       "images": [
+        "images/campaign-wide-vase.webp",
         "images/wide-vase-white.webp",
         "images/wide-vase-terracotta.webp",
         "images/wide-vase-charcoal.webp",
@@ -636,6 +646,7 @@
       ],
       "weight": "1.7",
       "images": [
+        "images/campaign-jug.webp",
         "images/jug-vase.webp",
         "images/jug-vase-detail.webp"
       ],
@@ -665,6 +676,7 @@
       ],
       "weight": "1.4",
       "images": [
+        "images/campaign-aloe.webp",
         "images/aloe-white.webp",
         "images/aloe-terracotta.webp",
         "images/aloe-blue.webp",
@@ -746,6 +758,7 @@
       ],
       "weight": "0.6",
       "images": [
+        "images/campaign-cushion.webp",
         "images/cushion-oat.webp",
         "images/cushion-rust.webp",
         "images/cushion-sizes.webp",
@@ -754,7 +767,7 @@
       "metafields": {
         "custom.material": "Textile",
         "custom.color": "Natural",
-        "custom.room": "Bedroom",
+        "custom.room": "Living room",
         "custom.dimensions": "45 × 45 or 60 × 60 cm",
         "custom.care": "Wash the cover at 30 °C. Do not tumble dry."
       },
@@ -868,6 +881,7 @@
       ],
       "weight": "0.7",
       "images": [
+        "images/campaign-basket.webp",
         "images/lidded-basket.webp",
         "images/lidded-basket-sizes.webp",
         "images/lidded-basket-top.webp"
@@ -935,6 +949,7 @@
       ],
       "weight": "0.8",
       "images": [
+        "images/campaign-bowl.webp",
         "images/wooden-bowl.webp",
         "images/wooden-bowl-top.webp"
       ],
@@ -964,6 +979,7 @@
       ],
       "weight": "0.4",
       "images": [
+        "images/campaign-candlestick.webp",
         "images/candlestick.webp",
         "images/candlestick-detail.webp"
       ],
@@ -985,7 +1001,7 @@
       "title": "Living room",
       "slug": "living-room",
       "status": "publish",
-      "content": "<p>Chairs, tables and cushions for the room you spend most evenings in.</p>",
+      "content": "<p>Seating, tables and finishing touches for the living room.</p>",
       "image": "images/collection-living.webp",
       "products": [
         "oak-armchair",
@@ -994,7 +1010,7 @@
         "woven-cushion",
         "three-tier-side-table",
         "slatted-tv-cabinet",
-        "glass-globe-pendant"
+        "long-neck-vase"
       ]
     },
     {
@@ -1063,7 +1079,7 @@
       "status": "publish",
       "image": "images/story-shop.webp",
       "excerpt": "A small shop for things that get used every day.",
-      "content": "<p>We sell things for the home that get used every day: a chair to read in, a table that holds the mail and the coffee, a bowl that never leaves the counter.</p><p>We keep the range small on purpose. Every piece has spent time in our own rooms before it goes on sale, so we can tell you how it feels to sit in, how it ages and how to clean it.</p><h2>How we choose</h2><ul><li><strong>It has a job.</strong> We skip things that only look good in a photo.</li><li><strong>You can look after it.</strong> Wood that can be oiled, covers that come off, glass that wipes clean.</li><li><strong>It sits well with what you own.</strong> Quiet shapes and colors that do not ask you to start again.</li></ul><h2>What we tell you</h2><p>Every product page lists the size, the weight, the material and how to care for it. If something is missing, ask us and we will measure it.</p><h2>Come and say hello</h2><p>Questions about a color, a size or whether a shelf fits your wall? Write to us. A person reads every message.</p>"
+      "content": "<p>We sell things for the home that get used every day: a chair to read in, a table that holds the mail and the coffee, a bowl that never leaves the counter.</p><p>We keep the range small on purpose. We live with each piece before it reaches the shop. Ask us how the leather softens or how to care for the oak.</p><h2>How we choose</h2><ul><li><strong>It has a job.</strong> We skip things that only look good in a photo.</li><li><strong>You can look after it.</strong> Wood that can be oiled, covers that come off, glass that wipes clean.</li><li><strong>It sits well with what you own.</strong> Quiet shapes and colors that do not ask you to start again.</li></ul><h2>What we tell you</h2><p>Every product page lists the size, the weight, the material and how to care for it. If something is missing, ask us and we will measure it.</p><h2>Come and say hello</h2><p>Questions about a color, a size or whether a shelf fits your wall? Write to us. A person reads every message.</p>"
     },
     {
       "title": "Shipping and returns",
@@ -1136,18 +1152,6 @@
           "title": "Table and lighting",
           "kind": "collection",
           "resource": "table-and-lighting"
-        },
-        {
-          "key": "story",
-          "title": "Our story",
-          "kind": "page",
-          "resource": "our-story"
-        },
-        {
-          "key": "journal",
-          "title": "Journal",
-          "kind": "blog",
-          "resource": "journal"
         }
       ]
     },
@@ -1174,20 +1178,30 @@
           "resource": "our-story"
         },
         {
-          "key": "shipping",
-          "title": "Shipping and returns",
-          "kind": "page",
-          "resource": "shipping-and-returns"
-        },
-        {
           "key": "journal",
           "title": "Journal",
           "kind": "blog",
           "resource": "journal"
         }
       ]
+    },
+    {
+      "title": "Customer care",
+      "slug": "customer-care",
+      "items": [
+        {
+          "key": "shipping",
+          "title": "Shipping and returns",
+          "kind": "page",
+          "resource": "shipping-and-returns"
+        }
+      ]
     }
   ],
+  "footer": {
+    "description": "Oak furniture, leather seating and ceramics for the rooms you use most.",
+    "signup": "New pieces and notes on caring for wood, leather and stoneware."
+  },
   "home": {
     "sections": {
       "hero": {
@@ -1197,133 +1211,82 @@
           "section_width": "full-width",
           "slide_height": "medium",
           "autoplay": false,
-          "preload": true
+          "preload": true,
+          "transition": "fade"
         },
         "blocks": {
           "slide_1": {
             "type": "_slide",
             "settings": {
-              "image": "sample:images/room-living.webp",
-              "color_scheme": "scheme-2",
+              "image": "sample:images/campaign-living.webp",
+              "color_scheme": "scheme-3",
               "alignment": "left",
               "content_position": "bottom",
-              "overlay": 45
+              "overlay": 40,
+              "image_focus_x": 57,
+              "image_focus_y": 48,
+              "text_color": "#ffffff",
+              "image_mobile": "sample:images/campaign-living-mobile.webp"
             },
             "blocks": {
-              "eyebrow_1": {
-                "type": "heading",
-                "settings": {
-                  "heading": "Living room",
-                  "size": "eyebrow",
-                  "tag": "p"
-                }
-              },
               "heading_1": {
                 "type": "heading",
                 "settings": {
-                  "heading": "Furniture you can settle into",
+                  "heading": "Settle in.",
                   "size": "display",
                   "tag": "h1"
                 }
               },
-              "text_1": {
-                "type": "text",
+              "shop": {
+                "type": "button",
                 "settings": {
-                  "text": "<p>Oak, leather and a table low enough to put your feet near.</p>",
-                  "size": "large"
+                  "label": "Shop living room",
+                  "size": "large",
+                  "link": "/collections/living-room",
+                  "style": "primary"
                 }
-              },
-              "actions_1": {
-                "type": "button-group",
-                "blocks": {
-                  "button_1_1": {
-                    "type": "button",
-                    "settings": {
-                      "label": "Shop living room",
-                      "link": "/collections/living-room",
-                      "style": "primary",
-                      "size": "large"
-                    }
-                  },
-                  "button_1_2": {
-                    "type": "button",
-                    "settings": {
-                      "label": "Shop all",
-                      "link": "/collections/all",
-                      "style": "secondary",
-                      "size": "large"
-                    }
-                  }
-                },
-                "block_order": [
-                  "button_1_1",
-                  "button_1_2"
-                ]
               }
             },
             "block_order": [
-              "eyebrow_1",
               "heading_1",
-              "text_1",
-              "actions_1"
+              "shop"
             ]
           },
           "slide_2": {
             "type": "_slide",
             "settings": {
-              "image": "sample:images/room-still-life.webp",
-              "color_scheme": "scheme-2",
+              "image": "sample:images/campaign-vases.webp",
+              "color_scheme": "scheme-3",
               "alignment": "left",
               "content_position": "bottom",
-              "overlay": 45
+              "overlay": 40,
+              "image_focus_x": 58,
+              "image_focus_y": 48,
+              "text_color": "#ffffff",
+              "image_mobile": "sample:images/campaign-vases-mobile.webp"
             },
             "blocks": {
-              "eyebrow_2": {
-                "type": "heading",
-                "settings": {
-                  "heading": "Vases and plants",
-                  "size": "eyebrow",
-                  "tag": "p"
-                }
-              },
               "heading_2": {
                 "type": "heading",
                 "settings": {
-                  "heading": "Three vases, one shelf",
+                  "heading": "In bloom.",
                   "size": "display",
                   "tag": "h2"
                 }
               },
-              "text_2": {
-                "type": "text",
+              "shop_vases": {
+                "type": "button",
                 "settings": {
-                  "text": "<p>Glossy or matte, with flowers or without.</p>",
-                  "size": "large"
+                  "label": "Shop vases",
+                  "size": "large",
+                  "link": "/collections/vases-and-plants",
+                  "style": "primary"
                 }
-              },
-              "actions_2": {
-                "type": "button-group",
-                "blocks": {
-                  "button_2_1": {
-                    "type": "button",
-                    "settings": {
-                      "label": "Shop vases",
-                      "link": "/collections/vases-and-plants",
-                      "style": "primary",
-                      "size": "large"
-                    }
-                  }
-                },
-                "block_order": [
-                  "button_2_1"
-                ]
               }
             },
             "block_order": [
-              "eyebrow_2",
               "heading_2",
-              "text_2",
-              "actions_2"
+              "shop_vases"
             ]
           }
         },
@@ -1337,7 +1300,9 @@
         "settings": {
           "collection": "favorites",
           "color_scheme": "scheme-1",
-          "max_products": 8,
+          "max_products": 4,
+          "gap": 20,
+          "padding-block-start": 28,
           "layout_type": "grid",
           "columns": 4
         },
@@ -1352,7 +1317,7 @@
               "header_heading": {
                 "type": "heading",
                 "settings": {
-                  "heading": "Favorites",
+                  "heading": "Our favorites",
                   "size": "h2",
                   "tag": "h2"
                 }
@@ -1405,7 +1370,7 @@
       "collections": {
         "type": "collection-list",
         "settings": {
-          "color_scheme": "scheme-2",
+          "color_scheme": "scheme-1",
           "columns": 4
         },
         "blocks": {
@@ -1419,7 +1384,7 @@
               "header_heading": {
                 "type": "heading",
                 "settings": {
-                  "heading": "Shop by room and use",
+                  "heading": "Shop by collection",
                   "size": "h2",
                   "tag": "h2"
                 }
@@ -1433,7 +1398,7 @@
             "type": "_collection-card",
             "settings": {
               "collection": "living-room",
-              "style": "card",
+              "style": "below",
               "ratio": "4 / 5"
             }
           },
@@ -1441,7 +1406,7 @@
             "type": "_collection-card",
             "settings": {
               "collection": "storage",
-              "style": "card",
+              "style": "below",
               "ratio": "4 / 5"
             }
           },
@@ -1449,7 +1414,7 @@
             "type": "_collection-card",
             "settings": {
               "collection": "vases-and-plants",
-              "style": "card",
+              "style": "below",
               "ratio": "4 / 5"
             }
           },
@@ -1457,7 +1422,7 @@
             "type": "_collection-card",
             "settings": {
               "collection": "table-and-lighting",
-              "style": "card",
+              "style": "below",
               "ratio": "4 / 5"
             }
           }
@@ -1473,7 +1438,7 @@
         "type": "image-with-text",
         "settings": {
           "image": "sample:images/story-shop.webp",
-          "color_scheme": "scheme-1",
+          "color_scheme": "scheme-2",
           "media_position": "left",
           "media_width": "medium",
           "ratio": "4 / 3",
@@ -1491,7 +1456,7 @@
           "heading": {
             "type": "heading",
             "settings": {
-              "heading": "A small range, chosen slowly",
+              "heading": "At home with Fieldform",
               "size": "h2",
               "tag": "h2"
             }
@@ -1499,7 +1464,7 @@
           "text": {
             "type": "text",
             "settings": {
-              "text": "<p>Every piece has spent time in our own rooms before it goes on sale, so we can tell you how it feels to sit in, how it ages and how to clean it.</p>",
+              "text": "<p>We live with each piece before it reaches the shop. Ask us how the leather softens or how to care for the oak.</p>",
               "muted": true
             }
           },
@@ -1508,7 +1473,7 @@
             "settings": {
               "label": "Read our story",
               "link": "/pages/our-story",
-              "style": "secondary"
+              "style": "link"
             }
           }
         },
@@ -1600,14 +1565,14 @@
           "c1": {
             "type": "_column",
             "settings": {
-              "surface": "card"
+              "surface": "none"
             },
             "blocks": {
               "icon_delivery": {
                 "type": "icon",
                 "settings": {
                   "icon": "truck",
-                  "width": 24
+                  "width": 28
                 }
               },
               "title_delivery": {
@@ -1636,14 +1601,14 @@
           "c2": {
             "type": "_column",
             "settings": {
-              "surface": "card"
+              "surface": "none"
             },
             "blocks": {
               "icon_returns": {
                 "type": "icon",
                 "settings": {
                   "icon": "return",
-                  "width": 24
+                  "width": 28
                 }
               },
               "title_returns": {
@@ -1672,14 +1637,14 @@
           "c3": {
             "type": "_column",
             "settings": {
-              "surface": "card"
+              "surface": "none"
             },
             "blocks": {
               "icon_secure": {
                 "type": "icon",
                 "settings": {
                   "icon": "shield",
-                  "width": 24
+                  "width": 28
                 }
               },
               "title_secure": {
@@ -1716,8 +1681,8 @@
     "order": [
       "hero",
       "featured",
-      "collections",
       "story",
+      "collections",
       "storage",
       "highlights"
     ]
@@ -1779,6 +1744,26 @@
     "images/collection-table.webp": "Globe pendant above a wooden table with a bowl and candlesticks",
     "images/story-shop.webp": "Shelves with vases, baskets and plants behind a wooden table",
     "images/article-vases.webp": "Three vases of different heights grouped on a cabinet",
-    "images/article-leather.webp": "Chestnut leather seat and oak arm rests of the armchair"
+    "images/article-leather.webp": "Chestnut leather seat and oak arm rests of the armchair",
+    "images/campaign-chair.webp": "Chestnut leather Oak Armchair in sunlight",
+    "images/campaign-vase.webp": "White Long-Neck Vase against a blue wall",
+    "images/campaign-cushion.webp": "Oat Woven Cushion on a green sofa",
+    "images/campaign-pendant.webp": "Illuminated Glass Globe Pendant against walnut paneling",
+    "images/campaign-living.webp": "Chestnut leather armchair by a sunlit garden window",
+    "images/campaign-living-mobile.webp": "Chestnut leather armchair by a sunlit garden window",
+    "images/campaign-vases.webp": "White and green vases with a leafy branch against a blue wall",
+    "images/campaign-vases-mobile.webp": "White and green vases with a leafy branch against a blue wall",
+    "images/campaign-footstool.webp": "Dark brown leather footstool on a woven rug",
+    "images/campaign-side-table.webp": "Oak side table with two open shelves beside a bed",
+    "images/campaign-coffee-table.webp": "Low coffee table with angled oak inlays across a gray stone top",
+    "images/campaign-cabinet.webp": "Long walnut cabinet with two slatted doors",
+    "images/campaign-drawer-shelf.webp": "Narrow black frame shelf with four oak drawers",
+    "images/campaign-cube-shelf.webp": "Pale wood shelving with open cubes above three pull-out boxes",
+    "images/campaign-wide-vase.webp": "White wide-mouth vase on a wood shelf against a blue wall",
+    "images/campaign-jug.webp": "White stoneware jug with a single loop handle",
+    "images/campaign-aloe.webp": "Striped aloe in a white pot on a sunny windowsill",
+    "images/campaign-basket.webp": "Woven basket on four feet with its lid resting beside it",
+    "images/campaign-bowl.webp": "Carved wooden bowl with a natural rim on a stone counter",
+    "images/campaign-candlestick.webp": "A short ivory candle in a turned wood candlestick"
   }
 }

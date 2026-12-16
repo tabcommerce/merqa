@@ -4,6 +4,10 @@
   if collection.filters_available and collection.filters.size > 0
     assign has_filters = true
   endif
+  assign show_tools = false
+  if has_filters or section.settings.show_search
+    assign show_tools = true
+  endif
   assign active_filter_count = 0
   if has_filters
     for filter in collection.filters
@@ -24,43 +28,47 @@
 <section class="section-tight" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}" data-catalog="{{ section.id }}">
   <div class="shell" data-width="{{ section.settings.section_width | escape }}">
     {%- if section.settings.show_header -%}
-      <div class="stack mb-8" style="--stack-gap: 0.75rem">
+      <div class="mb-6">
         {% render 'breadcrumb', collection: collection %}
-        {%- comment -%} The catalog of every product carries the engine's English name: say it in the shop's language. {%- endcomment -%}
-        {%- assign collection_title = collection.title -%}{%- if collection.handle == 'all' -%}{%- assign collection_title = 'collections.all_title' | t -%}{%- endif -%}
-        <h1 class="t-h1">{{ collection_title | escape }}</h1>
-        {%- if section.settings.show_description and collection.description != blank -%}<div class="rte t-muted max-w-prose">{{ collection.description }}</div>{%- endif -%}
+        <div class="stack" style="--stack-gap: 0.375rem">
+          {%- comment -%} The catalog of every product carries the engine's English name: say it in the shop's language. {%- endcomment -%}
+          {%- assign collection_title = collection.title -%}{%- if collection.handle == 'all' -%}{%- assign collection_title = 'collections.all_title' | t -%}{%- endif -%}
+          <h1 class="t-h1 text-balance">{{ collection_title | escape }}</h1>
+          {%- if section.settings.show_description and collection.description != blank -%}<div class="rte t-muted text-sm text-pretty max-w-prose">{{ collection.description }}</div>{%- endif -%}
+        </div>
       </div>
     {%- endif -%}
     <div class="catalog-bar" data-catalog-part="bar">
-      <div class="catalog-bar__start">
-        {%- if has_filters -%}
-          {%- if layout == 'sidebar' -%}
-            <span class="catalog-bar__heading hidden lg:inline-flex">
+      {%- if show_tools -%}
+        <div class="catalog-bar__start">
+          {%- if has_filters -%}
+            {%- if layout == 'sidebar' -%}
+              <span class="catalog-bar__heading hidden lg:inline-flex">
+                {% render 'icon', name: 'filter', class: 'icon-sm' %}
+                <span>{{ 'collections.filters' | t }}</span>
+                {%- if active_filter_count > 0 -%}<span class="facet-badge">{{ active_filter_count }}</span>{%- endif -%}
+              </span>
+            {%- endif -%}
+            <button type="button" class="catalog-filter-trigger{% if layout == 'sidebar' %} lg:hidden{% endif %}" data-dialog-open="filters-{{ section.id }}" aria-haspopup="dialog" aria-expanded="false">
               {% render 'icon', name: 'filter', class: 'icon-sm' %}
               <span>{{ 'collections.filters' | t }}</span>
               {%- if active_filter_count > 0 -%}<span class="facet-badge">{{ active_filter_count }}</span>{%- endif -%}
-            </span>
+            </button>
+            {%- if collection.has_active_filters -%}
+              <a class="link t-small t-muted hidden lg:inline" href="{{ collection.filters_clear_url | escape }}" data-catalog-link>{{ 'collections.clear' | t }}</a>
+            {%- endif -%}
+          {%- elsif section.settings.show_search -%}
+            <form class="toolbar-search" action="{{ collection.url | escape }}" method="get" role="search" data-catalog-form>
+              <label class="visually-hidden" for="collection-search-{{ section.id }}">{{ 'collections.search' | t }}</label>
+              {% render 'icon', name: 'search', class: 'icon-sm' %}
+              <input class="input" id="collection-search-{{ section.id }}" type="search" name="q" value="{{ collection.search | escape }}" maxlength="100" placeholder="{{ 'collections.search' | t }}">
+              {%- if collection.sort_by != collection.default_sort_by -%}<input type="hidden" name="sort_by" value="{{ collection.sort_by | escape }}">{%- endif -%}
+            </form>
           {%- endif -%}
-          <button type="button" class="catalog-filter-trigger{% if layout == 'sidebar' %} lg:hidden{% endif %}" data-dialog-open="filters-{{ section.id }}" aria-haspopup="dialog" aria-expanded="false">
-            {% render 'icon', name: 'filter', class: 'icon-sm' %}
-            <span>{{ 'collections.filters' | t }}</span>
-            {%- if active_filter_count > 0 -%}<span class="facet-badge">{{ active_filter_count }}</span>{%- endif -%}
-          </button>
-          {%- if collection.has_active_filters -%}
-            <a class="link t-small t-muted hidden lg:inline" href="{{ collection.filters_clear_url | escape }}" data-catalog-link>{{ 'collections.clear' | t }}</a>
-          {%- endif -%}
-        {%- elsif section.settings.show_search -%}
-          <form class="toolbar-search" action="{{ collection.url | escape }}" method="get" role="search" data-catalog-form>
-            <label class="visually-hidden" for="collection-search-{{ section.id }}">{{ 'collections.search' | t }}</label>
-            {% render 'icon', name: 'search', class: 'icon-sm' %}
-            <input class="input" id="collection-search-{{ section.id }}" type="search" name="q" value="{{ collection.search | escape }}" maxlength="100" placeholder="{{ 'collections.search' | t }}">
-            {%- if collection.sort_by != collection.default_sort_by -%}<input type="hidden" name="sort_by" value="{{ collection.sort_by | escape }}">{%- endif -%}
-          </form>
-        {%- endif -%}
-      </div>
-      <div class="catalog-bar__end">
-        <p class="catalog-bar__count tabular-nums" data-catalog-count>{% if collection.results_limited and collection.results_limit == 25000 %}{{ 'collections.product_count_more' | t: count: collection.results_limit }}{% else %}{{ 'collections.product_count' | t: count: collection.products_count }}{% endif %}</p>
+        </div>
+      {%- endif -%}
+      <div class="catalog-bar__end{% unless show_tools %} w-full justify-between{% endunless %}">
+        <p class="{% if show_tools %}catalog-bar__count{% else %}text-sm text-muted{% endif %} tabular-nums" data-catalog-count>{% if collection.results_limited and collection.results_limit == 25000 %}{{ 'collections.product_count_more' | t: count: collection.results_limit }}{% else %}{{ 'collections.product_count' | t: count: collection.products_count }}{% endif %}</p>
         {%- if section.settings.show_sort -%}{% render 'catalog-sort', catalog: collection, terms: collection.search, id: section.id %}{%- endif -%}
       </div>
     </div>

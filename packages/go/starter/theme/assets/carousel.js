@@ -95,8 +95,17 @@ class MerqaCarousel extends HTMLElement {
     const scrollable = max > 2;
     this.toggleAttribute('data-scrollable', scrollable);
     const current = this.index;
-    this.dots?.querySelectorAll('button').forEach((dot, i) => dot.setAttribute('aria-current', String(i === current)));
+    const markers = this.dots?.querySelectorAll('button');
+    markers?.forEach((dot, i) => dot.setAttribute('aria-current', String(i === current)));
     if (this.single) {
+      // Keep the selected mark visible in long galleries without scrolling the page.
+      if (markers?.[current] && this.dots.scrollWidth > this.dots.clientWidth) {
+        const strip = this.dots.getBoundingClientRect();
+        const mark = markers[current].getBoundingClientRect();
+        if (mark.left < strip.left || mark.right > strip.right) {
+          this.dots.scrollBy({ left: (mark.left + mark.right - strip.left - strip.right) / 2, behavior: 'instant' });
+        }
+      }
       // Off-screen slides leave the tab order only while the track scrolls (not in a desktop grid).
       this.slides.forEach((slide, i) => slide.toggleAttribute('inert', scrollable && i !== current));
     }

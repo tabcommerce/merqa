@@ -3,7 +3,11 @@
     "banner": {
       "type": "collection-banner",
       "settings": {
-        "color_scheme": "scheme-1"
+        "show_image": false,
+        "horizontal_alignment": "flex-start",
+        "color_scheme": "scheme-1",
+        "padding-block-start": 20,
+        "padding-block-end": 0
       }
     },
     "main": {

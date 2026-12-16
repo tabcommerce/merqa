@@ -36,7 +36,7 @@
 -%}
 <section class="section-padding{% if section.settings.section_width == 'page-width' %} shell hero-boxed{% endif %}" style="{% render 'section-spacing', values: section.settings %}"{% if section.settings.section_width != 'page-width' and section.settings.allow_transparent_header %} data-allow-transparent-header{% endif %}>
   <div class="hero" data-scheme="{{ section.settings.color_scheme | escape }}" data-height="{{ section.settings.section_height | default: 'medium' | escape }}" data-position="{{ position | escape }}" data-align="{{ alignment | escape }}"{% if has_media %} data-media{% endif %} data-tone="{{ tone }}" style="--overlay: {{ overlay | escape }}; {% render 'hero-position', alignment: alignment, position: position %}{% if has_media %} --hero-text-color: {{ text_color }};{% endif %}" data-merqa-promotion-id="{{ section.id }}" data-merqa-promotion-name="{% render 'copy', value: promo_name %}" data-merqa-promotion-creative="{{ section.type }}">
-    <div class="hero-media">
+    <div class="hero-media"{% if has_media %} style="--image-focus: {{ section.settings.image_focus_x | default: 50 | escape }}% {{ section.settings.image_focus_y | default: 50 | escape }}%"{% endif %}>
       {%- if has_media -%}
         {%- assign image_alt = section.settings.image.alt | default: '' -%}
         {%- if section.settings.image_mobile -%}
@@ -67,6 +67,8 @@
   "settings": [
     { "type": "header", "content": "t:content.media" },
     { "type": "image_picker", "id": "image", "label": "t:labels.image" },
+    { "type": "range", "id": "image_focus_x", "label": "t:labels.image_focus_x", "min": 0, "max": 100, "step": 1, "unit": "%", "default": 50 },
+    { "type": "range", "id": "image_focus_y", "label": "t:labels.image_focus_y", "min": 0, "max": 100, "step": 1, "unit": "%", "default": 50 },
     { "type": "image_picker", "id": "image_mobile", "label": "t:labels.image_on_phones", "info": "t:info.optional_a_taller_crop_works_best_on_small_screens" },
     { "type": "range", "id": "overlay", "label": "t:labels.image_scrim_strength", "min": 0, "max": 80, "step": 5, "unit": "%", "default": 40 },
     { "type": "color", "id": "text_color", "label": "t:labels.text_color_over_image", "default": "#ffffff" },

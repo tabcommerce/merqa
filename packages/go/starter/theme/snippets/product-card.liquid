@@ -1,6 +1,7 @@
 {%- comment -%}
   One product tile (DESIGN.md "Commerce"). Pass product (nil renders an
   editor placeholder), optional sizes and eager (first row above the fold).
+  Pass embedded: true when the product block already supplies the article.
   The title link covers the card; quick view and wishlist sit above it.
 {%- endcomment -%}
 {%- liquid
@@ -13,7 +14,7 @@
   endif
 -%}
 {%- if product -%}
-  <article class="pcard">
+  {%- unless embedded -%}<article class="pcard">{%- endunless -%}
     <div class="media pcard-media">
       {%- if product.featured_image -%}
         {%- assign image_alt = product.featured_image.alt | default: product.title -%}{{ product.featured_image | image_url: width: 1200 | image_tag: sizes: card_sizes, widths: '300, 450, 600, 900, 1200', alt: image_alt, loading: loading }}
@@ -42,18 +43,18 @@
     <div class="pcard-wish">{% render 'wishlist-button', product: product %}</div>
     <div class="pcard-body">
       <div class="pcard-head">
-        <a class="pcard-title" href="{{ product.url }}">{{ product.title | escape }}</a>
+        <a class="pcard-title min-w-0 text-pretty" href="{{ product.url | escape }}">{{ product.title | escape }}</a>
       </div>
       {% render 'price', product: product %}
       {%- render 'card-swatches', product: product -%}
     </div>
-  </article>
+  {%- unless embedded -%}</article>{%- endunless -%}
 {%- else -%}
-  <article class="pcard" aria-hidden="true">
+  {%- unless embedded -%}<article class="pcard" aria-hidden="true">{%- endunless -%}
     <div class="media pcard-media"><div class="placeholder">{{ art | placeholder_svg_tag }}</div></div>
     <div class="pcard-body">
       <span class="pcard-title">{{ 'products.placeholder_title' | t }}</span>
       <span class="price"><span class="price-current">{{ 1900 | money }}</span></span>
     </div>
-  </article>
+  {%- unless embedded -%}</article>{%- endunless -%}
 {%- endif -%}

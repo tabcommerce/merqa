@@ -1,10 +1,18 @@
 # Sources of the sample store pictures
 
-Every picture in `images/` is our own render, made with Blender for this store. None of them is a preview or a render by Poly Haven. The models, surface textures and the light come from [Poly Haven](https://polyhaven.com) and are all published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): free for any use, no attribution required. We name the authors anyway.
+## Fieldform campaign images
+
+The 20 `campaign-*.webp` images are AI-generated illustrations made with OpenAI ImageGen. Each of the 16 product galleries starts with a scene based on the Blender render that follows it in the gallery. The original variant photos, detail views and dimension diagrams remain in the galleries.
+
+The living room slides use the chestnut armchair as their reference. The vase slides use the white long-neck vase. Each scene has a separate portrait composition for phones. The desktop vase scene places the vases on the right to leave space for the headline.
+
+## Blender renders
+
+The remaining pictures in `images/` are our own Blender renders. None of them is a preview or a render by Poly Haven. The models, surface textures and the light come from [Poly Haven](https://polyhaven.com) and are all published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): free for any use, no attribution required. We name the authors anyway.
 
 We changed colors and surfaces of some models. The cushion keeps the shape of its model, but its fabric pattern is replaced by a plain weave.
 
-## Used in every picture
+## Used in every Blender render
 
 | What | Source | Author | License |
 | --- | --- | --- | --- |

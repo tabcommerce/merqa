@@ -20,6 +20,7 @@
               "settings": { "heading": "t:sections.defaults.home.hero_heading", "size": "display", "tag": "h1" }
             },
             "text_1": {
+              "disabled": true,
               "type": "text",
               "settings": { "text": "t:sections.defaults.home.hero_text_html", "size": "large" }
             },
@@ -31,6 +32,7 @@
                   "settings": { "label": "t:sections.defaults.home.shop_all", "link": "/collections/all", "style": "primary", "size": "large" }
                 },
                 "secondary_1": {
+                  "disabled": true,
                   "type": "button",
                   "settings": {
                     "label": "t:sections.defaults.home.explore",
@@ -52,6 +54,7 @@
             "eyebrow_2": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.seasonal_eyebrow", "size": "eyebrow", "tag": "p" } },
             "heading_2": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.seasonal_heading", "size": "display", "tag": "h2" } },
             "text_2": {
+              "disabled": true,
               "type": "text",
               "settings": { "text": "t:sections.defaults.home.seasonal_text_html", "size": "large" }
             },
@@ -165,7 +168,7 @@
           "type": "_column",
           "settings": { "surface": "card" },
           "blocks": {
-            "item_1_icon": { "type": "icon", "settings": { "icon": "truck", "width": 24 } },
+            "item_1_icon": { "type": "icon", "settings": { "icon": "truck", "width": 28 } },
             "item_1_title": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.delivery_heading", "size": "h4", "tag": "h3" } },
             "item_1_text": {
               "type": "text",
@@ -182,7 +185,7 @@
           "type": "_column",
           "settings": { "surface": "card" },
           "blocks": {
-            "item_2_icon": { "type": "icon", "settings": { "icon": "return", "width": 24 } },
+            "item_2_icon": { "type": "icon", "settings": { "icon": "return", "width": 28 } },
             "item_2_title": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.returns_heading", "size": "h4", "tag": "h3" } },
             "item_2_text": {
               "type": "text",
@@ -199,7 +202,7 @@
           "type": "_column",
           "settings": { "surface": "card" },
           "blocks": {
-            "item_3_icon": { "type": "icon", "settings": { "icon": "shield", "width": 24 } },
+            "item_3_icon": { "type": "icon", "settings": { "icon": "shield", "width": 28 } },
             "item_3_title": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.secure_heading", "size": "h4", "tag": "h3" } },
             "item_3_text": {
               "type": "text",
@@ -244,7 +247,7 @@
     },
     "brand_note": {
       "type": "rich-text",
-      "settings": { "color_scheme": "scheme-3", "horizontal_alignment": "center", "section_width": "narrow" },
+      "settings": { "color_scheme": "scheme-2", "horizontal_alignment": "center", "section_width": "narrow" },
       "blocks": {
         "note_eyebrow": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.promise_eyebrow", "size": "eyebrow", "tag": "p" } },
         "note_heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.promise_heading", "size": "h2", "tag": "h2" } },

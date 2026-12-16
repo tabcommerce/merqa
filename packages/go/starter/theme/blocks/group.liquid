@@ -26,7 +26,7 @@
       assign justify = 'flex-start'
   endcase
 -%}
-<div class="merqa-block group{% if block.settings.background == 'surface' %} bg-surface{% endif %}{% if block.settings.align_text == 'center' %} text-center{% endif %}" {{ block.editor_attributes }} style="--dir: {{ dir }}; --gap: {{ block.settings.gap | escape }}px; --align: {{ align }}; --justify: {{ justify }};{% if block.settings.wrap %} --wrap: wrap;{% endif %} --pad: {{ block.settings.padding | escape }}px;"{% if block.settings.padding > 0 or block.settings.background == 'surface' %} data-padded{% endif %}{% if block.settings.stack_mobile %} data-stack-mobile{% endif %}>
+<div class="merqa-block group{% if section.type == 'footer' %} col-span-full md:col-span-1{% if section.settings.columns == 4 and section.blocks.size == 4 %} lg:col-span-2{% endif %}{% endif %}{% if block.settings.background == 'surface' %} bg-surface{% endif %}{% if block.settings.align_text == 'center' %} text-center{% endif %}" {{ block.editor_attributes }} style="--dir: {{ dir }}; --gap: {{ block.settings.gap | escape }}px; --align: {{ align }}; --justify: {{ justify }};{% if block.settings.wrap %} --wrap: wrap;{% endif %} --pad: {{ block.settings.padding | escape }}px;"{% if block.settings.padding > 0 or block.settings.background == 'surface' %} data-padded{% endif %}{% if block.settings.stack_mobile %} data-stack-mobile{% endif %}>
   {%- content_for 'blocks' -%}
 </div>
 {% schema %}

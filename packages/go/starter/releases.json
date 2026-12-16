@@ -242,5 +242,41 @@
   {
     "version": "2.18.5",
     "digest": "0003986483e7209cee152bfaaa37abb63457110892c2bcdb196a5ae74ba85d42"
+  },
+  {
+    "version": "2.18.6",
+    "digest": "6f6dfa0e7f6afe436685c58652da79e756056e11b7d5c7cf2837a75efa1cdd0b"
+  },
+  {
+    "version": "2.18.7",
+    "digest": "deaa21adf4f4c3a4e226a27a15af83ffa167907817de534340efa2c9e618789c"
+  },
+  {
+    "version": "2.18.8",
+    "digest": "572e572b089609271a98359672902985d01297d1551b71a97792a3c38f10fa90"
+  },
+  {
+    "version": "2.18.9",
+    "digest": "ff4c256f7b4aec6ca96758ad311e317b9ded7402cd14f609a044236a1727000b"
+  },
+  {
+    "version": "2.18.10",
+    "digest": "7a4301f6cf7ca6f3b0c39821cf67d3b4fa4dee0ac553714bbf3bb2b54163df50"
+  },
+  {
+    "version": "2.18.11",
+    "digest": "f31f27f766a834bf11b666583caff33ba5686ba8b43f7391c83548d29a395ab7"
+  },
+  {
+    "version": "2.18.12",
+    "digest": "c7a79ddb9c0cfc976960bd02ec80e9b1abf40c86bc9351ba0c2737c499b5c4ae"
+  },
+  {
+    "version": "2.18.13",
+    "digest": "246ec02b2477e2940be6b567c77060eb50e5c5fe005de193f3288a8d62e0a3cf"
+  },
+  {
+    "version": "2.18.14",
+    "digest": "6f8da6e7cb77316757631865a4f081ef8b2c383e09ae1542678255fbcf21c866"
   }
 ]
