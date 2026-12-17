@@ -3,6 +3,26 @@
 -- application_id). Installed apps of the app platform are fanned out and delivered by its own module in
 -- the same table until the platform is deleted (G8).
 
+-- name: TakePurchaseEvents :many
+-- Claim and record publication in the transaction that appends deliveries.
+-- A bus replay may name a row but cannot supply any of its payload.
+WITH pending AS MATERIALIZED (
+ SELECT e.id,e.contract_id,e.version,e.kind,e.created_at,i.store_id,
+        coalesce(e.cycle,0)::integer AS cycle,coalesce(y.order_id,0)::bigint AS order_id
+ FROM commerce.purchase_events e
+ CROSS JOIN commerce.purchase_settings s CROSS JOIN public.store_identity i
+ LEFT JOIN commerce.purchase_cycles y ON (y.contract_id,y.cycle)=(e.contract_id,e.cycle)
+ WHERE e.published_at IS NULL AND s.extensions AND NOT s.quarantined
+   AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined)
+   AND (sqlc.narg(event_id)::uuid IS NULL OR (e.id=sqlc.narg(event_id)::uuid AND i.store_id=sqlc.narg(store_id)::uuid))
+ ORDER BY e.created_at,e.id LIMIT 32 FOR UPDATE OF e SKIP LOCKED FOR SHARE OF s
+), acknowledged AS (
+ UPDATE commerce.purchase_events e SET published_at=now()
+ FROM pending p WHERE p.id=e.id RETURNING e.id
+)
+SELECT p.id,p.contract_id,p.version,p.kind,p.created_at,p.store_id,p.cycle,p.order_id
+FROM pending p JOIN acknowledged a ON a.id=p.id ORDER BY p.created_at,p.id;
+
 -- name: ConsumeAppEvent :execrows
 -- The apps consumer's receipt; a deleted store records nothing.
 INSERT INTO event_consumptions(event_id, consumer)
@@ -114,7 +134,10 @@ SELECT (SELECT store_id FROM public.store_identity) AS store_id, c.id,c.event_id
  c.prior_state::text AS prior_state, c.prior_lease,
  x.config AS config,a.client_id,a.metadata,
  (x.config IS NOT NULL AND x.revision=c.revision AND (
-    (x.desired_state='active' AND c.topic<>'app.uninstalled' AND x.topics<>ARRAY['app.uninstalled'])
+    (x.desired_state='active' AND c.topic<>'app.uninstalled' AND x.topics<>ARRAY['app.uninstalled']
+       AND (NOT starts_with(c.topic,'purchase_contract.') OR (
+         c.topic=ANY(x.topics) AND EXISTS(SELECT FROM commerce.purchase_settings WHERE extensions AND NOT quarantined)
+         AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined))))
     OR (x.desired_state='paused' AND x.topics=ARRAY['app.uninstalled'] AND c.topic='app.uninstalled'
         AND c.round=1 AND a.state IS NOT NULL AND a.state='uninstalled')
  ))::boolean AS current
@@ -162,7 +185,10 @@ DELETE FROM app_event_deliveries WHERE id IN (
 -- No row means the worker no longer owns this attempt.
 -- name: CheckApplicationSend :one
 SELECT (x.config IS NOT NULL AND x.revision=d.revision AND (
-    (x.desired_state='active' AND d.topic<>'app.uninstalled' AND x.topics<>ARRAY['app.uninstalled'])
+    (x.desired_state='active' AND d.topic<>'app.uninstalled' AND x.topics<>ARRAY['app.uninstalled']
+       AND (NOT starts_with(d.topic,'purchase_contract.') OR (
+         d.topic=ANY(x.topics) AND EXISTS(SELECT FROM commerce.purchase_settings WHERE extensions AND NOT quarantined)
+         AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined))))
     OR (x.desired_state='paused' AND x.topics=ARRAY['app.uninstalled'] AND d.topic='app.uninstalled'
         AND d.round=1 AND a.state IS NOT NULL AND a.state='uninstalled')
  ))::boolean AS current

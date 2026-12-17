@@ -119,3 +119,10 @@ independently of Woo credentials. Native fulfillment publication must replace
 the pairing checks in `checkout_fulfillment_source` and
 `record_checkout_fulfillment` with store, checkout, order, capture, lease and
 native completion evidence before publishing an idempotent fulfillment event.
+
+The [replenishment contract](../../packages/contracts/replenishment.md) distinguishes
+offline projections from persisted store purchases. Purchase plans, versions,
+customer contracts, authorization evidence, cycle history and action records
+travel with the store. Reusable method references remain restricted to the
+owner archive. Opening ordinary outbound work after restore does not authorize
+new recurring charges.

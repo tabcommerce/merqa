@@ -31,18 +31,18 @@
       "protocol_version": 5
     },
     "admin-dist": {
-      "version": "0.1.0-shopify.47a6954d",
-      "url": "https://downloads.merqa.app/artifacts/0.1.0-shopify.47a6954d/admin-dist-0.1.0-shopify.47a6954d.tar.gz",
-      "size": 2838084,
-      "sha256": "60adf003d8721385bf4b8c7b48d004319f6de5601b7a2b9389e03e783deff505",
-      "openapi_sha256": "47a6954d6fc827eb4acc22255287735ef61e2115fc89ccb88d699e3a0b8eec11"
+      "version": "0.1.0-replenishment.9fff648c",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-replenishment.9fff648c/admin-dist-0.1.0-replenishment.9fff648c.tar.gz",
+      "size": 2836834,
+      "sha256": "6d6d3622bcdb6711b2a1caf6af6bfd7ae96ef6d92587d5ac79e3e4711f1c879e",
+      "openapi_sha256": "f337d96b2f391db042bef30f8bcd8473a0e045e80b964e479a2f21e5a12f74ac"
     },
     "theme-editor-local": {
-      "version": "0.1.0-shopify.47a6954d",
-      "url": "https://downloads.merqa.app/artifacts/0.1.0-shopify.47a6954d/theme-editor-local-0.1.0-shopify.47a6954d.tar.gz",
-      "size": 927432,
-      "sha256": "0e5972970edfc04e90e663f36204a01a1fbf7441507720b1696335d2031b86d6",
-      "openapi_sha256": "47a6954d6fc827eb4acc22255287735ef61e2115fc89ccb88d699e3a0b8eec11"
+      "version": "0.1.0-replenishment.9fff648c",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-replenishment.9fff648c/theme-editor-local-0.1.0-replenishment.9fff648c.tar.gz",
+      "size": 927427,
+      "sha256": "0cf5c8d7aabe6a9c1900b32969cb2825b695d90128fda8fef2f37917fa6df931",
+      "openapi_sha256": "f337d96b2f391db042bef30f8bcd8473a0e045e80b964e479a2f21e5a12f74ac"
     }
   }
 }

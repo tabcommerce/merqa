@@ -60,6 +60,7 @@ Commands are audited without the destination: `webhook.command` for every config
 | `withdrawal.received` | `orders.read` |
 | `product.viewed`, `cart.added` | `subscriptions.read` |
 | `checkout.abandoned` | `recoveries.read` |
+| `purchase_contract.activated`, `purchase_contract.renewed`, `purchase_contract.attention`, `purchase_contract.skipped`, `purchase_contract.paused`, `purchase_contract.cancelled` | `purchase_contracts.read` |
 | `subscription.changed` | `subscriptions.read` |
 
 `catalog.sync_required` goes to every active webhook and `app.test` to the one its owner tests; neither is chosen. An owner's webhook receives the order, checkout and subscription topics because the owner configured it: there is no further marketing-consent check on these identity-only notifications, and what the receiver may do with the data it then reads is the owner's responsibility. Storefront observations carry product and subscription IDs and require marketing permission at intake. App-private row events belong to the owning installation.
@@ -172,3 +173,8 @@ An app must supply both destination fields at creation, including for a paused w
 - **Reduced scopes.** When the owner takes a scope away from an app, the topics that scope covered leave the app's webhooks in the same transaction, and a webhook left without topics is removed (for an owner's integration the rule stays 422 `application_scope`).
 - **Revoked credentials are not an uninstall.** An app whose tokens were revoked after a detected reuse keeps its webhooks; deliveries continue and carry identities only.
 - **Not in the approved direction:** dual signing secrets for rotation, automatic pausing of a failing endpoint, a topic for customer profile changes.
+
+
+## Physical purchase contracts
+
+The resource contains the contract UUID as `id`, the integer `version` and, when applicable, `cycle` and `order_id`. Deduplicate by the delivery event ID. If versions are missing or arrive out of order, read the latest contract. Record revenue only on `order.paid`, using the order ID to correlate a renewal. These events carry no payment references, staff notes, addresses or email. The store must enable extensions and grant the separate read scope.

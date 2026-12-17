@@ -1,5 +1,4 @@
-// Package replenishment evaluates synthetic inputs. It has no payment,
-// inventory, order, email or persistence ports.
+// Package replenishment schedules physical purchases. Replay uses synthetic inputs only.
 package replenishment
 
 import (
@@ -9,6 +8,7 @@ import (
 	"time"
 
 	"tabcommerce.io/domain/commerce/pricing"
+	domain "tabcommerce.io/domain/commerce/replenishment"
 )
 
 type Offer struct {
@@ -66,30 +66,7 @@ type Result struct {
 
 var errInvalid = errors.New("invalid replenishment scenario")
 
-// Anchor is a civil minute encoded in UTC, never the actual instant. Walk
-// offset intervals in chronological order to resolve folds and gaps without
-// allowing a DST adjustment to shift the following cycle.
-func resolve(wall time.Time, zone *time.Location) time.Time {
-	start := wall.Add(-24 * time.Hour)
-	for {
-		local := start.In(zone)
-		_, offset := local.Zone()
-		_, end := local.ZoneBounds()
-		candidate := wall.Add(-time.Duration(offset) * time.Second)
-		if candidate.Before(start) {
-			return start.UTC()
-		}
-		if end.IsZero() || candidate.Before(end) {
-			return candidate.UTC()
-		}
-		if !end.After(start) {
-			// Some zone files end a synthetic rule interval at the last day of a leap year.
-			start = start.Add(time.Minute)
-		} else {
-			start = end.UTC()
-		}
-	}
-}
+func resolve(wall time.Time, zone *time.Location) time.Time { return domain.Resolve(wall, zone) }
 
 const minute = "2006-01-02T15:04"
 

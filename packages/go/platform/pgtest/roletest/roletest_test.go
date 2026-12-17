@@ -160,7 +160,11 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 		t.Run(role, func(t *testing.T) {
 			p := Begin(t, db, "../../../../../db/roles/"+role+".sql", "merqa_role_")
 			denied := map[string]string{"payment_captures": "payments process only", "payment_refunds": "payments process only"}
-			refused = append(refused, "payment_grants", "checkout_policy_witnesses")
+			refused = append(refused, "payment_grants", "checkout_policy_witnesses", "recurring_bindings", "purchase_attempts")
+			if role == "api" {
+				refused = append(refused, "recurring_authorizations")
+				p.Refuses("SELECT address FROM commerce.purchase_contracts", "SELECT intent FROM commerce.purchase_cycles")
+			}
 			if role != "jobs" {
 				refused = append(refused, "checkout_attempts", "checkout_commands", "checkout_marketing_facts")
 				// The shopper's cart is the Storefront's own write.

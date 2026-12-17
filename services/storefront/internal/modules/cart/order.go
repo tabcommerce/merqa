@@ -528,6 +528,15 @@ func (s *Service) OrderPay(ctx context.Context, store uuid.UUID, customer Custom
 		out.State = "paid"
 		return out, nil
 	}
+	// Only the original card attempt may settle a purchase cycle.
+	purchase, err := sqlc.New(s.deps.DB).IsPurchaseOrder(ctx, o.ID)
+	if err != nil {
+		return nil, err
+	}
+	if purchase {
+		out.State = "awaiting_payment"
+		return out, nil
+	}
 	out.State = "pay"
 	if err := o.Translate(ctx, s.deps.DB, sel); err != nil {
 		return nil, err

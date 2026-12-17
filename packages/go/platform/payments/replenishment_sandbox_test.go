@@ -108,12 +108,6 @@ func probeCard(ctx context.Context, s *Stripe, customer, method string) error {
 	return nil
 }
 
-type probeIntent struct {
-	stripeIntent
-	Customer string
-	Future   string `json:"setup_future_usage"`
-}
-
 func probePayment(ctx context.Context, s *Stripe, a Attempt, customer, method string, save, challenge bool) (string, error) {
 	if a.Mode != "test" || !s.accepts(a) {
 		return "", ErrInvalid
@@ -122,7 +116,7 @@ func probePayment(ctx context.Context, s *Stripe, a Attempt, customer, method st
 	if save {
 		form.Set("setup_future_usage", "off_session")
 	}
-	var created probeIntent
+	var created stripeIntent
 	if err := s.post(ctx, intents, a.key("create", a.Checkout), form, &created); err != nil {
 		return "", fmt.Errorf("intent create: %w", err)
 	}
@@ -130,8 +124,8 @@ func probePayment(ctx context.Context, s *Stripe, a Attempt, customer, method st
 		return "", ErrMismatch
 	}
 	endpoint := intents + "/" + created.ID
-	lookup := func() (probeIntent, error) {
-		var pi probeIntent
+	lookup := func() (stripeIntent, error) {
+		var pi stripeIntent
 		if err := exchange(ctx, s.transport, "GET", endpoint, s.auth.Clone(), nil, &pi); err != nil {
 			return pi, fmt.Errorf("intent read: %w", err)
 		}

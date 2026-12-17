@@ -159,13 +159,27 @@ func (q *Queries) NotifiedStripeCapture(ctx context.Context, arg NotifiedStripeC
 	return i, err
 }
 
-const recordCaptureDisputes = `-- name: RecordCaptureDisputes :execrows
+const recordCaptureDisputes = `-- name: RecordCaptureDisputes :one
+WITH observed AS (
 UPDATE commerce.payment_captures c
 SET dispute_observation_seq=c.dispute_observation_seq+1,
     dispute_revision=CASE WHEN c.disputes<>$2::jsonb THEN c.dispute_revision+1 ELSE c.dispute_revision END,
     disputes=$2::jsonb
 WHERE c.id=$1 AND c.dispute_revision=$3 AND c.dispute_observation_seq=$4
   AND NOT EXISTS (SELECT FROM jsonb_object_keys(c.disputes) k WHERE NOT ($2::jsonb ? k))
+RETURNING c.checkout_id,c.disputes
+), stopped AS (
+ UPDATE commerce.purchase_contracts AS contract
+ SET status='paused',version=contract.version+1,block_reason='dispute',updated_at=now()
+ FROM observed o JOIN commerce.purchase_cycles y ON y.checkout_id=o.checkout_id
+ WHERE contract.id=y.contract_id AND contract.status<>'cancelled' AND contract.block_reason<>'dispute'
+ AND jsonb_path_exists(o.disputes,'$.* ? (@ != "cleared")')
+ RETURNING contract.id,contract.version,y.cycle
+), audited AS (
+ INSERT INTO commerce.purchase_events(contract_id,version,cycle,kind,actor,reason)
+ SELECT id,version,cycle,'attention','payments','dispute' FROM stopped
+)
+SELECT count(*)::bigint AS applied FROM observed
 `
 
 type RecordCaptureDisputesParams struct {
@@ -178,14 +192,13 @@ type RecordCaptureDisputesParams struct {
 // Even an unchanged complete read fences older in-flight observations. Only a
 // change of decision content invalidates the financial window or wakes a hold.
 func (q *Queries) RecordCaptureDisputes(ctx context.Context, arg RecordCaptureDisputesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, recordCaptureDisputes,
+	row := q.db.QueryRow(ctx, recordCaptureDisputes,
 		arg.ID,
 		arg.Decisions,
 		arg.Revision,
 		arg.ObservationSeq,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var applied int64
+	err := row.Scan(&applied)
+	return applied, err
 }

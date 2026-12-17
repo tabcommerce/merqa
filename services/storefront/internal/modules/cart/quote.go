@@ -99,6 +99,7 @@ type quote struct {
 }
 
 type quoteInput struct {
+	purchase *PurchasePlan
 	pickup   bool
 	store    uuid.UUID
 	sel      markets.Selection
@@ -310,6 +311,16 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 			continue
 		}
 		p.unit, p.compare = offer.Unit, offer.CompareAt
+		if in.purchase != nil {
+			regular, err := market.Price(p.row.ProductID, p.row.VariantID, p.row.RegularPrice, "", p.Quantity)
+			if err != nil {
+				return nil, err
+			}
+			p.unit = purchaseUnit(regular.Unit, offer.Unit, int64(in.purchase.DiscountBPS))
+			if !regular.Visible || p.unit == 0 {
+				return nil, errPurchaseUnavailable
+			}
+		}
 		out.lines = append(out.lines, p)
 		out.state.Lines = append(out.state.Lines, p.line)
 		out.needsShipping = out.needsShipping || !p.row.Virtual
@@ -521,7 +532,7 @@ type discountRules struct {
 }
 
 func loadDiscountRules(ctx context.Context, q *sqlc.Queries, in quoteInput, out *quote, rows []markets.Row) (discountRules, error) {
-	if len(in.state.Lines) == 0 {
+	if in.purchase != nil || len(in.state.Lines) == 0 {
 		return discountRules{}, nil
 	}
 	parents := map[string]string{}

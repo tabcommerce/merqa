@@ -12,6 +12,14 @@ import (
 func (d CheckoutDriver) RegisterServicing(s *wake.Scheduler) error {
 	d.servicing = true
 	q := ledgerdb.New(d.DB)
+	if err := s.Register("purchase_escalations", func(ctx context.Context) (time.Time, error) {
+		if err := q.EscalatePurchasePayments(ctx); err != nil {
+			return time.Time{}, err
+		}
+		return wake.DueTime(q.NextPurchaseEscalation(ctx))
+	}); err != nil {
+		return err
+	}
 	var cursor ledgerdb.DueCheckoutServiceParams
 	return s.Register("checkout_service", func(ctx context.Context) (time.Time, error) {
 		rows, err := q.DueCheckoutService(ctx, cursor)

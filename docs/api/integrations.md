@@ -27,6 +27,7 @@ At most 50 integrations can be active at once.
 | `customers.read`, `customers.write` | List customers and read saved addresses; change customer tags |
 | `recoveries.read`, `recoveries.write` | Read and manage abandoned checkouts |
 | `subscriptions.read` | Read newsletter subscriptions |
+| `purchase_contracts.read` | Read recurring physical purchase contracts while store extensions are enabled |
 | `reviews.read`, `reviews.write`, `reviews.settings` | Read and moderate product reviews; change review settings |
 
 ## Call the API
@@ -100,6 +101,7 @@ A webhook sends a short notice to your server when something changes in your sto
   | `discount.changed`, `discount.deleted` | `discounts.read` |
   | `order.created`, `order.paid`, `order.fulfilled`, `order.cancelled`, `order.refunded`, `withdrawal.received` | `orders.read` |
   | `checkout.abandoned` | `recoveries.read` |
+  | `purchase_contract.activated`, `purchase_contract.renewed`, `purchase_contract.attention`, `purchase_contract.skipped`, `purchase_contract.paused`, `purchase_contract.cancelled` | `purchase_contracts.read` |
   | `subscription.changed`, `product.viewed`, `cart.added` | `subscriptions.read` |
 
   Every webhook also receives `catalog.sync_required` when the store could not record some changes: read again what you care about.

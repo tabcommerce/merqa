@@ -93,3 +93,13 @@ A metafield document (`commerce.native_metafield_documents`) names its owner by 
 ## Stock status
 
 `commerce.products.stock_status` and `commerce.product_variants.stock_status` are required and hold `instock`, `outofstock` or `onbackorder` (migration 22). A row that names none is `instock`. An item that tracks its own stock is stored with the status its quantity gives it: `instock` above zero, else `onbackorder` when backorders are allowed, else `outofstock`. Writers settle the value in `products.settledStockStatus`; a status from an import source that is not one of the three is dropped.
+
+## Physical replenishment
+
+Migration 41 adds store-local purchase plans, immutable versions, contracts,
+consent evidence and a cycle ledger. Existing purchases confer no authorization.
+Only the payment role reads reusable provider references. No process may rewrite
+a settled cycle or revive a cancelled contract. The four store controls start
+disabled. Restoring an archive independently quarantines renewal even after
+ordinary outbound delivery reopens. Reconcile the original writer, merchant
+records and cancellations before any future reauthorization.

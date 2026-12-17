@@ -158,7 +158,7 @@ func TestMCPReadTools(t *testing.T) {
 	if err := json.Unmarshal(h.rpc(key, discover).Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Result.Tools) != 60 {
+	if len(list.Result.Tools) != 61 {
 		t.Fatalf("incomplete catalog: %d", len(list.Result.Tools))
 	}
 	for _, tool := range list.Result.Tools {

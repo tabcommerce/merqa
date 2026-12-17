@@ -325,6 +325,11 @@ edit PUT /api/v1/products/{product_id}/recommendations
 view GET /api/v1/products/{product_id}/variations
 edit PATCH /api/v1/products/{product_id}/variations
 edit POST /api/v1/products/{product_id}/variations/generate
+deny GET /api/v1/purchases
+deny POST /api/v1/purchases/contracts/{id}
+deny POST /api/v1/purchases/plans
+deny GET /api/v1/purchases/readiness
+deny PUT /api/v1/purchases/settings
 view GET /api/v1/recoveries
 view GET /api/v1/recoveries/{recovery_id}
 deny POST /api/v1/recoveries/{recovery_id}/dismiss

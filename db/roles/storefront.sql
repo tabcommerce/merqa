@@ -150,3 +150,14 @@ GRANT USAGE ON SEQUENCE commerce.withdrawal_receipts_id_seq TO :"role";
 
 GRANT EXECUTE ON FUNCTION commerce.option_value_names(bigint),commerce.variant_selected_options(bigint) TO :"role";
 GRANT SELECT ON commerce.metafield_filter_values TO :"role";
+
+GRANT EXECUTE ON FUNCTION commerce.reauthorize_purchase(uuid,bigint) TO :"role";
+GRANT SELECT, UPDATE(updated_at) ON commerce.purchase_settings, commerce.purchase_plans TO :"role";
+GRANT SELECT ON commerce.purchase_plan_versions TO :"role";
+GRANT SELECT, INSERT, UPDATE(status,version,block_reason,weeks,next_due_at,address,authorization_version,anchor_date,updated_at)
+ ON commerce.purchase_contracts TO :"role";
+GRANT SELECT, INSERT(contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap), UPDATE(revoked_at)
+ ON commerce.recurring_authorizations TO :"role";
+GRANT SELECT, INSERT(contract_id,cycle,due_at,contract_version,authorization_version,status,quote,order_id,checkout_id,block_reason),
+ UPDATE(status,block_reason,updated_at) ON commerce.purchase_cycles TO :"role";
+GRANT INSERT(id,contract_id,version,cycle,kind,actor,reason) ON commerce.purchase_events TO :"role";

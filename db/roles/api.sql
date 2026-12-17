@@ -300,3 +300,12 @@ GRANT EXECUTE ON FUNCTION commerce.option_value_names(bigint),commerce.variant_s
 GRANT EXECUTE ON FUNCTION commerce.replace_product_options(bigint,jsonb),commerce.rebuild_metafield_filter_values(bigint,text,bigint) TO :"role";
 GRANT SELECT, INSERT, DELETE ON commerce.metafield_filter_values TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.purge_app_fields() TO :"role";
+
+GRANT SELECT, UPDATE(enrolling,notices,charging,extensions,updated_at) ON commerce.purchase_settings TO :"role";
+GRANT SELECT, INSERT, UPDATE(current_version,enrolling,frozen,updated_at) ON commerce.purchase_plans TO :"role";
+GRANT SELECT, INSERT ON commerce.purchase_plan_versions TO :"role";
+GRANT SELECT(id,customer_id,plan_id,plan_version,quantity,timezone,anchor_date,local_time,weeks,next_due_at,status,version,block_reason,authorization_version,created_at,updated_at),
+ UPDATE(status,version,block_reason,next_due_at,updated_at) ON commerce.purchase_contracts TO :"role";
+GRANT SELECT(contract_id,cycle,due_at,contract_version,authorization_version,status,notice_quote,notice_at,notice_deadline,quote,order_id,checkout_id,block_reason,admitted_at,next_check_at,created_at,updated_at),
+ UPDATE(status,block_reason,next_check_at,updated_at) ON commerce.purchase_cycles TO :"role";
+GRANT SELECT, INSERT(id,contract_id,version,cycle,kind,actor,reason) ON commerce.purchase_events TO :"role";

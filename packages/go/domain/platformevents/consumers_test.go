@@ -79,3 +79,21 @@ func TestAppsConsumer(t *testing.T) {
 		t.Fatalf("Names = %v", names)
 	}
 }
+
+func TestPurchaseTopicsAreNativeAndSeparateFromMailingLists(t *testing.T) {
+	for _, kind := range []string{"activated", "renewed", "attention", "skipped", "paused", "cancelled"} {
+		e := Event{Origin: OriginPlatform, Type: "purchase_contract." + kind, Kind: "purchase_contract"}
+		if !Apps.Wants(e) || Klaviyo.Wants(e) || Notifications.Wants(e) {
+			t.Fatalf("unexpected consumers for %s", e.Type)
+		}
+		e.Kind = "subscription"
+		if Apps.Wants(e) {
+			t.Fatalf("accepted mailing list event as %s", e.Type)
+		}
+		e.Kind = "purchase_contract"
+		e.Origin = OriginWoo
+		if Apps.Wants(e) {
+			t.Fatalf("accepted imported event as %s", e.Type)
+		}
+	}
+}

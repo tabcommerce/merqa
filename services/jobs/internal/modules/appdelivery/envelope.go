@@ -117,12 +117,23 @@ func storeBody(e Event) ([]byte, error) {
 			return nil, err
 		}
 	}
+	return eventBody(e, out)
+}
+
+type purchaseResource struct {
+	ID      uuid.UUID `json:"id"`
+	Version int64     `json:"version"`
+	Cycle   int32     `json:"cycle,omitempty"`
+	OrderID int64     `json:"order_id,omitempty"`
+}
+
+func eventBody(e Event, out any) ([]byte, error) {
 	return json.Marshal(struct {
 		ID       uuid.UUID `json:"id"`
 		Version  int       `json:"version"`
 		Type     string    `json:"type"`
 		StoreID  uuid.UUID `json:"store_id"`
 		Time     string    `json:"time"`
-		Resource resource  `json:"resource"`
+		Resource any       `json:"resource"`
 	}{ID: e.ID, Version: 1, Type: e.Type, StoreID: e.StoreID, Time: e.Time.UTC().Format(time.RFC3339), Resource: out})
 }

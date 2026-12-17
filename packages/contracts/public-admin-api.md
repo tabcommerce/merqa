@@ -47,7 +47,7 @@ At most 50 integrations of a store are live (neither revoked nor expired) at onc
 
 Scopes are explicit, with no wildcard or implied grant. The owner may grant an integration any published scope (`getIntegrationCatalog` lists them):
 
-`products.read`, `products.write`, `inventory.read`, `inventory.write`, `collections.read`, `collections.write`, `discounts.read`, `discounts.write`, `markets.read`, `orders.read`, `orders.write` (Woo order status and notes), `shipments.write`, `recoveries.read`, `recoveries.write`, `subscriptions.read`, `customers.read`, `customers.write`.
+`products.read`, `products.write`, `inventory.read`, `inventory.write`, `collections.read`, `collections.write`, `discounts.read`, `discounts.write`, `markets.read`, `orders.read`, `orders.write` (Woo order status and notes), `shipments.write`, `recoveries.read`, `recoveries.write`, `subscriptions.read`, `purchase_contracts.read`, `customers.read`, `customers.write`.
 
 Product/variant writes that include inventory configuration additionally require `inventory.write`. Product reads include stock data by design; `inventory.read` enables the inventory-centric list. An integration holds exactly the scopes its owner selected; a scope added to this list later grants nothing to existing integrations until their owner updates them. The database constraint admits the same values.
 
@@ -90,6 +90,7 @@ Unknown, expired, rotated, uninstalled and revoked credentials all receive 401 `
 | POST /orders/{order_id}/shipments | shipments.write | Ship order lines with tracking as a Woo core order fulfillment (`order-shipments` below); optional `location_id` follows `inventory-operations.md` "Shipment location"; 201 `{shipment, created: true}`, a repeat of the same `idempotency_key` answers 200 `{shipment, created: false}` |
 | DELETE /orders/{order_id}/shipments/{shipment_id} | shipments.write | Delete a shipment the caller created (204); its quantities become pending again, no customer email. 404 `shipment_not_found` for any other shipment |
 | GET /recoveries/{recovery_id} | recoveries.read | Abandoned checkout: email, state, version, totals, native consent, link state and items (with `image_url` when the product has an image) |
+| GET /purchase-contracts/{id} | purchase_contracts.read | Physical purchase contract UUID, version, status, next date, weeks, quantity, product, variant and order IDs. Requires store extensions. No contact or payment data. |
 | GET /subscriptions/{subscription_id} | subscriptions.read | One newsletter subscription: `id`, `email`, `state` (`pending`, `subscribed`, `unsubscribed`), `consented_at`, `confirmed_at`, `unsubscribed_at` (Unix seconds, 0 when it did not happen). 404 `subscription_not_found` |
 | GET /customers | customers.read | Saved customer profiles with an email, by increasing internal ID (cursor, per_page). Returns Admin id, email, name and tags. |
 | GET /customers/{customer_id} | customers.read | One customer's summary keyed by the Admin customer ID: id, email, name, orders_count, total_spent, last_order_at, registered, tags and version. Also addresses (saved postal fields only, excluding phone and notes). 404 `customer_not_found` |

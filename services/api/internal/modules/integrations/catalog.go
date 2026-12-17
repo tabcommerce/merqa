@@ -6,7 +6,7 @@ import "slices"
 var Scopes = []string{"products.read", "products.write", "inventory.read", "inventory.write", "collections.read", "collections.write", "discounts.read", "discounts.write"}
 
 // These scopes expose store resources to owner-created credentials.
-var commerceScopes = []string{"forms.read", "markets.read", "orders.read", "orders.write", "shipments.write", "recoveries.read", "recoveries.write", "subscriptions.read", "customers.read", "customers.write", "reviews.read", "reviews.write", "reviews.settings"}
+var commerceScopes = []string{"purchase_contracts.read", "forms.read", "markets.read", "orders.read", "orders.write", "shipments.write", "recoveries.read", "recoveries.write", "subscriptions.read", "customers.read", "customers.write", "reviews.read", "reviews.write", "reviews.settings"}
 
 // OwnerScopes is every published scope: what an owner may grant an integration. The database check
 // constraint admits the same values for an owner's integration.
@@ -29,6 +29,12 @@ var Topics = []Topic{
 	{"discount.changed", "discounts.read"}, {"discount.deleted", "discounts.read"},
 	{"order.created", "orders.read"}, {"order.paid", "orders.read"}, {"order.fulfilled", "orders.read"}, {"order.cancelled", "orders.read"}, {"order.refunded", "orders.read"},
 	{"checkout.abandoned", "recoveries.read"},
+	{"purchase_contract.activated", "purchase_contracts.read"},
+	{"purchase_contract.renewed", "purchase_contracts.read"},
+	{"purchase_contract.attention", "purchase_contracts.read"},
+	{"purchase_contract.skipped", "purchase_contracts.read"},
+	{"purchase_contract.paused", "purchase_contracts.read"},
+	{"purchase_contract.cancelled", "purchase_contracts.read"},
 	{"subscription.changed", "subscriptions.read"}, {"withdrawal.received", "orders.read"},
 	{"product.viewed", "subscriptions.read"}, {"cart.added", "subscriptions.read"},
 }

@@ -873,6 +873,7 @@ UPDATE commerce.orders
 SET payment_method = $1, payment_method_title = $2, order_state = $3,
     updated_at = $4::timestamptz, version = version + 1
 WHERE id = $5 AND funds_state = 'unpaid' AND order_state IN ('pending', 'on-hold', 'failed')
+  AND NOT EXISTS (SELECT FROM commerce.purchase_cycles pc WHERE pc.order_id=commerce.orders.id)
 `
 
 type SetOrderPaymentMethodParams struct {

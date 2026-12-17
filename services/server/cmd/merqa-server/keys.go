@@ -36,7 +36,7 @@ func storeKeys(w io.Writer) error {
 			put("STOREFRONT_SEALING_PUBLIC_KEY", pub)
 		}
 	}
-	for _, p := range []string{"ADMIN", "STOREFRONT"} {
+	for _, p := range []string{"ADMIN", "STOREFRONT", "JOBS"} {
 		pub, priv, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			return err

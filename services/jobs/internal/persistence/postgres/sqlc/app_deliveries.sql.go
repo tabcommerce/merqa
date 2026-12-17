@@ -48,7 +48,10 @@ func (q *Queries) AppEventApplications(ctx context.Context) ([]AppEventApplicati
 
 const checkApplicationSend = `-- name: CheckApplicationSend :one
 SELECT (x.config IS NOT NULL AND x.revision=d.revision AND (
-    (x.desired_state='active' AND d.topic<>'app.uninstalled' AND x.topics<>ARRAY['app.uninstalled'])
+    (x.desired_state='active' AND d.topic<>'app.uninstalled' AND x.topics<>ARRAY['app.uninstalled']
+       AND (NOT starts_with(d.topic,'purchase_contract.') OR (
+         d.topic=ANY(x.topics) AND EXISTS(SELECT FROM commerce.purchase_settings WHERE extensions AND NOT quarantined)
+         AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined))))
     OR (x.desired_state='paused' AND x.topics=ARRAY['app.uninstalled'] AND d.topic='app.uninstalled'
         AND d.round=1 AND a.state IS NOT NULL AND a.state='uninstalled')
  ))::boolean AS current
@@ -109,7 +112,10 @@ SELECT (SELECT store_id FROM public.store_identity) AS store_id, c.id,c.event_id
  c.prior_state::text AS prior_state, c.prior_lease,
  x.config AS config,a.client_id,a.metadata,
  (x.config IS NOT NULL AND x.revision=c.revision AND (
-    (x.desired_state='active' AND c.topic<>'app.uninstalled' AND x.topics<>ARRAY['app.uninstalled'])
+    (x.desired_state='active' AND c.topic<>'app.uninstalled' AND x.topics<>ARRAY['app.uninstalled']
+       AND (NOT starts_with(c.topic,'purchase_contract.') OR (
+         c.topic=ANY(x.topics) AND EXISTS(SELECT FROM commerce.purchase_settings WHERE extensions AND NOT quarantined)
+         AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined))))
     OR (x.desired_state='paused' AND x.topics=ARRAY['app.uninstalled'] AND c.topic='app.uninstalled'
         AND c.round=1 AND a.state IS NOT NULL AND a.state='uninstalled')
  ))::boolean AS current
@@ -209,7 +215,6 @@ func (q *Queries) ClaimApplicationDeliveries(ctx context.Context, arg ClaimAppli
 }
 
 const consumeAppEvent = `-- name: ConsumeAppEvent :execrows
-
 INSERT INTO event_consumptions(event_id, consumer)
 SELECT $1, 'apps' WHERE EXISTS (SELECT 1 FROM public.store_identity WHERE store_id = $2)
 ON CONFLICT DO NOTHING
@@ -220,10 +225,6 @@ type ConsumeAppEventParams struct {
 	StoreID uuid.UUID
 }
 
-// Delivery of store topics to webhooks (application-events.md): the consumer's receipt and fan-out, and
-// the delivery rounds of webhooks' rows (application_installations, app_event_deliveries with
-// application_id). Installed apps of the app platform are fanned out and delivered by its own module in
-// the same table until the platform is deleted (G8).
 // The apps consumer's receipt; a deleted store records nothing.
 func (q *Queries) ConsumeAppEvent(ctx context.Context, arg ConsumeAppEventParams) (int64, error) {
 	result, err := q.db.Exec(ctx, consumeAppEvent, arg.EventID, arg.StoreID)
@@ -429,4 +430,75 @@ func (q *Queries) ReleaseAppDeliveries(ctx context.Context, arg ReleaseAppDelive
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const takePurchaseEvents = `-- name: TakePurchaseEvents :many
+
+WITH pending AS MATERIALIZED (
+ SELECT e.id,e.contract_id,e.version,e.kind,e.created_at,i.store_id,
+        coalesce(e.cycle,0)::integer AS cycle,coalesce(y.order_id,0)::bigint AS order_id
+ FROM commerce.purchase_events e
+ CROSS JOIN commerce.purchase_settings s CROSS JOIN public.store_identity i
+ LEFT JOIN commerce.purchase_cycles y ON (y.contract_id,y.cycle)=(e.contract_id,e.cycle)
+ WHERE e.published_at IS NULL AND s.extensions AND NOT s.quarantined
+   AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined)
+   AND ($1::uuid IS NULL OR (e.id=$1::uuid AND i.store_id=$2::uuid))
+ ORDER BY e.created_at,e.id LIMIT 32 FOR UPDATE OF e SKIP LOCKED FOR SHARE OF s
+), acknowledged AS (
+ UPDATE commerce.purchase_events e SET published_at=now()
+ FROM pending p WHERE p.id=e.id RETURNING e.id
+)
+SELECT p.id,p.contract_id,p.version,p.kind,p.created_at,p.store_id,p.cycle,p.order_id
+FROM pending p JOIN acknowledged a ON a.id=p.id ORDER BY p.created_at,p.id
+`
+
+type TakePurchaseEventsParams struct {
+	EventID pgtype.UUID
+	StoreID pgtype.UUID
+}
+
+type TakePurchaseEventsRow struct {
+	ID         uuid.UUID
+	ContractID uuid.UUID
+	Version    int64
+	Kind       string
+	CreatedAt  time.Time
+	StoreID    uuid.UUID
+	Cycle      int32
+	OrderID    int64
+}
+
+// Delivery of store topics to webhooks (application-events.md): the consumer's receipt and fan-out, and
+// the delivery rounds of webhooks' rows (application_installations, app_event_deliveries with
+// application_id). Installed apps of the app platform are fanned out and delivered by its own module in
+// the same table until the platform is deleted (G8).
+// Claim and record publication in the transaction that appends deliveries.
+// A bus replay may name a row but cannot supply any of its payload.
+func (q *Queries) TakePurchaseEvents(ctx context.Context, arg TakePurchaseEventsParams) ([]TakePurchaseEventsRow, error) {
+	rows, err := q.db.Query(ctx, takePurchaseEvents, arg.EventID, arg.StoreID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TakePurchaseEventsRow{}
+	for rows.Next() {
+		var i TakePurchaseEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ContractID,
+			&i.Version,
+			&i.Kind,
+			&i.CreatedAt,
+			&i.StoreID,
+			&i.Cycle,
+			&i.OrderID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

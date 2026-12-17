@@ -27,6 +27,7 @@ import (
 	"tabcommerce.io/api/internal/http/routes/orders"
 	ledgerhttp "tabcommerce.io/api/internal/http/routes/paymentledger"
 	"tabcommerce.io/api/internal/http/routes/products"
+	"tabcommerce.io/api/internal/http/routes/purchases"
 	"tabcommerce.io/api/internal/http/routes/recovery"
 	"tabcommerce.io/api/internal/http/routes/resources"
 	"tabcommerce.io/api/internal/http/routes/reviews"
@@ -36,10 +37,10 @@ import (
 	"tabcommerce.io/api/internal/http/routes/stores"
 	"tabcommerce.io/api/internal/http/routes/themedata"
 	"tabcommerce.io/api/internal/http/routes/themes"
-	formmodule "tabcommerce.io/api/internal/modules/forms"
-
 	"tabcommerce.io/api/internal/modules"
+	formmodule "tabcommerce.io/api/internal/modules/forms"
 	"tabcommerce.io/api/internal/modules/paymentledger"
+	purchasemodule "tabcommerce.io/api/internal/modules/purchases"
 	shippingmodule "tabcommerce.io/api/internal/modules/shipping"
 	"tabcommerce.io/api/internal/svc"
 )
@@ -62,6 +63,7 @@ type Registry struct {
 	Extensions       []Extension
 	SiteVerification *siteverification.Handler
 	Imports          *imports.Handler
+	Purchases        *purchases.Handler
 	Forms            *forms.Handler
 	Reviews          *reviews.Handler
 	CustomerEvents   *customerevents.Handler
@@ -103,6 +105,7 @@ func NewRegistry(svcCtx *svc.ServiceContext, services *modules.Services, extensi
 		ThemeData:        themedata.NewHandler(services.Developer, services.ThemeData),
 		SiteVerification: siteverification.NewHandler(services.SiteVerification),
 		Imports:          imports.NewHandler(services.Imports),
+		Purchases:        purchases.NewHandler(purchasemodule.New(svcCtx.DB).WithReadiness(svcCtx.SealingKey, svcCtx.Config.PaymentRefunds.PurchaseCapability)),
 		Forms:            forms.NewHandler(formmodule.New(svcCtx.DB)), Reviews: reviews.NewHandler(services.Reviews),
 		CustomerEvents: customerevents.NewHandler(services.CustomerEvents),
 		CustomData:     customdata.NewHandler(services.CustomData).WithDeveloper(services.Developer),
@@ -141,6 +144,7 @@ func NewDocumentationRegistry(extensions ...Extension) *Registry {
 		ThemeData:        themedata.NewHandler(nil, nil),
 		SiteVerification: siteverification.NewHandler(nil),
 		Imports:          imports.NewHandler(nil),
+		Purchases:        purchases.NewHandler(nil),
 		Forms:            forms.NewHandler(nil), Reviews: reviews.NewHandler(nil),
 		CustomerEvents: customerevents.NewHandler(nil),
 		CustomData:     customdata.NewHandler(nil).WithDeveloper(nil),
@@ -219,8 +223,9 @@ func (r *Registry) Groups() []Group {
 			r.Imports.Register(api)
 			r.CustomerEvents.Register(api)
 		}},
-		{[]string{"forms", "reviews", "notifications", "recoveries", "discounts", "discount-rules"}, func(api huma.API) {
+		{[]string{"purchases", "forms", "reviews", "notifications", "recoveries", "discounts", "discount-rules"}, func(api huma.API) {
 			r.Recovery.Register(api)
+			r.Purchases.Register(api)
 			r.Forms.Register(api)
 			r.Reviews.Register(api)
 			r.Notifications.Register(api)

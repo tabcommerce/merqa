@@ -257,6 +257,8 @@ func registerCheckout(api huma.API, svc *cart.Service, logger *slog.Logger, cook
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/storefront/v1/" + path, MaxBodyBytes: maxBody}
 	}
 
+	registerPurchases(api, svc, fail, visit)
+
 	receipt := func(ctx context.Context, sel Selection, id int64, key, email string) (*receiptOutput, error) {
 		out, err := svc.Receipt(ctx, visit(ctx, sel), id, key, email)
 		if err != nil {

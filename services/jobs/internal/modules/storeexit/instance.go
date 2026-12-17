@@ -53,6 +53,8 @@ var instanceTables = []string{
 	"public.theme_schedules",
 	"public.store_payment_connections",
 	"commerce.payment_grants",
+	"commerce.recurring_bindings",
+	"commerce.purchase_attempts",
 	"commerce.checkout_attempts",
 	"commerce.checkout_commands",
 	"commerce.checkout_cart_commits",

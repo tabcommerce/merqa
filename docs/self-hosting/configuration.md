@@ -22,6 +22,7 @@ The installer writes these once. Keep them unchanged for the life of the store: 
 | `PAYMENTS_SEALING_KEY` | Encrypts payment provider credentials. Only the payment process receives it. |
 | `KEY_DERIVATION_ROOT` | The root the store derives its other internal keys from. |
 | `ADMIN_PAYMENTS_SIGNING_SEED`, `PAYMENTS_ADMIN_VERIFY_KEY` | Sign and verify the Admin's requests to the payment process, such as refunds. |
+| `JOBS_PAYMENTS_SIGNING_SEED`, `PAYMENTS_JOBS_VERIFY_KEY` | Sign renewal requests in Jobs and verify them in Payments. Use a separate key pair for the [replenishment sandbox](../../packages/contracts/replenishment.md). |
 | `STOREFRONT_PAYMENTS_SIGNING_SEED`, `PAYMENTS_STOREFRONT_VERIFY_KEY` | Sign and verify checkout's requests to the payment process. |
 | `CUSTOMER_CODE_MAIL_KEY` | Signs the customer sign-in codes the storefront hands to the Admin for delivery. |
 

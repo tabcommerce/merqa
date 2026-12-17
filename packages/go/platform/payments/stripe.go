@@ -37,7 +37,9 @@ func (s *Stripe) accepts(a Attempt) bool {
 
 type stripeIntent struct {
 	ID, Object, Status, Currency string
-	Live                         *bool `json:"livemode"`
+	Customer                     string `json:"customer"`
+	Future                       string `json:"setup_future_usage"`
+	Live                         *bool  `json:"livemode"`
 	Amount                       int64
 	Received                     *int64 `json:"amount_received"`
 	Metadata                     map[string]string
@@ -58,6 +60,10 @@ type stripeIntent struct {
 }
 
 func (s *Stripe) Create(ctx context.Context, a Attempt, command string) (string, error) {
+	return s.createIntent(ctx, a, command, "", false)
+}
+
+func (s *Stripe) createIntent(ctx context.Context, a Attempt, command, customer string, save bool) (string, error) {
 	if !s.accepts(a) || !token.MatchString(command) {
 		return "", ErrInvalid
 	}
@@ -69,12 +75,21 @@ func (s *Stripe) Create(ctx context.Context, a Attempt, command string) (string,
 		"allowed_payment_method_types[]": {"card"},
 		"metadata[merqa_attempt]":        {a.binding()},
 	}
+	if customer != "" {
+		form.Set("customer", customer)
+	}
+	if save {
+		form.Set("setup_future_usage", "off_session")
+	}
 	var intent stripeIntent
 	if err := s.post(ctx, intents, a.key("create", command), form, &intent); err != nil {
 		return "", err
 	}
 	if err := intent.validate(a); err != nil {
 		return "", err
+	}
+	if customer != "" && (intent.Customer != customer || intent.Future != form.Get("setup_future_usage")) {
+		return "", ErrMismatch
 	}
 	return intent.ID, nil
 }

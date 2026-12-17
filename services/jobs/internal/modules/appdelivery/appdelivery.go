@@ -7,13 +7,14 @@ package appdelivery
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tabcommerce.io/domain/platformevents"
@@ -77,21 +78,57 @@ func (s *Service) Consume(ctx context.Context, raw []byte) error {
 	if !platformevents.Apps.Wants(platformevents.Event{StoreID: e.StoreID, Type: e.Type, Origin: e.Origin, Kind: e.Resource.Kind, ResourceID: e.Resource.ID, Changes: e.Changes}) {
 		return nil // not this consumer's event
 	}
-	body, bodyErr := storeBody(e)
-	tx, err := s.DB.Begin(ctx)
-	if err != nil {
-		return err
+	if platformevents.PurchaseTopic(e.Type) {
+		return s.publishPurchases(ctx, sqlc.TakePurchaseEventsParams{
+			EventID: pgtype.UUID{Bytes: e.ID, Valid: true},
+			StoreID: pgtype.UUID{Bytes: e.StoreID, Valid: true},
+		})
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
-	q := sqlc.New(tx)
+	body, bodyErr := storeBody(e)
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		return s.queue(ctx, sqlc.New(tx), e, body, bodyErr)
+	})
+}
+
+// Sweep fans out a bounded batch of purchase events, using the same
+// subscriber receipts, signing and retry path as other application events.
+func (s *Service) Sweep(ctx context.Context) error {
+	return s.publishPurchases(ctx, sqlc.TakePurchaseEventsParams{})
+}
+
+func (s *Service) publishPurchases(ctx context.Context, filter sqlc.TakePurchaseEventsParams) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		rows, err := q.TakePurchaseEvents(ctx, filter)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			e := Event{ID: r.ID, StoreID: r.StoreID, Type: "purchase_contract." + r.Kind, Time: r.CreatedAt}
+			if !platformevents.PurchaseTopic(e.Type) {
+				continue
+			}
+			body, err := eventBody(e, purchaseResource{ID: r.ContractID, Version: r.Version, Cycle: r.Cycle, OrderID: r.OrderID})
+			if err != nil {
+				return err
+			}
+			if err := s.queue(ctx, q, e, body, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Service) queue(ctx context.Context, q *sqlc.Queries, e Event, body []byte, bodyErr error) error {
 	// A deleted store records nothing and must not block the consumer group.
 	if n, err := q.ConsumeAppEvent(ctx, sqlc.ConsumeAppEventParams{StoreID: e.StoreID, EventID: e.ID}); err != nil || n == 0 {
-		return errors.Join(err, tx.Commit(ctx))
+		return err
 	}
 	if bodyErr != nil {
 		// The store sent an event without the identities its topic needs: nobody could use it.
 		s.warn("event without the identities its topic needs", "event_id", e.ID, "type", e.Type)
-		return tx.Commit(ctx)
+		return nil
 	}
 	now := s.Now().UTC()
 	applications, err := q.AppEventApplications(ctx)
@@ -109,7 +146,7 @@ func (s *Service) Consume(ctx context.Context, raw []byte) error {
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	return nil
 }
 
 // Consumer is the consumer group (named "apps"). Its fan-out does not depend on order (a delivery tells

@@ -152,6 +152,15 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.checkout_commands` | `payments.json` | Historical command identity, operation, actor, expected version and holds, approval reason and outcome. Restore creates offline history only. Native dispatch permits, claim flags, pseudonymous shopper rate counters and challenge admission data are operational and excluded. | `instance-commerce-checkout_commands.json` |
 | `exit_payment_facts` | `payments.json` | Offline historical connections, captures and refunds, keyed by their exported identities. | `instance-public-exit_payment_facts.json` |
 | `commerce.payment_captures` | `payments.json` | Confirmed receipt identity, original source and attempt, merchant, currency, captured minor units and original Woo line allocations. No credential or command capability. | `instance-commerce-payment_captures.json` |
+| `commerce.purchase_settings` | operational/ephemeral | Target controls default off and remain quarantined after the store reopens. | operational/ephemeral |
+| `commerce.purchase_plans` | `native-commerce.json` | Product, variant, market, currency and enrollment controls. | `native-commerce.json` |
+| `commerce.purchase_plan_versions` | `native-commerce.json` | Immutable cadence, discount, delivery method and terms. | `native-commerce.json` |
+| `commerce.purchase_contracts` | `native-commerce.json` | Customer agreement, address and local schedule. Restore pauses all outstanding contracts. | `native-commerce.json` |
+| `commerce.recurring_authorizations` | `native-commerce.json` | Versioned consent evidence and price ceilings. | `native-commerce.json` |
+| `commerce.purchase_cycles` | `native-commerce.json` | Schedule, quotes, notice times and order links. Excludes executable intents, leases, retry times and provider notice references. | `native-commerce.json` |
+| `commerce.purchase_events` | `native-commerce.json` | Agreement history. Pending deliveries are suppressed on restore. | `native-commerce.json` |
+| `commerce.recurring_bindings` | secret or credential | Payment method references restricted to the payment service. A new identity removes all bindings. | `instance-commerce-recurring_bindings.json` |
+| `commerce.purchase_attempts` | secret or credential | Restricted processor references and admission history required for reconciliation. | `instance-commerce-purchase_attempts.json` |
 | `commerce.payment_grants` | secret or credential | Original merchant authorization (for Mollie including its refresh token), renewal lease and the tombstone saying whether the owner revoked it or the provider refused it; restoring a receipt must not restore the authority to act on it. | `instance-commerce-payment_grants.json` |
 | `commerce.payment_reconciliation_runs` | operational/ephemeral | Local scheduler execution and retry windows. | operational/ephemeral |
 | `commerce.payment_reconciliation_findings` | `payment-reconciliation-findings.json` | Account-scoped financial differences, acknowledgement and observation times. Restored findings retain their audit history without sending email again. | `payment-reconciliation-findings.json` |

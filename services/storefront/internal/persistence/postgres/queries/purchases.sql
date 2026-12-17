@@ -1,0 +1,138 @@
+-- name: AvailablePurchasePlans :many
+SELECT sqlc.embed(p), sqlc.embed(v)
+FROM commerce.purchase_plans p
+JOIN commerce.purchase_plan_versions v ON (v.plan_id,v.version)=(p.id,p.current_version)
+CROSS JOIN commerce.purchase_settings s
+WHERE p.market_id=$1 AND p.product_id=$2 AND p.enrolling AND NOT p.frozen AND s.enrolling AND NOT s.quarantined
+ORDER BY p.id;
+
+-- name: EnrollmentPlan :one
+SELECT sqlc.embed(p), sqlc.embed(v), now()::timestamptz AS db_now
+FROM commerce.purchase_plans p
+JOIN commerce.purchase_plan_versions v ON (v.plan_id,v.version)=(p.id,p.current_version)
+CROSS JOIN commerce.purchase_settings s
+WHERE p.id=$1 AND p.enrolling AND NOT p.frozen AND s.enrolling AND NOT s.quarantined FOR SHARE OF p,s;
+
+-- name: PurchaseContext :one
+SELECT sqlc.embed(c), sqlc.embed(p), sqlc.embed(v), sqlc.embed(a),
+       i.store_id, coalesce(k.email,'')::text AS email, now()::timestamptz AS db_now,
+       EXISTS(SELECT FROM commerce.purchase_cycles initial WHERE initial.contract_id=c.id AND initial.cycle=1 AND initial.status='paid') AS first_paid
+FROM commerce.purchase_contracts c
+JOIN commerce.purchase_plans p ON p.id=c.plan_id
+JOIN commerce.purchase_plan_versions v ON (v.plan_id,v.version)=(c.plan_id,c.plan_version)
+JOIN commerce.recurring_authorizations a ON (a.contract_id,a.version)=(c.id,c.authorization_version)
+LEFT JOIN commerce.customers k ON k.id=c.customer_id
+CROSS JOIN store_identity i
+WHERE c.id=$1;
+
+-- name: CustomerPurchaseContracts :many
+SELECT sqlc.embed(c), p.product_id, coalesce(p.variant_id,0)::bigint AS variant_id,
+       p.currency, a.unit_cap, a.shipping_cap, a.total_cap, a.terms, a.accepted_at,
+       EXISTS(SELECT FROM commerce.purchase_cycles z WHERE z.contract_id=c.id AND z.admitted_at IS NOT NULL AND z.status IN ('admitted','processing')) AS processing,
+       ARRAY(SELECT o.number FROM commerce.purchase_cycles y JOIN commerce.orders o ON o.id=y.order_id
+             WHERE y.contract_id=c.id AND o.customer_id=c.customer_id AND o.number IS NOT NULL ORDER BY y.cycle DESC)::text[] AS orders
+FROM commerce.purchase_contracts c
+JOIN commerce.purchase_plans p ON p.id=c.plan_id
+JOIN commerce.recurring_authorizations a ON (a.contract_id,a.version)=(c.id,c.authorization_version)
+WHERE c.customer_id=$1 ORDER BY c.created_at DESC,c.id;
+
+-- name: LockPurchaseEnrollment :exec
+SELECT pg_advisory_xact_lock(hashtextextended('purchase-enrollment:' || sqlc.arg(id)::uuid::text,0));
+
+-- name: ExistingPurchaseEnrollment :one
+SELECT x.checkout_id::text AS checkout, coalesce(x.quote->>'request_digest','')::text AS request_digest
+FROM commerce.purchase_contracts c JOIN commerce.purchase_cycles x ON x.contract_id=c.id AND x.cycle=1
+WHERE c.id=$1 AND c.customer_id=$2;
+
+-- name: EnrollPurchase :exec
+INSERT INTO commerce.purchase_contracts
+(id,customer_id,plan_id,plan_version,quantity,address,timezone,anchor_date,local_time,weeks,next_due_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'09:00',$9,$10);
+
+-- name: AuthorizePurchase :exec
+INSERT INTO commerce.recurring_authorizations
+(contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap)
+VALUES ($1,$2,$3,$4,$5,$6,$7);
+
+-- name: InitialPurchaseCycle :exec
+INSERT INTO commerce.purchase_cycles
+(contract_id,cycle,due_at,contract_version,authorization_version,status,quote,order_id,checkout_id)
+VALUES ($1,1,now(),1,1,'pending',$2,$3,$4);
+
+-- name: LockCustomerPurchase :one
+SELECT c.id FROM commerce.purchase_contracts c
+WHERE c.id=$1 AND c.customer_id=$2 AND c.version=$3 AND c.status<>'cancelled'
+FOR UPDATE;
+
+-- name: PurchaseInFlight :one
+SELECT EXISTS(SELECT FROM commerce.purchase_cycles
+WHERE contract_id=$1 AND status IN ('pending','admitted','processing')) AS in_flight;
+
+-- name: UpdateCustomerPurchase :exec
+UPDATE commerce.purchase_contracts
+SET status=$2,version=version+1,anchor_date=$3,weeks=$4,address=$5,next_due_at=$6,block_reason=$7,authorization_version=$8,updated_at=now()
+WHERE id=$1;
+
+-- name: RevokePurchase :exec
+UPDATE commerce.recurring_authorizations SET revoked_at=now()
+WHERE contract_id=$1 AND revoked_at IS NULL;
+
+-- name: InvalidatePurchaseCycles :exec
+UPDATE commerce.purchase_cycles SET status='skipped',block_reason=$2,updated_at=now()
+WHERE contract_id=$1 AND status IN ('scheduled','notified','blocked','pending') AND admitted_at IS NULL;
+
+-- name: CustomerPurchaseEvent :exec
+INSERT INTO commerce.purchase_events(contract_id,version,kind,actor)
+VALUES ($1,$2,$3,'customer');
+
+-- name: ReauthorizePurchase :one
+SELECT commerce.reauthorize_purchase(sqlc.arg(contract_id)::uuid,sqlc.arg(authorization_version)::bigint)::boolean;
+
+-- name: CustomerPurchasePayment :one
+SELECT x.checkout_id::uuid AS checkout FROM commerce.purchase_cycles x
+JOIN commerce.purchase_contracts c ON c.id=x.contract_id
+JOIN commerce.orders o ON o.id=x.order_id AND o.customer_id=c.customer_id AND o.checkout_id::text=x.checkout_id
+WHERE c.id=$1 AND c.customer_id=$2 AND o.number=sqlc.arg(order_number)::text
+AND NOT EXISTS (SELECT FROM commerce.orders other WHERE other.customer_id=c.customer_id AND other.number=o.number AND other.id<>o.id)
+AND x.checkout_id IS NOT NULL AND x.status IN ('pending','admitted','processing','paid')
+AND (x.admitted_at IS NOT NULL OR c.status<>'cancelled');
+
+
+-- name: IsPurchaseOrder :one
+SELECT EXISTS(SELECT FROM commerce.purchase_cycles WHERE order_id=sqlc.arg(order_id)::bigint);
+
+-- name: CanReplacePurchaseCard :one
+SELECT EXISTS (
+ SELECT FROM commerce.purchase_contracts c
+ JOIN commerce.recurring_authorizations a ON (a.contract_id,a.version)=(c.id,c.authorization_version)
+ WHERE c.id=$1 AND c.customer_id=$2 AND c.version=$3 AND c.status IN ('active','paused')
+ AND a.revoked_at IS NULL
+ AND EXISTS (SELECT FROM commerce.purchase_cycles first_cycle WHERE first_cycle.contract_id=c.id AND first_cycle.cycle=1 AND first_cycle.status='paid')
+ AND NOT EXISTS (SELECT FROM commerce.purchase_cycles x WHERE x.contract_id=c.id AND x.status IN ('pending','admitted','processing'))
+);
+
+-- name: LastPurchaseNotice :one
+-- Pausing invalidates a cycle but must not erase its price protection.
+SELECT coalesce(x.notice_quote,'{}'::jsonb)::jsonb AS notice_quote FROM commerce.purchase_cycles x
+WHERE x.contract_id=$1 AND x.authorization_version=$2 AND x.notice_at IS NOT NULL
+  AND x.cycle > COALESCE((SELECT max(p.cycle) FROM commerce.purchase_cycles p
+                          WHERE p.contract_id=x.contract_id AND p.status='paid'),0)
+ORDER BY x.cycle DESC LIMIT 1;
+
+-- name: DeclinedPurchaseOrder :one
+-- The customer must still own the latest cycle and its exact, unpaid order.
+-- Payments independently fences the second attempt and verifies termination.
+SELECT x.checkout_id::uuid AS checkout,x.cycle,x.quote
+FROM commerce.purchase_contracts c
+JOIN commerce.purchase_cycles x ON x.contract_id=c.id AND x.authorization_version=c.authorization_version
+JOIN commerce.orders o ON o.id=x.order_id AND o.checkout_id::text=x.checkout_id AND o.customer_id=c.customer_id
+CROSS JOIN commerce.purchase_settings settings
+WHERE c.id=$1 AND c.customer_id=$2 AND c.version=$3 AND o.number=sqlc.arg(order_number)::text
+ AND c.status='paused' AND c.block_reason='payment_declined'
+ AND x.status='failed' AND x.block_reason='payment_declined' AND x.admitted_at IS NOT NULL
+ AND o.order_state='failed' AND o.funds_state='unpaid' AND o.paid_at IS NULL
+ AND o.payment_method='merqa_stripe' AND o.shipping_address=c.address AND x.quote IS NOT NULL
+ AND NOT settings.quarantined AND ((x.cycle=1 AND settings.enrolling) OR (x.cycle>1 AND settings.charging))
+ AND NOT EXISTS (SELECT FROM commerce.purchase_cycles later WHERE later.contract_id=c.id AND later.cycle>x.cycle)
+ AND NOT EXISTS (SELECT FROM commerce.orders other WHERE other.customer_id=c.customer_id AND other.number=o.number AND other.id<>o.id)
+FOR UPDATE OF x;

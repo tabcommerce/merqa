@@ -111,3 +111,157 @@ reconciliation and ordinary order handling.
   excludes contact details, addresses, authorization text and payment data.
   Signed purchase_contract events carry a stable event ID, contract ID,
   version, cycle and any related order ID. Revenue belongs to order.paid.
+
+## Storefront example
+
+Use a signed-in customer session on the store origin. These endpoints use the
+same JSON, cookie and payment challenge protections as native checkout.
+[Storefront OpenAPI](openapi/storefront-api.openapi.yaml) specifies the complete
+request and response shapes. A regular cart stays separate throughout.
+
+```js
+async function request(path, body) {
+  const response = await fetch('/api/storefront/v1/' + path + '?market=us&locale=en_US', {
+    credentials: 'same-origin',
+    method: body ? 'POST' : 'GET',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body && JSON.stringify(body),
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error.code)
+  return result.data
+}
+
+const account = 'account/purchase-contracts'
+const selection = {
+  plan_id: selectedPlan.id,
+  timezone: 'America/New_York',
+  quantity: 2,
+  address: {
+    first_name: 'Ada', last_name: 'Lovelace', address_1: '1 Main St',
+    city: 'Austin', state: 'TX', postcode: '73301', country: 'US',
+  },
+}
+const quote = await request(account + '/quote', selection)
+const key = crypto.randomUUID()
+
+// Call on explicit confirmation of the displayed recurring terms and caps.
+function confirmPurchase(paymentMethod, accepted) {
+  if (accepted !== true) throw new Error('Recurring consent required')
+  return request(account + '/checkout', {
+    ...selection, quote_digest: quote.quote_digest, idempotency_key: key,
+    payment_method: paymentMethod.id, accept_recurring: accepted,
+  })
+}
+```
+
+Obtain `selectedPlan` from `GET /api/storefront/v1/purchase-plans?market=us&product_id=42`
+using the customer's chosen product and variant. Display the quantity, terms,
+frequency, item unit price, shipping, tax, total and next charge date before
+requesting confirmation. Prices use the market currency's minor units.
+Obtain the PaymentMethod from Stripe's test card component. Reuse the same
+key and request only when checking an uncertain submission. A changed quote
+requires another review and a fresh key.
+
+Read `(await request(account)).contracts` for current versions and order numbers.
+When the issuer requests authentication, present the returned payment action.
+Continue that order through `POST /account/purchase-contracts/{contract}/payment`
+under the same API prefix with `{"order_number":"1001"}`. Check the resulting
+contract status separately. A paid order alone does not establish permission
+to renew.
+
+After a confirmed decline, offer the customer one replacement attempt within
+the original payment window. Show the existing order and amount. Collect a
+new test PaymentMethod and separate confirmations for immediate payment and
+recurring use. Send `POST /account/purchase-contracts/{contract}/retry` with
+the current contract version and the same order number.
+
+```json
+{
+  "order_number": "1001",
+  "version": 3,
+  "payment_method": "pm_new_test_method",
+  "expected_total": 2300,
+  "currency": "USD",
+  "confirm_payment": true,
+  "accept_recurring": true
+}
+```
+
+Only offer the action after the original attempt has ended and its stock has
+been released. A changed quote, unavailable stock, expired payment window,
+unknown result, cancelled order or prior payment prevents a replacement.
+Check the order again after a lost response. Never resend automatically.
+
+Send a customer-confirmed action to `POST /account/purchase-contracts/{contract}/actions`.
+For example, `{"action":"skip","version":3}` invalidates the unadmitted cycle.
+A resume or frequency change needs a future local `date` with more than 72 hours
+for a new notice. To review changed prices, post the current version and date
+to `/{contract}/quote` under the account path. After renewed consent, send
+`action: "authorize"`, the same version and date, the returned `quote_digest`
+and `accept_recurring: true` to the actions endpoint. Include any new `address`
+or `weeks` in both requests. A price increase over the last notice also
+requires fresh consent when still within the original caps. Cancellation works even
+when new enrollment has stopped.
+
+## Operators
+
+`GET /api/v1/purchases/readiness` returns missing capabilities to an owner.
+The payment process authenticates the request with the Admin public key and
+checks reads on the selected Stripe test account. A write-capable restricted
+key still needs the explicit sandbox exercise above. The notice provider must
+have a verified configuration that returns a receipt ID (Resend). SMTP
+acceptance without an ID cannot establish the notice window. Disabling
+automatic charging does not require a working Stripe connection.
+
+Jobs uses [a separate signing key](../../services/server/README.md#renewal-signatures)
+and the same pricing and order transaction as checkout. At 96 hours before
+the local due date, Jobs schedules an itemized notice. Acceptance must be at
+least 72 elapsed hours before the due instant. A missing receipt, suppression,
+changed recipient, expired notice or higher price prevents an automatic order.
+A day-one or day-three stock check never authorizes a late payment. Late work
+over six hours old needs a new date. Payments independently checks the signed
+due instant, order, version, consent and ceilings under the admission lock.
+A provider timeout permits reconciliation of the original attempt only.
+
+For emergency stops, retain the payment service for in-flight work. Disable
+`charging` and preserve the other three current switches unless they too
+must be stopped. Disable `enrolling` to prevent new agreements. Freeze an
+individual plan to stop that plan's renewals. A restored database remains
+quarantined for automatic purchases even after ordinary operations reopen.
+Do not roll back the schema with unresolved purchases.
+
+The workspace's first and second renewal cohorts use the original dates
+saved at checkout, per product and variant. Each observation matures seven
+days after the scheduled instant. Cancellation, deferral, failure and skips
+stay in the denominator. An order counts only after completion in its window
+and a full refund removes its contribution. These quantities measure
+fulfillment. They do not estimate profit or incremental sales.
+
+## Integration example
+
+After verifying the [webhook signature](application-events.md), deduplicate
+on the event UUID. Fetch the contract from the store's Admin origin with a
+server-side credential scoped to `purchase_contracts.read`. Keep one current
+row per store and contract. Refresh on each event and periodically reread
+known IDs in case an event was lost. For a four-week stock estimate, project
+only the next delivery of each active contract. This example assumes a
+single store and a map refreshed with the latest API answers.
+
+```js
+function unitsDue(contracts, now = Date.now()) {
+  const end = now + 28 * 24 * 60 * 60 * 1000
+  const units = new Map()
+  for (const contract of contracts.values()) {
+    const due = Date.parse(contract.next_due_at)
+    if (contract.status !== 'active' || !(now <= due && due < end)) continue
+    const key = contract.product_id + '/' + contract.variant_id
+    units.set(key, (units.get(key) ?? 0) + contract.quantity)
+  }
+  return units
+}
+```
+
+The estimate has no stock reservation or revenue effect. Use the merchant
+workspace for availability and shortages. A renewal and an order payment
+linked to the same order ID represent one sale.

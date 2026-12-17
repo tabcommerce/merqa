@@ -20,6 +20,7 @@ import (
 	"tabcommerce.io/api/internal/modules/integrations"
 	"tabcommerce.io/api/internal/modules/orders"
 	"tabcommerce.io/api/internal/modules/products"
+	"tabcommerce.io/api/internal/modules/purchases"
 	"tabcommerce.io/api/internal/modules/stores"
 	"tabcommerce.io/api/internal/modules/subscriptions"
 	"tabcommerce.io/platform/pgtest"
@@ -45,7 +46,7 @@ func restrictedHarness(t *testing.T) *publicHarness {
 	h.router = chi.NewRouter()
 	publicapi.NewHandler(h.tokens, products.New(products.Deps{DB: db, Audit: log}), nil, discounts.New(discounts.Deps{Audit: log}), shop).
 		WithOrders(orders.New(orders.Deps{DB: db, Audit: log})).
-		WithSubscriptions(subscriptions.New(db)).
+		WithSubscriptions(subscriptions.New(db)).WithPurchases(purchases.New(db)).
 		WithCustomers(customers.New(customers.Deps{DB: db, Audit: log, IDs: testCustomerIDs})).
 		Register(openapi.NewPublicAPI(h.router, "development", logger))
 	return h
@@ -107,5 +108,15 @@ func TestPublicSubscriptionNeedsItsRestrictedScope(t *testing.T) {
 	}
 	if w := h.call("GET", "/subscriptions/0", "", tok); w.Code != 422 && w.Code != 400 {
 		t.Fatalf("invalid subscription ID: %d", w.Code)
+	}
+}
+
+func TestPurchaseContractsAreNotNewsletterConsent(t *testing.T) {
+	h := restrictedHarness(t)
+	path := "/purchase-contracts/" + uuid.NewString()
+	for scope, want := range map[string]int{"subscriptions.read": 403, "orders.read": 403, "purchase_contracts.read": 404} {
+		if w := h.call("GET", path, "", h.token(scope)); w.Code != want {
+			t.Errorf("%s: %d %s", scope, w.Code, w.Body.String())
+		}
 	}
 }

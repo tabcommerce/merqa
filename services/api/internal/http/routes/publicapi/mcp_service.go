@@ -3,6 +3,8 @@ package publicapi
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"tabcommerce.io/api/internal/modules/customers"
 	"tabcommerce.io/api/internal/modules/recovery"
 	platformhttp "tabcommerce.io/platform/http"
@@ -49,6 +51,19 @@ func (h *Handler) mcpService(tools map[string]mcpTool) {
 			return platformhttp.List(items, platformhttp.PageInfo{TotalCount: &total, HasNextPage: in.page()*pageSize(in.PerPage) < total, HasPreviousPage: in.page() > 1}), nil
 		})
 	}
+	bindTool(tools, "get_purchase_contract", "integrationGetPurchaseContract", "Read a physical purchase contract by UUID.", queryTool, func(ctx context.Context, in struct {
+		ID string `json:"id" format:"uuid"`
+	}) (any, error) {
+		id, err := uuid.Parse(in.ID)
+		if err != nil {
+			return nil, err
+		}
+		out, err := h.getPurchaseContract(ctx, &purchasePath{ID: id})
+		if err != nil {
+			return nil, err
+		}
+		return out.Body, nil
+	})
 	bindTool(tools, "get_subscription", "integrationGetSubscription", "Read a newsletter subscription and consent history by numeric subscription ID.", queryTool, func(ctx context.Context, in struct {
 		ID int64 `json:"subscription_id" minimum:"1"`
 	}) (any, error) {

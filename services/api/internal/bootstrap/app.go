@@ -31,6 +31,7 @@ import (
 	"tabcommerce.io/api/internal/modules/feeds"
 	forms "tabcommerce.io/api/internal/modules/forms"
 	notificationsmodule "tabcommerce.io/api/internal/modules/notifications"
+	"tabcommerce.io/api/internal/modules/purchases"
 	woomodule "tabcommerce.io/api/internal/modules/woocompat"
 	"tabcommerce.io/api/internal/svc"
 	"tabcommerce.io/domain/notifications"
@@ -141,7 +142,7 @@ func buildRouter(serviceContext *svc.ServiceContext) chi.Router {
 	// path and records the actual route pattern. Feeds and CSRF stay outermost.
 	public := lazyHandler(serviceContext.Logger, func() http.Handler {
 		publicRouter := chi.NewRouter()
-		pub := publicapi.NewHandler(services.Integrations, services.Products, services.Content, services.Discounts, services.Stores.PublicShop).WithAppFields(services.CustomData).WithMarkets(publicMarkets(serviceContext, services)).WithOrders(services.Orders).WithAnalytics(services.Analytics).WithRecoveries(services.Recovery).WithSubscriptions(services.Subscriptions).WithCustomers(services.Customers).WithReviews(services.Reviews).WithFeatureCheck(services.FeatureCheck)
+		pub := publicapi.NewHandler(services.Integrations, services.Products, services.Content, services.Discounts, services.Stores.PublicShop).WithAppFields(services.CustomData).WithMarkets(publicMarkets(serviceContext, services)).WithOrders(services.Orders).WithAnalytics(services.Analytics).WithRecoveries(services.Recovery).WithPurchases(purchases.New(serviceContext.DB)).WithSubscriptions(services.Subscriptions).WithCustomers(services.Customers).WithReviews(services.Reviews).WithFeatureCheck(services.FeatureCheck)
 		publicRoutes := openapi.NewPublicAPI(publicRouter, config.Environment, serviceContext.Logger)
 		pub.Register(publicRoutes)
 		pub.RegisterForms(publicRoutes, forms.New(serviceContext.DB))

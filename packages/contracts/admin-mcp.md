@@ -31,6 +31,7 @@ The named tools expose JSON Schema inputs via tools/list. Fields and paginated d
 | shipments.write | create_shipment, undo_shipment |
 | forms.read | list_forms, list_form_submissions |
 | subscriptions.read | get_subscription |
+| purchase_contracts.read | get_purchase_contract |
 | recoveries.read | list_recoveries, get_recovery |
 | recoveries.write | issue_recovery_link, manage_recovery |
 | reviews.read | list_reviews, get_review_media |

@@ -38,5 +38,6 @@
   "37": {"down": true, "down_loses": ["The local signed app directory sequence floor."]},
   "38": {"down": true, "down_loses": []},
   "39": {"down":true,"down_loses":["The sample import receipt and test payment availability. Imported content remains."]},
-  "40": {"down": false, "note": "The previous schema requires a stored ZIP for every release. Restore the backup if a database-only release exists."}
+  "40": {"down": false, "note": "The previous schema requires a stored ZIP for every release. Restore the backup if a database-only release exists."},
+  "41": {"down": true, "down_loses": ["Unreferenced purchase plans, versions and store controls. Downgrade refuses existing contracts, scopes and deliveries."]}
 }

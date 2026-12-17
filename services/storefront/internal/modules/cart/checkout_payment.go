@@ -147,9 +147,12 @@ func waiting(o sqlc.CheckoutPayableRow) bool {
 }
 
 func (s *Service) payment(ctx context.Context, store, checkout uuid.UUID, provider string) (payable, error) {
+	return readPayment(ctx, sqlc.New(s.deps.DB), checkout, provider)
+}
+
+func readPayment(ctx context.Context, q *sqlc.Queries, checkout uuid.UUID, provider string) (payable, error) {
 	var p payable
 	var err error
-	q := sqlc.New(s.deps.DB)
 	if p.order, err = q.CheckoutPayable(ctx, checkout); err != nil {
 		return p, err
 	}

@@ -69,6 +69,28 @@ func TestTeamAuthorization(t *testing.T) {
 		r.ServeHTTP(w, req)
 		return w
 	}
+	t.Run("purchase permissions", func(t *testing.T) {
+		const path = "/api/v1/purchases"
+		const enable = `{"enrolling":true,"charging":true,"notices":true,"extensions":false}`
+		const stop = `{"enrolling":false,"charging":false,"notices":false,"extensions":false}`
+		for _, tc := range []struct {
+			method, route, session, body string
+			code                         int
+		}{
+			{"GET", path, "", "", 401},
+			{"GET", path, staffSession.Token, "", 200},
+			{"GET", path + "/readiness", staffSession.Token, "", 403},
+			{"GET", path + "/readiness", ownerSession.Token, "", 200},
+			{"PUT", path + "/settings", staffSession.Token, enable, 403},
+			{"PUT", path + "/settings", ownerSession.Token, enable, 409},
+			{"PUT", path + "/settings", ownerSession.Token, stop, 200},
+		} {
+			w := request(tc.method, tc.route, tc.session, tc.body)
+			if w.Code != tc.code {
+				t.Errorf("%s %s: got %d, expected %d: %.180s", tc.method, tc.route, w.Code, tc.code, w.Body.String())
+			}
+		}
+	})
 	if w := request("GET", "/api/v1/team", "", ""); w.Code != 401 {
 		t.Fatalf("team authentication: %d %s", w.Code, w.Body.String())
 	}

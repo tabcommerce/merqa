@@ -2,6 +2,7 @@ package paymentledger
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -30,6 +31,9 @@ type CheckoutKey struct {
 }
 type FrozenCheckout = ledger.FrozenCheckout
 type CheckoutDispatch struct {
+	jobsVerifyKey     ed25519.PublicKey
+	retry             *ledger.PurchaseRetry
+	renewal           *ledgerdb.PurchaseDispatchesRow
 	CaptureNotSent    bool
 	Buyer             bool
 	RememberReference func(context.Context, string) error
@@ -70,6 +74,9 @@ type CheckoutObservation struct {
 type CheckoutAuthority func(context.Context, CheckoutDispatch) (CheckoutObservation, error)
 
 type CheckoutDriver struct {
+	JobsVerifyKey    ed25519.PublicKey
+	Retry            *ledger.PurchaseRetry
+	renewal          *ledgerdb.PurchaseDispatchesRow
 	Admission        ledger.CheckoutAdmission
 	AdmissionExpires time.Time
 	servicing        bool
@@ -191,7 +198,10 @@ func (d CheckoutDriver) claim(ctx context.Context, key CheckoutKey) (out Checkou
 					return err
 				}
 				axes = l.Axes()
-				return saveCheckout(ctx, q, r, l, "", 0, 0)
+				if err := saveCheckout(ctx, q, r, l, "", 0, 0); err != nil {
+					return err
+				}
+				return syncPurchase(ctx, q, key, f, axes, false)
 			}
 		}
 		if stalePolicy {
@@ -259,7 +269,7 @@ func (d CheckoutDriver) claim(ctx context.Context, key CheckoutKey) (out Checkou
 				return err
 			}
 		}
-		out = CheckoutDispatch{Buyer: d.buyerAction != nil, CommandCreated: created.Time, CheckoutKey: key, Lease: lease, Work: work, Frozen: f, Inventory: r.InventoryIdentity, Generation: r.Generation, NativeOrder: r.WooOrderID.Int64, NativeVersion: r.OrderVersion.Int64, Reference: reference,
+		out = CheckoutDispatch{jobsVerifyKey: d.JobsVerifyKey, retry: d.Retry, renewal: d.renewal, Buyer: d.buyerAction != nil, CommandCreated: created.Time, CheckoutKey: key, Lease: lease, Work: work, Frozen: f, Inventory: r.InventoryIdentity, Generation: r.Generation, NativeOrder: r.WooOrderID.Int64, NativeVersion: r.OrderVersion.Int64, Reference: reference,
 			Payment: provider.Attempt{Merchant: provider.Merchant{Store: r.Identity.String(), Source: r.Source, Provider: r.Provider, Mode: r.Mode, Account: r.Merchant, Generation: r.ConnectionGeneration}, Checkout: key.Checkout, Revision: key.Revision, Number: key.Attempt, Amount: provider.Money{Minor: f.Minor, Currency: f.Quote.Currency}}}
 		return nil
 	})
@@ -319,7 +329,7 @@ func (d CheckoutDriver) Step(ctx context.Context, key CheckoutKey) (ledger.Axes,
 	cancel()
 	err = pgx.BeginFunc(ctx, d.DB, func(tx pgx.Tx) error {
 		q := ledgerdb.New(tx)
-		r, l, _, err := key.lock(ctx, q)
+		r, l, f, err := key.lock(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -390,7 +400,10 @@ func (d CheckoutDriver) Step(ctx context.Context, key CheckoutKey) (ledger.Axes,
 				return err
 			}
 		}
-		return saveCheckout(ctx, q, r, l, ref, order, version)
+		if err := saveCheckout(ctx, q, r, l, ref, order, version); err != nil {
+			return err
+		}
+		return syncPurchase(ctx, q, key, f, axes, ioErr != nil && isProvider)
 	})
 	if err == nil {
 		err = ioErr
@@ -411,6 +424,8 @@ func providerMatches(state provider.State, funds ledger.ProviderOutcome) bool {
 		return funds == ledger.Declined
 	case provider.Processing:
 		return funds == ledger.PaymentProcessing || funds == ledger.TransferAccepted
+	case provider.AuthenticationRefused:
+		return funds == ledger.CardConfirmation || funds == ledger.CardChallenge
 	case provider.AwaitingConfirmation:
 		return funds == ledger.CardConfirmation || funds == ledger.ActionRequired
 	case provider.RequiresAction:
@@ -482,6 +497,9 @@ func (d CheckoutDriver) AdmitCheckout(ctx context.Context, a CheckoutIntent) err
 	var f FrozenCheckout
 	if !payableProvider(a.Provider) || json.Unmarshal(a.Quote, &f) != nil || !validFrozen(f, a.Provider) || a.Source == "" || a.Generation < 1 || a.Provider == "" || a.Consent != nil && a.Consent.Purpose != "checkout_marketing" && a.Consent.Purpose != "order_marketing" {
 		return ErrCheckoutConflict
+	}
+	if err := d.checkPurchase(ctx, a, f); err != nil {
+		return err
 	}
 	// BeginCheckout also handles an identical signed retry after a lost reply.
 	// Step checks the original quote's PG deadline before any provider charge.

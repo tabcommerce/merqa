@@ -37,3 +37,21 @@ GRANT UPDATE(expected,actual,ledger_ref,occurred_at,status,last_seen_at) ON comm
 GRANT SELECT(recorded_at) ON commerce.payment_captures TO :"role";
 GRANT SELECT(created_at) ON commerce.payment_refunds TO :"role";
 GRANT SELECT(quarantined) ON :"schema".store_restore_state TO :"role";
+
+GRANT SELECT(singleton,enrolling,notices,charging,extensions,quarantined,updated_at),
+      UPDATE(updated_at) ON commerce.purchase_settings TO :"role";
+GRANT SELECT(id,product_id,variant_id,market_id,currency,current_version,enrolling,frozen,created_at,updated_at),
+      UPDATE(updated_at) ON commerce.purchase_plans TO :"role";
+GRANT SELECT(plan_id,version,weeks,discount_bps,shipping_method,terms,created_at) ON commerce.purchase_plan_versions TO :"role";
+GRANT SELECT(id,customer_id,plan_id,plan_version,quantity,timezone,anchor_date,local_time,weeks,next_due_at,status,version,block_reason,authorization_version,created_at,updated_at),
+      UPDATE(status,version,block_reason,next_due_at,authorization_version,updated_at) ON commerce.purchase_contracts TO :"role";
+GRANT SELECT(contract_id,cycle,due_at,contract_version,authorization_version,status,notice_quote,notice_at,notice_receipt,notice_deadline,quote,intent,order_id,checkout_id,block_reason,lease_id,lease_until,admitted_at,next_check_at,created_at,updated_at),
+      UPDATE(status,block_reason,admitted_at,next_check_at,updated_at) ON commerce.purchase_cycles TO :"role";
+GRANT SELECT(contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap,accepted_at,revoked_at) ON commerce.recurring_authorizations TO :"role";
+GRANT INSERT(id,contract_id,version,cycle,kind,actor,reason) ON commerce.purchase_events TO :"role";
+GRANT SELECT(contract_id,authorization_version,source,merchant,mode,connection_generation,customer_ref,method_ref,setup_ref,updated_at),
+      INSERT(contract_id,authorization_version,source,merchant,mode,connection_generation,customer_ref,method_ref,setup_ref,updated_at),
+      UPDATE(method_ref,setup_ref,updated_at) ON commerce.recurring_bindings TO :"role";
+GRANT SELECT(contract_id,cycle,attempt,provider_ref,status,admitted_at,updated_at),
+      INSERT(contract_id,cycle,attempt,provider_ref,status,admitted_at,updated_at),
+      UPDATE(status,provider_ref,admitted_at,updated_at) ON commerce.purchase_attempts TO :"role";

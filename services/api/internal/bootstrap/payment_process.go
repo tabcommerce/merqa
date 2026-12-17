@@ -68,6 +68,17 @@ func RunPayments(ctx context.Context, logger *slog.Logger) (result error) {
 		}
 		adminKey = key
 	}
+	if os.Getenv("JOBS_PAYMENTS_SIGNING_SEED") != "" {
+		return errors.New("Jobs signing seed must not be present in payments")
+	}
+	var jobsKey ed25519.PublicKey
+	if spec := os.Getenv("PAYMENTS_JOBS_VERIFY_KEY"); spec != "" {
+		key, err := base64.StdEncoding.Strict().DecodeString(spec)
+		if err != nil || len(key) != ed25519.PublicKeySize || ed25519.PublicKey(key).Equal(storefrontKey) || ed25519.PublicKey(key).Equal(adminKey) {
+			return errors.New("invalid or reused PAYMENTS_JOBS_VERIFY_KEY")
+		}
+		jobsKey = key
+	}
 	key := strings.TrimSpace(os.Getenv("PAYMENTS_SEALING_KEY"))
 	if key == "" {
 		return errors.New("PAYMENTS_SEALING_KEY is required")
@@ -261,22 +272,32 @@ func RunPayments(ctx context.Context, logger *slog.Logger) (result error) {
 		}
 	}
 	// Bind the dedicated Storefront verification key after the live P3/P4 gate.
-	providerForMethod := func(method string) paymentledger.CheckoutAuthority {
-		return paymentledger.CheckoutProviderAuthority(func(ctx context.Context, m payments.Merchant) (paymentledger.CheckoutProvider, error) {
-			p, err := resolve(ctx, m)
-			if err != nil {
-				return nil, err
-			}
-			gateway, ok := p.(paymentledger.CheckoutProvider)
-			if !ok {
-				return nil, payments.ErrInvalid
-			}
-			return gateway, nil
-		}, method)
+	resolveCheckout := func(ctx context.Context, m payments.Merchant) (paymentledger.CheckoutProvider, error) {
+		p, err := resolve(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		gateway, ok := p.(paymentledger.CheckoutProvider)
+		if !ok {
+			return nil, payments.ErrInvalid
+		}
+		return gateway, nil
 	}
-	driver := paymentledger.CheckoutDriver{DB: db, Native: native, Provider: providerForMethod("")}
+	providerForMethod := func(method string) paymentledger.CheckoutAuthority {
+		return paymentledger.PurchaseProviderAuthority(db, resolveCheckout, method)
+	}
+	mux.Handle("GET "+paymentledger.PurchaseCapabilityPath, paymentledger.PurchaseCapabilityHandler(db, store, adminKey, jobsKey != nil, resolveCheckout))
+	mux.Handle("POST "+domain.ReplaceCardPath, ledgerhttp.ReplaceCardHandler{Storefront: storefrontKey, Replace: func(ctx context.Context, in domain.ReplaceCardRequest) error {
+		return paymentledger.ReplaceCard(ctx, db, store, in, resolveCheckout)
+	}})
+	driver := paymentledger.CheckoutDriver{DB: db, JobsVerifyKey: jobsKey, Native: native, Provider: providerForMethod("")}
 	if err := driver.RegisterServicing(scheduler); err != nil {
 		return err
+	}
+	if jobsKey != nil && testAdapter != "true" {
+		if err := driver.RegisterRenewals(scheduler, jobsKey); err != nil {
+			return err
+		}
 	}
 	run, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})

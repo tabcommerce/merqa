@@ -775,6 +775,11 @@
     "service": "api"
   },
   {
+    "code": "invalid_purchase",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
     "code": "invalid_rate",
     "status": 422,
     "service": "api"
@@ -1423,6 +1428,16 @@
     "code": "provider_required",
     "status": 409,
     "service": "api"
+  },
+  {
+    "code": "purchase_changed",
+    "status": 409,
+    "service": "storefront"
+  },
+  {
+    "code": "purchase_unavailable",
+    "status": 409,
+    "service": "storefront"
   },
   {
     "code": "rate_expired",

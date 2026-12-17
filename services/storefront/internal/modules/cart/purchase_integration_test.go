@@ -1,0 +1,166 @@
+package cart
+
+import (
+	"errors"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"tabcommerce.io/platform/pgtest/roletest"
+	"tabcommerce.io/storefront/internal/storeapi"
+)
+
+func TestPurchaseContractLifecycle(t *testing.T) {
+	ctx := t.Context()
+	s, svc, product, _, selectGrant := cardShop(t, &shopperProvider{})
+	selectGrant()
+	another := s.Product("Ordinary", "ordinary", "8")
+	_, token := s.add(t, "", another, 1)
+	v := s.visit(token)
+	v.Customer = "ada"
+	v.Shopper = storeapi.Shopper{IP: "198.51.100.20"}
+	plan := uuid.New()
+	s.Exec("UPDATE commerce.purchase_settings SET enrolling=true")
+	s.Exec("INSERT INTO commerce.purchase_plans(id,product_id,market_id,currency,enrolling) VALUES($1,$2,'us','USD',true)", plan, product)
+	method := shippingMethod + strconv.FormatInt(s.ID64("SELECT id FROM shipping_options LIMIT 1"), 10)
+	s.Exec("INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms) VALUES($1,1,4,1000,$2,'Reorder every four weeks')", plan, method)
+	in := PurchaseInput{PlanID: plan, Quantity: 2, Timezone: "America/New_York", Address: map[string]string{"first_name": "Ada", "last_name": "Lovelace", "address_1": "1 Main St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}}
+	plans, err := svc.PurchasePlans(ctx, v, product)
+	if err != nil || len(plans.Plans) != 1 {
+		t.Fatalf("plans: %+v %v", plans, err)
+	}
+	tooMany := in
+	tooMany.Quantity = 6
+	if _, err := svc.QuotePurchase(ctx, v, tooMany); !errors.Is(err, errOutOfStock) {
+		t.Fatal("clamped stock", err)
+	}
+	quote, err := svc.QuotePurchase(ctx, v, in)
+	if err != nil || quote.Total != 2300 || quote.Unit != 900 || quote.Shipping != 500 {
+		t.Fatalf("quote: %+v %v", quote, err)
+	}
+	pay := PurchaseCheckout{PurchaseInput: in, PaymentMethod: "pm_test", QuoteDigest: quote.QuoteDigest, IdempotencyKey: uuid.New()}
+	if _, err = svc.CheckoutPurchase(ctx, v, pay); !errors.Is(err, errPurchaseInvalid) {
+		t.Fatalf("no consent: %v", err)
+	}
+	pay.AcceptRecurring = true
+	pay.Quantity = 1
+	if _, err = svc.CheckoutPurchase(ctx, v, pay); !errors.Is(err, errPurchaseChanged) {
+		t.Fatalf("changed: %v", err)
+	}
+	pay.Quantity = 2
+	// The native test provider has no reusable card API. The pending order
+	// and consent evidence must still be durable before it is contacted.
+	_, err = svc.CheckoutPurchase(ctx, v, pay)
+	list, e := svc.Purchases(ctx, v)
+	if e != nil || len(list.Contracts) != 1 || len(list.Contracts[0].Orders) != 1 {
+		t.Fatalf("enrollment: %+v %v %v", list, e, err)
+	}
+	if list.Contracts[0].Terms != quote.Terms || list.Contracts[0].AcceptedAt.IsZero() {
+		t.Fatal("missing consent details")
+	}
+	id := list.Contracts[0].ID
+	if _, err = svc.CheckoutPurchase(ctx, v, pay); err != nil && !errors.Is(err, errPaymentFailed) {
+		t.Fatalf("replay: %v", err)
+	}
+	if n := s.Count("SELECT count(*) FROM commerce.orders"); n != 1 {
+		t.Fatalf("duplicate orders: %d", n)
+	}
+	regular, _, err := svc.Cart(ctx, v, Change{})
+	if err != nil || len(regular.Items) != 1 || regular.Items[0].ID != another || regular.Items[0].Quantity != 1 {
+		t.Fatal("ordinary cart changed", err)
+	}
+	var key string
+	if err := s.DB.QueryRow(ctx, "SELECT order_key FROM commerce.orders WHERE number=$1", list.Contracts[0].Orders[0]).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.PayOrder(ctx, v, 0, key, "", "cod", nil); !errors.Is(err, errNotPayable) {
+		t.Fatal("accepted offline pay on purchase", err)
+	}
+	if n := s.Count("SELECT count(*) FROM commerce.customers WHERE accepts_marketing"); n != 0 {
+		t.Fatal("purchase consent enabled marketing")
+	}
+	s.Exec("UPDATE commerce.purchase_cycles SET status='paid'")
+	s.Exec("UPDATE commerce.purchase_contracts SET status='active',version=2,block_reason=''")
+	s.Exec("UPDATE commerce.purchase_plans SET enrolling=false")
+	jobs := roletest.Committed(t, s.DB, "../../../../../db/roles/jobs.sql", "purchasejobs_")
+	tx, err := jobs.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	result, err := Renewal(ctx, tx, id, 2, true)
+	if err != nil || result.Quote != quote.Quote || result.Order <= 0 || result.Intent.Mode != "test" {
+		t.Fatalf("renewal: %+v %v", result.Quote, err)
+	}
+	if err = tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+		t.Fatal(err)
+	}
+	s.Exec("INSERT INTO commerce.purchase_cycles(contract_id,cycle,due_at,contract_version,authorization_version,status) SELECT id,2,next_due_at,2,1,'notified' FROM commerce.purchase_contracts")
+	other := service(svc.deps.DB, s.ID, s.customer+1)
+	other.deps.Payments = svc.deps.Payments
+	if contracts, err := other.Purchases(ctx, v); err != nil || len(contracts.Contracts) != 0 {
+		t.Fatal("foreign contract in account", err)
+	}
+	if _, err := other.ContinuePurchase(ctx, v, id, list.Contracts[0].Orders[0]); !errors.Is(err, errNoPayment) {
+		t.Fatal("foreign order challenge", err)
+	}
+	if _, err := other.ReplacePurchaseCard(ctx, v, id, PurchaseCard{PaymentMethod: "pm_test", AcceptRecurring: true, Version: 2}); !errors.Is(err, errPurchaseChanged) {
+		t.Fatal("foreign customer changed card", err)
+	}
+	if _, err = other.ChangePurchase(ctx, v, id, PurchaseAction{Action: "cancel", Version: 2}); !errors.Is(err, errPurchaseChanged) {
+		t.Fatal("other customer changed contract", err)
+	}
+	list, err = svc.ChangePurchase(ctx, v, id, PurchaseAction{Action: "skip", Version: 2})
+	if err != nil || !list.Contracts[0].NextDueAt.After(quote.NextDueAt) {
+		t.Fatalf("skip: %v", err)
+	}
+	if n := s.Count("SELECT count(*) FROM commerce.purchase_cycles WHERE status='skipped'"); n != 1 {
+		t.Fatal("stale notice")
+	}
+	if _, err = svc.ChangePurchase(ctx, v, id, PurchaseAction{Action: "pause", Version: 2}); !errors.Is(err, errPurchaseChanged) {
+		t.Fatal("stale revision", err)
+	}
+	s.Exec("INSERT INTO commerce.purchase_cycles(contract_id,cycle,due_at,contract_version,authorization_version,status) SELECT id,3,next_due_at,3,1,'pending' FROM commerce.purchase_contracts")
+	if _, err = svc.ChangePurchase(ctx, v, id, PurchaseAction{Action: "pause", Version: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.Count("SELECT count(*) FROM commerce.purchase_cycles WHERE cycle=3 AND status='skipped'"); n != 1 {
+		t.Fatal("pending cycle survived pause")
+	}
+	date := time.Now().AddDate(0, 0, 12).Format(time.DateOnly)
+	if _, err = svc.ChangePurchase(ctx, v, id, PurchaseAction{Action: "resume", Date: date, Version: 4}); err != nil {
+		t.Fatal(err)
+	}
+	s.Exec("INSERT INTO commerce.recurring_bindings(contract_id,authorization_version,source,merchant,mode,connection_generation,customer_ref,method_ref) VALUES ($1,1,'native','merchant','test',2,'cus_fixture','pm_fixture') ON CONFLICT DO NOTHING", id)
+	fresh, err := svc.QuotePurchaseChange(ctx, v, id, PurchaseDate{Version: 5, Date: date})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := PurchaseAction{Action: "authorize", Date: date, Version: 5, QuoteDigest: fresh.QuoteDigest}
+	if _, err = svc.ChangePurchase(ctx, v, id, change); !errors.Is(err, errPurchaseInvalid) {
+		t.Fatal("consent missing", err)
+	}
+	change.AcceptRecurring = true
+	if _, err = svc.ChangePurchase(ctx, v, id, change); err != nil {
+		t.Fatal("reauthorize", err)
+	}
+	s.Exec("INSERT INTO commerce.purchase_cycles(contract_id,cycle,due_at,contract_version,authorization_version,status,admitted_at) SELECT id,4,next_due_at,6,2,'admitted',now() FROM commerce.purchase_contracts")
+	if list, err = svc.ChangePurchase(ctx, v, id, PurchaseAction{Action: "cancel", Version: 6}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.ChangePurchase(ctx, v, id, PurchaseAction{Action: "resume", Date: date, Version: 7}); !errors.Is(err, errPurchaseChanged) {
+		t.Fatal("resumed cancelled contract", err)
+	}
+	if !list.Contracts[0].Processing || list.Contracts[0].Status != "cancelled" {
+		t.Fatal("cancellation hid an admitted payment")
+	}
+	if n := s.Count("SELECT count(*) FROM commerce.purchase_cycles WHERE cycle=4 AND status='admitted'"); n != 1 {
+		t.Fatal("cancellation rewound an admitted payment")
+	}
+	if n := s.Count("SELECT count(*) FROM commerce.recurring_authorizations WHERE revoked_at IS NULL"); n != 0 {
+		t.Fatal("authorization not revoked")
+	}
+}

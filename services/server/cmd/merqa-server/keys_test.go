@@ -25,10 +25,16 @@ func TestStoreKeys(t *testing.T) {
 		}
 		return v
 	}
-	if len(env) != 14 || len(env["ADMIN_SETUP_TOKEN"]) != 64 || len(decode("SEALING_KEY")) != 64 || !bytes.Equal(decode("SEALING_KEY")[32:], decode("STOREFRONT_SEALING_PUBLIC_KEY")) {
+	if len(env) != 16 || len(env["ADMIN_SETUP_TOKEN"]) != 64 || len(decode("SEALING_KEY")) != 64 || !bytes.Equal(decode("SEALING_KEY")[32:], decode("STOREFRONT_SEALING_PUBLIC_KEY")) {
 		t.Fatal("incomplete credentials")
 	}
-	for _, p := range []string{"ADMIN", "STOREFRONT"} {
+	seen := map[string]bool{}
+	for _, p := range []string{"ADMIN", "STOREFRONT", "JOBS"} {
+		pub := env["PAYMENTS_"+p+"_VERIFY_KEY"]
+		if seen[pub] {
+			t.Fatal("shared signing pair")
+		}
+		seen[pub] = true
 		if !bytes.Equal(ed25519.NewKeyFromSeed(decode(p + "_PAYMENTS_SIGNING_SEED"))[32:], decode("PAYMENTS_"+p+"_VERIFY_KEY")) {
 			t.Fatal(p)
 		}

@@ -96,6 +96,17 @@ func DirectoryInput(field string) bool {
 	return field == "woocommerce_currency" || field == "woocommerce_default_country" || field == "WPLANG"
 }
 
+// PurchaseTopic recognizes only merchant-facing purchase events. Changes
+// to addresses, payment methods and consent are private audit entries.
+func PurchaseTopic(topic string) bool {
+	switch topic {
+	case "purchase_contract.activated", "purchase_contract.renewed", "purchase_contract.attention",
+		"purchase_contract.skipped", "purchase_contract.paused", "purchase_contract.cancelled":
+		return true
+	}
+	return false
+}
+
 // Apps fans store topics out to custom applications and installed apps
 // (application-events.md "Which events are delivered"): topics started on the platform, or the platform's
 // own. Every edition registers it; intake adds its store check (With) for an entitled subscriber.
@@ -105,6 +116,9 @@ var Apps = Consumer{Name: "apps", Wants: func(e Event) bool {
 	}
 	if e.Origin != OriginPlatform {
 		return false
+	}
+	if PurchaseTopic(e.Type) {
+		return e.Kind == "purchase_contract"
 	}
 	switch e.Type {
 	case "form.submitted", "product.changed", "product.deleted", "inventory.changed", "collection.changed", "collection.deleted", "discount.changed", "discount.deleted", "withdrawal.received", "checkout.abandoned", "order.created", "order.paid", "order.fulfilled", "order.cancelled", "order.refunded", "product.viewed", "cart.added", "subscription.changed":

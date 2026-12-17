@@ -293,6 +293,48 @@ insert_order_return_lines AS (
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_return_lines, r.fact) v
     WHERE r.section = 'order_return_lines'
     RETURNING 1
+),
+insert_purchase_plans AS (
+    INSERT INTO commerce.purchase_plans(id, product_id, variant_id, market_id, currency, current_version, enrolling, frozen, created_at, updated_at)
+    SELECT v.id, v.product_id, v.variant_id, v.market_id, v.currency, v.current_version, v.enrolling, v.frozen, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.purchase_plans, r.fact) v
+    WHERE r.section = 'purchase_plans'
+    RETURNING 1
+),
+insert_purchase_plan_versions AS (
+    INSERT INTO commerce.purchase_plan_versions(plan_id, version, weeks, discount_bps, shipping_method, terms, created_at)
+    SELECT v.plan_id, v.version, v.weeks, v.discount_bps, v.shipping_method, v.terms, v.created_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.purchase_plan_versions, r.fact) v
+    WHERE r.section = 'purchase_plan_versions'
+    RETURNING 1
+),
+insert_purchase_contracts AS (
+    INSERT INTO commerce.purchase_contracts(id, customer_id, plan_id, plan_version, quantity, address, timezone, anchor_date, local_time, weeks, next_due_at, status, version, block_reason, authorization_version, created_at, updated_at)
+    SELECT v.id, v.customer_id, v.plan_id, v.plan_version, v.quantity, v.address, v.timezone, v.anchor_date, v.local_time, v.weeks, v.next_due_at, v.status, v.version, v.block_reason, v.authorization_version, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.purchase_contracts, r.fact) v
+    WHERE r.section = 'purchase_contracts'
+    RETURNING 1
+),
+insert_recurring_authorizations AS (
+    INSERT INTO commerce.recurring_authorizations(contract_id, version, terms, locale, unit_cap, shipping_cap, total_cap, accepted_at, revoked_at)
+    SELECT v.contract_id, v.version, v.terms, v.locale, v.unit_cap, v.shipping_cap, v.total_cap, v.accepted_at, v.revoked_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.recurring_authorizations, r.fact) v
+    WHERE r.section = 'recurring_authorizations'
+    RETURNING 1
+),
+insert_purchase_cycles AS (
+    INSERT INTO commerce.purchase_cycles(contract_id, cycle, due_at, contract_version, authorization_version, status, notice_quote, notice_at, notice_deadline, quote, order_id, checkout_id, block_reason, admitted_at, created_at, updated_at)
+    SELECT v.contract_id, v.cycle, v.due_at, v.contract_version, v.authorization_version, v.status, v.notice_quote, v.notice_at, v.notice_deadline, v.quote, v.order_id, v.checkout_id, v.block_reason, v.admitted_at, v.created_at, v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.purchase_cycles, r.fact) v
+    WHERE r.section = 'purchase_cycles'
+    RETURNING 1
+),
+insert_purchase_events AS (
+    INSERT INTO commerce.purchase_events(id, contract_id, version, cycle, kind, actor, reason, created_at, published_at)
+    SELECT v.id, v.contract_id, v.version, v.cycle, v.kind, v.actor, v.reason, v.created_at, v.published_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.purchase_events, r.fact) v
+    WHERE r.section = 'purchase_events'
+    RETURNING 1
 )
 SELECT (
     (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.store_settings_id_seq'::regclass), 1) THEN setval('commerce.store_settings_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_store_settings)
@@ -326,4 +368,10 @@ SELECT (
     + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.order_notes_id_seq'::regclass), 1) THEN setval('commerce.order_notes_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_order_notes)
     + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.withdrawal_receipts_id_seq'::regclass), 1) THEN setval('commerce.withdrawal_receipts_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_withdrawals)
     + (SELECT count(*) FROM insert_order_return_lines)
+    + (SELECT count(*) FROM insert_purchase_plans)
+    + (SELECT count(*) FROM insert_purchase_plan_versions)
+    + (SELECT count(*) FROM insert_purchase_contracts)
+    + (SELECT count(*) FROM insert_recurring_authorizations)
+    + (SELECT count(*) FROM insert_purchase_cycles)
+    + (SELECT count(*) FROM insert_purchase_events)
 )::bigint;

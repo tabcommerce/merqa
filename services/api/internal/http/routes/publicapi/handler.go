@@ -23,6 +23,7 @@ import (
 	"tabcommerce.io/api/internal/modules/integrations"
 	"tabcommerce.io/api/internal/modules/orders"
 	"tabcommerce.io/api/internal/modules/products"
+	"tabcommerce.io/api/internal/modules/purchases"
 	"tabcommerce.io/api/internal/modules/recovery"
 	"tabcommerce.io/api/internal/modules/reviews"
 	"tabcommerce.io/api/internal/modules/stores"
@@ -51,7 +52,8 @@ type Handler struct {
 	orders     *orders.Service
 	recoveries *recovery.Service
 	reviews    *reviews.Service
-	// subscriptions backs the subscriptions.read scope (newsletter consent).
+	// Physical purchases and newsletter consent have independent scopes.
+	purchases     *purchases.Service
 	subscriptions *subscriptions.Service
 	// customers backs the customers.read scope (a customer's summary).
 	customers *customers.Service

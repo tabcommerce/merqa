@@ -298,4 +298,52 @@ UNION ALL
       AND (@after_key::jsonb IS NULL OR (t.return_id, t.line_id) > ((@after_key::jsonb->>0)::uuid, (@after_key::jsonb->>1)::bigint))
     ORDER BY t.return_id, t.line_id LIMIT 256
 )
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.purchase_plans t
+    WHERE @section::text = 'purchase_plans'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::uuid))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.plan_id, t.version) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.purchase_plan_versions t
+    WHERE @section::text = 'purchase_plan_versions'
+      AND (@after_key::jsonb IS NULL OR (t.plan_id, t.version) > ((@after_key::jsonb->>0)::uuid, (@after_key::jsonb->>1)::bigint))
+    ORDER BY t.plan_id, t.version LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.purchase_contracts t
+    WHERE @section::text = 'purchase_contracts'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::uuid))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.contract_id, t.version) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.recurring_authorizations t
+    WHERE @section::text = 'recurring_authorizations'
+      AND (@after_key::jsonb IS NULL OR (t.contract_id, t.version) > ((@after_key::jsonb->>0)::uuid, (@after_key::jsonb->>1)::bigint))
+    ORDER BY t.contract_id, t.version LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.contract_id, t.cycle) AS row_key, to_jsonb(t) - ARRAY['intent','lease_id','lease_until','next_check_at','notice_receipt']::text[] AS fact
+    FROM commerce.purchase_cycles t
+    WHERE @section::text = 'purchase_cycles'
+      AND (@after_key::jsonb IS NULL OR (t.contract_id, t.cycle) > ((@after_key::jsonb->>0)::uuid, (@after_key::jsonb->>1)::integer))
+    ORDER BY t.contract_id, t.cycle LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) - ARRAY['mail_done_at','mail_lease_until']::text[] AS fact
+    FROM commerce.purchase_events t
+    WHERE @section::text = 'purchase_events'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::uuid))
+    ORDER BY t.id LIMIT 256
+)
 ) page ORDER BY page.row_key;

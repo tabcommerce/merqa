@@ -245,6 +245,7 @@ func (q *Queries) DiscardPendingFormMail(ctx context.Context) error {
 }
 
 const dropActivePaymentGrants = `-- name: DropActivePaymentGrants :exec
+WITH bindings AS (DELETE FROM commerce.recurring_bindings)
 DELETE FROM commerce.payment_grants WHERE ended IS NULL
 `
 
@@ -268,6 +269,28 @@ SELECT pg_notify('merqa_cdn_purge','')
 
 func (q *Queries) NotifyRestorePurge(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, notifyRestorePurge)
+	return err
+}
+
+const quarantinePurchases = `-- name: QuarantinePurchases :exec
+WITH suspended AS (
+ UPDATE commerce.purchase_contracts SET status='paused',block_reason='restore',version=version+1,updated_at=now()
+ WHERE status<>'cancelled'
+), stopped AS (
+ UPDATE commerce.purchase_cycles SET status='blocked',block_reason='restore',updated_at=now()
+ WHERE status IN ('pending','blocked','scheduled','notified') AND admitted_at IS NULL
+), suppressed AS (
+ UPDATE commerce.purchase_events SET published_at=coalesce(published_at,now()),mail_done_at=now(),mail_lease_until=NULL
+)
+INSERT INTO commerce.purchase_settings(singleton,quarantined)
+VALUES (true,true)
+ON CONFLICT(singleton) DO UPDATE SET quarantined=true,charging=false,notices=false,enrolling=false,extensions=false,updated_at=now()
+`
+
+// Restored schedules are historical. Opening the shop never re-enables
+// renewals. Keep admitted work intact for reconciliation only.
+func (q *Queries) QuarantinePurchases(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, quarantinePurchases)
 	return err
 }
 

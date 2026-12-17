@@ -51,6 +51,21 @@ See the [combined budget](../../ARCHITECTURE.md#connection-budget) for role `all
 A split worker with only Jobs grants needs `WOO_IMPORT_POSTGRES_DSN` for the
 same database with API privileges. It releases the connection after each import page.
 
+## Renewal signatures
+
+New installations generate an independent Ed25519 pair for Stripe test
+renewals. In split deployments, give only the worker
+`JOBS_PAYMENTS_SIGNING_SEED` and only the web host that launches Payments
+`PAYMENTS_JOBS_VERIFY_KEY`. Each value is the standard Base64 encoding of 32
+bytes. Use separate environment files. Keep the payment DSN, payment sealing
+key and Admin and Storefront signing seeds out of the worker environment.
+
+In role `all`, Admin, Storefront and Jobs share a host process. The payment
+child inherits the verification keys and its own database and provider
+configuration. It rejects any signing seed. Upgrading an existing store can
+leave the renewal pair unset until the sandbox is configured. Ordinary
+checkout remains available.
+
 ## Origins
 
 Preserve the original `Host` through the reverse proxy. The server ignores

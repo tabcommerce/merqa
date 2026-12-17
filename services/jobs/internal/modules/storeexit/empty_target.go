@@ -11,8 +11,8 @@ import (
 	"tabcommerce.io/jobs/internal/persistence/postgres/exitrestore"
 )
 
-// A migrated target has migration journals and the engine's theme storage
-// control row. Every other table, including a table without an identity FK,
+// A migrated target has migration journals and the engine's default
+// settings rows. Every other table, including a table without an identity FK,
 // must be empty. Lock before checking so a concurrent insert cannot slip in.
 func targetTables(ctx context.Context, db *pgxpool.Pool) ([]string, error) {
 	rows, err := exitrestore.New(db).ArchiveTargetTables(ctx)
@@ -36,6 +36,9 @@ func lockEmptyTarget(ctx context.Context, tx pgx.Tx, names []string, expected uu
 		clause := name
 		if name == pgx.Identifier([]string{"public", "store_identity"}).Sanitize() {
 			clause += " WHERE store_id<>$1 OR rekey_from IS NOT NULL"
+		}
+		if name == pgx.Identifier([]string{"commerce", "purchase_settings"}).Sanitize() {
+			clause += " WHERE enrolling OR notices OR charging OR extensions OR quarantined"
 		}
 		clauses[i] = "EXISTS (SELECT FROM " + clause + ")"
 	}

@@ -1244,6 +1244,107 @@ type CommercePublicMetaobjectType struct {
 	CursorRevision uuid.UUID
 }
 
+type CommercePurchaseAttempt struct {
+	ContractID  uuid.UUID
+	Cycle       int32
+	Attempt     int64
+	ProviderRef pgtype.Text
+	Status      string
+	AdmittedAt  pgtype.Timestamptz
+	UpdatedAt   time.Time
+}
+
+type CommercePurchaseContract struct {
+	ID                   uuid.UUID
+	CustomerID           int64
+	PlanID               uuid.UUID
+	PlanVersion          int64
+	Quantity             int64
+	Address              []byte
+	Timezone             string
+	AnchorDate           pgtype.Date
+	LocalTime            pgtype.Time
+	Weeks                int32
+	NextDueAt            pgtype.Timestamptz
+	Status               string
+	Version              int64
+	BlockReason          string
+	AuthorizationVersion int64
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+type CommercePurchaseCycle struct {
+	ContractID           uuid.UUID
+	Cycle                int32
+	DueAt                time.Time
+	ContractVersion      int64
+	AuthorizationVersion int64
+	Status               string
+	NoticeQuote          []byte
+	NoticeAt             pgtype.Timestamptz
+	NoticeReceipt        pgtype.Text
+	NoticeDeadline       pgtype.Timestamptz
+	Quote                []byte
+	Intent               []byte
+	OrderID              pgtype.Int8
+	CheckoutID           pgtype.Text
+	BlockReason          string
+	LeaseID              pgtype.UUID
+	LeaseUntil           pgtype.Timestamptz
+	AdmittedAt           pgtype.Timestamptz
+	NextCheckAt          pgtype.Timestamptz
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+type CommercePurchaseEvent struct {
+	ID             uuid.UUID
+	ContractID     uuid.UUID
+	Version        int64
+	Cycle          pgtype.Int4
+	Kind           string
+	Actor          string
+	Reason         string
+	CreatedAt      time.Time
+	PublishedAt    pgtype.Timestamptz
+	MailDoneAt     pgtype.Timestamptz
+	MailLeaseUntil pgtype.Timestamptz
+}
+
+type CommercePurchasePlan struct {
+	ID             uuid.UUID
+	ProductID      int64
+	VariantID      pgtype.Int8
+	MarketID       string
+	Currency       string
+	CurrentVersion int64
+	Enrolling      bool
+	Frozen         bool
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type CommercePurchasePlanVersion struct {
+	PlanID         uuid.UUID
+	Version        int64
+	Weeks          int32
+	DiscountBps    int32
+	ShippingMethod string
+	Terms          string
+	CreatedAt      time.Time
+}
+
+type CommercePurchaseSetting struct {
+	Singleton   bool
+	Enrolling   bool
+	Notices     bool
+	Charging    bool
+	Extensions  bool
+	Quarantined bool
+	UpdatedAt   time.Time
+}
+
 type CommerceRecoveryGeneration struct {
 	SourceID    uuid.UUID
 	ID          uuid.UUID
@@ -1266,6 +1367,31 @@ type CommerceRecoverySession struct {
 	SessionHash []byte
 	Revision    int64
 	MutatedAt   time.Time
+}
+
+type CommerceRecurringAuthorization struct {
+	ContractID  uuid.UUID
+	Version     int64
+	Terms       string
+	Locale      string
+	UnitCap     int64
+	ShippingCap int64
+	TotalCap    int64
+	AcceptedAt  time.Time
+	RevokedAt   pgtype.Timestamptz
+}
+
+type CommerceRecurringBinding struct {
+	ContractID           uuid.UUID
+	AuthorizationVersion int64
+	Source               string
+	Merchant             string
+	Mode                 string
+	ConnectionGeneration int64
+	CustomerRef          string
+	MethodRef            pgtype.Text
+	SetupRef             pgtype.Text
+	UpdatedAt            time.Time
 }
 
 type CommerceReviewMediaUpload struct {

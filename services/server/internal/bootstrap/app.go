@@ -306,7 +306,7 @@ func serve(signalCtx context.Context, role string, drain time.Duration, logger *
 	if role != "web" {
 		ready := make(chan struct{})
 		group.Go(func() error {
-			err := jobs.Run(ctx, func(func(context.Context) error) { close(ready) }, importsRunner)
+			err := jobs.RunWithRenewal(ctx, storefront.Renewal, func(func(context.Context) error) { close(ready) }, importsRunner)
 			if err == nil && ctx.Err() == nil {
 				return errors.New("jobs exited unexpectedly")
 			}

@@ -651,6 +651,9 @@ func RestoreBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, b Bun
 		if err != nil {
 			return err
 		}
+		if err := q.QuarantinePurchases(ctx); err != nil {
+			return err
+		}
 		if err := q.RecordStoreRestore(ctx, exitrestore.RecordStoreRestoreParams{Job: m.Job, ManifestSha256: b.ManifestSHA256, IdentityMode: mode, Report: receipt}); err != nil {
 			return err
 		}

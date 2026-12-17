@@ -332,7 +332,7 @@ func TestRestoreOpenWithSealedConnectionsAndReceipts(t *testing.T) {
 		guard, cancel := context.WithTimeout(ctx, 5*time.Second)
 		proc := exec.CommandContext(guard, os.Args[0], command...)
 		if command[0] == "payments" {
-			proc.Env = append(os.Environ(), "SEALING_KEY=", "SEALING_KEY_PREVIOUS=", "ADMIN_PAYMENTS_SIGNING_SEED=", "STOREFRONT_PAYMENTS_SIGNING_SEED=")
+			proc.Env = append(os.Environ(), "SEALING_KEY=", "SEALING_KEY_PREVIOUS=", "ADMIN_PAYMENTS_SIGNING_SEED=", "STOREFRONT_PAYMENTS_SIGNING_SEED=", "JOBS_PAYMENTS_SIGNING_SEED=")
 		}
 		output, err := proc.CombinedOutput()
 		cancel()

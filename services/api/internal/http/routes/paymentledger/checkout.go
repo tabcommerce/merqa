@@ -60,7 +60,7 @@ func (h CheckoutHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	var in domain.CheckoutSubmission
-	if d.Decode(&in) != nil || d.Decode(&struct{}{}) != io.EOF || in.Audience != domain.CheckoutAudience || len(in.PaymentMethod) > 255 {
+	if d.Decode(&in) != nil || d.Decode(&struct{}{}) != io.EOF || !in.ValidAudience() || len(in.PaymentMethod) > 255 {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -79,6 +79,7 @@ func (h CheckoutHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	driver := h.Driver
+	driver.Retry = in.Retry
 	driver.Admission = in.Admission
 	driver.AdmissionExpires = time.Unix(in.Issued+60, 0)
 	driver.Provider = h.ProviderWithMethod(in.PaymentMethod)

@@ -28,6 +28,7 @@ type CheckoutSubmission struct {
 	PaymentMethod string
 	Continue      bool
 	Admission     CheckoutAdmission
+	Retry         *PurchaseRetry `json:",omitempty"`
 }
 type CheckoutResult struct {
 	Axes   Axes
@@ -63,19 +64,26 @@ func (c *CheckoutClient) WithShopper(ctx context.Context, store uuid.UUID, addre
 }
 
 func (c *CheckoutClient) Submit(ctx context.Context, a CheckoutIntent, method string) (CheckoutResult, error) {
-	return c.send(ctx, a, method, false)
+	return c.send(ctx, a, method, false, nil)
 }
 func (c *CheckoutClient) Continue(ctx context.Context, a CheckoutIntent) (CheckoutResult, error) {
-	return c.send(ctx, a, "", true)
+	return c.send(ctx, a, "", true, nil)
 }
-func (c *CheckoutClient) send(ctx context.Context, a CheckoutIntent, method string, resume bool) (CheckoutResult, error) {
+func (c *CheckoutClient) send(ctx context.Context, a CheckoutIntent, method string, resume bool, retry *PurchaseRetry) (CheckoutResult, error) {
 	var result CheckoutResult
 	admission, ok := ctx.Value(checkoutAdmissionKey{}).(CheckoutAdmission)
 	if !ok {
 		return result, ErrConflict
 	}
 	admission.Request = uuid.New()
-	body, err := json.Marshal(CheckoutSubmission{CheckoutAudience, time.Now().Unix(), a, method, resume, admission})
+	in := CheckoutSubmission{CheckoutAudience, time.Now().Unix(), a, method, resume, admission, retry}
+	if retry != nil {
+		in.Audience = PurchaseRetryAudience
+	}
+	if !in.ValidAudience() {
+		return result, ErrConflict
+	}
+	body, err := json.Marshal(in)
 	if err != nil {
 		return result, err
 	}

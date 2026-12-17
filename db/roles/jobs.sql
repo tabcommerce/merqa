@@ -313,3 +313,11 @@ GRANT SELECT(id,state,token_id,client_id,metadata,purge_at,metafield_namespace) 
 GRANT EXECUTE ON FUNCTION commerce.purge_app_fields() TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.erase_customer_order_fields(uuid,bigint) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.erase_guest_order_fields(uuid,uuid) TO :"role";
+
+GRANT SELECT, UPDATE(updated_at) ON commerce.purchase_settings, commerce.purchase_plans TO :"role";
+GRANT SELECT ON commerce.purchase_plan_versions, commerce.recurring_authorizations TO :"role";
+GRANT SELECT, UPDATE(status,version,block_reason,next_due_at,updated_at) ON commerce.purchase_contracts TO :"role";
+GRANT SELECT, INSERT(contract_id,cycle,due_at,contract_version,authorization_version,status,notice_quote,notice_at,notice_receipt,notice_deadline,quote,intent,order_id,checkout_id,block_reason,lease_id,lease_until,next_check_at),
+ UPDATE(status,notice_quote,notice_at,notice_receipt,notice_deadline,quote,intent,order_id,checkout_id,block_reason,lease_id,lease_until,next_check_at,updated_at) ON commerce.purchase_cycles TO :"role";
+GRANT SELECT, INSERT(id,contract_id,version,cycle,kind,actor,reason), UPDATE(published_at,mail_done_at,mail_lease_until) ON commerce.purchase_events TO :"role";
+GRANT EXECUTE ON FUNCTION commerce.checkout_session_payment(uuid,text),commerce.publish_native_order(text,bigint,uuid,timestamptz,text) TO :"role";

@@ -16,6 +16,18 @@ import (
 // Reads, cancellation, native renewal and recovery of a possibly sent command
 // remain available when a shopper is cooling down.
 func (d CheckoutDriver) admitFinancial(ctx context.Context, q *ledgerdb.Queries, key CheckoutKey, command uuid.UUID, mode string, now time.Time, preparing bool) error {
+	if r := d.renewal; r != nil {
+		if key.Checkout != r.CheckoutID.String || key.Attempt != 1 || key.Revision != 1 || mode != "test" {
+			return ErrCheckoutConflict
+		}
+		if preparing {
+			if err := currentCheckoutPolicy(ctx, q, key); err != nil {
+				return err
+			}
+		}
+		_, err := q.LockCheckoutSelectedGrant(ctx, ledgerdb.LockCheckoutSelectedGrantParams{CheckoutID: key.Checkout, QuoteRevision: key.Revision, AttemptID: key.Attempt})
+		return err
+	}
 	a := d.Admission
 	if a.Source == ([32]byte{}) || a.Request == uuid.Nil || !d.AdmissionExpires.After(now) || (a.Verdict != "" && a.Verdict != "verified" && a.Verdict != "none") {
 		return ErrCheckoutConflict

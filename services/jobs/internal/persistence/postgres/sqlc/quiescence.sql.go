@@ -13,6 +13,17 @@ import (
 
 const runtimeDeadlines = `-- name: RuntimeDeadlines :many
 SELECT name::text AS name,due::timestamptz AS due_at FROM (VALUES
+ ('purchase_renewal',least(
+   (SELECT min(y.next_check_at) FROM commerce.purchase_cycles y,commerce.purchase_settings s WHERE NOT s.quarantined
+     AND y.status IN ('scheduled','notified','paid','blocked','pending') AND y.next_check_at IS NOT NULL),
+   (SELECT min(c.next_due_at)-interval '96 hours' FROM commerce.purchase_contracts c
+    JOIN commerce.purchase_plans p ON p.id=c.plan_id CROSS JOIN commerce.purchase_settings s
+    WHERE c.status='active' AND c.block_reason='' AND s.notices AND NOT s.quarantined AND NOT p.frozen
+     AND NOT EXISTS(SELECT FROM commerce.purchase_cycles y WHERE y.contract_id=c.id AND y.status IN ('scheduled','notified','blocked','pending','admitted','processing'))))),
+ ('purchase_mail',(SELECT min(coalesce(e.mail_lease_until,e.created_at)) FROM commerce.purchase_events e,commerce.purchase_settings s
+    WHERE s.notices AND NOT s.quarantined AND e.mail_done_at IS NULL)),
+ ('purchase_events',(SELECT min(e.created_at) FROM commerce.purchase_events e,commerce.purchase_settings s
+    WHERE s.extensions AND NOT s.quarantined AND e.published_at IS NULL)),
  ('theme_publication',(SELECT min(run_at) FROM theme_schedules WHERE state='pending')),
  ('theme_snapshots',(SELECT min(next_attempt_at) FROM theme_snapshots WHERE state='pending')),
  ('merchant_media_publish',(SELECT min(validation_due_at) FROM merchant_media_uploads WHERE state IN ('queued','publishing'))),

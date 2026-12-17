@@ -110,3 +110,28 @@ func TestOnlyPaymentsCanAdmitCheckoutCharges(t *testing.T) {
 		})
 	}
 }
+
+func TestRecurringAuthorityIsNotAShopSetting(t *testing.T) {
+	for _, role := range []string{"api", "jobs", "storefront", "payments"} {
+		t.Run(role, func(t *testing.T) {
+			p := Begin(t, pgtest.Pool(t), "../../../../../db/roles/"+role+".sql", "recur_"+role+"_")
+			if err := p.Run("SELECT charging FROM commerce.purchase_settings"); err != nil {
+				t.Fatal(err)
+			}
+			p.Refuses("UPDATE commerce.purchase_settings SET quarantined=false", "UPDATE commerce.recurring_authorizations SET total_cap=99999", "UPDATE commerce.purchase_plan_versions SET discount_bps=0")
+			if role != "storefront" {
+				p.Refuses("SELECT commerce.reauthorize_purchase(gen_random_uuid(),2)")
+			} else if err := p.Run("SELECT commerce.reauthorize_purchase(gen_random_uuid(),2)"); err != nil {
+				t.Fatal(err)
+			}
+			if role == "payments" {
+				p.Refuses("SELECT email FROM commerce.customers", "SELECT address FROM public.email_suppressions")
+				if err := p.Run("SELECT customer_ref,method_ref FROM commerce.recurring_bindings"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				p.Refuses("SELECT method_ref FROM commerce.recurring_bindings", "EXPLAIN INSERT INTO commerce.purchase_attempts(attempt) VALUES(1)", "UPDATE commerce.purchase_cycles SET admitted_at=now()")
+			}
+		})
+	}
+}

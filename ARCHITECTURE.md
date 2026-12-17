@@ -94,6 +94,8 @@ For export membership and exclusions see the [migration bundle contract](package
 | Catalog prices | `commerce.catalog_settings`, `commerce.catalog_prices`, `commerce.price_intervals` |
 | Collection publication | `commerce.collection_publications` |
 | Checkout | `commerce.checkout_attempts`, `commerce.checkout_commands`, `commerce.checkout_cart_commits`, `commerce.recovery_sessions`, `commerce.recovery_generations` |
+| Physical replenishment | `commerce.purchase_settings`, `commerce.purchase_plans`, `commerce.purchase_plan_versions`, `commerce.purchase_contracts`, `commerce.recurring_authorizations`, `commerce.purchase_cycles`, `commerce.purchase_events` |
+| Replenishment payment boundary | `commerce.recurring_bindings`, `commerce.purchase_attempts` |
 | Payment authorization | `commerce.payment_grants`, `store_payment_connections`, `exit_payment_facts` |
 | Customer accounts | `customer_account_bindings`, `customer_account_sessions`, `customer_signin_codes`, `customer_signin_events` |
 | Portability and erasure | `commerce.exit_archives`, `commerce.exit_archive_objects`, `commerce.privacy_erasures`, `store_exit` |

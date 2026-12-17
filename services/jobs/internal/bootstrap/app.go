@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	checkoutwire "tabcommerce.io/domain/commerce/pricing/checkout"
+	domain "tabcommerce.io/domain/commerce/replenishment"
 	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/jobs/internal/modules/cdnpurge"
 	"tabcommerce.io/jobs/internal/modules/discountcodes"
@@ -75,7 +76,10 @@ func Run(ctx context.Context) error {
 
 // RunWorker publishes its database probe after River starts. A standalone Jobs process also serves its private relay.
 func RunWorker(ctx context.Context, ready func(func(context.Context) error), importsRunner ...riverqueue.WooImportRunner) error {
+	return RunWithRenewal(ctx, nil, ready, importsRunner...)
+}
 
+func RunWithRenewal(ctx context.Context, renewal domain.Renewal, ready func(func(context.Context) error), importsRunner ...riverqueue.WooImportRunner) error {
 	timer := wake.FromContext(ctx)
 	if timer == nil {
 		timer = wake.New(0)
@@ -127,10 +131,18 @@ func RunWorker(ctx context.Context, ready func(func(context.Context) error), imp
 	delivery := appDelivery(serviceContext)
 	if delivery != nil {
 		consumers = append(consumers, delivery.Consumer())
+		jobs = append(jobs, purchaseJob(serviceContext, "purchase_events", delivery.Sweep))
 	}
 	recheck, err := paymentoutbox.RecheckClient(os.Getenv("JOBS_PAYMENTS_ADDRESS"), serviceContext.DB)
 	if err != nil {
 		return err
+	}
+	if renewal != nil {
+		purchasing, err := purchaseWorker(serviceContext, storeID, renewal)
+		if err != nil {
+			return err
+		}
+		jobs = append(jobs, purchaseJob(serviceContext, "purchase_renewal", purchasing.Sweep), purchaseJob(serviceContext, "purchase_mail", purchasing.Updates))
 	}
 	facts := &paymentoutbox.Service{DB: serviceContext.DB, Logger: serviceContext.Logger, Recheck: recheck}
 	jobs = append(jobs, schedule.Job{Name: "payment_outbox", Every: 5 * time.Second, Timeout: 20 * time.Second, Run: facts.Sweep})

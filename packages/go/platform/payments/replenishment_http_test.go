@@ -19,6 +19,8 @@ func TestReplenishmentProbe(t *testing.T) {
 		{"customer permission", "customers", ErrUnauthorized},
 		{"setup permission", "setup_intents", ErrUnauthorized},
 		{"other customer", "foreign", ErrMismatch},
+		{"intent customer changed", "intent_customer", ErrMismatch},
+		{"intent setup removed", "intent_setup", ErrMismatch},
 		{"live binding", "live", ErrMismatch},
 		{"wrong amount", "amount", ErrMismatch},
 		{"wrong saved method", "method", ErrMismatch},
@@ -106,6 +108,12 @@ func TestReplenishmentProbe(t *testing.T) {
 					}
 				case path == fmt.Sprintf("payment_intents/pi_%d", created) && !post:
 					reads++
+					if created == 1 && tc.fail == "intent_customer" {
+						state["customer"] = "cus_B"
+					}
+					if created == 1 && tc.fail == "intent_setup" {
+						delete(state, "setup_future_usage")
+					}
 					if created == 2 && confirmed == 2 {
 						switch tc.fail {
 						case "amount":
@@ -127,6 +135,9 @@ func TestReplenishmentProbe(t *testing.T) {
 			err := probeReplenishment(t.Context(), "acct_A", "rk_test_fixture", "run1", transport, t.Log)
 			if !errors.Is(err, tc.want) || strings.Contains(fmt.Sprint(err), "sensitive") {
 				t.Fatalf("probe: %v", err)
+			}
+			if (tc.fail == "intent_customer" || tc.fail == "intent_setup") && (reads != 1 || confirmed != 0) {
+				t.Fatal("intent binding failure reached confirmation")
 			}
 			if preflight != 4 {
 				t.Fatal("incomplete preflight")

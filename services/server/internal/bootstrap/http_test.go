@@ -73,10 +73,10 @@ func TestAdminFilesAndProbes(t *testing.T) {
 func TestChildEnvironment(t *testing.T) {
 	// The operator's CA bundle paths reach the child, so provider calls trust the same roots as the parent.
 	// Nothing that names a proxy, a key or another service's settings does.
-	env := []string{"PAYMENTS_DB_ROLE=x", "PATH=/bin", "TZ=UTC", "LOG_LEVEL=debug", "MERQA_STORE_ID=x", "SSL_CERT_FILE=/ca/bundle.pem", "SSL_CERT_DIR=/ca/certs",
-		"HOME=/x", "POSTGRES_DSN=x", "SEALING_KEY=x", "SEALING_KEY_PREVIOUS=x", "ADMIN_PAYMENTS_SIGNING_SEED=x", "STOREFRONT_PAYMENTS_SIGNING_SEED=x",
+	env := []string{"PAYMENTS_DB_ROLE=x", "PATH=/bin", "TZ=UTC", "LOG_LEVEL=debug", "MERQA_STORE_ID=x", "SSL_CERT_FILE=/ca/bundle.pem", "SSL_CERT_DIR=/ca/certs", "PAYMENTS_JOBS_VERIFY_KEY=test-public",
+		"HOME=/x", "POSTGRES_DSN=x", "SEALING_KEY=x", "SEALING_KEY_PREVIOUS=x", "ADMIN_PAYMENTS_SIGNING_SEED=x", "STOREFRONT_PAYMENTS_SIGNING_SEED=x", "JOBS_PAYMENTS_SIGNING_SEED=x",
 		"SSL_CERT=x", "SSL_CERT_FILE_EXTRA=x", "SSL_KEY_FILE=x", "SSLKEYLOGFILE=/x", "HTTPS_PROXY=http://x", "NODE_EXTRA_CA_CERTS=/x"}
-	if got := childEnv("payments", env); !reflect.DeepEqual(got, env[:7]) {
+	if got := childEnv("payments", env); !reflect.DeepEqual(got, env[:8]) {
 		t.Fatalf("payments environment: %v", got)
 	}
 }

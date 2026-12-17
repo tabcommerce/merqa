@@ -159,7 +159,8 @@ WHERE order_id = sqlc.arg(order_id);
 UPDATE commerce.orders
 SET payment_method = sqlc.arg(payment_method), payment_method_title = sqlc.arg(payment_method_title), order_state = sqlc.arg(order_state),
     updated_at = sqlc.arg(at)::timestamptz, version = version + 1
-WHERE id = sqlc.arg(id) AND funds_state = 'unpaid' AND order_state IN ('pending', 'on-hold', 'failed');
+WHERE id = sqlc.arg(id) AND funds_state = 'unpaid' AND order_state IN ('pending', 'on-hold', 'failed')
+  AND NOT EXISTS (SELECT FROM commerce.purchase_cycles pc WHERE pc.order_id=commerce.orders.id);
 
 -- name: AccountOrders :many
 -- A signed-in customer's orders, newest first.

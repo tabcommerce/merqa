@@ -24,9 +24,18 @@ WHERE command_id=sqlc.arg(command_id) AND admission_request IS NULL AND clock_ti
 -- name: CheckoutAdmissionOutcome :execrows
 -- Attribute each terminal original payment once, including a later webhook/recheck
 -- observation of a command whose initial response was lost.
-UPDATE commerce.checkout_commands SET admission_result=sqlc.arg(result), admission_result_at=statement_timestamp()
-WHERE checkout_id=sqlc.arg(checkout_id) AND quote_revision=sqlc.arg(quote_revision)
- AND attempt_id=sqlc.arg(attempt_id) AND operation='charge' AND admission_source IS NOT NULL AND admission_result IS NULL;
+UPDATE commerce.checkout_commands command SET admission_result=sqlc.arg(result), admission_result_at=statement_timestamp()
+WHERE command.checkout_id=sqlc.arg(checkout_id) AND command.quote_revision=sqlc.arg(quote_revision)
+ AND command.attempt_id=sqlc.arg(attempt_id) AND command.operation='charge' AND command.admission_result IS NULL
+ AND (admission_source IS NOT NULL OR EXISTS(
+  -- Worker charges have no browser source. Persist only the confirmed
+  -- outcome on the original admitted renewal for the native retry fence.
+  SELECT FROM commerce.purchase_cycles y
+  JOIN commerce.purchase_attempts x ON (x.contract_id,x.cycle)=(y.contract_id,y.cycle)
+  JOIN commerce.checkout_attempts a ON a.checkout_id=y.checkout_id AND a.provider_ref=x.provider_ref
+  WHERE y.checkout_id=sqlc.arg(checkout_id) AND y.cycle>1 AND y.admitted_at IS NOT NULL
+   AND x.attempt=1 AND x.attempt=sqlc.arg(attempt_id) AND a.attempt_id=x.attempt
+   AND a.quote_revision=sqlc.arg(quote_revision) AND x.admitted_at IS NOT NULL));
 
 -- name: UpdateCheckoutDeclineWindows :exec
 WITH original AS (

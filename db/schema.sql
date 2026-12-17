@@ -1065,6 +1065,38 @@ BEGIN
     RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
 END $_$;
 
+CREATE FUNCTION commerce.guard_purchase_history() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+ CASE TG_TABLE_NAME
+ WHEN 'purchase_contracts' THEN
+   IF (OLD.status='cancelled' AND NEW.status<>'cancelled') OR NEW.version<OLD.version OR NEW.authorization_version<OLD.authorization_version THEN
+     RAISE EXCEPTION 'purchase contract cannot be rewound' USING ERRCODE='23514';
+   END IF;
+ WHEN 'purchase_cycles' THEN
+   IF (OLD.checkout_id IS NOT NULL AND NEW.checkout_id IS DISTINCT FROM OLD.checkout_id)
+      OR (OLD.order_id IS NOT NULL AND NEW.order_id IS DISTINCT FROM OLD.order_id)
+      OR (OLD.admitted_at IS NOT NULL AND NEW.admitted_at IS DISTINCT FROM OLD.admitted_at)
+      OR (OLD.status IN ('paid','skipped') AND NEW.status<>OLD.status) THEN
+     RAISE EXCEPTION 'purchase cycle cannot be reassigned or reopened' USING ERRCODE='23514';
+   END IF;
+ WHEN 'purchase_attempts' THEN
+   IF (OLD.provider_ref IS NOT NULL AND NEW.provider_ref IS DISTINCT FROM OLD.provider_ref)
+      OR (OLD.admitted_at IS NOT NULL AND NEW.admitted_at IS DISTINCT FROM OLD.admitted_at)
+      OR (OLD.status IN ('captured','declined','cancelled') AND NEW.status<>OLD.status) THEN
+     RAISE EXCEPTION 'purchase attempt cannot be reassigned or reopened' USING ERRCODE='23514';
+   END IF;
+ WHEN 'recurring_authorizations' THEN
+   IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
+     RAISE EXCEPTION 'recurring consent already revoked' USING ERRCODE='23514';
+   END IF;
+ END CASE;
+ RETURN NEW;
+END
+$$;
+
 CREATE FUNCTION commerce.option_value_names(option_key bigint) RETURNS jsonb
     LANGUAGE sql STABLE
     AS $$
@@ -1675,6 +1707,46 @@ CREATE FUNCTION commerce.publish_settled_checkout(bigint) RETURNS void
     FROM commerce.orders o WHERE o.id=$1 AND o.checkout_id IS NOT NULL AND o.paid_at IS NOT NULL AND o.funds_state='paid';
 $_$;
 
+CREATE FUNCTION commerce.purchase_privacy() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+ IF TG_TABLE_NAME='privacy_erasures' THEN
+   IF NEW.customer_id IS NULL OR NOT EXISTS (SELECT FROM public.store_identity WHERE store_id=NEW.customer_source_id) THEN
+     RETURN NEW;
+   END IF;
+   PERFORM pg_advisory_xact_lock(hashtextextended('purchase-privacy:'||NEW.customer_id::text,0));
+   WITH stopped AS (
+     UPDATE commerce.purchase_contracts c SET status='cancelled',address='{}',next_due_at=NULL,
+       block_reason='erased',version=version+1,updated_at=now()
+     WHERE c.customer_id=NEW.customer_id AND (c.status<>'cancelled' OR c.address<>'{}')
+     RETURNING c.id,c.version
+   ), revoked AS (
+     UPDATE commerce.recurring_authorizations a SET revoked_at=now()
+     FROM stopped s WHERE a.contract_id=s.id AND a.revoked_at IS NULL
+   ), invalidated AS (
+     UPDATE commerce.purchase_cycles y SET status='skipped',block_reason='erased',intent=NULL,
+       next_check_at=NULL,lease_id=NULL,lease_until=NULL,updated_at=now()
+     FROM stopped s WHERE y.contract_id=s.id AND y.admitted_at IS NULL
+       AND y.status IN ('scheduled','notified','blocked','pending')
+   ), suppressed AS (
+     UPDATE commerce.purchase_events e SET mail_done_at=now(),mail_lease_until=NULL
+     FROM stopped s WHERE e.contract_id=s.id AND e.mail_done_at IS NULL
+   )
+   INSERT INTO commerce.purchase_events(contract_id,version,kind,actor,mail_done_at)
+   SELECT id,version,'cancelled','privacy',now() FROM stopped;
+ ELSE
+   PERFORM pg_advisory_xact_lock(hashtextextended('purchase-privacy:'||NEW.customer_id::text,0));
+   IF EXISTS (SELECT FROM commerce.privacy_erasures e JOIN public.store_identity i ON i.store_id=e.customer_source_id
+               WHERE e.customer_id=NEW.customer_id AND e.state<>'completed') THEN
+     RAISE EXCEPTION 'purchase enrollment is unavailable' USING ERRCODE='23514';
+   END IF;
+ END IF;
+ RETURN NEW;
+END
+$$;
+
 CREATE FUNCTION commerce.purge_app_fields() RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog'
@@ -1712,6 +1784,29 @@ BEGIN
  END IF;
  RETURN CASE WHEN a.purge_at<=now()-interval '24 hours' THEN -1 ELSE 1 END;
 END $$;
+
+CREATE FUNCTION commerce.reauthorize_purchase(uuid, bigint) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+BEGIN
+ PERFORM 1 FROM commerce.purchase_contracts c
+ WHERE c.id=$1 AND c.authorization_version=$2 AND $2>1 AND c.status IN ('active','paused')
+ FOR UPDATE;
+ IF NOT FOUND THEN RETURN false; END IF;
+ INSERT INTO commerce.recurring_bindings(contract_id,authorization_version,source,merchant,mode,connection_generation,customer_ref,method_ref,setup_ref)
+ SELECT b.contract_id,$2,b.source,b.merchant,b.mode,b.connection_generation,b.customer_ref,b.method_ref,b.setup_ref
+ FROM commerce.recurring_bindings b JOIN commerce.recurring_authorizations prior
+   ON (prior.contract_id,prior.version)=(b.contract_id,b.authorization_version)
+ JOIN commerce.recurring_authorizations renewed ON renewed.contract_id=b.contract_id AND renewed.version=$2
+ WHERE b.contract_id=$1 AND b.authorization_version=$2-1 AND b.method_ref IS NOT NULL
+   AND prior.revoked_at IS NOT NULL AND renewed.revoked_at IS NULL
+   AND NOT EXISTS (SELECT FROM commerce.purchase_cycles y WHERE y.contract_id=$1 AND y.status IN ('pending','admitted','processing'))
+   AND NOT EXISTS (SELECT FROM commerce.purchase_settings WHERE quarantined)
+ ON CONFLICT DO NOTHING;
+ RETURN FOUND;
+END
+$_$;
 
 CREATE FUNCTION commerce.rebuild_metafield_filter_values(def_id bigint DEFAULT NULL::bigint, kind text DEFAULT NULL::text, owner bigint DEFAULT NULL::bigint) RETURNS void
     LANGUAGE plpgsql
@@ -2172,6 +2267,36 @@ BEGIN
  END IF;
  RETURN receipt;
 END $$;
+
+CREATE FUNCTION commerce.suppress_purchase_notice() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+ WITH targets AS MATERIALIZED (
+   SELECT c.id FROM commerce.customers k
+   JOIN commerce.purchase_contracts c ON c.customer_id=k.id
+   WHERE lower(btrim(k.email))=NEW.address AND c.status='active' AND c.block_reason=''
+     AND EXISTS (SELECT FROM commerce.purchase_cycles y WHERE y.contract_id=c.id
+       AND y.cycle>1 AND y.admitted_at IS NULL AND y.status IN ('scheduled','notified','pending'))
+   ORDER BY c.id FOR UPDATE OF c
+ ), blocked AS (
+   UPDATE commerce.purchase_cycles y SET status='blocked',block_reason='notice_suppressed',
+     intent=NULL,next_check_at=NULL,lease_id=NULL,lease_until=NULL,updated_at=now()
+   FROM targets t WHERE y.contract_id=t.id AND y.cycle>1 AND y.admitted_at IS NULL
+     AND y.status IN ('scheduled','notified','pending')
+   RETURNING y.contract_id,y.cycle
+ ), stopped AS (
+   UPDATE commerce.purchase_contracts c SET block_reason='notice_suppressed',version=version+1,updated_at=now()
+   WHERE c.id IN (SELECT contract_id FROM blocked)
+   RETURNING c.id,c.version
+ )
+ INSERT INTO commerce.purchase_events(contract_id,version,cycle,kind,actor,reason)
+ SELECT c.id,c.version,y.cycle,'attention','email_feedback','notice_suppressed'
+ FROM stopped c JOIN blocked y ON y.contract_id=c.id;
+ RETURN NULL;
+END
+$$;
 
 CREATE FUNCTION commerce.touch_metaobject_cursor_revision() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4308,6 +4433,139 @@ CREATE VIEW commerce.public_metaobject_fields WITH (security_barrier='true') AS
      JOIN commerce.custom_field_definitions f ON ((f.definition_id = d.id)))
   WHERE ((d.storefront_access = 'public_read'::text) AND f.public);
 
+CREATE TABLE commerce.purchase_attempts (
+    contract_id uuid NOT NULL,
+    cycle integer NOT NULL,
+    attempt bigint NOT NULL,
+    provider_ref text,
+    status text NOT NULL,
+    admitted_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT purchase_attempts_attempt_check CHECK ((attempt > 0)),
+    CONSTRAINT purchase_attempts_status_check CHECK ((status = ANY (ARRAY['created'::text, 'admitted'::text, 'processing'::text, 'requires_action'::text, 'declined'::text, 'captured'::text, 'cancelled'::text, 'unknown'::text])))
+);
+
+CREATE TABLE commerce.purchase_contracts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    customer_id bigint NOT NULL,
+    plan_id uuid NOT NULL,
+    plan_version bigint NOT NULL,
+    quantity bigint NOT NULL,
+    address jsonb NOT NULL,
+    timezone text NOT NULL,
+    anchor_date date NOT NULL,
+    local_time time without time zone NOT NULL,
+    weeks integer NOT NULL,
+    next_due_at timestamp with time zone,
+    status text DEFAULT 'pending'::text NOT NULL,
+    version bigint DEFAULT 1 NOT NULL,
+    block_reason text DEFAULT ''::text NOT NULL,
+    authorization_version bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT purchase_contracts_address_check CHECK ((jsonb_typeof(address) = 'object'::text)),
+    CONSTRAINT purchase_contracts_authorization_version_check CHECK ((authorization_version > 0)),
+    CONSTRAINT purchase_contracts_customer_id_check CHECK ((customer_id > 0)),
+    CONSTRAINT purchase_contracts_quantity_check CHECK (((quantity >= 1) AND (quantity <= 1000000))),
+    CONSTRAINT purchase_contracts_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'active'::text, 'paused'::text, 'cancelled'::text]))),
+    CONSTRAINT purchase_contracts_timezone_check CHECK ((timezone <> ''::text)),
+    CONSTRAINT purchase_contracts_version_check CHECK ((version > 0)),
+    CONSTRAINT purchase_contracts_weeks_check CHECK ((weeks = ANY (ARRAY[4, 6, 8])))
+);
+
+CREATE TABLE commerce.purchase_cycles (
+    contract_id uuid NOT NULL,
+    cycle integer NOT NULL,
+    due_at timestamp with time zone NOT NULL,
+    contract_version bigint NOT NULL,
+    authorization_version bigint NOT NULL,
+    status text NOT NULL,
+    notice_quote jsonb,
+    notice_at timestamp with time zone,
+    notice_receipt text,
+    notice_deadline timestamp with time zone,
+    quote jsonb,
+    intent jsonb,
+    order_id bigint,
+    checkout_id text,
+    block_reason text DEFAULT ''::text NOT NULL,
+    lease_id uuid,
+    lease_until timestamp with time zone,
+    admitted_at timestamp with time zone,
+    next_check_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT purchase_cycles_check CHECK (((lease_id IS NULL) = (lease_until IS NULL))),
+    CONSTRAINT purchase_cycles_checkout_id_check CHECK ((checkout_id <> ''::text)),
+    CONSTRAINT purchase_cycles_contract_version_check CHECK ((contract_version > 0)),
+    CONSTRAINT purchase_cycles_cycle_check CHECK ((cycle > 0)),
+    CONSTRAINT purchase_cycles_order_id_check CHECK ((order_id > 0)),
+    CONSTRAINT purchase_cycles_status_check CHECK ((status = ANY (ARRAY['scheduled'::text, 'notified'::text, 'blocked'::text, 'skipped'::text, 'pending'::text, 'admitted'::text, 'processing'::text, 'paid'::text, 'failed'::text])))
+);
+
+CREATE TABLE commerce.purchase_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    contract_id uuid NOT NULL,
+    version bigint NOT NULL,
+    cycle integer,
+    kind text NOT NULL,
+    actor text NOT NULL,
+    reason text DEFAULT ''::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    published_at timestamp with time zone,
+    mail_done_at timestamp with time zone,
+    mail_lease_until timestamp with time zone,
+    CONSTRAINT purchase_events_actor_check CHECK ((actor <> ''::text)),
+    CONSTRAINT purchase_events_cycle_check CHECK ((cycle > 0)),
+    CONSTRAINT purchase_events_kind_check CHECK ((kind <> ''::text)),
+    CONSTRAINT purchase_events_version_check CHECK ((version > 0))
+);
+
+CREATE TABLE commerce.purchase_plan_versions (
+    plan_id uuid NOT NULL,
+    version bigint NOT NULL,
+    weeks integer NOT NULL,
+    discount_bps integer NOT NULL,
+    shipping_method text NOT NULL,
+    terms text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT purchase_plan_versions_discount_bps_check CHECK (((discount_bps >= 0) AND (discount_bps <= 9999))),
+    CONSTRAINT purchase_plan_versions_shipping_method_check CHECK ((shipping_method <> ''::text)),
+    CONSTRAINT purchase_plan_versions_terms_check CHECK ((btrim(terms) <> ''::text)),
+    CONSTRAINT purchase_plan_versions_version_check CHECK ((version > 0)),
+    CONSTRAINT purchase_plan_versions_weeks_check CHECK ((weeks = ANY (ARRAY[4, 6, 8])))
+);
+
+CREATE TABLE commerce.purchase_plans (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    product_id bigint NOT NULL,
+    variant_id bigint,
+    market_id text NOT NULL,
+    currency text NOT NULL,
+    current_version bigint DEFAULT 1 NOT NULL,
+    enrolling boolean DEFAULT false NOT NULL,
+    frozen boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT purchase_plans_currency_check CHECK ((currency ~ '^[A-Z]{3}$'::text)),
+    CONSTRAINT purchase_plans_current_version_check CHECK ((current_version > 0)),
+    CONSTRAINT purchase_plans_market_id_check CHECK ((market_id <> ''::text)),
+    CONSTRAINT purchase_plans_product_id_check CHECK ((product_id > 0)),
+    CONSTRAINT purchase_plans_variant_id_check CHECK ((variant_id > 0))
+);
+
+CREATE TABLE commerce.purchase_settings (
+    singleton boolean DEFAULT true NOT NULL,
+    enrolling boolean DEFAULT false NOT NULL,
+    notices boolean DEFAULT false NOT NULL,
+    charging boolean DEFAULT false NOT NULL,
+    extensions boolean DEFAULT false NOT NULL,
+    quarantined boolean DEFAULT false NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT purchase_settings_check CHECK (((NOT quarantined) OR (NOT (charging OR enrolling OR notices)))),
+    CONSTRAINT purchase_settings_singleton_check CHECK (singleton)
+);
+
 CREATE TABLE commerce.recovery_sessions (
     source_id uuid NOT NULL,
     session_hash bytea NOT NULL,
@@ -4315,6 +4573,42 @@ CREATE TABLE commerce.recovery_sessions (
     mutated_at timestamp with time zone NOT NULL,
     CONSTRAINT recovery_sessions_revision_check CHECK ((revision > 0)),
     CONSTRAINT recovery_sessions_session_hash_check CHECK ((octet_length(session_hash) = 32))
+);
+
+CREATE TABLE commerce.recurring_authorizations (
+    contract_id uuid NOT NULL,
+    version bigint NOT NULL,
+    terms text NOT NULL,
+    locale text NOT NULL,
+    unit_cap bigint NOT NULL,
+    shipping_cap bigint NOT NULL,
+    total_cap bigint NOT NULL,
+    accepted_at timestamp with time zone DEFAULT now() NOT NULL,
+    revoked_at timestamp with time zone,
+    CONSTRAINT recurring_authorizations_locale_check CHECK ((locale <> ''::text)),
+    CONSTRAINT recurring_authorizations_shipping_cap_check CHECK ((shipping_cap >= 0)),
+    CONSTRAINT recurring_authorizations_terms_check CHECK ((btrim(terms) <> ''::text)),
+    CONSTRAINT recurring_authorizations_total_cap_check CHECK ((total_cap > 0)),
+    CONSTRAINT recurring_authorizations_unit_cap_check CHECK ((unit_cap > 0)),
+    CONSTRAINT recurring_authorizations_version_check CHECK ((version > 0))
+);
+
+CREATE TABLE commerce.recurring_bindings (
+    contract_id uuid NOT NULL,
+    authorization_version bigint NOT NULL,
+    source text NOT NULL,
+    merchant text NOT NULL,
+    mode text NOT NULL,
+    connection_generation bigint NOT NULL,
+    customer_ref text NOT NULL,
+    method_ref text,
+    setup_ref text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT recurring_bindings_connection_generation_check CHECK ((connection_generation > 0)),
+    CONSTRAINT recurring_bindings_customer_ref_check CHECK ((customer_ref <> ''::text)),
+    CONSTRAINT recurring_bindings_merchant_check CHECK ((merchant <> ''::text)),
+    CONSTRAINT recurring_bindings_mode_check CHECK ((mode = ANY (ARRAY['test'::text, 'live'::text]))),
+    CONSTRAINT recurring_bindings_source_check CHECK ((source <> ''::text))
 );
 
 CREATE TABLE commerce.review_media_uploads (
@@ -4848,7 +5142,7 @@ CREATE TABLE public.app_event_deliveries (
     CONSTRAINT app_event_deliveries_round_check CHECK ((round >= 1)),
     CONSTRAINT app_event_deliveries_state_check CHECK ((state = ANY (ARRAY['pending'::text, 'sending'::text, 'retry'::text, 'accepted'::text, 'failed'::text, 'expired'::text, 'cancelled'::text]))),
     CONSTRAINT app_event_deliveries_target_check CHECK (((application_id IS NOT NULL) AND (body IS NOT NULL))),
-    CONSTRAINT app_event_deliveries_topic_check CHECK ((topic = ANY (ARRAY['form.submitted'::text, 'app.test'::text, 'app.uninstalled'::text, 'catalog.sync_required'::text, 'product.changed'::text, 'product.deleted'::text, 'inventory.changed'::text, 'collection.changed'::text, 'collection.deleted'::text, 'discount.changed'::text, 'discount.deleted'::text, 'checkout.abandoned'::text, 'order.created'::text, 'order.paid'::text, 'order.fulfilled'::text, 'order.cancelled'::text, 'order.refunded'::text, 'subscription.changed'::text, 'product.viewed'::text, 'cart.added'::text]))),
+    CONSTRAINT app_event_deliveries_topic_check CHECK ((topic = ANY (ARRAY['form.submitted'::text, 'app.test'::text, 'app.uninstalled'::text, 'catalog.sync_required'::text, 'product.changed'::text, 'product.deleted'::text, 'inventory.changed'::text, 'collection.changed'::text, 'collection.deleted'::text, 'discount.changed'::text, 'discount.deleted'::text, 'checkout.abandoned'::text, 'order.created'::text, 'order.paid'::text, 'order.fulfilled'::text, 'order.cancelled'::text, 'order.refunded'::text, 'subscription.changed'::text, 'product.viewed'::text, 'cart.added'::text, 'purchase_contract.activated'::text, 'purchase_contract.renewed'::text, 'purchase_contract.attention'::text, 'purchase_contract.skipped'::text, 'purchase_contract.paused'::text, 'purchase_contract.cancelled'::text]))),
     CONSTRAINT app_event_deliveries_total_attempts_check CHECK ((total_attempts >= 0))
 );
 
@@ -5436,7 +5730,7 @@ END) STORED,
     CONSTRAINT integration_tokens_name_check CHECK (((length(name) >= 1) AND (length(name) <= 80))),
     CONSTRAINT integration_tokens_quota_used_check CHECK ((quota_used >= 0)),
     CONSTRAINT integration_tokens_revision_check CHECK ((revision > 0)),
-    CONSTRAINT integration_tokens_scopes_check CHECK ((((cardinality(scopes) >= 1) AND (cardinality(scopes) <= 24)) AND (scopes <@ ARRAY['products.read'::text, 'products.write'::text, 'inventory.read'::text, 'inventory.write'::text, 'collections.read'::text, 'collections.write'::text, 'discounts.read'::text, 'discounts.write'::text, 'markets.read'::text, 'orders.read'::text, 'orders.write'::text, 'shipments.write'::text, 'recoveries.read'::text, 'recoveries.write'::text, 'reviews.read'::text, 'reviews.write'::text, 'reviews.settings'::text, 'forms.read'::text, 'subscriptions.read'::text, 'customers.read'::text, 'customers.write'::text]))),
+    CONSTRAINT integration_tokens_scopes_check CHECK (((cardinality(scopes) >= 1) AND (cardinality(scopes) <= 24) AND (scopes <@ ARRAY['products.read'::text, 'products.write'::text, 'inventory.read'::text, 'inventory.write'::text, 'collections.read'::text, 'collections.write'::text, 'discounts.read'::text, 'discounts.write'::text, 'markets.read'::text, 'orders.read'::text, 'orders.write'::text, 'shipments.write'::text, 'recoveries.read'::text, 'recoveries.write'::text, 'reviews.read'::text, 'reviews.write'::text, 'reviews.settings'::text, 'forms.read'::text, 'subscriptions.read'::text, 'customers.read'::text, 'customers.write'::text, 'purchase_contracts.read'::text]))),
     CONSTRAINT integration_tokens_token_hash_check CHECK ((octet_length(token_hash) = 32))
 );
 
@@ -6738,11 +7032,47 @@ ALTER TABLE ONLY commerce.products
 ALTER TABLE ONLY commerce.products
     ADD CONSTRAINT products_store_id_slug_key UNIQUE (slug);
 
+ALTER TABLE ONLY commerce.purchase_attempts
+    ADD CONSTRAINT purchase_attempts_pkey PRIMARY KEY (contract_id, cycle, attempt);
+
+ALTER TABLE ONLY commerce.purchase_attempts
+    ADD CONSTRAINT purchase_attempts_provider_ref_key UNIQUE (provider_ref);
+
+ALTER TABLE ONLY commerce.purchase_contracts
+    ADD CONSTRAINT purchase_contracts_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY commerce.purchase_cycles
+    ADD CONSTRAINT purchase_cycles_checkout_id_key UNIQUE (checkout_id);
+
+ALTER TABLE ONLY commerce.purchase_cycles
+    ADD CONSTRAINT purchase_cycles_order_id_key UNIQUE (order_id);
+
+ALTER TABLE ONLY commerce.purchase_cycles
+    ADD CONSTRAINT purchase_cycles_pkey PRIMARY KEY (contract_id, cycle);
+
+ALTER TABLE ONLY commerce.purchase_events
+    ADD CONSTRAINT purchase_events_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY commerce.purchase_plan_versions
+    ADD CONSTRAINT purchase_plan_versions_pkey PRIMARY KEY (plan_id, version);
+
+ALTER TABLE ONLY commerce.purchase_plans
+    ADD CONSTRAINT purchase_plans_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY commerce.purchase_settings
+    ADD CONSTRAINT purchase_settings_pkey PRIMARY KEY (singleton);
+
 ALTER TABLE ONLY commerce.recovery_generations
     ADD CONSTRAINT recovery_generations_pkey PRIMARY KEY (source_id, id);
 
 ALTER TABLE ONLY commerce.recovery_sessions
     ADD CONSTRAINT recovery_sessions_pkey PRIMARY KEY (source_id, session_hash);
+
+ALTER TABLE ONLY commerce.recurring_authorizations
+    ADD CONSTRAINT recurring_authorizations_pkey PRIMARY KEY (contract_id, version);
+
+ALTER TABLE ONLY commerce.recurring_bindings
+    ADD CONSTRAINT recurring_bindings_pkey PRIMARY KEY (contract_id, authorization_version);
 
 ALTER TABLE ONLY commerce.review_media_uploads
     ADD CONSTRAINT review_media_uploads_pkey PRIMARY KEY (id);
@@ -7463,6 +7793,26 @@ CREATE INDEX product_variants_sku ON commerce.product_variants USING btree (lowe
 
 CREATE INDEX products_sku ON commerce.products USING btree (lower(sku));
 
+CREATE UNIQUE INDEX purchase_attempts_one_open_or_paid ON commerce.purchase_attempts USING btree (contract_id, cycle) WHERE (status <> ALL (ARRAY['declined'::text, 'cancelled'::text]));
+
+CREATE INDEX purchase_contracts_customer ON commerce.purchase_contracts USING btree (customer_id, id);
+
+CREATE INDEX purchase_contracts_due ON commerce.purchase_contracts USING btree (next_due_at, id) WHERE (status = 'active'::text);
+
+CREATE INDEX purchase_cycles_check ON commerce.purchase_cycles USING btree (next_check_at, contract_id) WHERE (next_check_at IS NOT NULL);
+
+CREATE INDEX purchase_cycles_due ON commerce.purchase_cycles USING btree (due_at, contract_id) WHERE (status = ANY (ARRAY['scheduled'::text, 'notified'::text]));
+
+CREATE UNIQUE INDEX purchase_cycles_unsettled ON commerce.purchase_cycles USING btree (contract_id) WHERE (status = ANY (ARRAY['pending'::text, 'admitted'::text, 'processing'::text]));
+
+CREATE INDEX purchase_events_contract ON commerce.purchase_events USING btree (contract_id, version);
+
+CREATE INDEX purchase_events_mail ON commerce.purchase_events USING btree (created_at, id) WHERE (mail_done_at IS NULL);
+
+CREATE INDEX purchase_events_pending ON commerce.purchase_events USING btree (created_at, id) WHERE (published_at IS NULL);
+
+CREATE INDEX purchase_plans_product ON commerce.purchase_plans USING btree (product_id, variant_id, market_id);
+
 CREATE INDEX reconciliation_last_run ON commerce.payment_reconciliation_runs USING btree (provider, mode, merchant, id DESC);
 
 CREATE UNIQUE INDEX reconciliation_one_running ON commerce.payment_reconciliation_runs USING btree (provider, mode, merchant) WHERE (status = 'running'::text);
@@ -7833,6 +8183,14 @@ CREATE TRIGGER fence_payment_drain BEFORE INSERT OR DELETE OR UPDATE ON commerce
 
 CREATE TRIGGER fence_payment_drain BEFORE INSERT OR DELETE OR UPDATE ON commerce.payment_refunds FOR EACH ROW EXECUTE FUNCTION commerce.fence_payment_drain_write();
 
+CREATE TRIGGER guard_purchase_history BEFORE UPDATE ON commerce.purchase_attempts FOR EACH ROW EXECUTE FUNCTION commerce.guard_purchase_history();
+
+CREATE TRIGGER guard_purchase_history BEFORE UPDATE ON commerce.purchase_contracts FOR EACH ROW EXECUTE FUNCTION commerce.guard_purchase_history();
+
+CREATE TRIGGER guard_purchase_history BEFORE UPDATE ON commerce.purchase_cycles FOR EACH ROW EXECUTE FUNCTION commerce.guard_purchase_history();
+
+CREATE TRIGGER guard_purchase_history BEFORE UPDATE ON commerce.recurring_authorizations FOR EACH ROW EXECUTE FUNCTION commerce.guard_purchase_history();
+
 CREATE TRIGGER klaviyo_customer_consent AFTER UPDATE OF accepts_marketing, email ON commerce.customers FOR EACH ROW WHEN (((new.accepts_marketing IS NOT TRUE) OR (new.email IS DISTINCT FROM old.email))) EXECUTE FUNCTION public.klaviyo_cancel_customer();
 
 CREATE TRIGGER klaviyo_customer_deleted AFTER DELETE ON commerce.customers FOR EACH ROW EXECUTE FUNCTION public.klaviyo_cancel_customer();
@@ -7874,6 +8232,10 @@ CREATE TRIGGER metaobject_field_reference_revision BEFORE INSERT OR UPDATE OF id
 CREATE TRIGGER payment_capture_window_evidence BEFORE INSERT OR UPDATE OF window_epoch, window_revision, window_method, refund_closed_at, dispute_closed_at ON commerce.payment_captures FOR EACH ROW EXECUTE FUNCTION commerce.check_capture_window_evidence();
 
 CREATE TRIGGER publish_payment_receipt AFTER INSERT ON commerce.payment_outbox_receipts FOR EACH ROW EXECUTE FUNCTION commerce.publish_payment_receipt();
+
+CREATE TRIGGER purchase_privacy AFTER INSERT ON commerce.privacy_erasures FOR EACH ROW EXECUTE FUNCTION commerce.purchase_privacy();
+
+CREATE TRIGGER purchase_privacy BEFORE INSERT ON commerce.purchase_contracts FOR EACH ROW EXECUTE FUNCTION commerce.purchase_privacy();
 
 CREATE TRIGGER reconciliation_failure AFTER UPDATE OF status ON commerce.payment_reconciliation_runs FOR EACH ROW WHEN (((old.status = 'running'::text) AND (new.status = 'failed'::text))) EXECUTE FUNCTION commerce.report_failed_reconciliation();
 
@@ -7942,6 +8304,16 @@ CREATE TRIGGER search_text_update AFTER UPDATE ON commerce.translation_fields RE
 CREATE TRIGGER store_work AFTER INSERT ON commerce.payment_outbox FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER store_work AFTER INSERT ON commerce.payment_reconciliation_findings FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER INSERT OR UPDATE OF next_due_at, status, block_reason ON commerce.purchase_contracts FOR EACH ROW WHEN (((new.status = 'active'::text) AND (new.next_due_at IS NOT NULL) AND (new.block_reason = ''::text))) EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER INSERT OR UPDATE OF next_check_at ON commerce.purchase_cycles FOR EACH ROW WHEN ((new.next_check_at IS NOT NULL)) EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER INSERT ON commerce.purchase_events FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER UPDATE OF frozen ON commerce.purchase_plans FOR EACH ROW WHEN ((old.frozen IS DISTINCT FROM new.frozen)) EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER UPDATE OF notices, charging, extensions, quarantined ON commerce.purchase_settings FOR EACH ROW WHEN (((((old.notices IS DISTINCT FROM new.notices) OR (old.charging IS DISTINCT FROM new.charging)) OR (old.extensions IS DISTINCT FROM new.extensions)) OR (old.quarantined IS DISTINCT FROM new.quarantined))) EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER store_work AFTER INSERT ON commerce.review_media_uploads FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 
@@ -8042,6 +8414,8 @@ CREATE TRIGGER store_work AFTER INSERT ON public.meta_funnel_events FOR EACH ROW
 CREATE TRIGGER store_work AFTER INSERT ON public.theme_schedules FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER store_work AFTER INSERT ON public.theme_snapshots FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER suppress_purchase_notice AFTER INSERT OR UPDATE ON public.email_suppressions FOR EACH ROW WHEN ((new.reason = ANY (ARRAY['bounced'::text, 'complained'::text]))) EXECUTE FUNCTION commerce.suppress_purchase_notice();
 
 CREATE TRIGGER theme_files_rows_inserted AFTER INSERT ON public.theme_files REFERENCING NEW TABLE AS written_rows FOR EACH STATEMENT EXECUTE FUNCTION public.theme_file_rows_written();
 
@@ -8226,6 +8600,30 @@ ALTER TABLE ONLY commerce.product_tag_links
 
 ALTER TABLE ONLY commerce.product_variants
     ADD CONSTRAINT product_variants_store_id_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.purchase_attempts
+    ADD CONSTRAINT purchase_attempts_contract_id_cycle_fkey FOREIGN KEY (contract_id, cycle) REFERENCES commerce.purchase_cycles(contract_id, cycle);
+
+ALTER TABLE ONLY commerce.purchase_contracts
+    ADD CONSTRAINT purchase_contracts_plan_id_plan_version_fkey FOREIGN KEY (plan_id, plan_version) REFERENCES commerce.purchase_plan_versions(plan_id, version);
+
+ALTER TABLE ONLY commerce.purchase_cycles
+    ADD CONSTRAINT purchase_cycles_contract_id_authorization_version_fkey FOREIGN KEY (contract_id, authorization_version) REFERENCES commerce.recurring_authorizations(contract_id, version);
+
+ALTER TABLE ONLY commerce.purchase_cycles
+    ADD CONSTRAINT purchase_cycles_contract_id_fkey FOREIGN KEY (contract_id) REFERENCES commerce.purchase_contracts(id);
+
+ALTER TABLE ONLY commerce.purchase_events
+    ADD CONSTRAINT purchase_events_contract_id_fkey FOREIGN KEY (contract_id) REFERENCES commerce.purchase_contracts(id);
+
+ALTER TABLE ONLY commerce.purchase_plan_versions
+    ADD CONSTRAINT purchase_plan_versions_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES commerce.purchase_plans(id);
+
+ALTER TABLE ONLY commerce.recurring_authorizations
+    ADD CONSTRAINT recurring_authorizations_contract_id_fkey FOREIGN KEY (contract_id) REFERENCES commerce.purchase_contracts(id);
+
+ALTER TABLE ONLY commerce.recurring_bindings
+    ADD CONSTRAINT recurring_bindings_contract_id_authorization_version_fkey FOREIGN KEY (contract_id, authorization_version) REFERENCES commerce.recurring_authorizations(contract_id, version);
 
 ALTER TABLE ONLY commerce.review_media_uploads
     ADD CONSTRAINT review_media_uploads_store_id_source_id_review_id_fkey FOREIGN KEY (source_id, review_id) REFERENCES commerce.review_records(source_id, id);

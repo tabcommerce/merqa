@@ -31,7 +31,7 @@ func (s *Service) RegisterRuntime(timer *wake.Scheduler, jobs []Job, queue *rive
 	clients := riverqueue.NewOnDemand(s.db, queue)
 	// Maintenance may perform long external I/O (for example archive uploads).
 	// Keep it off the deadline dispatcher so it cannot starve payment or delivery.
-	tracked := map[string]bool{"theme_publication": true, "theme_snapshots": true, "merchant_media_publish": true, "review_media_validate": true, "meta_funnel": true, "payment_outbox": true, "application_events": true}
+	tracked := map[string]bool{"purchase_renewal": true, "purchase_mail": true, "purchase_events": true, "theme_publication": true, "theme_snapshots": true, "merchant_media_publish": true, "review_media_validate": true, "meta_funnel": true, "payment_outbox": true, "application_events": true}
 	lastMaintenance := make(map[string]time.Time)
 	if err := timer.Register("store_maintenance", func(ctx context.Context) (time.Time, error) {
 		for _, j := range jobs {

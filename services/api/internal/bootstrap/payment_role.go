@@ -42,6 +42,23 @@ WITH login AS (
 ), expected AS (
   SELECT to_regclass(rel)::oid AS rel, privilege, unnest(string_to_array(cols,',')) AS col
   FROM (VALUES
+    ('commerce.purchase_settings','SELECT','singleton,enrolling,notices,charging,extensions,quarantined,updated_at'),
+    ('commerce.purchase_settings','UPDATE','updated_at'),
+    ('commerce.purchase_plans','SELECT','id,product_id,variant_id,market_id,currency,current_version,enrolling,frozen,created_at,updated_at'),
+    ('commerce.purchase_plans','UPDATE','updated_at'),
+    ('commerce.purchase_plan_versions','SELECT','plan_id,version,weeks,discount_bps,shipping_method,terms,created_at'),
+    ('commerce.purchase_contracts','SELECT','id,customer_id,plan_id,plan_version,quantity,timezone,anchor_date,local_time,weeks,next_due_at,status,version,block_reason,authorization_version,created_at,updated_at'),
+    ('commerce.purchase_contracts','UPDATE','status,version,block_reason,next_due_at,authorization_version,updated_at'),
+    ('commerce.purchase_cycles','SELECT','contract_id,cycle,due_at,contract_version,authorization_version,status,notice_quote,notice_at,notice_receipt,notice_deadline,quote,intent,order_id,checkout_id,block_reason,lease_id,lease_until,admitted_at,next_check_at,created_at,updated_at'),
+    ('commerce.purchase_cycles','UPDATE','status,block_reason,admitted_at,next_check_at,updated_at'),
+    ('commerce.recurring_authorizations','SELECT','contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap,accepted_at,revoked_at'),
+    ('commerce.purchase_events','INSERT','id,contract_id,version,cycle,kind,actor,reason'),
+    ('commerce.recurring_bindings','SELECT','contract_id,authorization_version,source,merchant,mode,connection_generation,customer_ref,method_ref,setup_ref,updated_at'),
+    ('commerce.recurring_bindings','INSERT','contract_id,authorization_version,source,merchant,mode,connection_generation,customer_ref,method_ref,setup_ref,updated_at'),
+    ('commerce.recurring_bindings','UPDATE','method_ref,setup_ref,updated_at'),
+    ('commerce.purchase_attempts','SELECT','contract_id,cycle,attempt,provider_ref,status,admitted_at,updated_at'),
+    ('commerce.purchase_attempts','INSERT','contract_id,cycle,attempt,provider_ref,status,admitted_at,updated_at'),
+    ('commerce.purchase_attempts','UPDATE','status,provider_ref,admitted_at,updated_at'),
     ('commerce.payment_reconciliation_runs','SELECT','id,provider,mode,merchant,window_start,window_end,status,failure,started_at,finished_at'),
     ('commerce.payment_reconciliation_runs','INSERT','provider,mode,merchant,window_start,window_end,status'),
     ('commerce.payment_reconciliation_runs','UPDATE','status,failure,finished_at'),
