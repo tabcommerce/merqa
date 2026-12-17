@@ -1,0 +1,13 @@
+{
+  "Choice": "reminder",
+  "OptIn": true,
+  "Zone": "America/New_York",
+  "Anchor": "2027-01-06T09:00",
+  "Weeks": 4,
+  "First": {"SKU":"food","Market":"US","Currency":"USD","Quantity":1,"Regular":3999,"Available":4},
+  "Events": [
+    {"Action":"remind","At":"2027-02-03T14:00:00Z","Accepted":true},
+    {"Action":"open","At":"2027-02-04T14:00:00Z",
+     "Offer":{"SKU":"food","Market":"US","Currency":"USD","Quantity":1,"Regular":4200,"Available":3}}
+  ]
+}

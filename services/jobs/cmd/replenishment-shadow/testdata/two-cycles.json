@@ -1,0 +1,18 @@
+{
+  "Choice": "shadow",
+  "Zone": "America/New_York",
+  "Anchor": "2027-01-06T09:00",
+  "Weeks": 4,
+  "DiscountBPS": 1000,
+  "First": {"SKU":"food","Market":"US","Currency":"USD","Quantity":1,"Regular":3999,"Available":10},
+  "Events": [
+    {"Action":"notice","Cycle":2,"At":"2027-01-31T14:00:00Z","Accepted":true,
+     "Offer":{"SKU":"food","Market":"US","Currency":"USD","Quantity":1,"Regular":3999,"Available":10}},
+    {"Action":"due","Cycle":2,"At":"2027-02-03T14:00:00Z",
+     "Offer":{"SKU":"food","Market":"US","Currency":"USD","Quantity":1,"Regular":3999,"Available":1}},
+    {"Action":"notice","Cycle":3,"At":"2027-02-28T14:00:00Z","Accepted":true,
+     "Offer":{"SKU":"food","Market":"US","Currency":"USD","Quantity":1,"Regular":3999,"Available":10}},
+    {"Action":"due","Cycle":3,"At":"2027-03-03T14:00:00Z",
+     "Offer":{"SKU":"food","Market":"US","Currency":"USD","Quantity":1,"Regular":3999,"Sale":3300,"Available":1}}
+  ]
+}

@@ -86,3 +86,27 @@ var nativeMasterTables = []string{
 	"order_operation_receipts",
 	"order_return_lines",
 }
+
+func TestOnlyPaymentsCanAdmitCheckoutCharges(t *testing.T) {
+	for _, role := range []string{"api", "jobs", "storefront", "payments"} {
+		t.Run(role, func(t *testing.T) {
+			p := Begin(t, pgtest.Pool(t), "../../../../../db/roles/"+role+".sql", "charge_"+role+"_")
+			checks := []string{
+				"SELECT sealed FROM commerce.payment_grants",
+				"UPDATE commerce.payment_grants SET sealed=NULL",
+				"EXPLAIN INSERT INTO commerce.checkout_commands(operation) VALUES ('charge')",
+				"UPDATE commerce.checkout_commands SET admission_request=gen_random_uuid()",
+				"UPDATE commerce.checkout_attempts SET funds='paid'",
+			}
+			if role != "payments" {
+				p.Refuses(checks...)
+				return
+			}
+			for _, sql := range checks {
+				if err := p.Run(sql); err != nil {
+					t.Errorf("%s: %v", sql, err)
+				}
+			}
+		})
+	}
+}

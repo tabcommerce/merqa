@@ -150,3 +150,17 @@ test('the installer and merchant guides use the official release host', () => {
     assert.doesNotMatch(text, /downloads\.merqa\.(com|io)\b/)
   }
 })
+
+test('both UI archives must match the current Admin contract before download', async t => {
+  for (const name of ['admin-dist', 'theme-editor-local']) {
+    const f = fixture(t)
+    assert.equal(loadLock()[name].openapi_sha256, api)
+    const stale = { ...f.entry, openapi_sha256: sha('previous contract') }
+    await assert.rejects(fetchArtifact(name, stale, f.dest, {
+      ...f.options, request: () => assert.fail('download before contract check'),
+    }), new RegExp(name + '.*openapi_sha256'))
+    assert.equal(existsSync(f.dest), false)
+    await fetchArtifact(name, f.entry, f.dest, f.options)
+    assert.equal(readFileSync(join(f.dest, 'dist/app.js'), 'utf8'), 'ok')
+  }
+})
