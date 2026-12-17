@@ -25,7 +25,7 @@ func Payments(db *pgxpool.Pool, verifier ed25519.PublicKey, jobs netip.AddrPort,
 func paymentsHandler(db *pgxpool.Pool, verifier ed25519.PublicKey, jobs netip.AddrPort, resolve func(context.Context, payments.Merchant) (paymentledger.CheckoutProvider, error)) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("POST "+domain.CheckoutPath, routes.CheckoutHandler{Driver: paymentledger.CheckoutDriver{DB: db, Native: paymentledger.NativeCheckoutRelay(db, jobs)}, Storefront: verifier, ProviderWithMethod: func(method string) paymentledger.CheckoutAuthority {
-		return paymentledger.CheckoutProviderAuthority(resolve, method)
+		return paymentledger.PurchaseProviderAuthority(db, resolve, method)
 	}})
 	return mux
 }

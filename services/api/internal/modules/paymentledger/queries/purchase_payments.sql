@@ -119,9 +119,11 @@ SELECT contract_id,cycle,sqlc.arg(attempt)::bigint,sqlc.arg(ref)::text,'admitted
 WITH finished AS (
  UPDATE commerce.purchase_cycles AS y SET status=sqlc.arg(status)::text,block_reason=sqlc.arg(reason)::text,
  next_check_at=CASE WHEN sqlc.arg(status)::text='paid' THEN now()
+ WHEN sqlc.arg(reason)::text='shortage' THEN y.due_at+interval '24 hours'
  WHEN sqlc.arg(reason)::text='authentication_required' THEN coalesce(y.admitted_at,y.created_at)+interval '7 days'
  WHEN sqlc.arg(status)::text='processing' THEN coalesce(y.admitted_at,y.created_at)+interval '15 minutes' END,updated_at=now()
  WHERE y.checkout_id=sqlc.arg(checkout)::text AND y.status IN ('pending','admitted','processing')
+ AND (sqlc.arg(reason)::text<>'shortage' OR (y.cycle>1 AND y.status='pending' AND y.admitted_at IS NULL))
  AND NOT EXISTS(SELECT FROM commerce.purchase_attempts newer WHERE newer.contract_id=y.contract_id
  AND newer.cycle=y.cycle AND newer.attempt>sqlc.arg(attempt)::bigint)
  AND NOT (sqlc.arg(status)::text='processing' AND y.block_reason='authentication_expired')
@@ -132,6 +134,7 @@ WITH finished AS (
 ), outcome AS (
  UPDATE commerce.purchase_attempts AS a SET status=sqlc.arg(outcome)::text,updated_at=now()
  FROM finished y WHERE (a.contract_id,a.cycle)=(y.contract_id,y.cycle) AND a.attempt=sqlc.arg(attempt)::bigint
+ AND y.block_reason<>'shortage'
 ), changed AS (
  UPDATE commerce.purchase_contracts AS c SET
  version=c.version+1,updated_at=now(),

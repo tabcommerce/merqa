@@ -90,6 +90,31 @@ Use `notice` and `due` with complete offers. Use `skip`, `pause`, `resume` and
 in YYYY-MM-DD format for resume. The new cycle retains the local time of day.
 A blocked projection does not initiate recovery, follow-up mail or collection.
 
+## Offline contribution report
+
+Use [synthetic exposures](../../services/jobs/cmd/replenishment-shadow/testdata/contribution.json)
+to compare the options shown to eligible shoppers, including those who
+never purchase. This report describes each group without inferring causality.
+
+```sh
+go run ./services/jobs/cmd/replenishment-shadow --contribution < services/jobs/cmd/replenishment-shadow/testdata/contribution.json
+```
+
+Supply one exposure per merchant, SKU and synthetic numeric customer ID.
+Use `reminder` for the reminder offer and `automatic` for the group shown
+the additional automatic option. Both groups can buy once. The report
+separates merchants, SKUs, channels and offer groups. Use RFC 3339 timestamps.
+Each window starts at exposure and excludes the instant exactly 56 days
+later. Windows still open at `AsOf` contribute only to `Observing`.
+
+Each entry records amounts in USD cents. Add pre-discount merchandise
+(`Gross`) and shipping collected, then subtract discounts, tax included in
+the receipts, goods, packaging, fulfillment, payment fees, net refund losses
+and extra support costs. Record each amount once. An exposure without entries
+contributes zero. `TotalCents` includes only mature windows. Divide by
+`Mature` to obtain `PerEligibleCents`, rounded to the nearest cent with ties
+away from zero. The mean is null until a window matures.
+
 ## Shopping and managing deliveries
 
 Base 2.19.0 shows purchase options for an eligible SKU on the product page.

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -13,13 +14,19 @@ import (
 )
 
 func main() {
-	if err := run(os.Stdin, os.Stdout); err != nil {
+	contribution := flag.Bool("contribution", false, "summarize synthetic 56-day contributions by exposure group")
+	flag.Parse()
+	process := run
+	if *contribution {
+		process = report
+	}
+	if err := process(os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(in io.Reader, out io.Writer) error {
+func decode(in io.Reader, dest any) error {
 	const maxSize = 1 << 20
 	data, err := io.ReadAll(io.LimitReader(in, maxSize+1))
 	if err != nil || len(data) > maxSize {
@@ -27,9 +34,16 @@ func run(in io.Reader, out io.Writer) error {
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	var scenario replenishment.Scenario
-	if d.Decode(&scenario) != nil || d.Decode(new(any)) != io.EOF {
+	if d.Decode(dest) != nil || d.Decode(new(any)) != io.EOF {
 		return errors.New("expected one valid scenario")
+	}
+	return nil
+}
+
+func run(in io.Reader, out io.Writer) error {
+	var scenario replenishment.Scenario
+	if err := decode(in, &scenario); err != nil {
+		return err
 	}
 	rows, err := replenishment.Replay(scenario)
 	if err != nil {

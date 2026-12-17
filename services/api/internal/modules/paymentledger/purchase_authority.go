@@ -32,12 +32,21 @@ func PurchaseProviderAuthority(db *pgxpool.Pool, resolve CheckoutResolver, metho
 	ordinary := CheckoutProviderAuthority(resolve, method)
 	q := ledgerdb.New(db)
 	return func(ctx context.Context, j CheckoutDispatch) (CheckoutObservation, error) {
-		p, err := q.PurchasePayment(ctx, j.Checkout)
-		if errors.Is(err, pgx.ErrNoRows) && j.renewal == nil && j.retry == nil {
-			return ordinary(ctx, j)
-		}
-		if err != nil {
-			return CheckoutObservation{}, err
+		var p ledgerdb.PurchasePaymentRow
+		if j.renewalClaim != nil {
+			// Use the same preflight identity as the claimed charge. A stop
+			// racing the claim is enforced by AdmitPurchase before confirmation,
+			// so the unconfirmed intent can be cancelled and reconciled.
+			p = *j.renewalClaim
+		} else {
+			var err error
+			p, err = q.PurchasePayment(ctx, j.Checkout)
+			if errors.Is(err, pgx.ErrNoRows) && j.renewal == nil && j.retry == nil {
+				return ordinary(ctx, j)
+			}
+			if err != nil {
+				return CheckoutObservation{}, err
+			}
 		}
 		a := j.Payment
 		if (j.Attempt != 1 && j.Attempt != 2) || j.Revision != 1 || a.Provider != "stripe" || a.Mode != "test" || j.NativeOrder != p.OrderID.Int64 || resolve == nil {

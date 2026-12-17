@@ -1,0 +1,31 @@
+{
+  "AsOf": "2027-02-26T00:00:00Z",
+  "Exposures": [
+    {
+      "Merchant": "sample", "SKU": "food", "Channel": "web", "Group": "reminder",
+      "Customer": 1, "At": "2027-01-01T00:00:00Z",
+      "Entries": [
+        {"At": "2027-01-02T00:00:00Z", "Gross": 4000, "Shipping": 300, "Tax": 200, "Goods": 1600, "Packaging": 50, "Fulfillment": 400, "Fees": 120},
+        {"At": "2027-02-26T00:00:00Z", "Gross": 1000}
+      ]
+    },
+    {
+      "Merchant": "sample", "SKU": "food", "Channel": "web", "Group": "reminder",
+      "Customer": 2, "At": "2027-01-01T00:00:00Z"
+    },
+    {
+      "Merchant": "sample", "SKU": "food", "Channel": "web", "Group": "automatic",
+      "Customer": 3, "At": "2027-01-01T00:00:00Z",
+      "Entries": [
+        {"At": "2027-01-01T00:00:00Z", "Gross": 4000, "Discount": 400, "Tax": 200, "Goods": 1600},
+        {"At": "2027-01-29T00:00:00Z", "Gross": 3600, "Goods": 1600, "Shipping": 300},
+        {"At": "2027-02-05T00:00:00Z", "RefundLoss": 500, "Support": 200}
+      ]
+    },
+    {
+      "Merchant": "sample", "SKU": "food", "Channel": "web", "Group": "automatic",
+      "Customer": 4, "At": "2027-01-02T00:00:00Z",
+      "Entries": [{"At": "2027-01-03T00:00:00Z", "Gross": 2000}]
+    }
+  ]
+}

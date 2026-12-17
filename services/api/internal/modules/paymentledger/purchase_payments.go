@@ -101,7 +101,18 @@ func (d CheckoutDriver) checkPurchase(ctx context.Context, a CheckoutIntent, f F
 	if !matchesPurchase(p, a, f, d.renewal) {
 		return ErrCheckoutConflict
 	}
+	// A worker can retain a signed row across cancellation or a stop/start.
+	// Reject it before opening checkout or reserving stock. Once admitted,
+	// the original payment must still be observable through reconciliation.
+	if d.renewal != nil && !p.AdmittedAt.Valid && !pendingRenewalCurrent(p) {
+		return ErrCheckoutConflict
+	}
 	return nil
+}
+
+func pendingRenewalCurrent(p ledgerdb.PurchasePaymentRow) bool {
+	return p.Status == "pending" && p.OwnerStatus == "active" && p.OwnerBlock == "" &&
+		p.OwnerVersion == p.ContractVersion && p.CurrentAuthorization == p.AuthorizationVersion
 }
 
 // A signed worker intent can start exactly the named attempt. It cannot grant
@@ -185,7 +196,10 @@ func purchaseOutcome(a ledger.Axes, bound, uncertain bool) (o ledgerdb.SetPurcha
 // The checkout checkpoint, native settlement, contract state and event are
 // committed together. A capture never gets forgotten if storage of a card fails.
 func syncPurchase(ctx context.Context, q *ledgerdb.Queries, key CheckoutKey, f FrozenCheckout, axes ledger.Axes, uncertain bool) error {
-	if axes.Funds == ledger.Unpaid && !uncertain {
+	// The last available unit may be taken between the worker's quote and
+	// native reservation. This is a stock failure before card admission.
+	shortage := axes.Funds == ledger.Unpaid && axes.Stock == ledger.Shortfall && !uncertain
+	if axes.Funds == ledger.Unpaid && !uncertain && !shortage {
 		return nil
 	}
 	p, err := q.PurchasePayment(ctx, key.Checkout)
@@ -197,6 +211,9 @@ func syncPurchase(ctx context.Context, q *ledgerdb.Queries, key CheckoutKey, f F
 	}
 	bound := p.MethodRef != "" && (key.Attempt == 1 || ledger.CheckoutTenderDigest(p.MethodRef) == f.TenderDigest)
 	out := purchaseOutcome(axes, bound, uncertain)
+	if shortage && key.Attempt == 1 && p.Cycle > 1 && p.Status == "pending" && !p.AdmittedAt.Valid {
+		out.Status, out.Reason = "blocked", "shortage"
+	}
 	if out.Status == "" || p.Status == "paid" || p.Status == "failed" || p.Status == "skipped" {
 		return nil
 	}

@@ -52,3 +52,38 @@ func TestPurchaseContractMigrationRollback(t *testing.T) {
 	}
 	holds(t, db, "customer agreement preserved", `SELECT count(*)=1 FROM commerce.purchase_contracts`)
 }
+
+func TestPurchaseUpgradePreservesOrdinaryRefunds(t *testing.T) {
+	db, dir, _ := upgradeDB(t)
+	t.Setenv("MIGRATIONS_DIR", through(t, dir, 40))
+	up(t)
+	const replay = `
+INSERT INTO commerce.orders(id,number,checkout_id,order_state,funds_state,total_amount,refunded_total,currency,payment_method,paid_at)
+ VALUES (313,'MQ-313','bdc9d6d1-dfd7-4fa6-a57a-191c2ab374fa','completed','partially_refunded',40,10,'USD','merqa_stripe',now())
+ ON CONFLICT DO NOTHING;
+INSERT INTO commerce.order_refunds(id,order_id,ledger_refund_id,kind,provider_reference,amount)
+ VALUES (500,313,'597294ae-a472-42f1-ae6d-92a04be129ab','payment','re_before',10)
+ ON CONFLICT DO NOTHING;`
+	run(t, db, replay)
+	t.Setenv("MIGRATIONS_DIR", through(t, dir, 41))
+	up(t)
+	run(t, db, replay)
+	holds(t, db, "ordinary checkout and partial refund survive upgrade and replay", `
+SELECT count(*)=1 AND sum(r.amount)=10
+ FROM commerce.orders o JOIN commerce.order_refunds r ON o.id=r.order_id
+ WHERE o.id=313 AND o.checkout_id='bdc9d6d1-dfd7-4fa6-a57a-191c2ab374fa'
+ AND o.funds_state='partially_refunded' AND o.refunded_total=10 AND o.total_amount=40
+ AND r.provider_reference='re_before' AND r.ledger_refund_id='597294ae-a472-42f1-ae6d-92a04be129ab'`)
+	run(t, db, `
+INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,kind,provider_reference,amount)
+ VALUES (313,gen_random_uuid(),'payment','re_after',30);
+UPDATE commerce.orders SET refunded_total=40,funds_state='refunded' WHERE id=313;`)
+	run(t, db, replay)
+	holds(t, db, "refund remains final without automatic payment authority", `
+SELECT count(*)=2 AND sum(r.amount)=40 AND bool_and(o.funds_state='refunded' AND o.refunded_total=40)
+ AND NOT EXISTS(SELECT FROM commerce.purchase_contracts)
+ AND NOT EXISTS(SELECT FROM commerce.purchase_cycles)
+ AND NOT EXISTS(SELECT FROM commerce.recurring_authorizations)
+ AND NOT EXISTS(SELECT FROM commerce.recurring_bindings)
+ FROM commerce.orders o JOIN commerce.order_refunds r ON o.id=r.order_id WHERE o.id=313`)
+}

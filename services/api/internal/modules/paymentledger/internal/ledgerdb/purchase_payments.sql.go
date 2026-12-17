@@ -602,9 +602,11 @@ const setPurchaseOutcome = `-- name: SetPurchaseOutcome :exec
 WITH finished AS (
  UPDATE commerce.purchase_cycles AS y SET status=$1::text,block_reason=$2::text,
  next_check_at=CASE WHEN $1::text='paid' THEN now()
+ WHEN $2::text='shortage' THEN y.due_at+interval '24 hours'
  WHEN $2::text='authentication_required' THEN coalesce(y.admitted_at,y.created_at)+interval '7 days'
  WHEN $1::text='processing' THEN coalesce(y.admitted_at,y.created_at)+interval '15 minutes' END,updated_at=now()
  WHERE y.checkout_id=$3::text AND y.status IN ('pending','admitted','processing')
+ AND ($2::text<>'shortage' OR (y.cycle>1 AND y.status='pending' AND y.admitted_at IS NULL))
  AND NOT EXISTS(SELECT FROM commerce.purchase_attempts newer WHERE newer.contract_id=y.contract_id
  AND newer.cycle=y.cycle AND newer.attempt>$4::bigint)
  AND NOT ($1::text='processing' AND y.block_reason='authentication_expired')
@@ -615,6 +617,7 @@ WITH finished AS (
 ), outcome AS (
  UPDATE commerce.purchase_attempts AS a SET status=$5::text,updated_at=now()
  FROM finished y WHERE (a.contract_id,a.cycle)=(y.contract_id,y.cycle) AND a.attempt=$4::bigint
+ AND y.block_reason<>'shortage'
 ), changed AS (
  UPDATE commerce.purchase_contracts AS c SET
  version=c.version+1,updated_at=now(),

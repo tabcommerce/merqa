@@ -31,6 +31,7 @@ type CheckoutKey struct {
 }
 type FrozenCheckout = ledger.FrozenCheckout
 type CheckoutDispatch struct {
+	renewalClaim      *ledgerdb.PurchasePaymentRow
 	jobsVerifyKey     ed25519.PublicKey
 	retry             *ledger.PurchaseRetry
 	renewal           *ledgerdb.PurchaseDispatchesRow
@@ -151,6 +152,7 @@ func saveCheckout(ctx context.Context, q *ledgerdb.Queries, r ledgerdb.LockCheck
 
 func (d CheckoutDriver) claim(ctx context.Context, key CheckoutKey) (out CheckoutDispatch, axes ledger.Axes, err error) {
 	var stalePolicy bool
+	var renewalClaim *ledgerdb.PurchasePaymentRow
 	err = pgx.BeginFunc(ctx, d.DB, func(tx pgx.Tx) error {
 		q := ledgerdb.New(tx)
 		r, l, f, err := key.lock(ctx, q)
@@ -169,6 +171,16 @@ func (d CheckoutDriver) claim(ctx context.Context, key CheckoutKey) (out Checkou
 				return err
 			}
 			stalePolicy = errors.Is(err, ledger.ErrCheckoutPolicyChanged)
+			// Cancellation can commit while the native reservation is in
+			// flight. Retire an unsent charge through the normal release path.
+			if !stalePolicy && d.renewal != nil {
+				p, err := q.PurchasePayment(ctx, key.Checkout)
+				if err != nil {
+					return err
+				}
+				stalePolicy = !pendingRenewalCurrent(p) || !sameRenewal(p, d.renewal)
+				renewalClaim = &p
+			}
 		}
 		if (stalePolicy || op == ledger.Cancel) && r.Funds == string(ledger.Unpaid) && !r.ProviderRef.Valid {
 			sent, err := q.CheckoutFinancialDispatchExists(ctx, ledgerdb.CheckoutFinancialDispatchExistsParams{CheckoutID: key.Checkout, QuoteRevision: key.Revision, AttemptID: key.Attempt})
@@ -269,7 +281,7 @@ func (d CheckoutDriver) claim(ctx context.Context, key CheckoutKey) (out Checkou
 				return err
 			}
 		}
-		out = CheckoutDispatch{jobsVerifyKey: d.JobsVerifyKey, retry: d.Retry, renewal: d.renewal, Buyer: d.buyerAction != nil, CommandCreated: created.Time, CheckoutKey: key, Lease: lease, Work: work, Frozen: f, Inventory: r.InventoryIdentity, Generation: r.Generation, NativeOrder: r.WooOrderID.Int64, NativeVersion: r.OrderVersion.Int64, Reference: reference,
+		out = CheckoutDispatch{renewalClaim: renewalClaim, jobsVerifyKey: d.JobsVerifyKey, retry: d.Retry, renewal: d.renewal, Buyer: d.buyerAction != nil, CommandCreated: created.Time, CheckoutKey: key, Lease: lease, Work: work, Frozen: f, Inventory: r.InventoryIdentity, Generation: r.Generation, NativeOrder: r.WooOrderID.Int64, NativeVersion: r.OrderVersion.Int64, Reference: reference,
 			Payment: provider.Attempt{Merchant: provider.Merchant{Store: r.Identity.String(), Source: r.Source, Provider: r.Provider, Mode: r.Mode, Account: r.Merchant, Generation: r.ConnectionGeneration}, Checkout: key.Checkout, Revision: key.Revision, Number: key.Attempt, Amount: provider.Money{Minor: f.Minor, Currency: f.Quote.Currency}}}
 		return nil
 	})

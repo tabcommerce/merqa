@@ -1,8 +1,12 @@
 package storerestore_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -10,6 +14,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/errgroup"
+
+	domain "tabcommerce.io/domain/commerce/replenishment"
+	"tabcommerce.io/jobs/internal/modules/replenishment"
 
 	"tabcommerce.io/jobs/internal/modules/cdnpurge"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
@@ -85,6 +95,10 @@ func TestOutboundHeldUntilOpen(t *testing.T) {
 }
 
 func TestRestoreNeverReopensAutomaticCharges(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 	ctx := t.Context()
 	dst := pgtest.PristinePool(t)
 	f := sourceFixture(t)
@@ -95,12 +109,12 @@ func TestRestoreNeverReopensAutomaticCharges(t *testing.T) {
  INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms)
  SELECT id,1,4,1000,'standard','terms' FROM commerce.purchase_plans;
  INSERT INTO commerce.purchase_contracts(id,customer_id,plan_id,plan_version,quantity,address,timezone,anchor_date,local_time,weeks,next_due_at,status)
- SELECT gen_random_uuid(),1,id,1,1,'{}','UTC',current_date,'09:00',4,now()+interval '4 weeks','active' FROM commerce.purchase_plans;
+ SELECT gen_random_uuid(),1,id,1,1,'{}','UTC',current_date,'09:00',4,now()-interval '1 minute','active' FROM commerce.purchase_plans;
  INSERT INTO commerce.recurring_authorizations(contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap)
  SELECT id,1,'terms','en',3599,0,3599 FROM commerce.purchase_contracts;
  INSERT INTO commerce.purchase_cycles(contract_id,cycle,due_at,contract_version,authorization_version,status)
  SELECT id,2,next_due_at,version,1,'scheduled' FROM commerce.purchase_contracts;
- UPDATE commerce.purchase_cycles SET intent='{"secret":"never replay"}',lease_id=gen_random_uuid(),lease_until=now(),notice_receipt='receipt';
+ UPDATE commerce.purchase_cycles SET intent='{"secret":"never replay"}',lease_id=gen_random_uuid(),lease_until=now(),next_check_at=now(),notice_receipt='private notice receipt';
  INSERT INTO commerce.purchase_cycles(contract_id,cycle,due_at,contract_version,authorization_version,status,admitted_at)
  SELECT id,1,now(),version,1,'paid',now() FROM commerce.purchase_contracts;
  INSERT INTO commerce.purchase_attempts(contract_id,cycle,attempt,provider_ref,status,admitted_at)
@@ -112,14 +126,62 @@ func TestRestoreNeverReopensAutomaticCharges(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.export(t)
+	checkPurchaseArchive(t, f.archive)
+	// After the snapshot the customer cancels on the original host. The
+	// destination can see neither the revocation nor the cancellation.
+	if _, err := f.db.Exec(ctx, `
+UPDATE commerce.purchase_contracts SET status='cancelled',next_due_at=NULL,version=version+1;
+UPDATE commerce.recurring_authorizations SET revoked_at=now();
+UPDATE commerce.purchase_cycles SET status='skipped',next_check_at=NULL WHERE admitted_at IS NULL;
+INSERT INTO commerce.purchase_events(contract_id,version,kind,actor)
+ SELECT id,version,'cancelled','customer' FROM commerce.purchase_contracts;`); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.restore(ctx, dst); err != nil {
 		t.Fatal(err)
 	}
 	if err := storearchive.Open(ctx, dst, f.id.String(), false); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := dst.Exec(ctx, "UPDATE commerce.purchase_settings SET charging=true"); err == nil {
+		t.Fatal("stale backup was allowed to resume charges")
+	}
+	var calls atomic.Int32
+	var workers errgroup.Group
+	for _, pool := range []*pgxpool.Pool{f.db, dst} {
+		workers.Go(func() error {
+			worker := replenishment.Worker{
+				DB: pool,
+				Renewal: func(context.Context, pgx.Tx, uuid.UUID, int32, bool) (domain.Result, error) {
+					calls.Add(1)
+					return domain.Result{}, nil
+				},
+				Send: func(context.Context, replenishment.Notice) (string, error) { calls.Add(1); return "", nil },
+				Wake: func(context.Context) { calls.Add(1) },
+			}
+			return worker.Sweep(ctx)
+		})
+	}
+	if err := workers.Wait(); err != nil || calls.Load() != 0 {
+		t.Fatal("stale schedule executed", calls.Load(), err)
+	}
 	var safe bool
+	for _, pool := range []*pgxpool.Pool{f.db, dst} {
+		if err := pool.QueryRow(ctx, `SELECT (SELECT count(*)=1 FROM commerce.purchase_attempts)
+ AND (SELECT count(*)=2 FROM commerce.purchase_cycles)
+ AND NOT EXISTS(SELECT FROM commerce.orders)
+ AND NOT EXISTS(SELECT FROM commerce.payment_outbox)`).Scan(&safe); err != nil || !safe {
+			t.Fatal("new payment or order on host", err)
+		}
+	}
+	if err := f.db.QueryRow(ctx, `SELECT c.status='cancelled' AND a.revoked_at IS NOT NULL AND y.status='skipped'
+ FROM commerce.purchase_contracts c JOIN commerce.recurring_authorizations a ON c.id=a.contract_id
+ JOIN commerce.purchase_cycles y ON y.contract_id=c.id AND y.cycle=2`).Scan(&safe); err != nil || !safe {
+		t.Fatal("source lost cancellation", err)
+	}
 	if err := dst.QueryRow(ctx, `SELECT quarantined AND NOT charging AND NOT enrolling AND NOT notices
+ AND NOT EXISTS(SELECT FROM commerce.purchase_events WHERE kind='cancelled')
+ AND EXISTS(SELECT FROM commerce.recurring_authorizations WHERE revoked_at IS NULL)
  AND EXISTS(SELECT FROM commerce.purchase_contracts WHERE status='paused' AND block_reason='restore')
  AND EXISTS(SELECT FROM commerce.purchase_cycles WHERE status='blocked' AND block_reason='restore'
             AND intent IS NULL AND notice_receipt IS NULL AND lease_id IS NULL AND lease_until IS NULL)
@@ -136,5 +198,46 @@ func TestRestoreNeverReopensAutomaticCharges(t *testing.T) {
 	if err := fresh.QueryRow(ctx, `SELECT quarantined AND NOT EXISTS(SELECT FROM commerce.recurring_bindings)
     AND EXISTS(SELECT FROM commerce.purchase_attempts WHERE status='captured') FROM commerce.purchase_settings`).Scan(&safe); err != nil || !safe {
 		t.Fatal("a copy must keep receipts without payment authority", err)
+	}
+	if !bytes.Contains(logs.Bytes(), []byte("store open")) {
+		t.Fatal("restore log not captured")
+	}
+	for _, marker := range []string{"never replay", "private notice receipt", "pm_private", "cus_private", "pi_paid"} {
+		if bytes.Contains(logs.Bytes(), []byte(marker)) {
+			t.Fatal("private data in restore log")
+		}
+	}
+}
+
+func checkPurchaseArchive(t *testing.T, path string) {
+	t.Helper()
+	archive, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	found := false
+	for _, part := range archive.File {
+		r, err := part.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(data, []byte("never replay")) || bytes.Contains(data, []byte("private notice receipt")) {
+			t.Fatal("transient secret in archive", part.Name)
+		}
+		if bytes.Contains(data, []byte("purchase_cycles")) && bytes.Contains(data, []byte("scheduled")) {
+			found = true
+			if bytes.Contains(data, []byte("pm_private")) || bytes.Contains(data, []byte("cus_private")) {
+				t.Fatal("payment authority in merchant commerce data")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("archive omitted scheduled purchase")
 	}
 }
