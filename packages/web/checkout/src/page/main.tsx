@@ -3,6 +3,7 @@
 import { render } from 'preact'
 
 import './checkout.css'
+import { PurchaseCheckout } from '../purchase/Checkout'
 import { App } from './App'
 import { createStore, type PageConfig } from './store'
 
@@ -12,5 +13,10 @@ if (root) {
   // The server's skeleton stays on screen until the cart answers (App draws the same markup).
   const skeleton = root.querySelector('.merqa-co-skeleton')?.outerHTML || ''
   root.textContent = ''
-  render(<App store={createStore(config)} root={root} skeleton={skeleton} />, root)
+  const query = new URLSearchParams(window.location.search)
+  if (!config.preview && !config.pay && query.has('purchase_plan')) {
+    render(<PurchaseCheckout config={config} root={root} query={query} skeleton={skeleton} />, root)
+  } else {
+    render(<App store={createStore(config)} root={root} skeleton={skeleton} />, root)
+  }
 }

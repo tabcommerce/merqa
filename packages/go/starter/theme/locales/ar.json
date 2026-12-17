@@ -183,6 +183,15 @@
     }
   },
   "products": {
+    "purchase_options": "خيارات الشراء",
+    "one_time": "شراء لمرة واحدة",
+    "recurring": "اشتراك",
+    "frequency": "تكرار التوصيل",
+    "interval": "كل [weeks] أسابيع",
+    "delivery_subtotal": "لكل توصيل",
+    "next_charge": "موعد الخصم التالي المتوقع",
+    "subscription_note": "تُحسب تكاليف الشحن والضرائب عند الدفع. يمكنك الإيقاف مؤقتًا أو الإلغاء من حسابك.",
+    "review_plan": "مراجعة الاشتراك",
     "delivery_time": "مدة التوصيل",
     "delivery_varies": "اختر الخيار لعرض مدة التوصيل",
     "tax_included": "شامل ضريبة القيمة المضافة",

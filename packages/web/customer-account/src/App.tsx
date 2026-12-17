@@ -14,6 +14,7 @@ import { AuthView } from './views/Auth'
 import { OrdersView } from './views/Orders'
 import { OrderView } from './views/Order'
 import { ProfileView } from './views/Profile'
+import { SubscriptionsView } from './views/Subscriptions'
 import { WishlistView } from './views/Wishlist'
 
 export function App({ config }: { config: Config }) {
@@ -46,11 +47,18 @@ export function App({ config }: { config: Config }) {
 
   const navigate = useCallback((to: string, opts: { replace?: boolean } = {}) => {
     const url = new URL(to, window.location.href)
+    // The subscription document alone permits Stripe. Cross this boundary with a fresh CSP.
+    const isSubscriptions = (u: Location | URL) => parse(u.pathname, u.search, config.prefix).name === 'subscriptions'
+    if (!config.preview && isSubscriptions(window.location) !== isSubscriptions(url)) {
+      if (opts.replace) window.location.replace(url)
+      else window.location.assign(url)
+      return
+    }
     if (opts.replace) window.history.replaceState(null, '', url)
     else window.history.pushState(null, '', url)
     setLocation({ pathname: url.pathname, search: url.search })
     if (!opts.replace) window.scrollTo(0, 0)
-  }, [])
+  }, [config.prefix, config.preview])
 
   useEffect(() => {
     const pop = () => setLocation({ pathname: window.location.pathname, search: window.location.search })
@@ -124,7 +132,8 @@ function skeletonFor(view: View): 'auth' | 'orders' | 'order' | 'profile' | 'wis
 }
 
 /** The section a view belongs to, for the navigation's current link. */
-function section(view: View): 'orders' | 'wishlist' | 'profile' | null {
+function section(view: View): 'subscriptions' | 'orders' | 'wishlist' | 'profile' | null {
+  if (view.name === 'subscriptions') return 'subscriptions'
   if (view.name === 'home' || view.name === 'orders' || view.name === 'order') return 'orders'
   if (view.name === 'wishlist') return 'wishlist'
   if (view.name === 'addresses' || view.name === 'profile') return 'profile'
@@ -167,6 +176,7 @@ function Navigation() {
       { content: t('account.nav_shop'), url: config.home_url },
       { content: t('account.orders'), onAction: go(href({ name: 'orders', page: 1 }, config.prefix)), active: current === 'orders' },
     ] : []),
+    { content: t('subscriptions.title'), onAction: go(href({ name: 'subscriptions' }, config.prefix)), active: narrow && current === 'subscriptions' },
     { content: t('account.profile_nav'), onAction: go(href({ name: 'profile' }, config.prefix)), active: narrow && current === 'profile' },
     { content: t('account.wishlist'), onAction: go(href({ name: 'wishlist' }, config.prefix)), active: narrow && current === 'wishlist' },
     ...(narrow ? config.links.map((l) => ({ content: l.label, url: l.url })) : []),
@@ -177,6 +187,7 @@ function Navigation() {
       <div className="merqa-ac-nav__links">
         {link(config.home_url, t('account.nav_shop'), false)}
         {account.signed_in ? link(href({ name: 'orders', page: 1 }, config.prefix), t('account.orders'), current === 'orders') : null}
+        {account.signed_in ? link(href({ name: 'subscriptions' }, config.prefix), t('subscriptions.title'), current === 'subscriptions') : null}
         {account.signed_in ? link(href({ name: 'wishlist' }, config.prefix), t('account.wishlist'), current === 'wishlist') : null}
         {account.signed_in ? link(href({ name: 'profile' }, config.prefix), t('account.profile_nav'), current === 'profile') : null}
         {account.signed_in ? config.links.map((l) => <a key={l.url} className="merqa-ac-nav__link" href={l.url}>{l.label}</a>) : null}
@@ -248,6 +259,7 @@ function Router({ signedOutNotice }: { signedOutNotice: boolean }) {
       {view.name === 'orders' ? <OrdersView page={view.page} /> : null}
       {view.name === 'addresses' ? <ProfileView editing={view.editing} /> : null}
       {view.name === 'profile' ? <ProfileView editing={null} /> : null}
+      {view.name === 'subscriptions' ? <SubscriptionsView /> : null}
       {view.name === 'wishlist' ? <WishlistView /> : null}
     </main>
   )

@@ -183,6 +183,15 @@
     }
   },
   "products": {
+    "purchase_options": "Kjøpsalternativer",
+    "one_time": "Engangskjøp",
+    "recurring": "Abonnement",
+    "frequency": "Leveringsintervall",
+    "interval": "Hver [weeks]. uke",
+    "delivery_subtotal": "Per levering",
+    "next_charge": "Forventet neste betaling",
+    "subscription_note": "Frakt og avgifter beregnes i kassen. Sett på pause eller avslutt på kontoen din.",
+    "review_plan": "Se gjennom abonnement",
     "delivery_time": "Leveringstid",
     "delivery_varies": "Velg et alternativ for å se leveringstiden",
     "tax_included": "Inkl. mva.",

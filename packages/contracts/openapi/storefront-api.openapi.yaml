@@ -754,6 +754,7 @@ paths:
       - { $ref: "#/components/parameters/Market" }
       - { $ref: "#/components/parameters/Locale" }
       - { name: product_id, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: quantity, in: query, schema: { type: integer, minimum: 1, maximum: 999, default: 1 } }
     get:
       operationId: getPurchasePlans
       description: Available physical purchase plans in this market. An empty list leaves ordinary shopping unchanged.
@@ -2556,11 +2557,15 @@ components:
         idempotency_key: { type: string, format: uuid }
     PurchasePlan:
       type: object
-      required: [id, version, product_id, variant_id, currency, weeks, discount_bps, shipping_method, terms]
+      required: [id, version, product_id, product_title, variant_id, unit, subtotal, currency, weeks, discount_bps, shipping_method, terms]
       properties:
         id: { type: string, format: uuid }
         version: { type: integer, minimum: 1 }
         product_id: { type: integer, format: int64 }
+        unit: { type: integer, format: int64, description: Estimated unit price before address-dependent charges. }
+        subtotal: { type: integer, format: int64, description: Item subtotal for the requested quantity in minor units. }
+        variant_title: { type: string }
+        product_title: { type: string }
         variant_id: { type: integer, format: int64 }
         currency: { type: string, pattern: "^[A-Z]{3}$" }
         weeks: { type: integer, enum: [4, 6, 8] }
@@ -2593,12 +2598,13 @@ components:
         quote_digest: { type: string, pattern: "^[a-f0-9]{64}$" }
     PurchaseContract:
       type: object
-      required: [id, plan_id, plan_version, product_id, variant_id, quantity, address, timezone, weeks, next_due_at, status, version, block_reason, unit_cap, total_cap, shipping_cap, currency, orders, terms, accepted_at, processing]
+      required: [id, plan_id, plan_version, product_id, product_title, variant_id, quantity, address, timezone, weeks, next_due_at, status, version, block_reason, unit_cap, total_cap, shipping_cap, currency, orders, terms, accepted_at, processing, first_paid, payment_order, retry_order, retry_total]
       properties:
         id: { type: string, format: uuid }
         plan_id: { type: string, format: uuid }
         plan_version: { type: integer, format: int64 }
         product_id: { type: integer, format: int64 }
+        product_title: { type: string }
         variant_id: { type: integer, format: int64 }
         quantity: { type: integer, minimum: 1, maximum: 999 }
         address: { $ref: '#/components/schemas/PurchaseAddress' }
@@ -2610,6 +2616,11 @@ components:
         block_reason: { type: string }
         terms: { type: string }
         accepted_at: { type: string, format: date-time }
+        first_paid: { type: boolean }
+        payment_order: { type: string, description: Original order number for checking an outstanding payment or completing authentication. }
+        retry_order: { type: string, description: Declined order eligible for review. Eligibility is rechecked on submission. }
+        retry_total: { type: integer, format: int64 }
+        notice_total: { type: integer, format: int64 }
         processing: { type: boolean, description: An already admitted payment is still being reconciled even if later deliveries are cancelled. }
         unit_cap: { type: integer, format: int64 }
         total_cap: { type: integer, format: int64 }
@@ -2618,8 +2629,10 @@ components:
         orders: { type: array, items: { type: string } }
     PurchaseContracts:
       type: object
-      required: [contracts]
+      required: [contracts, stripe_publishable_key]
       properties:
+        stripe_publishable_key: { type: string, description: Empty when no test card component is available. }
+        stripe_account: { type: string }
         contracts: { type: array, items: { $ref: '#/components/schemas/PurchaseContract' } }
     PurchaseAction:
       type: object

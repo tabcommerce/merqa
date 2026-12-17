@@ -28,8 +28,8 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 	method := shippingMethod + strconv.FormatInt(s.ID64("SELECT id FROM shipping_options LIMIT 1"), 10)
 	s.Exec("INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms) VALUES($1,1,4,1000,$2,'Reorder every four weeks')", plan, method)
 	in := PurchaseInput{PlanID: plan, Quantity: 2, Timezone: "America/New_York", Address: map[string]string{"first_name": "Ada", "last_name": "Lovelace", "address_1": "1 Main St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}}
-	plans, err := svc.PurchasePlans(ctx, v, product)
-	if err != nil || len(plans.Plans) != 1 {
+	plans, err := svc.PurchasePlans(ctx, v, product, 2)
+	if err != nil || len(plans.Plans) != 1 || plans.Plans[0].ProductTitle == "" || plans.Plans[0].Subtotal != 1800 || plans.Plans[0].Unit != 900 {
 		t.Fatalf("plans: %+v %v", plans, err)
 	}
 	tooMany := in
@@ -53,6 +53,13 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 	pay.Quantity = 2
 	// The native test provider has no reusable card API. The pending order
 	// and consent evidence must still be durable before it is contacted.
+	interrupted := v
+	interrupted.Shopper.Challenge = "unverified"
+	for range 2 {
+		if _, err = svc.CheckoutPurchase(ctx, interrupted, pay); !errors.Is(err, errPayUnavailable) {
+			t.Fatalf("missing admission must not leave an unsubmitted order pretending to process: %v", err)
+		}
+	}
 	_, err = svc.CheckoutPurchase(ctx, v, pay)
 	list, e := svc.Purchases(ctx, v)
 	if e != nil || len(list.Contracts) != 1 || len(list.Contracts[0].Orders) != 1 {
@@ -61,7 +68,11 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 	if list.Contracts[0].Terms != quote.Terms || list.Contracts[0].AcceptedAt.IsZero() {
 		t.Fatal("missing consent details")
 	}
-	id := list.Contracts[0].ID
+	item := list.Contracts[0]
+	if list.StripeKey != "pk_test_shop" || item.ProductTitle != plans.Plans[0].ProductTitle || item.FirstPaid || item.RetryOrder != "" || item.NoticeTotal != nil {
+		t.Fatalf("wrong account details: %+v", item)
+	}
+	id := item.ID
 	if _, err = svc.CheckoutPurchase(ctx, v, pay); err != nil && !errors.Is(err, errPaymentFailed) {
 		t.Fatalf("replay: %v", err)
 	}
@@ -99,6 +110,11 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Exec("INSERT INTO commerce.purchase_cycles(contract_id,cycle,due_at,contract_version,authorization_version,status) SELECT id,2,next_due_at,2,1,'notified' FROM commerce.purchase_contracts")
+	s.Exec(`UPDATE commerce.purchase_cycles SET notice_at=now(),notice_quote='{"unit":900,"shipping":500,"tax":0,"total":2300,"currency":"USD"}' WHERE cycle=2`)
+	list, err = svc.Purchases(ctx, v)
+	if err != nil || !list.Contracts[0].FirstPaid || list.Contracts[0].NoticeTotal == nil || *list.Contracts[0].NoticeTotal != 2300 {
+		t.Fatalf("missing notice: %+v %v", list, err)
+	}
 	other := service(svc.deps.DB, s.ID, s.customer+1)
 	other.deps.Payments = svc.deps.Payments
 	if contracts, err := other.Purchases(ctx, v); err != nil || len(contracts.Contracts) != 0 {

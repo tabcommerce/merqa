@@ -183,6 +183,15 @@
     }
   },
   "products": {
+    "purchase_options": "Purchase options",
+    "one_time": "One-time purchase",
+    "recurring": "Subscribe",
+    "frequency": "Delivery frequency",
+    "interval": "Every [weeks] weeks",
+    "delivery_subtotal": "Per delivery",
+    "next_charge": "Estimated next charge",
+    "subscription_note": "Shipping and tax at checkout. Pause or cancel in your account.",
+    "review_plan": "Review subscription",
     "delivery_time": "Delivery time",
     "delivery_varies": "Choose an option for its delivery time",
     "tax_included": "VAT included",

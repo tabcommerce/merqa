@@ -15,7 +15,8 @@ import { OUT, bundle, differences, listFiles } from './build.mjs'
 // ponytail: checkout-payment.js 30K -> 31K (2026-12-01): shownMessage and validator-text suppression
 // (+0.3K gzip, docs/plan/2026-12-01-unified-error-system.md).
 // ponytail: checkout.js 48K -> 49K (2026-12-01): F5 variant whole-value rule, offline CTA, coupon copy, named field errors, early stop-sales and saved-country handling (+0.4K gzip, docs/plan/2026-12-01-f5-storefront-checkout-account-editor.md).
-const BUDGET = { 'receipt.js': 20 * 1024, 'checkout.js': 49 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 31 * 1024, 'checkout-payment.css': 12 * 1024 }
+// checkout.js 49K -> 54K: isolated purchase checkout, card authentication and recurring terms in English and German.
+const BUDGET = { 'receipt.js': 20 * 1024, 'checkout.js': 54 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 31 * 1024, 'checkout-payment.css': 12 * 1024 }
 
 test('bundles are fresh and within budget', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'merqa-checkout-test-'))

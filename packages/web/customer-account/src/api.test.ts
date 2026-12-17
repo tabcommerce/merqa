@@ -198,3 +198,31 @@ describe('api', () => {
     expect(raw500.text).not.toContain('SQLSTATE')
   })
 })
+
+describe('purchase contracts', () => {
+  it('never repeats a payment challenge without a proof', async () => {
+    const send = vi.fn(async () => respond(403, { error: { code: 'payment_challenge_required' } }))
+    const api = createApi(config, { fetch: send, challenge: async () => null, onSignedOut: vi.fn() })
+    await expect(api.purchasePayment('abc', { order_number: '42' })).rejects.toMatchObject({ code: 'payment_challenge_required' })
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('continues the original order with a requested payment proof, never replays an uncertain submission', async () => {
+    const send = vi.fn<typeof fetch>()
+      .mockImplementationOnce(() => respond(403, { error: { code: 'payment_challenge_required' } }))
+      .mockImplementationOnce(() => respond(200, { data: { order: { number: 'MQ-42' } } }))
+      .mockRejectedValueOnce(new TypeError())
+    const api = createApi(config, { fetch: send, challenge: async () => 'proof', onSignedOut: vi.fn() })
+    const order = { order_number: 'MQ-42' }
+    await api.purchasePayment('abc', order)
+    expect(send.mock.calls[1]?.[0]).toBe('/api/storefront/v1/account/purchase-contracts/abc/payment?market=eu&locale=fr_FR')
+    expect(send.mock.calls[1]?.[1]).toMatchObject({
+      method: 'POST', credentials: 'same-origin', body: JSON.stringify(order), headers: { 'X-Merqa-Turnstile-Token': 'proof' },
+    })
+    const retry = { ...order, version: 2, payment_method: 'pm_new', expected_total: 2300, currency: 'USD', confirm_payment: true, accept_recurring: true }
+    await expect(api.purchasePayment('abc', retry)).rejects.toMatchObject({ code: 'network' })
+    expect(send.mock.calls[2]?.[0]).toContain('/purchase-contracts/abc/retry?')
+    expect(send.mock.calls[2]?.[1]?.body).toBe(JSON.stringify(retry))
+    expect(send).toHaveBeenCalledTimes(3)
+  })
+})

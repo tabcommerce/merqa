@@ -366,3 +366,58 @@ test('selected variant updates the price block in place', () => {
   assert.equal(lines['[data-unit-price]'].attrs.has('data-empty'), false);
   assert.ok(lines['[data-tax-shipping-notice]'].children.every((child) => child.tag !== 'a'));
 });
+
+test('recurring delivery is opt-in, follows quantity quotes and forgets a previous SKU', async () => {
+  const target = (data = {}) => Object.assign(new EventTarget(), data);
+  const once = { checked: true }, repeat = { checked: false };
+  const display = {}, details = {}, review = target({ hidden: true });
+  const quantity = target({ value: '1', reportValidity: () => true });
+  const add = { dataset: { variantId: '11', available: 'true' } };
+  const select = {
+    selectedIndex: -1, value: '',
+    replaceChildren() { this.selectedIndex = -1; this.value = ''; },
+    add(option) { this.selectedIndex = 0; this.value = option.value; },
+  };
+  const box = target({
+    hidden: true, dataset: { purchaseOptions: '10', checkout: '/ca/checkout', interval: 'Every [weeks] weeks' },
+    querySelector: s => ({ '[value="once"]': once, '[value="repeat"]': repeat, '[data-plan]': select,
+      '.purchase-details': details, '[data-plan-total]': display }[s] || {}),
+  });
+  const product = { querySelector: s => ({ '[data-purchase-options]': box, '[data-quantity]': quantity, '[data-plan-checkout]': review }[s]) };
+  const root = { hasAttribute: () => true, toggleAttribute() {}, querySelector: () => ({ dataset: { currency: 'USD' } }) };
+  const window = { MerqaShopping: shopping() };
+  const document = { body: { dataset: { market: 'us', locale: 'en_US' } }, documentElement: { lang: 'en' }, querySelectorAll: () => [], addEventListener() {} };
+  let destination, notify;
+  const location = { origin: 'https://store.example', assign: url => { destination = url; } };
+  const fetch = async url => {
+    const query = new URL(url, location.origin).searchParams;
+    assert.equal(query.get('market'), 'us');
+    assert.equal(query.get('locale'), 'en_US');
+    const subtotal = query.get('quantity') === '2' ? 1500 : 900;
+    return { ok: true, json: async () => ({ data: { plans: [
+      { id: 'a', currency: 'USD', product_id: 10, variant_id: 11, weeks: 4, discount_bps: 1000, unit: subtotal === 900 ? 900 : 750, subtotal },
+    ] } }) };
+  };
+  const ctx = { window, document, location, fetch, URL, URLSearchParams, AbortController, clearTimeout, setTimeout: fn => { fn(); },
+    MutationObserver: class { constructor(fn) { notify = fn; } observe() {} }, Option: class { constructor(label, value) { this.value = value; } } };
+  runInNewContext(readFileSync(new URL('./theme/assets/product.js', import.meta.url), 'utf8'), ctx);
+  ctx.purchaseOptions(root, product, add, [{ id: '11', price: 1000 }, { id: '12', price: 1000 }], new AbortController().signal);
+  await new Promise(setImmediate);
+  assert.equal(box.hidden, false);
+  assert.equal(review.hidden, true);
+  once.checked = false; repeat.checked = true;
+  box.dispatchEvent(new Event('change'));
+  assert.equal(review.hidden, false);
+  quantity.value = '2';
+  quantity.dispatchEvent(new Event('input'));
+  assert.equal(review.disabled, true);
+  await new Promise(setImmediate);
+  assert.equal(display.textContent, '2 × $7.50 = $15.00');
+  review.dispatchEvent(new Event('click'));
+  assert.equal(destination.href, 'https://store.example/ca/checkout?purchase_plan=a&product_id=10&quantity=2');
+  add.dataset.variantId = '12';
+  notify();
+  assert.equal(box.hidden, true);
+  assert.equal(review.hidden, true);
+  assert.equal(once.checked, true);
+});

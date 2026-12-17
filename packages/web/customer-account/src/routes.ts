@@ -1,5 +1,6 @@
 export type View =
   | { name: 'home' }
+  | { name: 'subscriptions' }
   | { name: 'orders'; page: number }
   /** id: the order number the customer sees (order-numbers.md). */
   | { name: 'order'; id: string }
@@ -18,7 +19,9 @@ export function parse(pathname: string, search: string, prefix: string): View {
   switch (endpoint) {
     case 'orders': {
       if (value) return /^[A-Za-z0-9-]{0,10}[0-9]{1,20}[A-Za-z0-9-]{0,10}$/.test(value) ? { name: 'order', id: value } : { name: 'unknown' }
-      const page = new URLSearchParams(search).get('page') ?? '1'
+      const params = new URLSearchParams(search)
+      if (params.get('view') === 'subscriptions') return { name: 'subscriptions' }
+      const page = params.get('page') ?? '1'
       return /^[1-9][0-9]{0,3}$/.test(page) ? { name: 'orders', page: Number(page) } : { name: 'unknown' }
     }
     case 'addresses':
@@ -35,6 +38,8 @@ export function parse(pathname: string, search: string, prefix: string): View {
 export function href(view: View, prefix: string): string {
   const base = prefix + '/account'
   switch (view.name) {
+    case 'subscriptions':
+      return `${base}/orders?view=subscriptions`
     case 'orders':
       return view.page > 1 ? `${base}/orders?page=${view.page}` : `${base}/orders`
     case 'order':
@@ -52,7 +57,7 @@ export function href(view: View, prefix: string): string {
 
 /** Views that need a signed-in customer. */
 export function signedInOnly(view: View): boolean {
-  return view.name === 'orders' || view.name === 'order' || view.name === 'addresses' || view.name === 'profile' || view.name === 'wishlist'
+  return view.name === 'subscriptions' || view.name === 'orders' || view.name === 'order' || view.name === 'addresses' || view.name === 'profile' || view.name === 'wishlist'
 }
 
 /** safeReturn is target when it is a path on this site, else null (no open redirects). */

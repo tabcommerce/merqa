@@ -183,6 +183,15 @@
     }
   },
   "products": {
+    "purchase_options": "Opciones de compra",
+    "one_time": "Compra única",
+    "recurring": "Suscripción",
+    "frequency": "Frecuencia de entrega",
+    "interval": "Cada [weeks] semanas",
+    "delivery_subtotal": "Por entrega",
+    "next_charge": "Próximo cobro estimado",
+    "subscription_note": "Envío e impuestos al pagar. Puedes pausar o cancelar desde tu cuenta.",
+    "review_plan": "Revisar suscripción",
     "delivery_time": "Plazo de entrega",
     "delivery_varies": "Elige una variante para ver su plazo de entrega",
     "tax_included": "IVA incluido",

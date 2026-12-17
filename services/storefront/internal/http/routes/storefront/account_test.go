@@ -109,3 +109,16 @@ func TestAccountShellKeepsItsOwnHeader(t *testing.T) {
 		t.Fatalf("theme stylesheets allowed: %s", csp)
 	}
 }
+
+func TestSubscriptionCardPolicy(t *testing.T) {
+	w := httptest.NewRecorder()
+	if err := writeAccountShell(w, &account.Page{}, nil, true, false, true); err != nil {
+		t.Fatal(err)
+	}
+	csp := w.Header().Get("Content-Security-Policy")
+	for _, origin := range []string{"script-src 'self' https://js.stripe.com", "frame-src https://js.stripe.com", "connect-src 'self' https://api.stripe.com"} {
+		if !strings.Contains(csp, origin) {
+			t.Fatalf("missing %s in %s", origin, csp)
+		}
+	}
+}

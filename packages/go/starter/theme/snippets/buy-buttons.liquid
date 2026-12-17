@@ -15,6 +15,7 @@
 <div class="stack buy-buttons" data-layout="{% if paired %}paired{% else %}inline{% endif %}" style="--stack-gap: 0.75rem;{% if button_background != blank %} --cart-btn-bg: {{ button_background }};{% endif %}{% if button_text != blank %} --cart-btn-fg: {{ button_text }};{% endif %}" {{ attributes }}>
   <span data-customization-anchor hidden></span>
   {%- unless has_volume_block -%}{% render 'quantity-prices', variant: variant %}{%- endunless -%}
+  {% render 'purchase-options', product: product %}
   {%- if paired and show_quantity -%}<p class="t-small buy-qty-label">{{ 'products.quantity' | t }}:</p>{%- endif -%}
   <div class="flex gap-2 buy-row">
     {%- if show_quantity and quantity_block != nil -%}
@@ -32,6 +33,7 @@
     <button type="button" class="btn btn-lg flex-1 product-cart-btn" data-add-to-cart data-variant-id="{{ variant.id }}" data-available="{{ variant.available }}" data-label-available="{{ 'products.add_to_cart' | t }}" data-label-sold-out="{{ 'products.sold_out' | t }}" data-label-unavailable="{{ 'products.unavailable' | t }}"{% unless variant.available %} disabled{% endunless %}>
       {%- if variant.available -%}{{ 'products.add_to_cart' | t }}{%- else -%}{{ 'products.sold_out' | t }}{%- endif -%}
     </button>
+    <button type="button" class="btn btn-lg flex-1 product-cart-btn" data-plan-checkout hidden>{{ 'products.review_plan' | t }}</button>
     {%- if paired -%}
       {% render 'buy-now', variant: variant %}
     {%- else -%}

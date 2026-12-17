@@ -1,3 +1,4 @@
+import type { Contract } from './subscriptions'
 import type { Account, AccountApi, Addresses, CustomerField, Order, Orders, Wishlist } from './api'
 
 // Editor previews and merqa theme dev run the account center on this fixed
@@ -69,10 +70,33 @@ const wishlist: Wishlist = {
 }
 
 export function sampleApi(signedIn: boolean): AccountApi {
+  let sample: Contract = {
+    id: 'sample', version: 1, product_id: 1, product_title: 'Linen shirt', quantity: 1, orders: ['10002', '10001'],
+    status: 'active', block_reason: '', first_paid: true, processing: false, timezone: 'America/Los_Angeles', weeks: 4,
+    next_due_at: '2027-01-08T17:00:00Z', address, currency: 'USD', unit_cap: 3700, shipping_cap: 500, total_cap: 4200, notice_total: 4200,
+    terms: 'We’ll email you before each charge. You can skip, pause or cancel future orders in your account.',
+    accepted_at: '2026-10-12T10:00:00Z', payment_order: '', retry_order: '', retry_total: 0,
+  }
   let state: Account = { signed_in: signedIn, customer: signedIn ? customer : null }
   const signed = () => (state = { signed_in: true, customer })
   const wait = <T>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 120))
   return {
+    purchases: () => wait({ contracts: [sample] }),
+    quotePurchase: (_, schedule) => wait({
+      ...sample, ...schedule, unit: 3700, shipping: 500, tax: 0, total: 4200, quote_digest: 'preview', next_due_at: schedule.date + 'T09:00:00-08:00',
+    }),
+    changePurchase: (_, change) => {
+      const { action } = change
+      const status = action === 'cancel' ? 'cancelled' : action === 'pause' ? 'paused' : action === 'resume' || action === 'authorize' ? 'active' : sample.status
+      const next = 'date' in change ? change.date + 'T09:00:00-08:00' : sample.next_due_at
+      const skipped = new Date(next!)
+      if (action === 'skip') skipped.setUTCDate(skipped.getUTCDate() + sample.weeks * 7)
+      sample = { ...sample, status, next_due_at: action === 'skip' ? skipped.toISOString() : next, notice_total: undefined,
+        address: 'address' in change && change.address || sample.address, weeks: 'weeks' in change && change.weeks || sample.weeks }
+      return wait({ contracts: [sample] })
+    },
+    replaceCard: () => Promise.reject(),
+    purchasePayment: () => Promise.reject(),
     state: () => wait(state),
     // Any six digits sign in on the sample.
     sendCode: () => wait({ resend_after: 60 }),

@@ -4,8 +4,8 @@
 
 ```json
 {
-  "version": "2.18.15",
-  "fingerprint": "f0e279e32ad1e4f5da35169a00329eb97de847c5ac452ac83a6822a8fb3e3b17",
+  "version": "2.19.0",
+  "fingerprint": "9b44ec5f9f901450d3e28bfe346933ff7a79631491182c70c053cb9482302d4a",
   "bytes": ["assets/consent.js", "snippets/consent.liquid", "assets/price-information.js", "templates/withdrawal.liquid", "assets/shopping-model.js", "assets/video.js"],
   "regions": {"assets/cart.js": {
     "market": ["const query = new URLSearchParams();", " : '';"],
@@ -19,6 +19,8 @@
   "contracts": {
     "assets/cart.js": ["item.is_gift", "gift_shortfall", "item.gift_title", "item.gift_value", "item.tax_shipping_notice", "item.unit_price", "item.lowest_prior_price", "item.delivery_time", "data.tax_included", "data.discount_display", "data.discounts", "data-add-to-cart", "data-line-property", "MerqaCustomization"],
     "assets/ui.js": ["config.assets.consent", "merqa:consent-open", "data-consent-open"],
+    "assets/product.js": ["data-purchase-options", "purchase-plans", "purchase_plan"],
+    "snippets/purchase-options.liquid": ["data-purchase-options", "data-plan", "routes.checkout_url"],
     "assets/theme.js": ["MerqaPriceLines"],
     "assets/quantity-prices.js": ["tier.unit_price"],
     "assets/search.js": ["product.tax_shipping_notice", "product.unit_price", "product.lowest_prior_price", "product.delivery_time"],
@@ -35,7 +37,7 @@
     "snippets/catalog-filters.liquid": ["filter.param_name", "filter.min_name", "filter.max_name", "'boolean'", "control_id"],
     "snippets/catalog-chips.liquid": ["'boolean'"],
     "blocks/_product-specifications.liquid": ["item.specifications"],
-    "snippets/buy-buttons.liquid": ["data-add-to-cart", "data-quantity", "data-variant-id", "data-customization-anchor", "products.add_to_cart"]
+    "snippets/buy-buttons.liquid": ["data-add-to-cart", "data-quantity", "data-variant-id", "data-customization-anchor", "products.add_to_cart", "render 'purchase-options'", "data-plan-checkout"]
   }
 }
 ```

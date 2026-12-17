@@ -79,8 +79,10 @@ function autocomplete(group: Group, f: Field) {
   return f.autocomplete
 }
 
+type FieldStore = Pick<Store, 'form' | 't' | 'errors' | 'values' | 'busy' | 'setField' | 'fieldChanged'>
+
 /** One input of the form, from Woo's field definition. */
-function Control({ store, group, field: f, kind, width }: { store: Store; group: Group; field: Field; kind?: 'shipping' | 'billing'; width?: 'half' | 'third' }) {
+function Control({ store, group, field: f, kind, width }: { store: FieldStore; group: Group; field: Field; kind?: 'shipping' | 'billing'; width?: 'half' | 'third' }) {
   const { t, form } = store
   const id = M.inputId(group, f.key)
   const error = store.errors.value[id]
@@ -133,7 +135,7 @@ function Control({ store, group, field: f, kind, width }: { store: Store; group:
   )
 }
 
-function Fields({ store, group, fields, kind }: { store: Store; group: Group; fields: Field[]; kind?: 'shipping' | 'billing' }) {
+export function Fields({ store, group, fields, kind }: { store: FieldStore; group: Group; fields: Field[]; kind?: 'shipping' | 'billing' }) {
   const widths = M.fieldWidths(fields.map((f) => f.key))
   return <div class="merqa-co-fields">{fields.map((f) => <Control key={f.key} store={store} group={group} field={f} kind={kind} width={widths[f.key]} />)}</div>
 }

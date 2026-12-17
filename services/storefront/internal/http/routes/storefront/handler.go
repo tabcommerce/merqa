@@ -339,7 +339,8 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, post bool, form 
 		return
 	}
 	if result.Account != nil {
-		if err := writeAccount(w, result.Account, nil, h.deps.Secure, h.deps.DirectProof); err != nil {
+		subscriptions := strings.TrimSuffix(r.URL.Path, "/") == result.Account.Prefix+"/account/orders" && r.URL.Query().Get("view") == "subscriptions"
+		if err := writeAccountShell(w, result.Account, nil, h.deps.Secure, h.deps.DirectProof, subscriptions); err != nil {
 			h.fail(w, r, err)
 		}
 		return

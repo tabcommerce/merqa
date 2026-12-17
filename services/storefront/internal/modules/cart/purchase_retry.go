@@ -33,22 +33,31 @@ func (r PurchaseRetry) confirmed() bool {
 // Retryable comes from the native ledger. It requires the prior decline,
 // released inventory and a failed order projection. Never extend either
 // deadline or reuse a previous tender on a shopper-initiated retry.
+func canRetryPurchase(p payable, number string, now time.Time) bool {
+	o, g := p.session.Original, p.session.Grant
+	if o == nil || g == nil || o.sessionGrant != *g || o.Provider != "stripe" || o.Mode != "test" || o.Attempt != 1 || o.Revision != 1 || !o.Retryable || o.Funds != ledger.Failed {
+		return false
+	}
+	if p.order.OrderState != "failed" || p.order.FundsState != "unpaid" || p.order.PaymentMethod != "merqa_stripe" || p.order.ID != o.Order || p.order.Number != number {
+		return false
+	}
+	prior := o.frozen
+	if prior.Issued.IsZero() || now.Before(prior.Issued) || !now.Before(prior.Expires) || prior.Expires.After(prior.Issued.Add(quoteLifetime)) || !now.Before(o.AbandonAt) {
+		return false
+	}
+	return true
+}
+
 func purchaseRetryIntent(store, checkout uuid.UUID, p payable, in PurchaseRetry, amounts replenishment.Quote, now time.Time) (ledger.CheckoutIntent, error) {
 	var empty ledger.CheckoutIntent
 	o, g := p.session.Original, p.session.Grant
 	if !in.confirmed() || in.Currency != amounts.Currency || in.ExpectedTotal != amounts.Total {
 		return empty, errPurchaseInvalid
 	}
-	if o == nil || g == nil || o.sessionGrant != *g || o.Provider != "stripe" || o.Mode != "test" || o.Attempt != 1 || o.Revision != 1 || !o.Retryable || o.Funds != ledger.Failed {
-		return empty, errNotPayable
-	}
-	if p.order.OrderState != "failed" || p.order.FundsState != "unpaid" || p.order.PaymentMethod != "merqa_stripe" || p.order.ID != o.Order || p.order.Number != in.OrderNumber {
+	if !canRetryPurchase(p, in.OrderNumber, now) {
 		return empty, errNotPayable
 	}
 	prior := o.frozen
-	if prior.Issued.IsZero() || now.Before(prior.Issued) || !now.Before(prior.Expires) || prior.Expires.After(prior.Issued.Add(quoteLifetime)) || !now.Before(o.AbandonAt) {
-		return empty, errNotPayable
-	}
 	tender := ledger.CheckoutTenderDigest(in.PaymentMethod)
 	if prior.TenderDigest == "" || prior.TenderDigest == tender || prior.Minor != amounts.Total || prior.Quote.Currency != amounts.Currency {
 		return empty, errNotPayable

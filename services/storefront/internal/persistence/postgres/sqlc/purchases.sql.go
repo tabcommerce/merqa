@@ -48,7 +48,7 @@ FROM commerce.purchase_plans p
 JOIN commerce.purchase_plan_versions v ON (v.plan_id,v.version)=(p.id,p.current_version)
 CROSS JOIN commerce.purchase_settings s
 WHERE p.market_id=$1 AND p.product_id=$2 AND p.enrolling AND NOT p.frozen AND s.enrolling AND NOT s.quarantined
-ORDER BY p.id
+ORDER BY v.weeks, p.id
 `
 
 type AvailablePurchasePlansParams struct {
@@ -125,6 +125,23 @@ func (q *Queries) CanReplacePurchaseCard(ctx context.Context, arg CanReplacePurc
 
 const customerPurchaseContracts = `-- name: CustomerPurchaseContracts :many
 SELECT c.id, c.customer_id, c.plan_id, c.plan_version, c.quantity, c.address, c.timezone, c.anchor_date, c.local_time, c.weeks, c.next_due_at, c.status, c.version, c.block_reason, c.authorization_version, c.created_at, c.updated_at, p.product_id, coalesce(p.variant_id,0)::bigint AS variant_id,
+       coalesce(item.title,'')::text AS product_title,
+       EXISTS(SELECT FROM commerce.purchase_cycles init WHERE init.contract_id=c.id AND init.cycle=1 AND init.status='paid') AS first_paid,
+       coalesce((SELECT (n.notice_quote->>'total')::bigint FROM commerce.purchase_cycles n
+          WHERE n.contract_id=c.id AND n.authorization_version=c.authorization_version AND n.notice_at IS NOT NULL
+          AND NOT EXISTS(SELECT FROM commerce.purchase_cycles paid WHERE paid.contract_id=c.id AND paid.status='paid' AND paid.cycle>=n.cycle)
+          ORDER BY n.cycle DESC LIMIT 1),-1)::bigint AS notice_total,
+       coalesce(CASE WHEN last_cycle.status IN ('pending','admitted','processing')
+         AND (last_cycle.admitted_at IS NOT NULL OR c.status<>'cancelled') THEN last_order.number END,'')::text AS payment_order,
+       coalesce(CASE WHEN c.status='paused' AND c.block_reason='payment_declined'
+         AND last_cycle.status='failed' AND last_cycle.block_reason='payment_declined'
+         AND last_cycle.admitted_at IS NOT NULL AND last_cycle.authorization_version=c.authorization_version
+         AND last_order.order_state='failed' AND last_order.funds_state='unpaid' AND last_order.paid_at IS NULL
+         AND last_order.shipping_address=c.address AND NOT settings.quarantined
+         AND ((last_cycle.cycle=1 AND settings.enrolling) OR (last_cycle.cycle>1 AND settings.charging))
+         THEN last_order.number END,'')::text AS retry_order,
+       coalesce(last_cycle.checkout_id,'')::text AS last_checkout,
+       coalesce((last_cycle.quote->>'total')::bigint,0)::bigint AS last_total,
        p.currency, a.unit_cap, a.shipping_cap, a.total_cap, a.terms, a.accepted_at,
        EXISTS(SELECT FROM commerce.purchase_cycles z WHERE z.contract_id=c.id AND z.admitted_at IS NOT NULL AND z.status IN ('admitted','processing')) AS processing,
        ARRAY(SELECT o.number FROM commerce.purchase_cycles y JOIN commerce.orders o ON o.id=y.order_id
@@ -132,6 +149,12 @@ SELECT c.id, c.customer_id, c.plan_id, c.plan_version, c.quantity, c.address, c.
 FROM commerce.purchase_contracts c
 JOIN commerce.purchase_plans p ON p.id=c.plan_id
 JOIN commerce.recurring_authorizations a ON (a.contract_id,a.version)=(c.id,c.authorization_version)
+LEFT JOIN commerce.products item ON item.id=p.product_id
+CROSS JOIN commerce.purchase_settings settings
+LEFT JOIN commerce.purchase_cycles last_cycle ON last_cycle.contract_id=c.id
+ AND last_cycle.cycle=(SELECT max(x.cycle) FROM commerce.purchase_cycles x WHERE x.contract_id=c.id)
+LEFT JOIN commerce.orders last_order ON last_order.id=last_cycle.order_id
+ AND last_order.customer_id=c.customer_id AND last_order.checkout_id::text=last_cycle.checkout_id
 WHERE c.customer_id=$1 ORDER BY c.created_at DESC,c.id
 `
 
@@ -139,6 +162,13 @@ type CustomerPurchaseContractsRow struct {
 	CommercePurchaseContract CommercePurchaseContract
 	ProductID                int64
 	VariantID                int64
+	ProductTitle             string
+	FirstPaid                bool
+	NoticeTotal              int64
+	PaymentOrder             string
+	RetryOrder               string
+	LastCheckout             string
+	LastTotal                int64
 	Currency                 string
 	UnitCap                  int64
 	ShippingCap              int64
@@ -178,6 +208,13 @@ func (q *Queries) CustomerPurchaseContracts(ctx context.Context, customerID int6
 			&i.CommercePurchaseContract.UpdatedAt,
 			&i.ProductID,
 			&i.VariantID,
+			&i.ProductTitle,
+			&i.FirstPaid,
+			&i.NoticeTotal,
+			&i.PaymentOrder,
+			&i.RetryOrder,
+			&i.LastCheckout,
+			&i.LastTotal,
 			&i.Currency,
 			&i.UnitCap,
 			&i.ShippingCap,
@@ -356,8 +393,12 @@ func (q *Queries) EnrollmentPlan(ctx context.Context, id uuid.UUID) (EnrollmentP
 }
 
 const existingPurchaseEnrollment = `-- name: ExistingPurchaseEnrollment :one
-SELECT x.checkout_id::text AS checkout, coalesce(x.quote->>'request_digest','')::text AS request_digest
+SELECT x.checkout_id::text AS checkout, coalesce(x.quote->>'request_digest','')::text AS request_digest,
+       coalesce(x.quote->>'payment_generation','')::text AS payment_generation,
+       (c.status='pending' AND c.version=1 AND x.status='pending' AND x.admitted_at IS NULL
+        AND x.created_at > now() - interval '15 minutes' AND settings.enrolling AND NOT settings.quarantined)::boolean AS can_submit
 FROM commerce.purchase_contracts c JOIN commerce.purchase_cycles x ON x.contract_id=c.id AND x.cycle=1
+CROSS JOIN commerce.purchase_settings settings
 WHERE c.id=$1 AND c.customer_id=$2
 `
 
@@ -367,14 +408,21 @@ type ExistingPurchaseEnrollmentParams struct {
 }
 
 type ExistingPurchaseEnrollmentRow struct {
-	Checkout      string
-	RequestDigest string
+	Checkout          string
+	RequestDigest     string
+	PaymentGeneration string
+	CanSubmit         bool
 }
 
 func (q *Queries) ExistingPurchaseEnrollment(ctx context.Context, arg ExistingPurchaseEnrollmentParams) (ExistingPurchaseEnrollmentRow, error) {
 	row := q.db.QueryRow(ctx, existingPurchaseEnrollment, arg.ID, arg.CustomerID)
 	var i ExistingPurchaseEnrollmentRow
-	err := row.Scan(&i.Checkout, &i.RequestDigest)
+	err := row.Scan(
+		&i.Checkout,
+		&i.RequestDigest,
+		&i.PaymentGeneration,
+		&i.CanSubmit,
+	)
 	return i, err
 }
 

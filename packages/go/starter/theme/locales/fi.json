@@ -183,6 +183,15 @@
     }
   },
   "products": {
+    "purchase_options": "Ostovaihtoehdot",
+    "one_time": "Kertaostos",
+    "recurring": "Jatkuva tilaus",
+    "frequency": "Toimitusväli",
+    "interval": "[weeks] viikon välein",
+    "delivery_subtotal": "Toimitusta kohti",
+    "next_charge": "Arvioitu seuraava veloitus",
+    "subscription_note": "Toimituskulut ja verot lasketaan kassalla. Voit keskeyttää tai perua tilauksen tililläsi.",
+    "review_plan": "Tarkista tilaus",
     "delivery_time": "Toimitusaika",
     "delivery_varies": "Valitse vaihtoehto nähdäksesi toimitusajan",
     "tax_included": "Sis. ALV",

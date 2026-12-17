@@ -128,3 +128,7 @@ shadow-overlay
 
 - Gzip budgets: `theme.css` ≤ 35 KB; eager layout scripts ≤ 30 KB.
 - WCAG 2.2 AA: visible focus rings, keyboard-operable dialogs/disclosures, 24×24px+ touch targets, 4.5:1 text contrast, RTL logical properties, reduced motion respected.
+
+## Purchase options
+
+`.purchase-options` groups the one-time and recurring `.purchase-choice` controls. Only the selected `.purchase-repeat` opens `.purchase-details`. Keep the quantity field visible in either mode. Subscription review uses the trusted checkout URL.

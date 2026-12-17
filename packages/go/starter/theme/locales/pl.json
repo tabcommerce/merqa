@@ -183,6 +183,15 @@
     }
   },
   "products": {
+    "purchase_options": "Opcje zakupu",
+    "one_time": "Zakup jednorazowy",
+    "recurring": "Subskrypcja",
+    "frequency": "Częstotliwość dostaw",
+    "interval": "Co [weeks] tyg.",
+    "delivery_subtotal": "Za dostawę",
+    "next_charge": "Przewidywana kolejna płatność",
+    "subscription_note": "Dostawa i podatki przy kasie. Subskrypcję możesz wstrzymać lub anulować na swoim koncie.",
+    "review_plan": "Sprawdź subskrypcję",
     "delivery_time": "Czas dostawy",
     "delivery_varies": "Wybierz wariant, aby zobaczyć czas dostawy",
     "tax_included": "Zawiera VAT",

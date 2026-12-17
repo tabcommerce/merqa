@@ -183,6 +183,15 @@
     }
   },
   "products": {
+    "purchase_options": "Købsmuligheder",
+    "one_time": "Engangskøb",
+    "recurring": "Abonnement",
+    "frequency": "Leveringsinterval",
+    "interval": "Hver [weeks]. uge",
+    "delivery_subtotal": "Pr. levering",
+    "next_charge": "Forventet næste betaling",
+    "subscription_note": "Fragt og afgifter beregnes ved betaling. Sæt på pause eller opsig på din konto.",
+    "review_plan": "Gennemgå abonnement",
     "delivery_time": "Leveringstid",
     "delivery_varies": "Vælg en variant for at se leveringstiden",
     "tax_included": "Inkl. moms",

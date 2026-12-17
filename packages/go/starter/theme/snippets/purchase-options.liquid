@@ -1,0 +1,25 @@
+{%- comment -%}Hidden until product.js finds a plan for the selected SKU. No cart fields or payment consent.{%- endcomment -%}
+<fieldset hidden class="purchase-options" data-purchase-options="{{ product.id }}" data-checkout="{{ routes.checkout_url | escape }}" data-interval="{{ 'products.interval' | t | escape }}">
+  <legend class="label">{{ 'products.purchase_options' | t }}</legend>
+  <label class="purchase-choice">
+    <input type="radio" value="once" checked autocomplete="off">
+    <span>{{ 'products.one_time' | t }}</span><span data-once-price></span>
+  </label>
+  <div class="purchase-repeat">
+    <label class="purchase-choice">
+      <input type="radio" value="repeat" autocomplete="off">
+      <span>{{ 'products.recurring' | t }}</span><span data-plan-price></span>
+    </label>
+    <div class="purchase-details stack" hidden>
+      <label class="field">
+        <span class="label">{{ 'products.frequency' | t }}</span>
+        <select class="select" data-plan></select>
+      </label>
+      <div class="t-small" aria-live="polite">
+        <p>{{ 'products.delivery_subtotal' | t }} <strong data-plan-total></strong></p>
+        <p>{{ 'products.next_charge' | t }} <span data-plan-date></span></p>
+      </div>
+      <p class="hint">{{ 'products.subscription_note' | t }}</p>
+    </div>
+  </div>
+</fieldset>

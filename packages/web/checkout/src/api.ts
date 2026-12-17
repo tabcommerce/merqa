@@ -11,13 +11,16 @@ import type { Answer, Api } from './types'
  */
 export const pageApi = (config: { market?: string; locale_code?: string; preview?: unknown }) => makeApi({ ...config, capabilities: 'pickup_points' })
 
-export function makeApi({ market, locale_code, preview, capabilities }: { market?: string; locale_code?: string; preview?: unknown; capabilities?: string }): Api {
+export const purchaseApi = (config: { market?: string; locale_code?: string; preview?: unknown }) =>
+  makeApi(config, /^account\/purchase-contracts\/(?:checkout|[^/]+\/(?:card|payment|retry))$/)
+
+export function makeApi({ market, locale_code, preview, capabilities }: { market?: string; locale_code?: string; preview?: unknown; capabilities?: string },
+  submits = /^(checkout(?:\/payment\/resume)?|orders\/pay|orders\/\d+\/pay)$/): Api {
   const q = new URLSearchParams()
   if (market) q.set('market', market)
   if (locale_code) q.set('locale', locale_code)
   const suffix = q.toString()
   const send = transport({ preview, fetch: (...args) => fetch(...args) })
-  const submits = /^(checkout(?:\/payment\/resume)?|orders\/pay|orders\/\d+\/pay)$/
   const base: Record<string, string> = capabilities ? { 'Content-Type': 'application/json', 'X-Merqa-Checkout-Capabilities': capabilities } : { 'Content-Type': 'application/json' }
   return async (method, path, body): Promise<Answer> => {
     try {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,31 +16,39 @@ import (
 )
 
 type PurchaseContracts struct {
-	Contracts []PurchaseContract `json:"contracts"`
+	StripeKey     string             `json:"stripe_publishable_key"`
+	StripeAccount string             `json:"stripe_account,omitempty"`
+	Contracts     []PurchaseContract `json:"contracts"`
 }
 
 type PurchaseContract struct {
-	Terms       string            `json:"terms"`
-	AcceptedAt  time.Time         `json:"accepted_at"`
-	Processing  bool              `json:"processing"`
-	ID          uuid.UUID         `json:"id"`
-	PlanID      uuid.UUID         `json:"plan_id"`
-	PlanVersion int64             `json:"plan_version"`
-	ProductID   int64             `json:"product_id"`
-	VariantID   int64             `json:"variant_id"`
-	Quantity    int64             `json:"quantity"`
-	Address     map[string]string `json:"address"`
-	Timezone    string            `json:"timezone"`
-	Weeks       int32             `json:"weeks"`
-	NextDueAt   *time.Time        `json:"next_due_at"`
-	Status      string            `json:"status"`
-	Version     int64             `json:"version"`
-	BlockReason string            `json:"block_reason"`
-	UnitCap     int64             `json:"unit_cap"`
-	TotalCap    int64             `json:"total_cap"`
-	ShippingCap int64             `json:"shipping_cap"`
-	Currency    string            `json:"currency"`
-	Orders      []string          `json:"orders"`
+	ProductTitle string            `json:"product_title"`
+	FirstPaid    bool              `json:"first_paid"`
+	PaymentOrder string            `json:"payment_order"`
+	RetryOrder   string            `json:"retry_order"`
+	RetryTotal   int64             `json:"retry_total"`
+	NoticeTotal  *int64            `json:"notice_total,omitempty"`
+	Terms        string            `json:"terms"`
+	AcceptedAt   time.Time         `json:"accepted_at"`
+	Processing   bool              `json:"processing"`
+	ID           uuid.UUID         `json:"id"`
+	PlanID       uuid.UUID         `json:"plan_id"`
+	PlanVersion  int64             `json:"plan_version"`
+	ProductID    int64             `json:"product_id"`
+	VariantID    int64             `json:"variant_id"`
+	Quantity     int64             `json:"quantity"`
+	Address      map[string]string `json:"address"`
+	Timezone     string            `json:"timezone"`
+	Weeks        int32             `json:"weeks"`
+	NextDueAt    *time.Time        `json:"next_due_at"`
+	Status       string            `json:"status"`
+	Version      int64             `json:"version"`
+	BlockReason  string            `json:"block_reason"`
+	UnitCap      int64             `json:"unit_cap"`
+	TotalCap     int64             `json:"total_cap"`
+	ShippingCap  int64             `json:"shipping_cap"`
+	Currency     string            `json:"currency"`
+	Orders       []string          `json:"orders"`
 }
 
 type PurchaseAction struct {
@@ -63,18 +72,47 @@ func (s *Service) Purchases(ctx context.Context, request Visit) (PurchaseContrac
 	if err != nil {
 		return PurchaseContracts{}, err
 	}
-	return s.contracts(ctx, v.customer.ID)
+	return s.contracts(ctx, v)
 }
 
-func (s *Service) contracts(ctx context.Context, customer int64) (PurchaseContracts, error) {
+func (s *Service) contracts(ctx context.Context, v visit) (PurchaseContracts, error) {
 	out := PurchaseContracts{Contracts: []PurchaseContract{}}
-	rows, err := sqlc.New(s.deps.DB).CustomerPurchaseContracts(ctx, customer)
+	q := sqlc.New(s.deps.DB)
+	rows, err := q.CustomerPurchaseContracts(ctx, v.customer.ID)
 	if err != nil {
 		return out, err
+	}
+	if len(rows) > 0 {
+		methods, err := s.providerMethods(ctx, q, v.store)
+		if err != nil {
+			return out, err
+		}
+		for _, method := range methods {
+			key, _ := method.Config["publishable_key"].(string)
+			if method.Component == "stripe" && strings.HasPrefix(key, "pk_test_") {
+				out.StripeKey = key
+				out.StripeAccount, _ = method.Config["stripe_account"].(string)
+			}
+		}
 	}
 	for _, r := range rows {
 		c := r.CommercePurchaseContract
 		x := PurchaseContract{Terms: r.Terms, AcceptedAt: r.AcceptedAt, Processing: r.Processing, ID: c.ID, PlanID: c.PlanID, PlanVersion: c.PlanVersion, ProductID: r.ProductID, VariantID: r.VariantID, Quantity: c.Quantity, Timezone: c.Timezone, Weeks: c.Weeks, Status: c.Status, Version: c.Version, BlockReason: c.BlockReason, UnitCap: r.UnitCap, TotalCap: r.TotalCap, ShippingCap: r.ShippingCap, Currency: r.Currency, Orders: r.Orders}
+		x.ProductTitle, x.FirstPaid = r.ProductTitle, r.FirstPaid
+		x.PaymentOrder = r.PaymentOrder
+		// A decline alone cannot authorize another payment. The ledger must
+		// have released inventory and the original quote must still be valid.
+		if r.RetryOrder != "" && out.StripeKey != "" {
+			if checkout, err := uuid.Parse(r.LastCheckout); err == nil {
+				payment, err := readPayment(ctx, q, checkout, "stripe")
+				if err == nil && canRetryPurchase(payment, r.RetryOrder, payment.order.ReadAt.Time) {
+					x.RetryOrder, x.RetryTotal = r.RetryOrder, r.LastTotal
+				}
+			}
+		}
+		if r.NoticeTotal >= 0 {
+			x.NoticeTotal = &r.NoticeTotal
+		}
 		if c.NextDueAt.Valid {
 			due := c.NextDueAt.Time.UTC()
 			x.NextDueAt = &due
@@ -114,7 +152,7 @@ func (s *Service) ReplacePurchaseCard(ctx context.Context, request Visit, id uui
 	if err = s.deps.Payments.ReplaceCard(ctx, id, v.customer.ID, in.Version, in.PaymentMethod); err != nil {
 		return PurchaseContracts{}, errPurchaseChanged
 	}
-	return s.contracts(ctx, v.customer.ID)
+	return s.contracts(ctx, v)
 }
 
 func customerCanResume(reason string) bool {
@@ -316,7 +354,7 @@ func (s *Service) ChangePurchase(ctx context.Context, request Visit, id uuid.UUI
 	if err != nil {
 		return PurchaseContracts{}, err
 	}
-	return s.contracts(ctx, v.customer.ID)
+	return s.contracts(ctx, v)
 }
 
 type PurchaseDate struct {

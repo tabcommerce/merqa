@@ -228,7 +228,8 @@ func checkoutLogo(header *data.Ref, width int, data *data.PageData) *Logo {
 
 // checkout selects the platform or theme page around the same Storefront API.
 func (s *Service) checkout(ctx context.Context, req Request, loc located) (Result, error) {
-	takeover := hasTemplate(ctx, req.Theme, CheckoutTemplate)
+	// The signed recurring consent flow only exists in the trusted platform shell.
+	takeover := !req.Query.Has("purchase_plan") && hasTemplate(ctx, req.Theme, CheckoutTemplate)
 	var group errgroup.Group
 	var page *CheckoutPage
 	var data *data.PageData

@@ -4,7 +4,7 @@ FROM commerce.purchase_plans p
 JOIN commerce.purchase_plan_versions v ON (v.plan_id,v.version)=(p.id,p.current_version)
 CROSS JOIN commerce.purchase_settings s
 WHERE p.market_id=$1 AND p.product_id=$2 AND p.enrolling AND NOT p.frozen AND s.enrolling AND NOT s.quarantined
-ORDER BY p.id;
+ORDER BY v.weeks, p.id;
 
 -- name: EnrollmentPlan :one
 SELECT sqlc.embed(p), sqlc.embed(v), now()::timestamptz AS db_now
@@ -27,6 +27,23 @@ WHERE c.id=$1;
 
 -- name: CustomerPurchaseContracts :many
 SELECT sqlc.embed(c), p.product_id, coalesce(p.variant_id,0)::bigint AS variant_id,
+       coalesce(item.title,'')::text AS product_title,
+       EXISTS(SELECT FROM commerce.purchase_cycles init WHERE init.contract_id=c.id AND init.cycle=1 AND init.status='paid') AS first_paid,
+       coalesce((SELECT (n.notice_quote->>'total')::bigint FROM commerce.purchase_cycles n
+          WHERE n.contract_id=c.id AND n.authorization_version=c.authorization_version AND n.notice_at IS NOT NULL
+          AND NOT EXISTS(SELECT FROM commerce.purchase_cycles paid WHERE paid.contract_id=c.id AND paid.status='paid' AND paid.cycle>=n.cycle)
+          ORDER BY n.cycle DESC LIMIT 1),-1)::bigint AS notice_total,
+       coalesce(CASE WHEN last_cycle.status IN ('pending','admitted','processing')
+         AND (last_cycle.admitted_at IS NOT NULL OR c.status<>'cancelled') THEN last_order.number END,'')::text AS payment_order,
+       coalesce(CASE WHEN c.status='paused' AND c.block_reason='payment_declined'
+         AND last_cycle.status='failed' AND last_cycle.block_reason='payment_declined'
+         AND last_cycle.admitted_at IS NOT NULL AND last_cycle.authorization_version=c.authorization_version
+         AND last_order.order_state='failed' AND last_order.funds_state='unpaid' AND last_order.paid_at IS NULL
+         AND last_order.shipping_address=c.address AND NOT settings.quarantined
+         AND ((last_cycle.cycle=1 AND settings.enrolling) OR (last_cycle.cycle>1 AND settings.charging))
+         THEN last_order.number END,'')::text AS retry_order,
+       coalesce(last_cycle.checkout_id,'')::text AS last_checkout,
+       coalesce((last_cycle.quote->>'total')::bigint,0)::bigint AS last_total,
        p.currency, a.unit_cap, a.shipping_cap, a.total_cap, a.terms, a.accepted_at,
        EXISTS(SELECT FROM commerce.purchase_cycles z WHERE z.contract_id=c.id AND z.admitted_at IS NOT NULL AND z.status IN ('admitted','processing')) AS processing,
        ARRAY(SELECT o.number FROM commerce.purchase_cycles y JOIN commerce.orders o ON o.id=y.order_id
@@ -34,14 +51,24 @@ SELECT sqlc.embed(c), p.product_id, coalesce(p.variant_id,0)::bigint AS variant_
 FROM commerce.purchase_contracts c
 JOIN commerce.purchase_plans p ON p.id=c.plan_id
 JOIN commerce.recurring_authorizations a ON (a.contract_id,a.version)=(c.id,c.authorization_version)
+LEFT JOIN commerce.products item ON item.id=p.product_id
+CROSS JOIN commerce.purchase_settings settings
+LEFT JOIN commerce.purchase_cycles last_cycle ON last_cycle.contract_id=c.id
+ AND last_cycle.cycle=(SELECT max(x.cycle) FROM commerce.purchase_cycles x WHERE x.contract_id=c.id)
+LEFT JOIN commerce.orders last_order ON last_order.id=last_cycle.order_id
+ AND last_order.customer_id=c.customer_id AND last_order.checkout_id::text=last_cycle.checkout_id
 WHERE c.customer_id=$1 ORDER BY c.created_at DESC,c.id;
 
 -- name: LockPurchaseEnrollment :exec
 SELECT pg_advisory_xact_lock(hashtextextended('purchase-enrollment:' || sqlc.arg(id)::uuid::text,0));
 
 -- name: ExistingPurchaseEnrollment :one
-SELECT x.checkout_id::text AS checkout, coalesce(x.quote->>'request_digest','')::text AS request_digest
+SELECT x.checkout_id::text AS checkout, coalesce(x.quote->>'request_digest','')::text AS request_digest,
+       coalesce(x.quote->>'payment_generation','')::text AS payment_generation,
+       (c.status='pending' AND c.version=1 AND x.status='pending' AND x.admitted_at IS NULL
+        AND x.created_at > now() - interval '15 minutes' AND settings.enrolling AND NOT settings.quarantined)::boolean AS can_submit
 FROM commerce.purchase_contracts c JOIN commerce.purchase_cycles x ON x.contract_id=c.id AND x.cycle=1
+CROSS JOIN commerce.purchase_settings settings
 WHERE c.id=$1 AND c.customer_id=$2;
 
 -- name: EnrollPurchase :exec

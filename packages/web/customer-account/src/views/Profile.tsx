@@ -1,8 +1,8 @@
 import { Banner, Button, Card, FormLayout, Input, Modal, SearchSelect, useToast } from '@project-w/storefront-ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 
 import { addressLines, changeCountry, isEmpty, sameAddress, statesFor, toPayload } from '../address'
-import { type Address, type Addresses, ApiError, type FormErrors, errorText, formErrors } from '../api'
+import { type Address, type Addresses, type Country, ApiError, type FormErrors, errorText, formErrors } from '../api'
 import { fieldValue } from '../format'
 import { ChallengeSlot, CodeField } from '../code'
 import { SentTo } from './Auth'
@@ -293,13 +293,6 @@ function AddressDialog({ kind, data, onClose, onSaved }: { kind: Kind; data: Add
   )
   const dirty = ADDRESS_FIELDS.some((k) => (k === 'email' && kind !== 'billing' ? false : (draft[k] ?? '') !== (data[kind][k] ?? '')))
   const discard = useDiscardConfirm(dirty, busy, onClose)
-  const set = (name: keyof Address) => (value: string) => setDraft((d) => ({ ...d, [name]: value }))
-  const states = statesFor(countries, draft.country)
-  // Woo's own labels for the country (State, Province, County…; ZIP Code, Postcode…), else the theme's.
-  const country = countries.find((c) => c.code === draft.country)
-  const stateLabel = country?.state_label || t('addresses.province')
-  const postcodeLabel = country?.postcode_label || t('addresses.zip')
-  const err = (name: string) => errors?.fields[name]
   const submit = async () => {
     if (busy || discard.confirming) return
     setBusy(true)
@@ -322,39 +315,57 @@ function AddressDialog({ kind, data, onClose, onSaved }: { kind: Kind; data: Add
           <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
             <FormLayout>
               {errors?.banner ? <div ref={errRef} tabIndex={-1}><Banner tone="critical">{errors.banner}</Banner></div> : null}
-              <SearchSelect
-                label={t('addresses.country')}
-                placeholder={t('addresses.select_country')}
-                searchPlaceholder={t('addresses.search_countries')}
-                emptyText={t('addresses.no_countries')}
-                options={countries.map((c) => ({ label: c.name, value: c.code }))}
-                value={draft.country ?? ''}
-                onChange={(code) => setDraft((d) => changeCountry(d, code, countries))}
-                error={err('country')}
-              />
-              <FormLayout.Group columns={2}>
-                <Input label={t('addresses.first_name')} autoComplete={`${kind} given-name`} value={draft.first_name ?? ''} onChange={set('first_name')} error={err('first_name')} />
-                <Input label={t('addresses.last_name')} autoComplete={`${kind} family-name`} value={draft.last_name ?? ''} onChange={set('last_name')} error={err('last_name')} />
-              </FormLayout.Group>
-              <Input label={t('addresses.company')} autoComplete={`${kind} organization`} value={draft.company ?? ''} onChange={set('company')} error={err('company')} />
-              <Input label={t('addresses.address1')} autoComplete={`${kind} address-line1`} value={draft.address_1 ?? ''} onChange={set('address_1')} error={err('address_1')} />
-              <Input label={t('addresses.address2')} autoComplete={`${kind} address-line2`} value={draft.address_2 ?? ''} onChange={set('address_2')} error={err('address_2')} />
-              <FormLayout.Group columns={3}>
-                <Input label={t('addresses.city')} autoComplete={`${kind} address-level2`} value={draft.city ?? ''} onChange={set('city')} error={err('city')} />
-                {states.length ? (
-                  <SearchSelect label={stateLabel} placeholder={t('addresses.select_province')} searchPlaceholder={t('addresses.search')} emptyText={t('addresses.no_matches')}
-                    options={states.map((s) => ({ label: s.name, value: s.code }))} value={draft.state ?? ''} onChange={set('state')} error={err('state')} />
-                ) : (
-                  <Input label={stateLabel} autoComplete={`${kind} address-level1`} value={draft.state ?? ''} onChange={set('state')} error={err('state')} />
-                )}
-                <Input label={postcodeLabel} autoComplete={`${kind} postal-code`} value={draft.postcode ?? ''} onChange={set('postcode')} error={err('postcode')} />
-              </FormLayout.Group>
-              <Input label={t('addresses.phone')} type="tel" autoComplete={`${kind} tel`} value={draft.phone ?? ''} onChange={set('phone')} error={err('phone')} />
-              {kind === 'billing' ? <Input label={t('addresses.email')} type="email" autoComplete="email" value={draft.email ?? ''} onChange={set('email')} error={err('email')} /> : null}
+              <AddressFields kind={kind} countries={countries} draft={draft} setDraft={setDraft} errors={errors} />
             </FormLayout>
           </form>
         )}
       </Modal.Section>
     </Modal>
+  )
+}
+
+export function AddressFields({ kind, countries, draft, setDraft, errors }: {
+  kind: Kind; countries: Country[]; draft: Address; setDraft: Dispatch<SetStateAction<Address>>; errors?: FormErrors | null
+}) {
+  const { t } = useApp()
+  const set = (name: keyof Address) => (value: string) => setDraft((d) => ({ ...d, [name]: value }))
+  const states = statesFor(countries, draft.country)
+  // Woo's own labels for the country (State, Province, County…; ZIP Code, Postcode…), else the theme's.
+  const country = countries.find((c) => c.code === draft.country)
+  const stateLabel = country?.state_label || t('addresses.province')
+  const postcodeLabel = country?.postcode_label || t('addresses.zip')
+  const err = (name: string) => errors?.fields[name]
+  return (
+    <>
+      <SearchSelect
+        label={t('addresses.country')}
+        placeholder={t('addresses.select_country')}
+        searchPlaceholder={t('addresses.search_countries')}
+        emptyText={t('addresses.no_countries')}
+        options={countries.map((c) => ({ label: c.name, value: c.code }))}
+        value={draft.country ?? ''}
+        onChange={(code) => setDraft((d) => changeCountry(d, code, countries))}
+        error={err('country')}
+      />
+      <FormLayout.Group columns={2}>
+        <Input label={t('addresses.first_name')} autoComplete={`${kind} given-name`} value={draft.first_name ?? ''} onChange={set('first_name')} error={err('first_name')} />
+        <Input label={t('addresses.last_name')} autoComplete={`${kind} family-name`} value={draft.last_name ?? ''} onChange={set('last_name')} error={err('last_name')} />
+      </FormLayout.Group>
+      <Input label={t('addresses.company')} autoComplete={`${kind} organization`} value={draft.company ?? ''} onChange={set('company')} error={err('company')} />
+      <Input label={t('addresses.address1')} autoComplete={`${kind} address-line1`} value={draft.address_1 ?? ''} onChange={set('address_1')} error={err('address_1')} />
+      <Input label={t('addresses.address2')} autoComplete={`${kind} address-line2`} value={draft.address_2 ?? ''} onChange={set('address_2')} error={err('address_2')} />
+      <FormLayout.Group columns={3}>
+        <Input label={t('addresses.city')} autoComplete={`${kind} address-level2`} value={draft.city ?? ''} onChange={set('city')} error={err('city')} />
+        {states.length ? (
+          <SearchSelect label={stateLabel} placeholder={t('addresses.select_province')} searchPlaceholder={t('addresses.search')} emptyText={t('addresses.no_matches')}
+            options={states.map((s) => ({ label: s.name, value: s.code }))} value={draft.state ?? ''} onChange={set('state')} error={err('state')} />
+        ) : (
+          <Input label={stateLabel} autoComplete={`${kind} address-level1`} value={draft.state ?? ''} onChange={set('state')} error={err('state')} />
+        )}
+        <Input label={postcodeLabel} autoComplete={`${kind} postal-code`} value={draft.postcode ?? ''} onChange={set('postcode')} error={err('postcode')} />
+      </FormLayout.Group>
+      <Input label={t('addresses.phone')} type="tel" autoComplete={`${kind} tel`} value={draft.phone ?? ''} onChange={set('phone')} error={err('phone')} />
+      {kind === 'billing' ? <Input label={t('addresses.email')} type="email" autoComplete="email" value={draft.email ?? ''} onChange={set('email')} error={err('email')} /> : null}
+    </>
   )
 }

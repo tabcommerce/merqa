@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/http"
+	"strings"
 
 	"tabcommerce.io/domain/storefront/account"
 )
@@ -17,21 +18,32 @@ import (
 
 // accountCSP is the account center's policy: its own script and styles, the
 // brand style by nonce, store images and fonts.
-func accountCSP(nonce, frameAncestors string, secure bool) string {
+func accountCSP(nonce, frameAncestors string, secure, subscriptions bool) string {
 	images := "'self' https: data:"
 	fonts := "'self' https: data:"
 	if !secure {
 		images = "'self' https: http: data:"
 		fonts = "'self' https: http: data:"
 	}
-	return "default-src 'none'; script-src 'self'; style-src 'self' 'nonce-" + nonce + "'; img-src " + images +
-		"; font-src " + fonts + "; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors " + frameAncestors
+	var script, connect, frame string
+	if subscriptions {
+		stripe := paymentComponents["stripe"]
+		script = " " + strings.Join(stripe.script, " ")
+		connect = " " + strings.Join(stripe.connect, " ")
+		frame = "frame-src " + strings.Join(stripe.frame, " ") + "; "
+	}
+	return "default-src 'none'; script-src 'self'" + script + "; style-src 'self' 'nonce-" + nonce + "'; img-src " + images +
+		"; font-src " + fonts + "; connect-src 'self'" + connect + "; " + frame + "form-action 'self'; base-uri 'none'; frame-ancestors " + frameAncestors
 }
 
 // writeAccount renders the account center for page. editor is set on theme
 // editor previews: the app runs on sample data, answers that editor and only
 // the Admin may frame it.
 func writeAccount(w http.ResponseWriter, page *account.Page, editor *account.Preview, secure, proof bool) error {
+	return writeAccountShell(w, page, editor, secure, proof, false)
+}
+
+func writeAccountShell(w http.ResponseWriter, page *account.Page, editor *account.Preview, secure, proof, subscriptions bool) error {
 	raw := make([]byte, 18)
 	if _, err := rand.Read(raw); err != nil {
 		return err
@@ -64,7 +76,7 @@ func writeAccount(w http.ResponseWriter, page *account.Page, editor *account.Pre
 		frameAncestors = editor.AdminOrigin
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", accountCSP(nonce, frameAncestors, secure))
+	h.Set("Content-Security-Policy", accountCSP(nonce, frameAncestors, secure, subscriptions && editor == nil))
 	h.Set("Cache-Control", "private, no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "same-origin")

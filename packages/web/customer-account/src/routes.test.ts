@@ -8,6 +8,7 @@ describe('routes', () => {
       ['/account', '', { name: 'home' }],
       ['/account/orders', '', { name: 'orders', page: 1 }],
       ['/account/orders', '?page=3', { name: 'orders', page: 3 }],
+      ['/account/orders', '?view=subscriptions', { name: 'subscriptions' }],
       ['/account/orders/41', '', { name: 'order', id: '41' }],
       // Orders are addressed by the number the customer sees (order-numbers.md), prefix and suffix included.
       ['/account/orders/MQ-1001-EU', '', { name: 'order', id: 'MQ-1001-EU' }],

@@ -35,6 +35,9 @@ func TestPurchaseRetryRequiresFinalDecline(t *testing.T) {
 		grant, attempt := g, original
 		return payable{order: row, session: sessionPayment{Grant: &grant, Original: &attempt}}
 	}
+	if !canRetryPurchase(fixture(), in.OrderNumber, now) || canRetryPurchase(fixture(), in.OrderNumber, now.Add(quoteLifetime)) {
+		t.Fatal("account retry must close when the original quote expires")
+	}
 	next, err := build(fixture(), in, now.Add(time.Minute))
 	if err != nil || next.Attempt != 2 || next.Checkout != first.Checkout || next.Prepare == first.Prepare || next.AbandonAt != first.AbandonAt {
 		t.Fatalf("new attempt: %v", err)

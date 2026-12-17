@@ -1,0 +1,11 @@
+.merqa-co-purchase { overflow-wrap: anywhere; }
+.merqa-co-purchase .merqa-co-ty-hero__title { margin-block: 8px; }
+.merqa-co-purchase .merqa-co-aside__inner:focus { outline: none; }
+.merqa-co-purchase__card { border: 1px solid var(--co-field-line); background: var(--co-field); border-radius: var(--co-r); min-height: 52px; padding: 16px 12px; }
+.merqa-co-purchase__card.StripeElement--focus { outline: 2px solid var(--co-accent); }
+.merqa-co-purchase__terms { white-space: pre-wrap; }
+.merqa-co-purchase__next { border-block-start: 1px solid var(--co-line); margin-block-start: 20px; padding-block-start: 20px; }
+.merqa-co-purchase__next time { display: block; margin-block: 4px; font-size: 16px; font-weight: 600; }
+@media (max-width: 999px) {
+  .merqa-co-purchase .merqa-co-aside__inner { padding: 24px 16px; }
+}

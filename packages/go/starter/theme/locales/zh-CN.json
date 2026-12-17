@@ -183,6 +183,15 @@
     }
   },
   "products": {
+    "purchase_options": "购买方式",
+    "one_time": "单次购买",
+    "recurring": "定期购",
+    "frequency": "配送频率",
+    "interval": "每 [weeks] 周",
+    "delivery_subtotal": "每期商品小计",
+    "next_charge": "预计下次扣款日",
+    "subscription_note": "运费和税费在结账时计算。可在账户中暂停或取消。",
+    "review_plan": "核对定期购",
     "delivery_time": "送达时间",
     "delivery_varies": "选择一个选项以查看送达时间",
     "tax_included": "含增值税",

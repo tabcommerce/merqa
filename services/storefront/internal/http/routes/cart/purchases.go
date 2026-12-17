@@ -12,6 +12,7 @@ import (
 
 type plansInput struct {
 	Selection
+	Quantity  int64 `query:"quantity" default:"1" minimum:"1" maximum:"999"`
 	ProductID int64 `query:"product_id" required:"true" minimum:"1"`
 }
 type purchaseInput struct {
@@ -58,7 +59,7 @@ func registerPurchases(api huma.API, svc *cart.Service, fail func(context.Contex
 		return huma.Operation{OperationID: id, Method: method, Path: path, MaxBodyBytes: 8192}
 	}
 	huma.Register(api, op("getPurchasePlans", "GET", apiPrefix+"purchase-plans"), func(ctx context.Context, in *plansInput) (*purchaseOutput[cart.PurchasePlans], error) {
-		out, err := svc.PurchasePlans(ctx, visit(ctx, in.Selection), in.ProductID)
+		out, err := svc.PurchasePlans(ctx, visit(ctx, in.Selection), in.ProductID, in.Quantity)
 		if err != nil {
 			return nil, fail(ctx, err)
 		}

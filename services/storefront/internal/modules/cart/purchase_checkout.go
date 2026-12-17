@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"tabcommerce.io/domain/commerce/catalogstock"
 	"tabcommerce.io/domain/commerce/replenishment"
 	"tabcommerce.io/storefront/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/storefront/internal/storeapi"
@@ -47,8 +48,11 @@ type PurchaseQuote struct {
 	QuoteDigest    string    `json:"quote_digest"`
 }
 
-func (s *Service) PurchasePlans(ctx context.Context, v Visit, product int64) (PurchasePlans, error) {
+func (s *Service) PurchasePlans(ctx context.Context, v Visit, product, quantity int64) (PurchasePlans, error) {
 	out := PurchasePlans{Plans: []PurchasePlan{}}
+	if quantity < 1 || quantity > maxQuantity {
+		return out, errPurchaseInvalid
+	}
 	v.Pickup = false
 	who, err := s.resolve(ctx, v)
 	if err != nil {
@@ -67,8 +71,57 @@ func (s *Service) PurchasePlans(ctx context.Context, v Visit, product int64) (Pu
 	} else if err != nil {
 		return out, err
 	}
+	// Resolve the same market and quantity breaks as the order quote.
+	// No address is available yet, so this preview excludes shipping and tax.
+	catalog := q.CatalogStock()
+	shop, err := catalog.NativeShop(ctx)
+	if err != nil {
+		return out, err
+	}
+	ids := make([]int64, 0, len(rows))
 	for _, r := range rows {
-		out.Plans = append(out.Plans, purchasePlan(r.CommercePurchasePlan, r.CommercePurchasePlanVersion))
+		ids = append(ids, cmp.Or(r.CommercePurchasePlan.VariantID.Int64, product))
+	}
+	market, _, err := catalogstock.LoadMarket(ctx, catalog, shop, who.sel.Market.ID, ids)
+	if err != nil {
+		return out, err
+	}
+	items, err := catalog.CartProducts(ctx, ids)
+	if err != nil {
+		return out, err
+	}
+	byID := map[int64]catalogstock.CartProductsRow{}
+	for _, item := range items {
+		byID[item.ConcreteID] = item
+	}
+	titles, err := translatedTitles(ctx, q, who.sel, []int64{product})
+	if err != nil {
+		return out, err
+	}
+	for i, r := range rows {
+		plan := purchasePlan(r.CommercePurchasePlan, r.CommercePurchasePlanVersion)
+		item, ok := byID[ids[i]]
+		if !ok || item.ProductID != product || item.VariantID != plan.VariantID || item.Status != "active" || !item.OnlineStore || item.NeedsVariant || item.Virtual || market.Money.Currency != plan.Currency || market.Money.Decimals != 2 {
+			continue
+		}
+		offer, err := market.Price(product, item.VariantID, item.RegularPrice, item.SalePrice, quantity)
+		if err != nil {
+			return out, err
+		}
+		regular, err := market.Price(product, item.VariantID, item.RegularPrice, "", quantity)
+		if err != nil {
+			return out, err
+		}
+		plan.Unit = purchaseUnit(regular.Unit, offer.Unit, int64(plan.DiscountBPS))
+		if !regular.Visible || !offer.Visible || plan.Unit == 0 {
+			continue
+		}
+		plan.Subtotal = plan.Unit * quantity
+		plan.ProductTitle = cmp.Or(titles[product], item.Title)
+		if plan.VariantID != 0 {
+			plan.VariantTitle = item.VariantTitle
+		}
+		out.Plans = append(out.Plans, plan)
 	}
 	return out, nil
 }
@@ -192,6 +245,9 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 				return errPurchaseChanged
 			}
 			replay = true
+			if existing.CanSubmit {
+				generation = existing.PaymentGeneration
+			}
 			checkout, err = uuid.Parse(existing.Checkout)
 			return err
 		}
@@ -224,9 +280,10 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 		snap, err := json.Marshal(struct {
 			replenishment.Quote
 			Digest      string    `json:"request_digest"`
+			Generation  string    `json:"payment_generation"`
 			FirstDueAt  time.Time `json:"first_due_at"`
 			SecondDueAt time.Time `json:"second_due_at"`
-		}{a.Quote, fingerprint, a.NextDueAt, e.secondDue})
+		}{a.Quote, fingerprint, generation, a.NextDueAt, e.secondDue})
 		if err != nil {
 			return err
 		}
@@ -243,7 +300,12 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 		if err != nil {
 			return nil, err
 		}
-		return standing(p, v.sel.Prefix)
+		// A shopper challenge can interrupt the first submission after
+		// placement but before Payments journals an attempt. Resume only
+		// that identical request and its original connection generation.
+		if p.session.Original != nil || generation == "" || !waiting(p.order) {
+			return standing(p, v.sel.Prefix)
+		}
 	}
 	return s.pay(ctx, v, checkout, storeapi.SubmitInput{PaymentMethod: "merqa_stripe", PaymentData: []storeapi.KeyValue{{Key: "merqa_payment_method", Value: in.PaymentMethod}, {Key: "merqa_checkout_generation", Value: generation}}})
 }

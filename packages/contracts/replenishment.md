@@ -90,6 +90,28 @@ Use `notice` and `due` with complete offers. Use `skip`, `pause`, `resume` and
 in YYYY-MM-DD format for resume. The new cycle retains the local time of day.
 A blocked projection does not initiate recovery, follow-up mail or collection.
 
+## Shopping and managing deliveries
+
+Base 2.19.0 shows purchase options for an eligible SKU on the product page.
+The default is a one-time purchase. A custom theme can request
+`GET /api/storefront/v1/purchase-plans?product_id=10&quantity=2` with the
+current market and locale. Use the returned unit and subtotal in minor units.
+Refresh both on quantity changes. A simple product has a zero variant ID.
+Only show plans matching the selected variant, product and currency.
+
+Use the market-prefixed checkout URL with `purchase_plan`, `product_id` and
+`quantity` for a separate delivery agreement. This route always uses the
+platform checkout. Its verified customer and address determine the final
+quote. The buyer must accept the displayed terms before submitting a card.
+An identical replay after a shopper challenge can finish the original
+submission within its original window. A new card or quote needs fresh
+confirmation. Never put a card reference or a client secret in a link.
+
+The customer can review deliveries at `/account/orders?view=subscriptions`.
+The test store admin provides plans, contracts, stock forecasts and renewal
+cohorts under Orders → Subscriptions. Turning off signups leaves existing
+agreements intact. Turning off charges prevents new renewal admissions.
+
 ## Test store contracts
 
 These interfaces use a separate purchase agreement, distinct from newsletter

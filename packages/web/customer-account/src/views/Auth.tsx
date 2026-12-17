@@ -38,7 +38,7 @@ export function AuthView({ notice, createsAccounts = false }: { notice?: string;
       return
     }
     if (target) navigate(target, { replace: true })
-    else if (query.size) navigate(location.pathname, { replace: true })
+    else if (query.size && parse(location.pathname, location.search, config.prefix).name !== 'subscriptions') navigate(location.pathname, { replace: true })
   }
 
   const send = async () => {

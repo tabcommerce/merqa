@@ -5,6 +5,106 @@
 // window.MerqaProductViews(root) runs again after a root's content is swapped.
 // Loaded on demand by ui.js.
 const live = new Set();
+// The server prices each quantity break. Until it finds a plan for this
+// exact SKU the ordinary buttons work unchanged, including without JS.
+function purchaseOptions(root, product, add, variants, signal) {
+  const box = product?.querySelector('[data-purchase-options]');
+  if (!box || !add || !root.hasAttribute('data-product-main') || window.__MERQA_PREVIEW__) return;
+  const json = root.querySelector('[data-product-json]');
+  if (!json || product.querySelector('[data-line-property], [data-customization-key]') ||
+      !['', 'null', '[]'].includes(json.dataset.customizationFields || '')) return;
+  const id = box.dataset.purchaseOptions;
+  const query = new URLSearchParams({ product_id: id });
+  for (const key of ['market', 'locale']) if (document.body.dataset[key]) query.set(key, document.body.dataset[key]);
+  const quantity = product.querySelector('[data-quantity]');
+  const review = product.querySelector('[data-plan-checkout]');
+  const once = box.querySelector('[value="once"]');
+  const repeat = box.querySelector('[value="repeat"]');
+  once.name = repeat.name = 'purchase-' + id;
+  const details = box.querySelector('.purchase-details');
+  const select = box.querySelector('[data-plan]');
+  const lang = document.documentElement.lang || 'en';
+  const money = value => window.MerqaShopping.money(value, json.dataset.currency, Number(json.dataset.currencyDecimals || 2), lang);
+  const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 });
+  let sku, quoted, timer, request, plans = [], choices = [];
+  const update = () => {
+    const plan = choices[select.selectedIndex];
+    const active = Boolean(plan && repeat.checked);
+    root.toggleAttribute('data-recurring', active);
+    details.hidden = review.hidden = !active;
+    if (!plan) return;
+    review.disabled = quoted !== Number(quantity.value) || add.disabled;
+    box.querySelector('[data-plan-price]').textContent = review.disabled ? '—' : money(plan.unit);
+    box.querySelector('[data-plan-total]').textContent = review.disabled ? '—' : quoted + ' × ' + money(plan.unit) + ' = ' + money(plan.subtotal);
+    const due = new Date();
+    due.setDate(due.getDate() + 7 * plan.weeks);
+    box.querySelector('[data-plan-date]').textContent = due.toLocaleDateString(lang, { dateStyle: 'medium' });
+  };
+  const sync = (refresh = false) => {
+    const current = add.dataset.available === 'true' ? add.dataset.variantId : '';
+    if (sku === current && !refresh) { update(); return; }
+    const selected = sku === current && repeat.checked && select.value;
+    sku = current;
+    const variant = variants.find(v => String(v.id) === sku);
+    choices = variant?.price > 0 ? plans.filter(p => String(p.product_id) === id &&
+      String(p.variant_id || p.product_id) === sku && p.currency === json.dataset.currency) : [];
+    box.hidden = !choices.length;
+    select.replaceChildren();
+    if (choices.length) {
+      box.querySelector('[data-once-price]').textContent = money(variant.price);
+      for (const p of choices) {
+        const label = box.dataset.interval.replace('[weeks]', p.weeks);
+        const saving = p.discount_bps ? ' · −' + percent.format(p.discount_bps / 10000) : '';
+        select.add(new Option(label + saving, p.id));
+      }
+    }
+    if (choices.some(p => p.id === selected)) select.value = selected;
+    else once.checked = true;
+    update();
+  };
+  const load = async () => {
+    const count = Number(quantity.value);
+    if (quoted === count || !Number.isInteger(count) || count < 1 || count > 999) return;
+    const controller = new AbortController();
+    request = controller;
+    query.set('quantity', count);
+    try {
+      const res = await fetch('/api/storefront/v1/purchase-plans?' + query, { signal: controller.signal });
+      const fresh = res.ok && (await res.json()).data.plans;
+      if (controller.signal.aborted || !Array.isArray(fresh)) return;
+      plans = fresh;
+      quoted = count;
+      sync(true);
+    } catch { /* An unavailable offer never blocks ordinary purchasing. */ }
+  };
+  const observer = new MutationObserver(() => sync());
+  observer.observe(add, { attributes: true, attributeFilter: ['data-available', 'data-variant-id', 'disabled'] });
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer);
+    request?.abort();
+    observer.disconnect();
+    root.removeAttribute('data-recurring');
+    box.hidden = review.hidden = true;
+  }, { once: true });
+  box.addEventListener('change', update, { signal });
+  quantity.addEventListener('input', () => {
+    update();
+    clearTimeout(timer);
+    request?.abort();
+    timer = setTimeout(load, 200);
+  }, { signal });
+  review.addEventListener('click', () => {
+    sync();
+    if (review.hidden || review.disabled || !quantity.reportValidity()) return;
+    const url = new URL(box.dataset.checkout, location.origin);
+    url.searchParams.set('purchase_plan', select.value);
+    url.searchParams.set('product_id', id);
+    url.searchParams.set('quantity', quantity.value);
+    location.assign(url);
+  }, { signal });
+  load();
+}
+
 function views(root) {
   // Content swapped out (merqa:content) takes its window listeners with it.
   live.forEach((other) => { if (!other.isConnected) { other.merqaViewsAbort?.abort(); live.delete(other); } });
@@ -95,6 +195,7 @@ function views(root) {
   const variants = (() => {
     try { return JSON.parse(root.querySelector('[data-product-json]')?.textContent || '[]'); } catch { return []; }
   })();
+  purchaseOptions(root, product, addButton, variants, signal);
   const inventory = product?.querySelector('[data-inventory]');
 
   // ---------- sticky add-to-cart bar (the product page's main section only) ----------

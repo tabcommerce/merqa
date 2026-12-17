@@ -183,6 +183,15 @@
     }
   },
   "products": {
+    "purchase_options": "Köpalternativ",
+    "one_time": "Engångsköp",
+    "recurring": "Prenumeration",
+    "frequency": "Leveransintervall",
+    "interval": "Var [weeks]:e vecka",
+    "delivery_subtotal": "Per leverans",
+    "next_charge": "Beräknad nästa betalning",
+    "subscription_note": "Frakt och skatt beräknas i kassan. Pausa eller avsluta på ditt konto.",
+    "review_plan": "Granska prenumeration",
     "delivery_time": "Leveranstid",
     "delivery_varies": "Välj ett alternativ för att se leveranstiden",
     "tax_included": "Inkl. moms",

@@ -3,6 +3,8 @@
 
 import { classify, isNetworkError, normalizeError, type ErrorClass } from '@project-w/errors/core'
 
+import type { Change, NewCard, Payment, Purchases, Quote, Retry, Schedule } from './subscriptions'
+
 export type Customer = { id: number; email: string; first_name: string; last_name: string; display_name: string }
 /** creates_accounts: a first sign-in with a new address creates the account (Woo's store-wide setting). */
 export type Account = { signed_in: boolean; customer: Customer | null; creates_accounts?: boolean }
@@ -101,6 +103,11 @@ export interface AccountApi {
   sendEmailCode(email: string): Promise<CodeSent>
   /** changeEmail makes the confirmed address the account's email. */
   changeEmail(email: string, code: string): Promise<Account>
+  purchases(): Promise<Purchases>
+  changePurchase(id: string, body: Change): Promise<Purchases>
+  quotePurchase(id: string, body: Schedule): Promise<Quote>
+  replaceCard(id: string, body: NewCard): Promise<Purchases>
+  purchasePayment(id: string, body: Retry | { order_number: string }): Promise<Payment>
   orders(page: number): Promise<Orders>
   order(id: string): Promise<Order>
   requestService(id: string, body: { kind: 'return' | 'cancel'; reason: string; idempotency_key: string }): Promise<Order>
@@ -116,7 +123,7 @@ export interface AccountApi {
   buyAgain(lines: { product_id: number; variation_id: number; quantity: number }[]): Promise<number>
 }
 
-type ProofAction = 'account_code' | 'sign_in' | 'email_code' | 'email_change'
+type ProofAction = 'account_code' | 'sign_in' | 'email_code' | 'email_change' | 'payment'
 
 type Options = {
   fetch?: typeof fetch
@@ -153,30 +160,39 @@ export function createApi(config: { market: string; locale_code: string }, optio
     try {
       if (opts.challenge) {
         const proof = !options.challenge && typeof window !== 'undefined' ? window.MerqaChallenge : undefined
-        if (proof) {
-          headers['X-Merqa-PoW-Proof'] = await proof.take(opts.challenge)
-        } else {
-          const token = await challenge()
-          if (token) headers['X-Merqa-Turnstile-Token'] = token
-        }
+        const token = proof ? await proof.take(opts.challenge) : await challenge()
+        if (token) headers[proof ? 'X-Merqa-PoW-Proof' : 'X-Merqa-Turnstile-Token'] = token
+        else if (opts.challenge === 'payment') throw new ApiError(403, 'payment_challenge_required', '')
       }
       response = await doFetch(`/api/storefront/v1/account${path}${q.size ? '?' + q : ''}`, {
         method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body),
       })
     } catch (err) {
+      if (err instanceof ApiError) throw err
       throw new ApiError(0, 'network', 'network error')
     }
     const payload = (await response.json().catch(() => ({}))) as { data?: T; error?: { code?: string; message?: string; details?: { field?: string; message: string }[] } }
     if (!response.ok) {
       const e = payload.error ?? {}
       const error = new ApiError(response.status, e.code ?? 'error', e.message ?? response.statusText, e.details ?? [])
+      // Only a definite challenge refusal can repeat a payment submission.
+      if (response.status === 403 && error.code === 'payment_challenge_required' && !opts.challenge &&
+        method === 'POST' && /^\/purchase-contracts\/[^/]+\/(payment|retry|card)$/.test(path)) {
+        return call<T>(method, path, body, { challenge: 'payment' })
+      }
       if (error.code === 'sign_in_required') options.onSignedOut()
       throw error
     }
     return payload.data as T
   }
 
+  const contract = (id: string) => '/purchase-contracts/' + encodeURIComponent(id)
   return {
+    purchases: () => call('GET', '/purchase-contracts'),
+    changePurchase: (id, body) => call('POST', contract(id) + '/actions', body),
+    quotePurchase: (id, body) => call('POST', contract(id) + '/quote', body),
+    replaceCard: (id, body) => call('POST', contract(id) + '/card', body),
+    purchasePayment: (id, body) => call('POST', contract(id) + ('payment_method' in body ? '/retry' : '/payment'), body),
     state: () => call('GET', ''),
     sendCode: (email) => call('POST', '/code', { email }, { challenge: 'account_code' }),
     signIn: (email, code) => call('POST', '/sign-in', { email, code }, { challenge: 'sign_in' }),
