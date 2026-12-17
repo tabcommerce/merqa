@@ -219,6 +219,11 @@ func ImportTermAssignments(ctx context.Context, tx pgx.Tx, product int64, tags, 
 	if err := q.SelectProductBrands(ctx, sqlc.SelectProductBrandsParams{ProductID: product, Ids: brands}); err != nil {
 		return err
 	}
+	return ImportOptions(ctx, tx, product, options)
+}
+
+func ImportOptions(ctx context.Context, tx pgx.Tx, product int64, options []ProductOptionInput) error {
+	q := sqlc.New(tx)
 	if len(options) == 0 {
 		return nil
 	}

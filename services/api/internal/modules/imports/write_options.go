@@ -44,6 +44,9 @@ func (a productAttributes) assign(ctx context.Context, tx pgx.Tx, s Session, pro
 		}
 		specs = append(specs, spec)
 	}
+	if s.SourceKind == SourceShopify {
+		return products.ImportOptions(ctx, tx, product, options)
+	}
 	if err := stages.AssignProductTerms(ctx, tx, product, terms, options, lookup, skipped); err != nil {
 		return err
 	}

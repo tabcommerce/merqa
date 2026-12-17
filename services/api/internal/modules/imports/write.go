@@ -35,7 +35,7 @@ func writeObject(ctx context.Context, tx pgx.Tx, session Session, resource, kind
 		return 0, err
 	}
 	key := sourceObjectKey(session.SourceURL, resource, id)
-	old, err := q.FindImportedObject(ctx, sqlc.FindImportedObjectParams{SourceKey: key, TargetType: kind})
+	old, err := q.FindImportedObject(ctx, sqlc.FindImportedObjectParams{SourceKind: session.receiptKind(), SourceKey: key, TargetType: kind})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return 0, err
 	}
@@ -50,5 +50,12 @@ func writeObject(ctx context.Context, tx pgx.Tx, session Session, resource, kind
 	if target <= 0 || old.TargetID != 0 && old.TargetID != target {
 		return 0, errors.New("import target identity changed")
 	}
-	return target, q.SaveImportedObject(ctx, sqlc.SaveImportedObjectParams{RunID: session.ID, SourceKey: key, TargetType: kind, TargetID: target, Digest: sum[:]})
+	return target, q.SaveImportedObject(ctx, sqlc.SaveImportedObjectParams{SourceKind: session.receiptKind(), RunID: session.ID, SourceKey: key, TargetType: kind, TargetID: target, Digest: sum[:]})
+}
+
+func (s Session) receiptKind() string {
+	if s.SourceKind == SourceShopify {
+		return SourceShopify
+	}
+	return "woo"
 }

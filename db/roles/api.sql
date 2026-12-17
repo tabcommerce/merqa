@@ -182,7 +182,7 @@ GRANT SELECT, INSERT, UPDATE(source_path,target,kind,resource_id), DELETE ON com
 GRANT SELECT, INSERT, DELETE ON commerce.storefront_redirect_receipts TO :"role";
 GRANT SELECT, INSERT, UPDATE(value,source_digest,revision), DELETE ON commerce.translation_fields TO :"role";
 GRANT SELECT ON commerce.analytics_session_buckets TO :"role";
-GRANT SELECT, INSERT, UPDATE(state,cursor,error_class,revision,source_id,source_url,sealed_key,updated_at), DELETE ON :"schema".migrator_runs TO :"role";
+GRANT SELECT, INSERT, UPDATE(state,cursor,error_class,revision,source_id,source_plugin,source_url,sealed_key,updated_at), DELETE ON :"schema".migrator_runs TO :"role";
 GRANT SELECT, INSERT(singleton), UPDATE(used_rows,used_bytes) ON commerce.extension_usage TO :"role";
 GRANT SELECT, INSERT, UPDATE(revision,updated_at,storefront_access,name) ON commerce.metaobject_definitions TO :"role";
 GRANT SELECT, INSERT ON commerce.custom_field_definitions TO :"role";

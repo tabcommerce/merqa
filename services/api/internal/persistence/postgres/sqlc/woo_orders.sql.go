@@ -19,11 +19,16 @@ func (q *Queries) ClearHistoricalCoupons(ctx context.Context, orderID int64) err
 }
 
 const clearHistoricalRefunds = `-- name: ClearHistoricalRefunds :exec
-DELETE FROM commerce.order_refunds WHERE order_id = $1 AND kind='woo_import'
+DELETE FROM commerce.order_refunds WHERE order_id = $1 AND kind= $2::text
 `
 
-func (q *Queries) ClearHistoricalRefunds(ctx context.Context, orderID int64) error {
-	_, err := q.db.Exec(ctx, clearHistoricalRefunds, orderID)
+type ClearHistoricalRefundsParams struct {
+	OrderID      int64
+	ImportSource string
+}
+
+func (q *Queries) ClearHistoricalRefunds(ctx context.Context, arg ClearHistoricalRefundsParams) error {
+	_, err := q.db.Exec(ctx, clearHistoricalRefunds, arg.OrderID, arg.ImportSource)
 	return err
 }
 
@@ -82,22 +87,23 @@ WITH data AS (
  refunded_total=d.refunded_total,
  created_at=d.created_at,
  completed_at=d.completed_at,version=o.version+1,updated_at=now()
- FROM data d WHERE o.id = $2::bigint AND o.source='woo_import'
+ FROM data d WHERE o.id = $2::bigint AND o.source= $3::text
  RETURNING o.id
 ), created AS (
  INSERT INTO commerce.orders(source,stock_state,order_key,number,customer_id,order_state,funds_state,currency,price_decimals,billing_address,shipping_address,subtotal_amount,discount_total,discount_tax,shipping_total,shipping_tax,tax_total,total_amount,refunded_total,created_at,completed_at)
- SELECT 'woo_import','none',gen_random_uuid()::text,d.number,d.customer_id,d.order_state,d.funds_state,d.currency,d.price_decimals,d.billing_address,d.shipping_address,d.subtotal_amount,d.discount_total,d.discount_tax,d.shipping_total,d.shipping_tax,d.tax_total,d.total_amount,d.refunded_total,d.created_at,d.completed_at FROM data d WHERE $2::bigint=0 RETURNING id
+ SELECT $3::text,'none',gen_random_uuid()::text,d.number,d.customer_id,d.order_state,d.funds_state,d.currency,d.price_decimals,d.billing_address,d.shipping_address,d.subtotal_amount,d.discount_total,d.discount_tax,d.shipping_total,d.shipping_tax,d.tax_total,d.total_amount,d.refunded_total,d.created_at,d.completed_at FROM data d WHERE $2::bigint=0 RETURNING id
 )
 SELECT id FROM changed UNION ALL SELECT id FROM created
 `
 
 type ImportHistoricalOrderParams struct {
-	Header   []byte
-	TargetID int64
+	Header       []byte
+	TargetID     int64
+	ImportSource string
 }
 
 func (q *Queries) ImportHistoricalOrder(ctx context.Context, arg ImportHistoricalOrderParams) (int64, error) {
-	row := q.db.QueryRow(ctx, importHistoricalOrder, arg.Header, arg.TargetID)
+	row := q.db.QueryRow(ctx, importHistoricalOrder, arg.Header, arg.TargetID, arg.ImportSource)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -105,15 +111,16 @@ func (q *Queries) ImportHistoricalOrder(ctx context.Context, arg ImportHistorica
 
 const importHistoricalRefunds = `-- name: ImportHistoricalRefunds :exec
 INSERT INTO commerce.order_refunds(order_id,kind,amount,created_at,restocked,lines,shipping_lines)
-SELECT $1,'woo_import',amount,created_at,false,'[]','[]' FROM jsonb_to_recordset($2::jsonb) AS r(amount numeric,created_at timestamptz)
+SELECT $1,$2::text,amount,created_at,false,'[]','[]' FROM jsonb_to_recordset($3::jsonb) AS r(amount numeric,created_at timestamptz)
 `
 
 type ImportHistoricalRefundsParams struct {
-	OrderID int64
-	Refunds []byte
+	OrderID      int64
+	ImportSource string
+	Refunds      []byte
 }
 
 func (q *Queries) ImportHistoricalRefunds(ctx context.Context, arg ImportHistoricalRefundsParams) error {
-	_, err := q.db.Exec(ctx, importHistoricalRefunds, arg.OrderID, arg.Refunds)
+	_, err := q.db.Exec(ctx, importHistoricalRefunds, arg.OrderID, arg.ImportSource, arg.Refunds)
 	return err
 }

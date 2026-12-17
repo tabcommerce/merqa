@@ -9,12 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"tabcommerce.io/api/internal/http/identity"
+	"tabcommerce.io/api/internal/http/openapi"
 	"tabcommerce.io/api/internal/http/routes/imports"
 	"tabcommerce.io/api/internal/modules/accounts"
 	module "tabcommerce.io/api/internal/modules/imports"
@@ -71,7 +70,7 @@ func TestMigrationSessionRoutes(t *testing.T) {
 	}, false))
 	imports.NewHandler(module.New(module.Deps{DB: db, Sealing: sealing, PrivateSources: true, Now: func() time.Time { return clock },
 		SourceHTTP: &http.Client{Timeout: 400 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}})).
-		Register(humachi.New(router, huma.DefaultConfig("test", "1")))
+		Register(openapi.NewAPI(router, "production", nil))
 
 	const base = "/api/v1/imports/sessions"
 	var lastBody string
@@ -128,6 +127,18 @@ func TestMigrationSessionRoutes(t *testing.T) {
 	path := "/" + s.ID
 	connect := func(url string) string { return `{"revision":` + mustJSON(s.Revision) + `,"url":"` + url + `"}` }
 
+	shopify := `{"revision":1,"url":"https://shop.myshopify.com.invalid","shopify":{"client_id":"example","client_secret":"secret-marker"}}`
+	role = "staff"
+	refused("PUT", path+"/source", shopify, 403, "permission_denied")
+	role = "owner"
+	refused("PUT", path+"/source", shopify, 422, "import_source_url_invalid")
+	if strings.Contains(lastBody, "secret-marker") {
+		t.Fatal("exposed Shopify secret")
+	}
+	call("PUT", path+"/source", strings.Replace(shopify, `"client_id":"example",`, "", 1), 422)
+	if strings.Contains(lastBody, "secret-marker") {
+		t.Fatal("invalid credentials exposed the client secret")
+	}
 	// Refusals keep their class and leave the session retryable.
 	refused("PUT", path+"/source", connect("ftp://shop.example"), 422, "import_source_url_invalid")
 	refused("PUT", path+"/source", connect(site.URL), 502, "import_source_pairing_refused")
@@ -137,7 +148,7 @@ func TestMigrationSessionRoutes(t *testing.T) {
 	site.Refuse(nil)
 	refused("POST", path+"/preview", revision(s), 409, "import_source_required")
 	refused("PUT", "/"+uuid.NewString()+"/source", connect(site.URL), 404, "import_session_not_found")
-	refused("PUT", "/not-a-uuid/source", connect(site.URL), 422, "")
+	refused("PUT", "/not-a-uuid/source", connect(site.URL), 422, "unprocessable_entity")
 	s, _ = call("PUT", path+"/source", connect(site.URL), 200)
 	if s.State != "connected" || s.Source == nil || s.Source.URL != site.URL || s.Revision != 2 {
 		t.Fatalf("connected: %+v", s)

@@ -16,7 +16,7 @@ type response[T any] struct {
 type Session struct {
 	ID         string `json:"id" format:"uuid"`
 	Revision   int64  `json:"revision" doc:"Send it with every command; a command on an older revision is refused with import_session_conflict."`
-	SourceKind string `json:"source_kind" enum:"woo_migrator"`
+	SourceKind string `json:"source_kind" enum:"woo_migrator,shopify"`
 	State      string `json:"state" enum:"pairing,connected,expired"`
 	// Pairing is absent once the session expired.
 	Pairing *Pairing `json:"pairing,omitempty"`
@@ -51,7 +51,7 @@ type Job struct {
 }
 
 type JobResource struct {
-	Resource  string           `json:"resource" enum:"terms,products,variations,media,customers,orders,reviews,content,translations,redirection,rankmath_redirects"`
+	Resource  string           `json:"resource" enum:"terms,products,variations,media,customers,orders,reviews,content,menus,translations,redirection,rankmath_redirects"`
 	State     string           `json:"state" enum:"pending,running,completed"`
 	Count     int64            `json:"count" doc:"Records read so far; final once the resource is completed."`
 	Breakdown map[string]int64 `json:"breakdown" doc:"Counts per product type, term kind, MIME type, order status, review state or content type."`
@@ -70,9 +70,15 @@ type Sample struct {
 	Attributes map[string]string `json:"attributes"`
 }
 
+type ShopifyCredentials struct {
+	ClientID     string `json:"client_id" writeOnly:"true"`
+	ClientSecret string `json:"client_secret" writeOnly:"true"`
+}
+
 type ConnectInput struct {
-	Revision int64  `json:"revision" minimum:"1"`
-	URL      string `json:"url" minLength:"1" maxLength:"2048" doc:"The WordPress site address, for example https://shop.example."`
+	Revision int64               `json:"revision" minimum:"1"`
+	URL      string              `json:"url" minLength:"1" maxLength:"2048" doc:"WordPress site or canonical Shopify HTTPS URL."`
+	Shopify  *ShopifyCredentials `json:"shopify,omitempty" writeOnly:"true" doc:"Dev Dashboard credentials for an app installed in the same organization. Omit for WordPress."`
 }
 
 type CommandInput struct {
@@ -90,7 +96,10 @@ func samples(in []module.PreviewSample) []Sample {
 func session(s module.Session) Session {
 	out := Session{ID: s.ID.String(), Revision: s.Revision, SourceKind: s.SourceKind, State: s.State, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
 	if s.State != module.SessionExpired {
-		out.Pairing, out.ExpiresAt = &Pairing{PublicKey: s.PublicKey}, &s.ExpiresAt
+		out.ExpiresAt = &s.ExpiresAt
+		if s.PublicKey != "" {
+			out.Pairing = &Pairing{PublicKey: s.PublicKey}
+		}
 	}
 	if s.SourceURL != "" {
 		out.Source = &Source{ID: s.SourceID.String(), URL: s.SourceURL}

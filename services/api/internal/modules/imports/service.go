@@ -21,6 +21,7 @@ import (
 )
 
 type Deps struct {
+	ImportMedia   func(context.Context, uuid.UUID, string, string) (int64, error)
 	Redirects     storefronturls.RedirectEditor
 	Audit         *audit.Log
 	DB            *pgxpool.Pool

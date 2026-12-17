@@ -86,6 +86,7 @@ type JobResource struct {
 	Count     int64            `json:"count"`
 	Breakdown map[string]int64 `json:"breakdown"`
 	Samples   []PreviewSample  `json:"samples"`
+	After     string           `json:"after,omitempty"`
 	// Cursor is the last source ID read.
 	Cursor    int64 `json:"cursor"`
 	MenuOrder int64 `json:"menu_order,omitempty"`

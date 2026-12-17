@@ -4573,8 +4573,12 @@ components:
           format: int64
           minimum: 1
           type: integer
+        shopify:
+          $ref: "#/components/schemas/ShopifyCredentials"
+          description: Dev Dashboard credentials for an app installed in the same organization. Omit for WordPress.
+          writeOnly: true
         url:
-          description: The WordPress site address, for example https://shop.example.
+          description: WordPress site or canonical Shopify HTTPS URL.
           maxLength: 2048
           minLength: 1
           type: string
@@ -12382,6 +12386,7 @@ components:
             - orders
             - reviews
             - content
+            - menus
             - translations
             - redirection
             - rankmath_redirects
@@ -19978,6 +19983,7 @@ components:
         source_kind:
           enum:
             - woo_migrator
+            - shopify
           type: string
         state:
           enum:
@@ -20957,6 +20963,19 @@ components:
       required:
         - read_only
       type: object
+    ShopifyCredentials:
+      additionalProperties: false
+      properties:
+        client_id:
+          type: string
+          writeOnly: true
+        client_secret:
+          type: string
+          writeOnly: true
+      required:
+        - client_id
+        - client_secret
+      type: object
     SignInInputBody:
       additionalProperties: false
       properties:
@@ -21371,6 +21390,8 @@ components:
           type: string
         reason:
           enum:
+            - unsupported_menu
+            - missing_email
             - slug_exists
             - email_exists
             - parent_skipped
@@ -33552,7 +33573,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Gateway Timeout
-      summary: Connect the read-only source with one signed read
+      summary: Verify and connect a read-only source
       tags:
         - imports
   /api/v1/imports/sessions/{id}/write:
@@ -33630,7 +33651,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Internal Server Error
-      summary: Queue a native Woo import
+      summary: Queue a native store import
       tags:
         - imports
   /api/v1/instance:

@@ -45,7 +45,7 @@ Filters are off after the import. Turn on the ones you want in [Search and disco
 The site must be reachable over HTTPS at a public address.
 
 1. Install and activate the **Merqa Migrator** plugin on the WooCommerce site. It only answers read requests from your Merqa store; it creates no tables, settings or scheduled tasks and sends nothing anywhere by itself.
-2. In the Merqa Admin, open Settings › Migration and choose **Start migration**. Merqa creates a key for this migration only and shows two lines for the site's `wp-config.php`:
+2. In the Merqa Admin, open Settings › Migration and choose **Start migration**, then select **WooCommerce**. Merqa creates a key for this migration only and shows two lines for the site's `wp-config.php`:
 
    ```php
    define( 'MERQA_MIGRATOR_PUBLIC_KEY', '<the key shown in the Admin>' );

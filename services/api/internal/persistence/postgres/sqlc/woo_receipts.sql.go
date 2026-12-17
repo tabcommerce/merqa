@@ -21,10 +21,11 @@ func (q *Queries) EnableImportCompletionPurge(ctx context.Context) error {
 }
 
 const findImportedObject = `-- name: FindImportedObject :one
-SELECT target_id,content_digest FROM commerce.migrator_receipts WHERE source_kind='woo' AND source_id = $1 AND target_type = $2
+SELECT target_id,content_digest FROM commerce.migrator_receipts WHERE source_kind = $1 AND source_id = $2 AND target_type = $3
 `
 
 type FindImportedObjectParams struct {
+	SourceKind string
 	SourceKey  string
 	TargetType string
 }
@@ -35,7 +36,7 @@ type FindImportedObjectRow struct {
 }
 
 func (q *Queries) FindImportedObject(ctx context.Context, arg FindImportedObjectParams) (FindImportedObjectRow, error) {
-	row := q.db.QueryRow(ctx, findImportedObject, arg.SourceKey, arg.TargetType)
+	row := q.db.QueryRow(ctx, findImportedObject, arg.SourceKind, arg.SourceKey, arg.TargetType)
 	var i FindImportedObjectRow
 	err := row.Scan(&i.TargetID, &i.ContentDigest)
 	return i, err
@@ -44,10 +45,10 @@ func (q *Queries) FindImportedObject(ctx context.Context, arg FindImportedObject
 const importedRunProducts = `-- name: ImportedRunProducts :one
 SELECT coalesce(array_agg(DISTINCT w.product_id), '{}')::bigint[] AS products FROM (
     SELECT r.target_id AS product_id FROM commerce.migrator_receipts r
-    WHERE r.run_id = $1::uuid AND r.source_kind='woo' AND r.target_type='products'
+    WHERE r.run_id = $1::uuid AND r.source_kind IN ('woo','shopify') AND r.target_type='products'
     UNION ALL
     SELECT v.product_id FROM commerce.migrator_receipts r JOIN commerce.product_variants v ON v.id=r.target_id
-    WHERE r.run_id = $1::uuid AND r.source_kind='woo' AND r.target_type='variations') w
+    WHERE r.run_id = $1::uuid AND r.source_kind IN ('woo','shopify') AND r.target_type='variations') w
 `
 
 // The products a run wrote, directly or through one of their variants.
@@ -59,7 +60,7 @@ func (q *Queries) ImportedRunProducts(ctx context.Context, runID uuid.UUID) ([]i
 }
 
 const importedTargetClaimed = `-- name: ImportedTargetClaimed :one
-SELECT EXISTS (SELECT FROM commerce.migrator_receipts WHERE source_kind='woo' AND target_type = $1 AND target_id = $2)::boolean
+SELECT EXISTS (SELECT FROM commerce.migrator_receipts WHERE source_kind IN ('woo','shopify') AND target_type = $1 AND target_id = $2)::boolean
 `
 
 type ImportedTargetClaimedParams struct {
@@ -94,13 +95,14 @@ func (q *Queries) LockImportSessionPage(ctx context.Context, arg LockImportSessi
 
 const saveImportedObject = `-- name: SaveImportedObject :exec
 INSERT INTO commerce.migrator_receipts(run_id,source_kind,source_id,target_type,target_id,content_digest)
-VALUES ($1::uuid,'woo',$2,$3,$4,$5)
+VALUES ($1::uuid,$2,$3,$4,$5,$6)
 ON CONFLICT(source_kind,source_id,target_type) DO UPDATE SET run_id=excluded.run_id,target_id=excluded.target_id,
  content_digest=excluded.content_digest,updated_at=now()
 `
 
 type SaveImportedObjectParams struct {
 	RunID      uuid.UUID
+	SourceKind string
 	SourceKey  string
 	TargetType string
 	TargetID   int64
@@ -110,6 +112,7 @@ type SaveImportedObjectParams struct {
 func (q *Queries) SaveImportedObject(ctx context.Context, arg SaveImportedObjectParams) error {
 	_, err := q.db.Exec(ctx, saveImportedObject,
 		arg.RunID,
+		arg.SourceKind,
 		arg.SourceKey,
 		arg.TargetType,
 		arg.TargetID,

@@ -22,6 +22,7 @@ type taxonomyTerm struct {
 }
 type translatedLabel struct{ Locale, Value string }
 type wooAttribute struct {
+	Values      []string
 	Name, Value string
 	Variation   sourceText `json:"is_variation"`
 	Visible     sourceText `json:"is_visible"`
@@ -169,7 +170,11 @@ func (j *Job) classify(raw json.RawMessage) (productAttributes, error) {
 				a.Values = append(a.Values, axisValue{strings.TrimSpace(t.Name), t.Slug, id})
 			}
 		} else {
-			for _, v := range strings.Split(attr.Value, "|") {
+			values := attr.Values
+			if values == nil {
+				values = strings.Split(attr.Value, "|")
+			}
+			for _, v := range values {
 				if v = strings.TrimSpace(v); v != "" {
 					a.Values = append(a.Values, axisValue{v, v, 0})
 				}

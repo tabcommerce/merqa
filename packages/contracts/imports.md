@@ -2,7 +2,32 @@
 
 Bringing an existing store into Merqa. Migration in is **one-way, read-only and removed when done**: the importer reads a source store and writes the engine's own PostgreSQL master data. It never writes back to the source, never keeps a connection after the migration, and is not a synchronization channel. Baseline rules: [README.md](README.md) "Standalone baseline".
 
-The first source is WooCommerce. Shopify follows once the Woo migration has passed its acceptance.
+Sources are WooCommerce (signed reader) and Shopify (read-only Admin GraphQL).
+
+## Shopify sessions
+
+Open a session as usual. PUT the canonical HTTPS myshopify.com URL and
+a write-only `shopify` object containing `client_id` and `client_secret` with
+the revision to the source endpoint. The server uses the client credentials
+grant for an installed app owned by the shop's organization. It checks granted
+scopes on every exchange and obtains a new token before the old one expires.
+A successful shop and permission check atomically replaces the sealed pairing
+seed with sealed app credentials, shop origin, access token and expiry.
+It returns `source_kind: shopify` without a pairing key and clears
+any old preview. End the session to change back to WooCommerce. A Shopify write
+requires a completed preview of that connection. Both connection and write
+start reject mismatched shop currencies with HTTP 422 and
+`import_currency_mismatch`. Prices are copied without currency conversion.
+The Shopify-only `menus`
+resource imports three levels of navigation as editable links. Links to the
+source shop become relative paths. Incompatible menus are skipped as a unit
+with reason `unsupported_menu`. The opaque pagination cursor
+is private job state. Reconnecting the shop requires a fresh preview.
+Automatic token renewal preserves the cursor.
+
+See [the Shopify migration guide](../../docs/self-hosting/shopify.md) for the
+supported resources, permissions, and limits. The WordPress plugin, Ed25519
+signatures and numeric cursors below apply only to WooCommerce.
 
 ## Parts
 

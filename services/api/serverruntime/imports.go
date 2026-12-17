@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tabcommerce.io/api/internal/bootstrap"
 	"tabcommerce.io/api/internal/modules/imports"
+	"tabcommerce.io/api/internal/modules/media"
+	"tabcommerce.io/platform/assetstore"
 	platformdb "tabcommerce.io/platform/db"
 	"tabcommerce.io/platform/publichttp"
 	"tabcommerce.io/platform/riverqueue"
@@ -33,19 +36,34 @@ func WooImportRunner(db *pgxpool.Pool, key *sealedbox.PrivateKey, private bool) 
 			return errors.New("cannot open Woo writer database or verify its store identity")
 		}
 		defer pool.Close()
-		pageDeps := deps
-		pageDeps.DB = pool
+		pageDeps := wooImportDeps(pool, key, private)
 		return imports.New(pageDeps).RunPage(ctx, page)
 	}
 }
 
 func wooImportDeps(db *pgxpool.Pool, key *sealedbox.PrivateKey, private bool) imports.Deps {
-	return imports.Deps{DB: db, Sealing: key, PrivateSources: private, SourceHTTP: publichttp.NewMerchantClientWith(publichttp.MerchantOptions{Timeout: 15 * time.Second, AllowPrivate: private, PerHost: 2})}
+	deps := imports.Deps{DB: db, Sealing: key, PrivateSources: private, SourceHTTP: publichttp.NewMerchantClientWith(publichttp.MerchantOptions{Timeout: 15 * time.Second, AllowPrivate: private, PerHost: 2})}
+	if root := os.Getenv("ASSETS_DIR"); root != "" {
+		library := &media.Library{DB: db, Key: key, Root: filepath.Join(root, "media"), PublicBase: os.Getenv("MEDIA_PUBLIC_BASE")}
+		if objects := assetstore.PublicMediaFromEnv(); objects.Bucket != "" {
+			library.Objects = &objects
+		}
+		deps.ImportMedia = library.Import
+	}
+	return deps
 }
 
 // AppWooImportRunner keeps native writes on the existing API pool when web and jobs are composed.
 func AppWooImportRunner(app *bootstrap.App) riverqueue.WooImportRunner {
-	run := imports.New(wooImportDeps(app.ServiceContext.DB, app.ServiceContext.SealingKey, app.ServiceContext.Config.Environment == "development")).RunPage
+	sc := app.ServiceContext
+	deps := wooImportDeps(sc.DB, sc.SealingKey, sc.Config.Environment == "development")
+	library := &media.Library{DB: sc.DB, Key: sc.SealingKey, Root: filepath.Join(sc.Config.AssetsDir, "media"), PublicBase: sc.Config.Media.PublicBase}
+	if objects := sc.Config.Media.PublicObjects; objects.Bucket != "" {
+		objects.Now = sc.Now
+		library.Objects = &objects
+	}
+	deps.ImportMedia = library.Import
+	run := imports.New(deps).RunPage
 	return func(_ *pgxpool.Pool, _ *sealedbox.PrivateKey, _ bool) func(context.Context, riverqueue.WooImportPage) error {
 		return run
 	}

@@ -515,6 +515,11 @@
     "service": "api"
   },
   {
+    "code": "import_currency_mismatch",
+    "status": 422,
+    "service": "api"
+  },
+  {
     "code": "import_job_state_conflict",
     "status": 409,
     "service": "api"

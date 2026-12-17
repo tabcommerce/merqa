@@ -15,6 +15,10 @@ import (
 )
 
 type wooProduct struct {
+	Vendor                                                                   *string
+	ProductType                                                              *string  `json:"product_type"`
+	ImageIDs                                                                 *[]int64 `json:"image_ids"`
+	Tags                                                                     *[]string
 	Title, Slug, Type, Description, SKU, Path, Weight, Width, Height, Length string
 	Status                                                                   string `json:"post_status"`
 	Excerpt                                                                  string `json:"short_description"`
@@ -41,7 +45,7 @@ func WriteProduct(ctx context.Context, tx pgx.Tx, store uuid.UUID, target int64,
 		item.Status = "private"
 	}
 	managed, virtual := item.Managed == "yes", item.Virtual == "yes"
-	in := products.ProductInput{Name: &item.Title, Slug: &item.Slug, Type: &item.Type, Description: &item.Description, ShortDescription: &item.Excerpt, Status: &item.Status, SKU: &item.SKU, RegularPrice: &item.Regular, SalePrice: &item.Sale, ManageStock: &managed, StockStatus: &item.StockStatus, Backorders: &item.Backorders, Virtual: &virtual, Weight: &item.Weight, Dimensions: &products.Dimensions{Width: item.Width, Height: item.Height, Length: item.Length}}
+	in := products.ProductInput{Vendor: item.Vendor, ProductType: item.ProductType, Tags: item.Tags, ImageIDs: item.ImageIDs, Name: &item.Title, Slug: &item.Slug, Type: &item.Type, Description: &item.Description, ShortDescription: &item.Excerpt, Status: &item.Status, SKU: &item.SKU, RegularPrice: &item.Regular, SalePrice: &item.Sale, ManageStock: &managed, StockStatus: &item.StockStatus, Backorders: &item.Backorders, Virtual: &virtual, Weight: &item.Weight, Dimensions: &products.Dimensions{Width: item.Width, Height: item.Height, Length: item.Length}}
 	// A receipt means the merchant controls publication, even when a changed
 	// source refreshes the product before we can evaluate variation limits.
 	if target != 0 && item.Type == "variable" {
@@ -81,7 +85,7 @@ func SEOMetadata(raw json.RawMessage) (*string, *string, error) {
 		}
 		return nil
 	}
-	return first("_yoast_wpseo_title", "rank_math_title"), first("_yoast_wpseo_metadesc", "rank_math_description"), nil
+	return first("_yoast_wpseo_title", "rank_math_title", "title"), first("_yoast_wpseo_metadesc", "rank_math_description", "description"), nil
 }
 
 func WriteVariation(ctx context.Context, tx pgx.Tx, store uuid.UUID, parent, target int64, raw json.RawMessage) (int64, error) {

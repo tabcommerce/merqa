@@ -8,6 +8,37 @@ import (
 	"tabcommerce.io/platform/pgtest"
 )
 
+func TestShopifyHistoricalOrderCurrencyPrecision(t *testing.T) {
+	ctx := t.Context()
+	tx, err := pgtest.Pool(t).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	for _, tc := range []struct {
+		currency, total string
+		decimals        int
+	}{
+		{"USD", "20.0", 2},
+		{"JPY", "300.0", 0},
+		{"KWD", "15", 3},
+		{"USD", "12.345", 3},
+	} {
+		raw := json.RawMessage(fmt.Sprintf(`{"number":"S-%s-%s","created_at":"2026-01-01 00:00:00","status":"processing","funds":"paid","currency":"%s","total":"%s"}`, tc.currency, tc.total, tc.currency, tc.total))
+		id, err := WriteShopifyOrder(ctx, tx, 0, 0, raw, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decimals int
+		if err := tx.QueryRow(ctx, `SELECT price_decimals FROM commerce.orders WHERE id=$1 AND total_amount=$2::numeric`, id, tc.total).Scan(&decimals); err != nil {
+			t.Fatal(err)
+		}
+		if decimals != tc.decimals {
+			t.Errorf("%s %s: got %d decimal places, want %d", tc.currency, tc.total, decimals, tc.decimals)
+		}
+	}
+}
+
 func TestHistoricalOrdersKeepOriginalAmounts(t *testing.T) {
 	db := pgtest.Pool(t)
 	ctx := t.Context()

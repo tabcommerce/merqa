@@ -39,6 +39,19 @@ func (s *Service) StartWrite(ctx context.Context, actor audit.Actor, id uuid.UUI
 	for _, r := range []string{"terms", "products", "variations", "customers", "orders", "reviews", "content", "redirection", "rankmath_redirects", "translations"} {
 		j.Resources = append(j.Resources, JobResource{Resource: r, State: ResourcePending, Breakdown: map[string]int64{}, Samples: []PreviewSample{}})
 	}
+	if session.SourceKind == SourceShopify {
+		if session.Job == nil || session.Job.Kind != JobPreview || session.Job.State != JobCompleted {
+			return Session{}, ErrJobState
+		}
+		reader, err := s.reader(ctx, &row, session.SourceURL)
+		if err != nil {
+			return Session{}, err
+		}
+		if err := s.verifyShop(ctx, reader); err != nil {
+			return Session{}, err
+		}
+		j.Resources = shopResources()
+	}
 	session.Job = j
 	return s.startWriteTx(ctx, actor, row, session)
 }
@@ -52,11 +65,14 @@ func (s *Service) advanceWrite(ctx context.Context, actor audit.Actor, row sqlc.
 	if r == nil {
 		return Session{}, ErrJobState
 	}
-	reader, err := s.reader(row, session.SourceURL)
-	if err != nil {
-		return Session{}, err
+	reader, err := s.reader(ctx, &row, session.SourceURL)
+	var page sourcePage
+	if err == nil {
+		page, err = reader.readPage(ctx, *r, sourcePageSize)
 	}
-	page, err := reader.readPage(ctx, *r, sourcePageSize)
+	if err == nil && session.SourceKind == SourceShopify && r.Resource == "products" {
+		err = s.shopImages(ctx, actor.StoreID, session.SourceURL, page)
+	}
 	if ctx.Err() != nil {
 		return Session{}, ctx.Err()
 	}
@@ -89,6 +105,7 @@ func (s *Service) advanceWrite(ctx context.Context, actor audit.Actor, row sqlc.
 			return err
 		}
 		j.Retries = 0
+		r.After = page.After
 		r.MenuOrder = page.MenuOrder
 		r.Cursor, r.Count, r.State = page.Cursor, r.Count+int64(len(page.Items)), ResourceRunning
 		if page.Done {
@@ -118,7 +135,11 @@ func (s *Service) advanceWrite(ctx context.Context, actor audit.Actor, row sqlc.
 		if errors.Is(err, ErrSessionConflict) || ctx.Err() != nil {
 			return Session{}, err
 		}
-		slog.ErrorContext(ctx, "Woo import page failed", "session", session.ID, "error", fmt.Errorf("write %s page: %w", r.Resource, err))
+		if session.SourceKind == SourceShopify {
+			slog.ErrorContext(ctx, "Shopify import page failed", "session", session.ID, "resource", r.Resource)
+		} else {
+			slog.ErrorContext(ctx, "Woo import page failed", "session", session.ID, "error", fmt.Errorf("write %s page: %w", r.Resource, err))
+		}
 		// Restore only the last committed status. A failed transaction contributes no counts or cursor.
 		prior, e := exposeSession(row)
 		if e != nil {
@@ -149,7 +170,7 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 	// Use the canonical site address across new pairings for category conversion receipts.
 	site := uuid.NewSHA1(uuid.NameSpaceURL, []byte(session.SourceURL))
 	lookup := func(resource string, id int64) (int64, error) {
-		row, err := sqlc.New(tx).FindImportedObject(ctx, sqlc.FindImportedObjectParams{SourceKey: sourceObjectKey(session.SourceURL, resource, id), TargetType: resource})
+		row, err := sqlc.New(tx).FindImportedObject(ctx, sqlc.FindImportedObjectParams{SourceKind: session.receiptKind(), SourceKey: sourceObjectKey(session.SourceURL, resource, id), TargetType: resource})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, nil
 		}
@@ -158,6 +179,8 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 	members := map[int64][]int64{}
 	for _, raw := range page.Items {
 		var item struct {
+			PostStatus                                                    string  `json:"post_status"`
+			ImageIDs                                                      []int64 `json:"image_ids"`
 			Translated                                                    bool
 			Skip                                                          string
 			ID                                                            json.Number
@@ -170,6 +193,10 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 		}
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
+		}
+		if session.SourceKind == SourceShopify && item.Skip != "" {
+			j.Report.skip(resource, item.ID.String(), item.Skip, "")
+			continue
 		}
 		if item.Translated || (resource == "translations" && item.Skip != "") {
 			continue
@@ -186,6 +213,11 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 			_, err := writeObject(ctx, tx, session, resource, "redirect", raw, func(target int64) (int64, error) {
 				return storefronturls.ImportRedirect(ctx, tx, store, target, session.SourceURL, rule.From, rule.To)
 			})
+			if session.SourceKind == SourceShopify && (errors.Is(err, storefronturls.ErrRedirectChain) || errors.Is(err, storefronturls.ErrRedirectOccupied) || errors.Is(err, storefronturls.ErrRedirectInvalid)) {
+				j.Report.Counts["redirects_skipped"]++
+				j.Report.URLs++
+				continue
+			}
 			if err != nil {
 				return err
 			}
@@ -286,7 +318,15 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 				return err
 			}
 		}
-		native, err := writeObject(ctx, tx, session, resource, resource, raw, func(target int64) (int64, error) {
+		receipt := resource
+		if session.SourceKind == SourceShopify && resource == "content" {
+			receipt = "content_" + item.Type
+			if item.Type == "post" && j.Report.Skipped["content_blog/"+item.ParentID.String()].Reason != "" {
+				j.Report.skip(receipt, reportID, "parent_skipped", "content_blog/"+item.ParentID.String())
+				continue
+			}
+		}
+		native, err := writeObject(ctx, tx, session, receipt, receipt, raw, func(target int64) (int64, error) {
 			switch resource {
 			case "products":
 				product, err := writeSlugRecord(ctx, tx, func(child pgx.Tx) (int64, error) { return stages.WriteProduct(ctx, child, store, target, raw) })
@@ -299,6 +339,12 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 				return product, attrs.assign(ctx, tx, session, product, item.Terms, lookup, func(taxonomy string, id int64) bool {
 					return j.Report.Skipped[taxonomy+"/"+strconv.FormatInt(id, 10)].Reason != ""
 				})
+			case "menus":
+				var menu content.MenuInput
+				if err := json.Unmarshal(raw, &menu); err != nil {
+					return 0, err
+				}
+				return writeSlugRecord(ctx, tx, func(child pgx.Tx) (int64, error) { return content.ImportMenu(ctx, child, store, target, menu) })
 			case "customers":
 				// A customer who registered in the store is adopted; one an earlier record of this import
 				// already became is another person in the source.
@@ -328,16 +374,37 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 						return 0, err
 					}
 				}
+				if session.SourceKind == SourceShopify {
+					return stages.WriteShopifyOrder(ctx, tx, target, customer, raw, lookup)
+				}
 				return stages.WriteOrder(ctx, tx, target, customer, raw, lookup)
 			case "content":
 				kind := "page"
 				input := content.ContentInput{Title: item.Title, Slug: item.Slug, Content: item.Content, Excerpt: item.Excerpt, Status: "publish"}
+				if session.SourceKind == SourceShopify {
+					input.Status = item.PostStatus
+				}
 				seoTitle, seoDescription, err := stages.SEOMetadata(item.SEO)
 				input.SEOTitle, input.SEODescription = seoTitle, seoDescription
 				if err != nil {
 					return 0, err
 				}
-				if item.Type == "post" {
+				if session.SourceKind == SourceShopify && item.Type == "blog" {
+					kind = "blog"
+				} else if session.SourceKind == SourceShopify && item.Type == "post" {
+					parent, err := item.ParentID.Int64()
+					if err != nil {
+						return 0, err
+					}
+					blog, err := lookup("content_blog", parent)
+					if err != nil {
+						return 0, err
+					}
+					if blog == 0 {
+						return 0, errors.New("missing blog receipt")
+					}
+					input.BlogID, kind = &blog, "article"
+				} else if item.Type == "post" {
 					blog, err := writeObject(ctx, tx, session, "blogs", "blog", json.RawMessage(`{"id":1}`), func(target int64) (int64, error) {
 						return content.ImportEntry(ctx, tx, "blog", target, content.ContentInput{Title: "Blog", Slug: "blog", Status: "publish"})
 					})
@@ -358,7 +425,7 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 			continue
 		}
 		if errors.Is(err, content.ErrImportSlugTaken) {
-			j.Report.skip(resource, item.ID.String(), "slug_exists", err.Error())
+			j.Report.skip(receipt, item.ID.String(), "slug_exists", item.Slug)
 			continue
 		}
 		if errors.Is(err, customers.ErrImportEmailTaken) {
@@ -371,6 +438,9 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 		}
 		j.Report.Counts[resource]++
 		if resource == "products" {
+			if len(item.ImageIDs) > 0 {
+				j.Report.Counts["media"] += int64(len(item.ImageIDs))
+			}
 			attrs.counts(j.Report.Counts)
 			if attrs.Reason != "" {
 				j.Report.skip("options", item.ID.String(), attrs.Reason, attrs.names())
@@ -398,6 +468,9 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 			kind := "product"
 			if resource == "content" {
 				kind = item.Type
+				if kind == "blog" {
+					kind = "page"
+				}
 			}
 			j.Report.URLs++
 			covered, err := storefronturls.ImportAlias(ctx, tx, store, item.Path, kind, native)
@@ -461,7 +534,7 @@ func writeSlugRecord(ctx context.Context, tx pgx.Tx, write func(pgx.Tx) (int64, 
 	var duplicate *pgconn.PgError
 	if errors.As(err, &duplicate) && duplicate.Code == "23505" {
 		switch duplicate.ConstraintName {
-		case "products_store_id_slug_key", "product_brands_store_id_slug_key", "product_tags_store_id_slug_key":
+		case "menus_store_id_handle_key", "products_store_id_slug_key", "product_brands_store_id_slug_key", "product_tags_store_id_slug_key":
 			return 0, errImportSlugTaken
 		}
 	}

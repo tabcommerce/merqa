@@ -12,7 +12,7 @@ ON CONFLICT (module) DO NOTHING RETURNING *;
 
 -- name: UpdateImportSession :one
 -- Every change is a compare-and-swap on the revision read before the source request.
-UPDATE migrator_runs SET state=sqlc.arg(state),source_url=sqlc.arg(source_url),source_id=sqlc.arg(source_id),
+UPDATE migrator_runs SET source_plugin=sqlc.arg(source_plugin), sealed_key=sqlc.arg(sealed_key), state=sqlc.arg(state),source_url=sqlc.arg(source_url),source_id=sqlc.arg(source_id),
        cursor=sqlc.arg(job),error_class=sqlc.arg(error_class),revision=revision+1,updated_at=now()
 WHERE module='session' AND id=sqlc.arg(id) AND revision=sqlc.arg(revision)
 AND state IN ('pairing','connected') RETURNING *;

@@ -78,13 +78,15 @@ func sourceBase(raw string, allowPrivate bool) (string, error) {
 // sourceReader reads one paired site through the read-only Merqa Migrator plugin. Every request
 // is a signed JSON POST to an export route; the reader has no write route.
 type sourceReader struct {
-	http *http.Client
-	base string
-	key  ed25519.PrivateKey
-	now  func() time.Time
+	shopToken string
+	http      *http.Client
+	base      string
+	key       ed25519.PrivateKey
+	now       func() time.Time
 }
 
 type sourcePage struct {
+	After     string
 	MenuOrder int64
 	Items     []json.RawMessage
 	Cursor    int64
@@ -104,6 +106,9 @@ func (m sourceReader) page(ctx context.Context, resource string, cursor int64, s
 }
 
 func (m sourceReader) readPage(ctx context.Context, progress JobResource, size int) (sourcePage, error) {
+	if m.shopToken != "" {
+		return m.shopPage(ctx, progress)
+	}
 	resource, cursor := progress.Resource, progress.Cursor
 	var out sourcePage
 	if (!slices.Contains(SourceResources, resource) && !slices.Contains([]string{"translations", "redirection", "rankmath_redirects"}, resource)) || cursor < 0 || size < 1 || size > sourcePageSize {

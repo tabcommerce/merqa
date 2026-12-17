@@ -49,10 +49,16 @@ func (s *Service) now() time.Time {
 func exposeSession(row sqlc.MigratorRun) (Session, error) {
 	out := Session{ID: row.ID, Revision: row.Revision, SourceKind: SourceWooMigrator, State: row.State, SourceURL: row.SourceUrl,
 		SourceID: row.SourceID, CreatedAt: row.StartedAt, UpdatedAt: row.UpdatedAt}
+	if row.SourcePlugin == SourceShopify {
+		out.SourceKind = SourceShopify
+	}
 	if row.State == SessionExpired {
 		return out, nil
 	}
 	out.PublicKey, out.ExpiresAt = row.PublicKey.String, row.UpdatedAt.Add(sessionIdle)
+	if out.SourceKind == SourceShopify {
+		out.PublicKey = ""
+	}
 	if len(row.Cursor) > 2 { // "{}" is no job
 		out.Job = &Job{}
 		if err := json.Unmarshal(row.Cursor, out.Job); err != nil {
@@ -120,7 +126,7 @@ func saveSessionTx(ctx context.Context, tx pgx.Tx, actor audit.Actor, row sqlc.M
 	var saved sqlc.MigratorRun
 	var err error
 	saved, err = q.UpdateImportSession(ctx, sqlc.UpdateImportSessionParams{ID: row.ID, Revision: row.Revision,
-		State: session.State, SourceUrl: session.SourceURL, SourceID: session.SourceID, Job: job, ErrorClass: failure})
+		SourcePlugin: row.SourcePlugin, SealedKey: row.SealedKey, State: session.State, SourceUrl: session.SourceURL, SourceID: session.SourceID, Job: job, ErrorClass: failure})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return saved, ErrSessionConflict
 	}
@@ -177,8 +183,14 @@ func (s *Service) CurrentSession(ctx context.Context, store uuid.UUID) (Session,
 	return exposeSession(row)
 }
 
-func (s *Service) reader(row sqlc.MigratorRun, base string) (sourceReader, error) {
+func (s *Service) reader(ctx context.Context, row *sqlc.MigratorRun, base string) (sourceReader, error) {
 	seed, err := s.deps.Sealing.Open(row.SealedKey)
+	if row.SourcePlugin == SourceShopify {
+		if err != nil || !validShopURL(base) || len(seed) == 0 {
+			return sourceReader{}, sourceFailure(SourcePairingRejected)
+		}
+		return s.shopReader(ctx, row, base, seed)
+	}
 	if err != nil || len(seed) != ed25519.SeedSize {
 		return sourceReader{}, errors.New("import session key does not open")
 	}
@@ -196,11 +208,14 @@ func (s *Service) ConnectSource(ctx context.Context, actor audit.Actor, id uuid.
 	if session.Job != nil && session.Job.Kind == "write" && (session.Job.State == JobRunning || session.Job.State == "queued") {
 		return Session{}, ErrJobState
 	}
+	if session.SourceKind == SourceShopify {
+		return Session{}, ErrJobState
+	}
 	base, err := sourceBase(rawURL, s.deps.PrivateSources)
 	if err != nil {
 		return Session{}, err
 	}
-	reader, err := s.reader(row, base)
+	reader, err := s.reader(ctx, &row, base)
 	if err != nil {
 		return Session{}, err
 	}
@@ -228,6 +243,10 @@ func (s *Service) StartPreview(ctx context.Context, actor audit.Actor, id uuid.U
 		return Session{}, ErrJobState
 	}
 	session.Job = newPreviewJob(uuid.New(), s.now().UTC())
+	if session.SourceKind == SourceShopify {
+		session.Job.Resources = shopResources()
+		session.Job.Scan = nil // Woo taxonomy checks do not apply to Shopify collections.
+	}
 	return s.saveSession(ctx, actor, row, session, "import_session.preview_started")
 }
 
@@ -286,8 +305,13 @@ func (s *Service) AdvanceJob(ctx context.Context, actor audit.Actor, id, job uui
 	if err = session.Job.apply("advance"); err != nil {
 		return Session{}, err
 	}
-	reader, err := s.reader(row, session.SourceURL)
+	reader, err := s.reader(ctx, &row, session.SourceURL)
 	if err != nil {
+		var refused *SourceError
+		if errors.As(err, &refused) {
+			session.Job.finish(s.now().UTC(), refused.Class)
+			return s.saveSession(ctx, actor, row, session, "")
+		}
 		return Session{}, err
 	}
 	failure, started := "", time.Now()

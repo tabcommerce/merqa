@@ -17,7 +17,7 @@ func TestSourceAdapterNeverWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	site.Pair(base64.StdEncoding.EncodeToString(pub))
-	reader := sourceReader{site.Client(), site.URL, key, time.Now}
+	reader := sourceReader{http: site.Client(), base: site.URL, key: key, now: time.Now}
 	for _, resource := range SourceResources {
 		page, err := reader.page(t.Context(), resource, 0, 50)
 		if err != nil || len(page.Items) != int(sourcetest.Totals[resource]) {

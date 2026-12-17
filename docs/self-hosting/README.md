@@ -2,7 +2,7 @@
 
 Applies to: Both
 
-This is the documentation for the person who runs one Merqa store: you, the owner, or a developer you hired. It covers installing and configuring your own server, keeping it backed up and up to date, moving your store, importing from WooCommerce and connecting other software.
+This is the documentation for the person who runs one Merqa store: you, the owner, or a developer you hired. It covers installing and configuring your own server, keeping it backed up and up to date, moving your store, importing from Shopify or WooCommerce and connecting other software.
 
 Every Merqa store is one `merqa-server` program and one PostgreSQL database that holds only that store. A self-hosted store and a store on Merqa Host run the same program with the same features: Markets, languages, multiple currencies, reviews, forms, discounts, migration and the built-in integrations work the same on both, and no plan or edition turns them on or off.
 
@@ -45,6 +45,7 @@ The source and the final licence texts are published with the first release.
 - [CDN and caching](cdn-and-caching.md): Merqa CDN on Merqa Host, and what to do if you put your own CDN in front of a self-hosted store.
 - [Merqa Host and self-hosting](merqa-host-and-self-hosting.md): who does what.
 - [Options, specifications and filters](../guides/options-specifications-and-filters.md): what customers choose, what they read, and how they filter your products.
+- [Import from Shopify](shopify.md) with a temporary read-only connection.
 - [Import from WooCommerce](../guides/import-from-woocommerce.md): bring your products, customers and order history over.
 - [Connect an ERP](../guides/connect-an-erp.md): let an ERP or warehouse system read orders and update stock through the WooCommerce-compatible API.
 - [Connect a server integration](../api/integrations.md): API keys, scopes, key rotation and webhooks.

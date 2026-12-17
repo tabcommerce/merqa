@@ -24,6 +24,7 @@ const (
 
 // sourceRecord names every field a sample or a count reads, across resources.
 type sourceRecord struct {
+	Skip            string
 	ID              sourceText `json:"id"`
 	Title           sourceText `json:"title"`
 	Name            sourceText `json:"name"`
@@ -60,6 +61,10 @@ func previewRecord(resource string, item json.RawMessage) (sample PreviewSample,
 		if value != "" {
 			attributes[key] = clip(string(value))
 		}
+	}
+	if r.Skip != "" {
+		attributes["reason"] = r.Skip
+		return PreviewSample{ID: string(r.ID), Attributes: attributes}, r.Skip, nil
 	}
 	label := string(r.Title)
 	switch resource {
@@ -342,6 +347,7 @@ func (j *Job) add(r *JobResource, page sourcePage) error {
 		}
 		r.Breakdown[group]++
 	}
+	r.After = page.After
 	r.Cursor, r.MenuOrder = page.Cursor, page.MenuOrder
 	r.State = ResourceRunning
 	if page.Done {

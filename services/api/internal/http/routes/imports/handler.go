@@ -34,7 +34,7 @@ func actor(ctx context.Context) (audit.Actor, error) {
 func sourceError(class string) error {
 	switch class {
 	case module.SourceURLInvalid:
-		return platformhttp.NewHumaError(422, "import_source_url_invalid", "Enter the public HTTPS address of the WordPress site.")
+		return platformhttp.NewHumaError(422, "import_source_url_invalid", "Enter a public WordPress HTTPS address or the original Shopify HTTPS domain.")
 	case module.SourceUnreachable:
 		return platformhttp.NewHumaError(502, "import_source_connect_failed", "The site could not be reached.")
 	case module.SourceTimeout:
@@ -44,7 +44,7 @@ func sourceError(class string) error {
 	case module.SourceReaderMissing:
 		return platformhttp.NewHumaError(502, "import_source_reader_not_found", "The Merqa Migrator plugin did not answer at this address.")
 	case module.SourcePairingRejected:
-		return platformhttp.NewHumaError(502, "import_source_pairing_refused", "The site refused the pairing key.")
+		return platformhttp.NewHumaError(502, "import_source_pairing_refused", "Check the pairing key or Shopify app credentials and read permissions.")
 	case module.SourceGuardUnavailable:
 		return platformhttp.NewHumaError(502, "import_source_guard_unavailable", "The plugin's replay guard directory is not set up on the site.")
 	case module.SourceInvalid:
@@ -58,6 +58,8 @@ func sourceError(class string) error {
 func routeError(err error) error {
 	var source *module.SourceError
 	switch {
+	case errors.Is(err, module.ErrCurrencyMismatch):
+		return platformhttp.NewHumaError(422, "import_currency_mismatch", "Match the Merqa store currency to Shopify before importing prices.")
 	case errors.As(err, &source):
 		return sourceError(source.Class)
 	case errors.Is(err, module.ErrSessionMissing):
@@ -151,14 +153,17 @@ func (h *Handler) Register(api huma.API) {
 		}
 		return nil, routeError(h.s.EndSession(ctx, a, parse(in.ID)))
 	})
-	huma.Register(api, op("connectImportSource", "PUT", path+"/{id}/source", "Connect the read-only source with one signed read", 200, 502, 504), func(ctx context.Context, in *connectRequest) (*response[Session], error) {
+	huma.Register(api, op("connectImportSource", "PUT", path+"/{id}/source", "Verify and connect a read-only source", 200, 502, 504), func(ctx context.Context, in *connectRequest) (*response[Session], error) {
 		a, err := actor(ctx)
 		if err != nil {
 			return nil, err
 		}
+		if app := in.Body.Shopify; app != nil {
+			return answer(h.s.ConnectShopify(ctx, a, parse(in.ID), in.Body.Revision, in.Body.URL, app.ClientID, app.ClientSecret))
+		}
 		return answer(h.s.ConnectSource(ctx, a, parse(in.ID), in.Body.Revision, in.Body.URL))
 	})
-	huma.Register(api, op("startImportWrite", "POST", path+"/{id}/write", "Queue a native Woo import", 200), func(ctx context.Context, in *sessionCommand) (*response[Session], error) {
+	huma.Register(api, op("startImportWrite", "POST", path+"/{id}/write", "Queue a native store import", 200), func(ctx context.Context, in *sessionCommand) (*response[Session], error) {
 		a, err := actor(ctx)
 		if err != nil {
 			return nil, err

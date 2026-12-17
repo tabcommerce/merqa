@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"tabcommerce.io/api/internal/modules/orders"
+	"tabcommerce.io/api/internal/modules/stores"
 )
 
 // Woo's DB reader returns numeric columns as either strings or JSON numbers.
@@ -37,7 +38,16 @@ type wooOrderItem struct {
 // WriteOrder maps original amounts and timestamps without invoking checkout or recalculating prices.
 // Removed catalog items retain their line snapshots without a link to another native object.
 func WriteOrder(ctx context.Context, tx pgx.Tx, target, customer int64, raw json.RawMessage, lookup func(string, int64) (int64, error)) (int64, error) {
+	return writeOrder(ctx, tx, target, customer, raw, lookup, false)
+}
+
+func WriteShopifyOrder(ctx context.Context, tx pgx.Tx, target, customer int64, raw json.RawMessage, lookup func(string, int64) (int64, error)) (int64, error) {
+	return writeOrder(ctx, tx, target, customer, raw, lookup, true)
+}
+
+func writeOrder(ctx context.Context, tx pgx.Tx, target, customer int64, raw json.RawMessage, lookup func(string, int64) (int64, error), shopify bool) (int64, error) {
 	var item struct {
+		Funds             string
 		Number            string
 		Status, Currency  string
 		Total             json.Number
@@ -85,6 +95,13 @@ func WriteOrder(ctx context.Context, tx pgx.Tx, target, customer int64, raw json
 	}
 	_, fraction, _ := strings.Cut(h.Total, ".")
 	h.Decimals = min(6, len(fraction))
+	if shopify {
+		h.Shopify = true
+		h.Funds = item.Funds
+		// Shopify may serialize whole amounts as "20.0" in any currency.
+		// Keep additional significant places when the historical total needs them.
+		h.Decimals = max(int(stores.CurrencyDecimals(h.Currency)), len(strings.TrimRight(fraction, "0")))
+	}
 	var invalid bool
 	money := func(n json.Number) string {
 		if n == "" {

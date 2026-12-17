@@ -14,6 +14,7 @@ import (
 // HistoricalOrder carries the original source facts. No cart, inventory or payment operation
 // participates in this write. A target ID comes only from the caller's locked object receipt.
 type HistoricalOrder struct {
+	Shopify     bool                 `json:"-"`
 	Number      string               `json:"number"`
 	CustomerID  *int64               `json:"customer_id"`
 	State       string               `json:"order_state"`
@@ -72,12 +73,16 @@ func ImportHistoricalOrder(ctx context.Context, tx pgx.Tx, target int64, in Hist
 	if in.Number == "" || in.Created.IsZero() || len(in.Currency) != 3 || target < 0 {
 		return 0, errors.New("invalid historical order")
 	}
+	source := "woo_import"
+	if in.Shopify {
+		source = "shopify_import"
+	}
 	header, err := json.Marshal(in)
 	if err != nil {
 		return 0, err
 	}
 	q := sqlc.New(tx)
-	id, err := q.ImportHistoricalOrder(ctx, sqlc.ImportHistoricalOrderParams{Header: header, TargetID: target})
+	id, err := q.ImportHistoricalOrder(ctx, sqlc.ImportHistoricalOrderParams{ImportSource: source, Header: header, TargetID: target})
 	if err != nil {
 		return 0, err
 	}
@@ -93,7 +98,7 @@ func ImportHistoricalOrder(ctx context.Context, tx pgx.Tx, target int64, in Hist
 		}
 	}
 	if target != 0 {
-		if err := q.ClearHistoricalRefunds(ctx, id); err != nil {
+		if err := q.ClearHistoricalRefunds(ctx, sqlc.ClearHistoricalRefundsParams{OrderID: id, ImportSource: source}); err != nil {
 			return 0, err
 		}
 	}
@@ -102,7 +107,7 @@ func ImportHistoricalOrder(ctx context.Context, tx pgx.Tx, target int64, in Hist
 		if err != nil {
 			return 0, err
 		}
-		if err = q.ImportHistoricalRefunds(ctx, sqlc.ImportHistoricalRefundsParams{OrderID: id, Refunds: raw}); err != nil {
+		if err = q.ImportHistoricalRefunds(ctx, sqlc.ImportHistoricalRefundsParams{ImportSource: source, OrderID: id, Refunds: raw}); err != nil {
 			return 0, err
 		}
 	}

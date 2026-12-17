@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+
+	"github.com/google/uuid"
 
 	"github.com/jackc/pgx/v5"
 
@@ -66,3 +69,37 @@ func ImportEntry(ctx context.Context, tx pgx.Tx, kind string, target int64, in C
 	}
 	return target, nil
 }
+
+// ImportMenu validates the complete tree before saving a menu in the import
+// page transaction. Only an existing receipt can select a menu for updates.
+func ImportMenu(ctx context.Context, tx pgx.Tx, store uuid.UUID, target int64, in MenuInput) (int64, error) {
+	q := sqlc.New(tx)
+	items, err := menuItems(ctx, q, store, in.Items, nil)
+	if err != nil {
+		return 0, err
+	}
+	raw, err := json.Marshal(items)
+	if err != nil {
+		return 0, err
+	}
+	slug := handle(in.Slug)
+	if target == 0 {
+		return q.CreateNativeMenu(ctx, sqlc.CreateNativeMenuParams{Title: in.Title, Slug: slug, Items: raw})
+	}
+	old, err := readMenus(ctx, q, sqlc.ReadNativeMenusParams{MenuID: target, PageSize: 1})
+	if err != nil {
+		return 0, err
+	}
+	if len(old.Items) != 1 {
+		return 0, pgx.ErrNoRows
+	}
+	version, err := strconv.ParseInt(old.Items[0].Version, 10, 64)
+	if err != nil {
+		return 0, err
+	}
+	_, err = q.UpdateNativeMenu(ctx, sqlc.UpdateNativeMenuParams{Title: in.Title, Slug: slug, Items: raw, MenuID: target, ExpectedVersion: version})
+	return target, err
+}
+
+// ValidMenuLink allows source previews to check custom URLs before writing.
+func ValidMenuLink(raw string) bool { return customMenuURL(raw) }

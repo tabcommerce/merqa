@@ -129,25 +129,29 @@ func (q *Queries) GetImportSession(ctx context.Context) (MigratorRun, error) {
 }
 
 const updateImportSession = `-- name: UpdateImportSession :one
-UPDATE migrator_runs SET state=$1,source_url=$2,source_id=$3,
-       cursor=$4,error_class=$5,revision=revision+1,updated_at=now()
-WHERE module='session' AND id=$6 AND revision=$7
+UPDATE migrator_runs SET source_plugin=$1, sealed_key=$2, state=$3,source_url=$4,source_id=$5,
+       cursor=$6,error_class=$7,revision=revision+1,updated_at=now()
+WHERE module='session' AND id=$8 AND revision=$9
 AND state IN ('pairing','connected') RETURNING module, source_plugin, source_id, id, state, revision, cursor, error_class, started_at, public_key, sealed_key, source_url, updated_at
 `
 
 type UpdateImportSessionParams struct {
-	State      string
-	SourceUrl  string
-	SourceID   uuid.UUID
-	Job        []byte
-	ErrorClass string
-	ID         uuid.UUID
-	Revision   int64
+	SourcePlugin string
+	SealedKey    []byte
+	State        string
+	SourceUrl    string
+	SourceID     uuid.UUID
+	Job          []byte
+	ErrorClass   string
+	ID           uuid.UUID
+	Revision     int64
 }
 
 // Every change is a compare-and-swap on the revision read before the source request.
 func (q *Queries) UpdateImportSession(ctx context.Context, arg UpdateImportSessionParams) (MigratorRun, error) {
 	row := q.db.QueryRow(ctx, updateImportSession,
+		arg.SourcePlugin,
+		arg.SealedKey,
 		arg.State,
 		arg.SourceUrl,
 		arg.SourceID,
