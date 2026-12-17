@@ -1745,6 +1745,14 @@ components:
       required:
         - data
       type: object
+    EnvelopeSummary:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/Summary"
+      required:
+        - data
+      type: object
     EnvelopeValidation:
       additionalProperties: false
       properties:
@@ -4607,6 +4615,46 @@ components:
         - consented_at
         - confirmed_at
         - unsubscribed_at
+      type: object
+    Summary:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        next_due_at:
+          format: date-time
+          type: string
+        order_ids:
+          items:
+            format: int64
+            type: integer
+          type: array
+        product_id:
+          format: int64
+          type: integer
+        quantity:
+          format: int64
+          type: integer
+        status:
+          type: string
+        variant_id:
+          format: int64
+          type: integer
+        version:
+          format: int64
+          type: integer
+        weeks:
+          format: int32
+          type: integer
+      required:
+        - id
+        - status
+        - version
+        - quantity
+        - weeks
+        - product_id
+        - variant_id
+        - order_ids
       type: object
     UnitMeasurement:
       additionalProperties: false
@@ -9594,6 +9642,87 @@ paths:
       security:
         - integrationToken: []
       summary: Update up to 100 variations; partial failures are explicit
+      tags:
+        - integrations
+  /api/public/v1/purchase-contracts/{id}:
+    get:
+      operationId: integrationGetPurchaseContract
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeSummary"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Payment Required
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      security:
+        - integrationToken: []
+      summary: Read a physical purchase contract and linked orders
       tags:
         - integrations
   /api/public/v1/recoveries:

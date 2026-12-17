@@ -5045,6 +5045,52 @@ components:
         - block_schemas
         - settings_schema
       type: object
+    Contract:
+      additionalProperties: false
+      properties:
+        block_reason:
+          type: string
+        cycle:
+          format: int32
+          type: integer
+        cycle_status:
+          type: string
+        id:
+          type: string
+        next_due_at:
+          format: date-time
+          type: string
+        order_id:
+          format: int64
+          type: integer
+        plan_id:
+          type: string
+        plan_version:
+          format: int64
+          type: integer
+        quantity:
+          format: int64
+          type: integer
+        status:
+          type: string
+        version:
+          format: int64
+          type: integer
+        weeks:
+          format: int32
+          type: integer
+      required:
+        - id
+        - plan_id
+        - plan_version
+        - quantity
+        - weeks
+        - status
+        - version
+        - block_reason
+        - cycle
+        - cycle_status
+      type: object
     ConversionInput:
       additionalProperties: false
       properties:
@@ -8382,6 +8428,14 @@ components:
       required:
         - data
       type: object
+    EnvelopeBool:
+      additionalProperties: false
+      properties:
+        data:
+          type: boolean
+      required:
+        - data
+      type: object
     EnvelopeCDContextResult:
       additionalProperties: false
       properties:
@@ -9270,6 +9324,16 @@ components:
       required:
         - data
       type: object
+    EnvelopeListString:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            type: string
+          type: array
+      required:
+        - data
+      type: object
     EnvelopeListSummary:
       additionalProperties: false
       properties:
@@ -9583,6 +9647,14 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/PerformanceReport"
+      required:
+        - data
+      type: object
+    EnvelopePlan:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/Plan"
       required:
         - data
       type: object
@@ -10051,6 +10123,14 @@ components:
       required:
         - data
       type: object
+    EnvelopeSwitches:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/Switches"
+      required:
+        - data
+      type: object
     EnvelopeTagConfig:
       additionalProperties: false
       properties:
@@ -10288,6 +10368,14 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/WithdrawalInbox"
+      required:
+        - data
+      type: object
+    EnvelopeWorkspace:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/Workspace"
       required:
         - data
       type: object
@@ -11145,6 +11233,42 @@ components:
         - name
         - fallback
         - faces
+      type: object
+    Forecast:
+      additionalProperties: false
+      properties:
+        available:
+          format: int64
+          type: integer
+        product_id:
+          format: int64
+          type: integer
+        quantity_28d:
+          format: int64
+          type: integer
+        quantity_7d:
+          format: int64
+          type: integer
+        short_28d:
+          format: int64
+          type: integer
+        short_7d:
+          format: int64
+          type: integer
+        sku:
+          type: string
+        variant_id:
+          format: int64
+          type: integer
+      required:
+        - product_id
+        - variant_id
+        - sku
+        - quantity_7d
+        - quantity_28d
+        - available
+        - short_7d
+        - short_28d
       type: object
     FormColumn:
       additionalProperties: false
@@ -16628,6 +16752,66 @@ components:
             type: string
           type: array
       type: object
+    Plan:
+      additionalProperties: false
+      properties:
+        currency:
+          enum:
+            - USD
+          type: string
+        discount_bps:
+          format: int32
+          maximum: 9999
+          minimum: 0
+          type: integer
+        enrolling:
+          type: boolean
+        frozen:
+          type: boolean
+        id:
+          type: string
+        market_id:
+          maxLength: 128
+          minLength: 1
+          type: string
+        product_id:
+          format: int64
+          minimum: 1
+          type: integer
+        shipping_method:
+          maxLength: 128
+          minLength: 1
+          type: string
+        terms:
+          maxLength: 8192
+          minLength: 1
+          type: string
+        variant_id:
+          format: int64
+          minimum: 0
+          type: integer
+        version:
+          format: int64
+          minimum: 0
+          type: integer
+        weeks:
+          enum:
+            - 4
+            - 6
+            - 8
+          format: int32
+          type: integer
+      required:
+        - product_id
+        - market_id
+        - currency
+        - weeks
+        - discount_bps
+        - shipping_method
+        - terms
+        - enrolling
+        - frozen
+      type: object
     Policy:
       additionalProperties: false
       properties:
@@ -17993,6 +18177,35 @@ components:
         - expected_main_revision_id
         - expected_source_revision_id
         - acknowledge_source_drift
+      type: object
+    PurchaseCohort:
+      additionalProperties: false
+      properties:
+        fulfilled:
+          format: int64
+          type: integer
+        mature:
+          format: int64
+          type: integer
+        observing:
+          format: int64
+          type: integer
+        product_id:
+          format: int64
+          type: integer
+        renewal:
+          format: int32
+          type: integer
+        variant_id:
+          format: int64
+          type: integer
+      required:
+        - product_id
+        - variant_id
+        - renewal
+        - mature
+        - observing
+        - fulfilled
       type: object
     QuantityPrice:
       additionalProperties: false
@@ -21767,6 +21980,27 @@ components:
         - expected_state
         - state
       type: object
+    StopInputBody:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - pause
+            - cancel
+          type: string
+        reason:
+          maxLength: 1000
+          minLength: 1
+          type: string
+        version:
+          format: int64
+          minimum: 1
+          type: integer
+      required:
+        - action
+        - version
+        - reason
+      type: object
     Store:
       additionalProperties: false
       properties:
@@ -21937,6 +22171,23 @@ components:
         - detail
         - created_at
         - updated_at
+      type: object
+    Switches:
+      additionalProperties: false
+      properties:
+        charging:
+          type: boolean
+        enrolling:
+          type: boolean
+        extensions:
+          type: boolean
+        notices:
+          type: boolean
+      required:
+        - enrolling
+        - notices
+        - charging
+        - extensions
       type: object
     TagConfig:
       additionalProperties: false
@@ -23711,6 +23962,37 @@ components:
           type: string
         timezone:
           type: string
+      type: object
+    Workspace:
+      additionalProperties: false
+      properties:
+        cohorts:
+          items:
+            $ref: "#/components/schemas/PurchaseCohort"
+          type: array
+        contracts:
+          items:
+            $ref: "#/components/schemas/Contract"
+          type: array
+        forecast:
+          items:
+            $ref: "#/components/schemas/Forecast"
+          type: array
+        plans:
+          items:
+            $ref: "#/components/schemas/Plan"
+          type: array
+        quarantined:
+          type: boolean
+        settings:
+          $ref: "#/components/schemas/Switches"
+      required:
+        - cohorts
+        - settings
+        - quarantined
+        - plans
+        - contracts
+        - forecast
       type: object
     WorkspaceCustomer:
       additionalProperties: false
@@ -45470,6 +45752,153 @@ paths:
       summary: Create the missing variations
       tags:
         - products
+  /api/v1/purchases:
+    get:
+      operationId: getPurchaseWorkspace
+      parameters:
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            format: int32
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeWorkspace"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Read purchase plans, contracts and stock forecasts
+      tags:
+        - purchases
+  /api/v1/purchases/contracts/{id}:
+    post:
+      operationId: stopPurchaseContract
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StopInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeBool"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Pause or cancel a purchase contract
+      tags:
+        - purchases
+  /api/v1/purchases/plans:
+    post:
+      operationId: publishPurchasePlan
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Plan"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopePlan"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Create an immutable purchase plan version
+      tags:
+        - purchases
+  /api/v1/purchases/readiness:
+    get:
+      operationId: getPurchaseReadiness
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeListString"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: List missing payment or notice capabilities
+      tags:
+        - purchases
+  /api/v1/purchases/settings:
+    put:
+      operationId: configurePurchases
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Switches"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeSwitches"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Configure replenishment switches
+      tags:
+        - purchases
   /api/v1/recoveries:
     get:
       operationId: listCheckoutRecoveries

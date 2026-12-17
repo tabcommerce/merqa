@@ -89,3 +89,25 @@ Use `notice` and `due` with complete offers. Use `skip`, `pause`, `resume` and
 `cancel` with the current cycle number and timestamp. Supply a local `Date`
 in YYYY-MM-DD format for resume. The new cycle retains the local time of day.
 A blocked projection does not initiate recovery, follow-up mail or collection.
+
+## Test store contracts
+
+These interfaces use a separate purchase agreement, distinct from newsletter
+consent. All four controls start off. Only Stripe test mode is eligible.
+Restoring a store blocks new admission. A pause, cancellation or freeze must
+win against any later admission. Previously admitted funds remain subject to
+reconciliation and ordinary order handling.
+
+* Owners configure the independent controls with PUT /api/v1/purchases/settings
+  and publish an immutable plan version with POST /api/v1/purchases/plans.
+  Use the current version to edit a plan. Enrolment and freezing are separate.
+* Order readers use GET /api/v1/purchases for plan versions, contract attention
+  and stock requirements for the next 7 and 28 days. Projections reserve nothing.
+* Order writers may pause or cancel with POST /api/v1/purchases/contracts/{id}.
+  The current contract version and a nonempty reason are required. Staff cannot
+  authorize purchases, set amounts or supply a payment method.
+* The explicit purchase_contracts.read scope allows an integration to read
+  /purchase-contracts/{id} only while extensions are enabled. This view
+  excludes contact details, addresses, authorization text and payment data.
+  Signed purchase_contract events carry a stable event ID, contract ID,
+  version, cycle and any related order ID. Revenue belongs to order.paid.
