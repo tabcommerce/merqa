@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 // The layout loads shopping-model.js before every theme script; its money formatter is the page's.
 const shopping = () => { const w = {}; runInNewContext(readFileSync(new URL('./theme/assets/shopping-model.js', import.meta.url), 'utf8'), { window: w, AbortController, setTimeout, clearTimeout }); return w.MerqaShopping; };
@@ -367,10 +367,16 @@ test('selected variant updates the price block in place', () => {
   assert.ok(lines['[data-tax-shipping-notice]'].children.every((child) => child.tag !== 'a'));
 });
 
+// A frequency pill's text holds its interval, the short saving label and the sentence that replaces the label for screen readers.
+const pillElement = () => ({ kids: [], attrs: {}, textContent: '', className: '', append(...kids) { this.kids.push(...kids); }, setAttribute(name, value) { this.attrs[name] = value; } });
+const pillText = (node, skipped) => (node.textContent + node.kids.filter(kid => !skipped(kid)).map(kid => kid.textContent ?? kid).join('')).replace(/\s+/g, ' ').trim();
+const pillShown = node => pillText(node, kid => kid.className === 'visually-hidden');
+const pillSaid = node => pillText(node, kid => kid.attrs?.['aria-hidden'] === 'true');
+
 test('recurring delivery is opt-in, follows quantity quotes and forgets a previous SKU', async () => {
   const target = (data = {}) => Object.assign(new EventTarget(), data);
   const once = { checked: true }, repeat = { checked: false };
-  const display = {}, details = {}, saving = {}, named = {}, group = {}, oncePrice = {}, review = target({ hidden: true });
+  const display = {}, details = {}, saving = {}, spoken = {}, named = {}, group = {}, oncePrice = {}, review = target({ hidden: true });
   const quantity = target({ value: '1', reportValidity: () => true });
   const add = { dataset: { variantId: '11', available: 'true' } };
   // Frequency pills: each label holds its radio first, then its text.
@@ -378,14 +384,15 @@ test('recurring delivery is opt-in, follows quantity quotes and forgets a previo
     replaceChildren(...nodes) { this.nodes = nodes; this.built++; },
     querySelectorAll() { return this.nodes.map(node => node.kids[0]); } };
   const box = target({
-    hidden: true, dataset: { purchaseOptions: '10', checkout: '/ca/checkout', interval: 'Every [weeks] weeks' },
+    hidden: true, dataset: { purchaseOptions: '10', checkout: '/ca/checkout', interval: 'Every [weeks] weeks', saving: 'Save {percent} vs. one-time purchase' },
     querySelector: s => ({ '[value="once"]': once, '[value="repeat"]': repeat, '[data-plan]': pills, '[data-plan-group]': group,
-      '.purchase-details': details, '[data-plan-total]': display, '[data-plan-saving]': saving, '[data-plan-interval]': named, '[data-once-price]': oncePrice }[s] || {}),
+      '.purchase-details': details, '[data-plan-total]': display, '[data-plan-saving]': saving, '[data-plan-saving-text]': spoken,
+      '[data-plan-interval]': named, '[data-once-price]': oncePrice }[s] || {}),
   });
   const product = { querySelector: s => ({ '[data-purchase-options]': box, '[data-quantity]': quantity, '[data-plan-checkout]': review }[s]) };
   const root = { hasAttribute: () => true, toggleAttribute() {}, querySelector: () => ({ dataset: { currency: 'USD' } }) };
   const window = { MerqaShopping: shopping() };
-  const element = () => ({ kids: [], textContent: '', append(...kids) { this.kids.push(...kids); } });
+  const element = pillElement;
   const document = { body: { dataset: { market: 'us', locale: 'en_US' } }, documentElement: { lang: 'en' }, querySelectorAll: () => [], addEventListener() {}, createElement: element };
   let destination, notify, secondInterval = 8, offline = false;
   const location = { origin: 'https://store.example', assign: url => { destination = url; } };
@@ -411,8 +418,11 @@ test('recurring delivery is opt-in, follows quantity quotes and forgets a previo
   assert.equal(review.hidden, true);
   // Two frequencies with different discounts: a pill each, named with its own saving; the first is chosen.
   assert.equal(group.hidden, false);
-  const text = node => (node.textContent + node.kids.map(kid => kid.textContent ?? kid).join('')).trim();
+  const text = pillShown;
   assert.deepEqual(pills.nodes.map(node => text(node.kids[1])), ['Every 4 weeks −10%', 'Every 8 weeks −15%']);
+  // A screen reader hears the saving as a sentence, once: never the short label's "minus ten percent".
+  assert.deepEqual(pills.nodes.map(node => pillSaid(node.kids[1])), ['Every 4 weeks Save 10% vs. one-time purchase', 'Every 8 weeks Save 15% vs. one-time purchase']);
+  assert.equal(spoken.textContent, 'Save 10% vs. one-time purchase');
   assert.deepEqual(pills.querySelectorAll().map(input => [input.name, input.value, input.checked]), [['plan-10', 'a', true], ['plan-10', 'b', false]]);
   assert.equal(display.textContent, '$9.00');
   assert.equal(oncePrice.textContent, '$10.00');
@@ -425,19 +435,23 @@ test('recurring delivery is opt-in, follows quantity quotes and forgets a previo
   quantity.dispatchEvent(new Event('input'));
   assert.equal(review.disabled, true);
   assert.equal(saving.hidden, true, 'no saving is claimed for a quantity the store has not priced yet');
+  assert.equal(spoken.textContent, '', 'nor read out');
   await new Promise(setImmediate);
   assert.equal(display.textContent, '2 × $7.50 = $15.00');
   // The saving is what two items cost less than buying them once ($8.00 each), never the plan's 10% off the list price.
   assert.equal(oncePrice.textContent, '$8.00');
   assert.equal(saving.hidden, false);
   assert.equal(saving.textContent, '−6%');
+  assert.equal(spoken.textContent, 'Save 6% vs. one-time purchase');
   assert.equal(pills.built, 1, 'a new quote for the same choices keeps the pills');
   assert.deepEqual(pills.nodes.map(node => text(node.kids[1])), ['Every 4 weeks −6%', 'Every 8 weeks −12%']);
+  assert.deepEqual(pills.nodes.map(node => pillSaid(node.kids[1])), ['Every 4 weeks Save 6% vs. one-time purchase', 'Every 8 weeks Save 12% vs. one-time purchase']);
   const choose = new Event('change');
   Object.defineProperty(choose, 'target', { value: pills.querySelectorAll()[1] });
   box.dispatchEvent(choose);
   assert.equal(display.textContent, '2 × $7.00 = $14.00');
   assert.equal(saving.textContent, '−12%');
+  assert.equal(spoken.textContent, 'Save 12% vs. one-time purchase');
   review.dispatchEvent(new Event('click'));
   assert.equal(destination.href, 'https://store.example/ca/checkout?purchase_plan=b&product_id=10&quantity=2');
   // A merchant may change a plan's interval without changing its ID or discount.
@@ -469,18 +483,17 @@ test('recurring delivery is opt-in, follows quantity quotes and forgets a previo
 
 test('a subscription claims a saving only against the one-time price', async () => {
   const once = { checked: true }, repeat = { checked: false };
-  const saving = {}, oncePrice = {}, price = {}, group = {};
+  const saving = {}, spoken = {}, oncePrice = {}, price = {}, group = {};
   const pills = { dataset: {}, nodes: [], replaceChildren(...nodes) { this.nodes = nodes; }, querySelectorAll() { return this.nodes.map(node => node.kids[0]); } };
   const box = Object.assign(new EventTarget(), {
-    hidden: true, dataset: { purchaseOptions: '10', checkout: '/checkout', interval: 'Every [weeks] weeks' },
+    hidden: true, dataset: { purchaseOptions: '10', checkout: '/checkout', interval: 'Every [weeks] weeks', saving: 'Save {percent} vs. one-time purchase' },
     querySelector: s => ({ '[value="once"]': once, '[value="repeat"]': repeat, '[data-plan]': pills, '[data-plan-group]': group,
-      '[data-plan-saving]': saving, '[data-once-price]': oncePrice, '[data-plan-price]': price }[s] || {}),
+      '[data-plan-saving]': saving, '[data-plan-saving-text]': spoken, '[data-once-price]': oncePrice, '[data-plan-price]': price }[s] || {}),
   });
   const quantity = Object.assign(new EventTarget(), { value: '1', reportValidity: () => true });
   const product = { querySelector: s => ({ '[data-purchase-options]': box, '[data-quantity]': quantity, '[data-plan-checkout]': Object.assign(new EventTarget(), { hidden: true }) }[s]) };
   const root = { hasAttribute: () => true, toggleAttribute() {}, removeAttribute() {}, querySelector: () => ({ dataset: { currency: 'USD' } }) };
-  const element = () => ({ kids: [], textContent: '', append(...kids) { this.kids.push(...kids); } });
-  const text = node => (node.textContent + node.kids.map(kid => kid.textContent ?? kid).join('')).trim();
+  const element = pillElement, text = pillShown;
   const open = async (plans, lang = 'en') => {
     const ctx = { window: { MerqaShopping: shopping() }, location: { origin: 'https://store.example' }, URL, URLSearchParams, AbortController, clearTimeout, setTimeout,
       document: { body: { dataset: {} }, documentElement: { lang }, querySelectorAll: () => [], addEventListener() {}, createElement: element },
@@ -491,23 +504,59 @@ test('a subscription claims a saving only against the one-time price', async () 
     ctx.purchaseOptions(root, product, { dataset: { variantId: '11', available: 'true' } }, [{ id: '11', price: 2700 }], controller.signal);
     await new Promise(setImmediate);
     const state = { badge: saving.hidden ? '' : saving.textContent, once: oncePrice.textContent, price: price.textContent, pills: pills.nodes.map(node => text(node.kids[1])) };
+    heard = { badge: spoken.textContent, pills: pills.nodes.map(node => pillSaid(node.kids[1])) };
     controller.abort();
     return state;
   };
+  // What a screen reader is given for the last product opened: the saving as a sentence wherever one is shown, and nothing where none is.
+  let heard;
   const plan = (id, weeks, discount_bps, unit, extra = { one_time_unit: 2700 }) => ({ id, currency: 'USD', product_id: 10, variant_id: 11, weeks, discount_bps, unit, subtotal: unit, ...extra });
   // $32.00 list price on sale for $27.00. A 20% plan costs $25.60: 5% under the price beside it, not 20%.
   assert.deepEqual(await open([plan('a', 4, 2000, 2560)]), { badge: '−5%', once: '$27.00', price: '$25.60', pills: ['Every 4 weeks'] });
+  assert.deepEqual(heard, { badge: 'Save 5% vs. one-time purchase', pills: ['Every 4 weeks'] });
   // A 10% plan costs what the sale already does: nothing to claim, on the choice or on its frequency.
   assert.deepEqual(await open([plan('a', 4, 2000, 2560), plan('b', 6, 1000, 2700)]),
     { badge: '−5%', once: '$27.00', price: '$25.60', pills: ['Every 4 weeks −5%', 'Every 6 weeks'] });
+  assert.deepEqual(heard, { badge: 'Save 5% vs. one-time purchase', pills: ['Every 4 weeks Save 5% vs. one-time purchase', 'Every 6 weeks'] });
   assert.deepEqual(await open([plan('b', 6, 1000, 2700)]), { badge: '', once: '$27.00', price: '$27.00', pills: ['Every 6 weeks'] });
+  assert.deepEqual(heard, { badge: '', pills: ['Every 6 weeks'] }, 'a sentence from the plan before does not linger');
   // Two frequencies that save the same name it once, on the choice.
   assert.deepEqual((await open([plan('a', 4, 2000, 2560), plan('b', 6, 2000, 2560)])).pills, ['Every 4 weeks', 'Every 6 weeks']);
+  assert.deepEqual(heard, { badge: 'Save 5% vs. one-time purchase', pills: ['Every 4 weeks', 'Every 6 weeks'] });
   // Under one percent, or a store that sends no one-time price: the plan's own rate is never shown as a saving.
   assert.equal((await open([plan('a', 4, 2000, 2690)])).badge, '');
+  assert.equal(heard.badge, '');
   assert.deepEqual(await open([plan('a', 4, 2000, 2560, {})]), { badge: '', once: '$27.00', price: '$25.60', pills: ['Every 4 weeks'] });
+  assert.equal(heard.badge, '');
   // Arabic keeps the sign with its number: the locale's own marks place it, not a glued-on character.
   const arabic = (await open([plan('a', 4, 2000, 2560)], 'ar')).badge;
   assert.equal(arabic, new Intl.NumberFormat('ar', { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' }).format(-0.05).replace('-', '−'));
   assert.match(arabic, /[\u200e\u061c]−/);
+  // The sentence carries the locale's plain percentage, as checkout's does: no sign to be read as "minus".
+  const plain = new Intl.NumberFormat('ar', { style: 'percent', maximumFractionDigits: 0 }).format(0.05);
+  assert.equal(heard.badge, 'Save ' + plain + ' vs. one-time purchase');
+  assert.doesNotMatch(plain, /[-−]/);
+});
+
+test('the saving label is hidden from screen readers, which get a sentence in every language', () => {
+  const snippet = readFileSync(new URL('./theme/snippets/purchase-options.liquid', import.meta.url), 'utf8');
+  assert.match(snippet, /data-saving="\{\{ 'checkout\.purchase_saving' \| t \| escape \}\}"/);
+  assert.match(snippet, /<span class="purchase-saving" data-plan-saving aria-hidden="true" hidden><\/span> <span class="visually-hidden" data-plan-saving-text><\/span>/);
+  assert.doesNotMatch(snippet, /aria-label/);
+  const script = readFileSync(new URL('./theme/assets/product.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(script.slice(script.indexOf('function purchaseOptions'), script.indexOf('const load = async')), /aria-label|ariaLabel/);
+  const dir = new URL('./theme/locales/', import.meta.url);
+  const names = readdirSync(dir).filter(name => name.endsWith('.json') && !name.endsWith('.schema.json'));
+  assert.equal(names.length, 16);
+  for (const name of names) {
+    const { products, checkout, customer } = JSON.parse(readFileSync(new URL(name, dir), 'utf8'));
+    assert.equal(checkout.purchase_saving.split('{percent}').length, 2, name + ' names the saving once');
+    for (const key of ['recurring', 'next_charge', 'subscription_note', 'review_plan']) assert.ok(products[key]?.trim(), name + ' products.' + key);
+    // The date is the first renewal, after the payment taken at checkout: never the account's bare "next charge".
+    assert.equal(products.next_charge.toLowerCase().includes(customer.subscriptions.next.toLowerCase()), false, name);
+  }
+  // Chinese names the offer as the account and checkout do.
+  const chinese = JSON.parse(readFileSync(new URL('zh-CN.json', dir), 'utf8'));
+  assert.equal(chinese.products.recurring, chinese.checkout.purchase_title);
+  assert.doesNotMatch(JSON.stringify([chinese.products.recurring, chinese.products.review_plan, chinese.products.subscription_note, chinese.products.next_charge]), /定期购/);
 });

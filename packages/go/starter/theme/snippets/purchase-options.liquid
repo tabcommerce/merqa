@@ -1,5 +1,5 @@
-{%- comment -%}Hidden until product.js finds a plan for the selected SKU. No cart fields or payment consent.{%- endcomment -%}
-<fieldset hidden class="purchase-options" data-purchase-options="{{ product.id }}" data-checkout="{{ routes.checkout_url | escape }}" data-interval="{{ 'products.interval' | t | escape }}">
+{%- comment -%}Hidden until product.js finds a plan for the selected SKU. No cart fields or payment consent. The short saving label is for the eye; screen readers get the sentence beside it.{%- endcomment -%}
+<fieldset hidden class="purchase-options" data-purchase-options="{{ product.id }}" data-checkout="{{ routes.checkout_url | escape }}" data-interval="{{ 'products.interval' | t | escape }}" data-saving="{{ 'checkout.purchase_saving' | t | escape }}">
   <legend class="label">{{ 'products.purchase_options' | t }}</legend>
   <label class="purchase-choice">
     <input type="radio" value="once" checked autocomplete="off">
@@ -9,7 +9,7 @@
   <div class="purchase-repeat">
     <label class="purchase-choice">
       <input type="radio" value="repeat" autocomplete="off">
-      <span class="purchase-choice__title">{{ 'products.recurring' | t }} <span class="purchase-saving" data-plan-saving hidden></span><span class="purchase-choice__meta" data-plan-interval></span></span>
+      <span class="purchase-choice__title">{{ 'products.recurring' | t }} <span class="purchase-saving" data-plan-saving aria-hidden="true" hidden></span> <span class="visually-hidden" data-plan-saving-text></span> <span class="purchase-choice__meta" data-plan-interval></span></span>
       <span class="purchase-choice__price" data-plan-price></span>
     </label>
     <div class="purchase-details" hidden>

@@ -33,6 +33,9 @@ function purchaseOptions(root, product, add, variants, signal) {
   const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' });
   const saved = p => Number.isSafeInteger(p.one_time_unit) && p.one_time_unit > 0 ? Math.max(0, Math.floor((p.one_time_unit - p.unit) * 100 / p.one_time_unit)) : 0;
   const saving = p => saved(p) ? percent.format(-saved(p) / 100).replace('-', '−') : '';
+  // Read aloud, that short label is "minus five percent". Screen readers get checkout's sentence instead, the label is hidden from them.
+  const plain = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 });
+  const spoken = p => saved(p) ? box.dataset.saving.replace('{percent}', plain.format(saved(p) / 100)) : '';
   const interval = p => box.dataset.interval.replace('[weeks]', p.weeks);
   const notes = new Map();
   let sku, quoted, picked, timer, request, plans = [], choices = [];
@@ -47,6 +50,7 @@ function purchaseOptions(root, product, add, variants, signal) {
     const badge = box.querySelector('[data-plan-saving]');
     badge.hidden = review.disabled || !saved(plan);
     badge.textContent = saving(plan);
+    box.querySelector('[data-plan-saving-text]').textContent = badge.hidden ? '' : spoken(plan);
     // The choice names its frequency unless the frequency pills below already show it.
     const named = box.querySelector('[data-plan-interval]');
     named.hidden = active && choices.length > 1;
@@ -82,19 +86,23 @@ function purchaseOptions(root, product, add, variants, signal) {
         const input = document.createElement('input');
         const text = document.createElement('span');
         const off = document.createElement('small');
+        const said = document.createElement('span');
         pill.className = 'pill';
+        off.setAttribute('aria-hidden', 'true');
+        said.className = 'visually-hidden';
         Object.assign(input, { type: 'radio', name: field, value: p.id, checked: p.id === picked });
         text.textContent = interval(p);
-        text.append(' ', off);
-        notes.set(p.id, off);
+        text.append(' ', off, ' ', said);
+        notes.set(p.id, [off, said]);
         pill.append(input, text);
         return pill;
       }));
     }
     for (const p of choices) {
-      const off = notes.get(p.id);
+      const [off, said] = notes.get(p.id);
       off.textContent = varied ? saving(p) : '';
       off.hidden = !off.textContent;
+      said.textContent = varied ? spoken(p) : '';
     }
     pills.dataset.labels = labels;
     // The one-time price is the one the saving is measured against: the store's price for this quantity when it sends one.
