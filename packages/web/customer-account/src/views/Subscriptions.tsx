@@ -1,5 +1,5 @@
 import { Banner, Button, Card, Checkbox, DateField, Empty, FormLayout, Layout, Modal, Skeleton, SkeletonDisplayText, SkeletonText, useToast, type ModalAction } from '@project-w/storefront-ui'
-import { ChevronRight, CircleCheck, CirclePause, CircleX, Clock, CreditCard, Info, MapPin, Repeat, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleCheck, CirclePause, CircleX, Clock, Info, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { authenticate, mountCard } from '../../../checkout/src/purchase/stripe'
@@ -16,9 +16,9 @@ import {
 import { LoadError, StateLine, useLoad, useTitle } from '../ui'
 import { AddressFields } from './Profile'
 
-// Two levels and one task at a time: the list has a card per subscription with one Manage link; a subscription's own
-// page (?view=subscriptions&subscription=<id>) shows what comes next and what can change; each change opens a short
-// dialog for that one task, which asks again before it charges, changes the limits or cancels.
+// Two levels and one task at a time: the list is one card with a row per subscription and its Manage link; a
+// subscription's own page (?view=subscriptions&subscription=<id>) shows what comes next and what can change; each change
+// opens a short dialog for that one task, which asks again before it charges, changes the limits or cancels.
 
 /** The actions that fix a blocked subscription: its page offers the one that applies above everything else. */
 const LEAD: Operation[] = ['payment', 'retry', 'authorize', 'resume']
@@ -62,7 +62,7 @@ export function SubscriptionsView({ id }: { id?: string }) {
     content = <>
       <h1 className="merqa-ac-title">{t('subscriptions.title')}</h1>
       {data.contracts.length
-        ? <ul className="merqa-ac-subs">{data.contracts.map((c) => <Overview key={c.id} contract={c} catalog={data} />)}</ul>
+        ? <Card><ul className="merqa-ac-subs">{data.contracts.map((c) => <Overview key={c.id} contract={c} catalog={data} />)}</ul></Card>
         : <Card><Empty heading={t('subscriptions.empty')} action={{ content: t('account.start_shopping'), url: config.home_url }} /></Card>}
     </>
   }
@@ -87,7 +87,6 @@ function useSummary(c: Contract, catalog: Purchases) {
     weeks: t('subscriptions.weeks', { count: c.weeks }),
     /** The charge that comes next: none while the subscription is paused, blocked or ended. */
     next: status === 'active' && c.next_due_at ? c.next_due_at : '',
-    alert,
     lead,
     /** What the customer reads about a blocked subscription, with the action that fixes it. */
     help: alert || (lead === 'resume' ? t('subscriptions.new_date') : lead === 'payment' ? t('subscriptions.continue', { number: c.payment_order }) : ''),
@@ -105,16 +104,6 @@ function Status({ summary: s }: { summary: Summary }) {
   return <StateLine icon={icon} tone={tone} label={t('subscriptions.' + s.status)} />
 }
 
-/** DateTile is a day as a small calendar leaf: the month over the day, or an icon when nothing is scheduled. */
-function DateTile({ parts, icon: Icon = CirclePause }: { parts: { month: string; day: string } | null; icon?: LucideIcon }) {
-  return parts ? (
-    <span className="merqa-ac-tile" aria-hidden="true">
-      <span className="merqa-ac-tile__month">{parts.month}</span>
-      <span className="merqa-ac-tile__day">{parts.day}</span>
-    </span>
-  ) : <span className="merqa-ac-tile merqa-ac-tile--none" aria-hidden="true"><Icon size={20} strokeWidth={1.75} /></span>
-}
-
 /** When, in the contract's zone: the weekday and date, then the time and the zone's name. */
 function useWhen(c: Contract, value: string) {
   const { config } = useApp()
@@ -122,16 +111,16 @@ function useWhen(c: Contract, value: string) {
     if (!value) return null
     const parts = chargeParts(value, c.timezone, config.locale)
     // The browser does not know the zone: the exact instant, and the zone as the store names it.
-    return parts ? { ...parts, meta: `${parts.time} · ${parts.zone}` } : { month: '', day: '', date: chargeDate(value, c.timezone, config.locale), meta: c.timezone, unknown: true }
+    return parts ? { date: parts.date, meta: `${parts.time} · ${parts.zone}` } : { date: chargeDate(value, c.timezone, config.locale), meta: c.timezone }
   }, [c.timezone, config.locale, value])
 }
 
-function NextCharge({ contract: c, summary: s, size }: { contract: Contract; summary: Summary; size: 'small' | 'large' }) {
+/** The next charge in words: the date carries the weight, its time and zone under it. No calendar leaf repeats it. */
+function NextCharge({ contract: c, summary: s, size, children }: { contract: Contract; summary: Summary; size: 'small' | 'large'; children?: ReactNode }) {
   const { t } = useApp()
   const when = useWhen(c, s.next)
   return (
     <div className={`merqa-ac-next merqa-ac-next--${size}`}>
-      <DateTile parts={when && !('unknown' in when) ? when : null} icon={s.status === 'cancelled' ? CircleX : CirclePause} />
       <div className="merqa-ac-next__text">
         <span className="merqa-ac-next__label">{t('subscriptions.next')}</span>
         {when ? <>
@@ -139,38 +128,36 @@ function NextCharge({ contract: c, summary: s, size }: { contract: Contract; sum
           <span className="merqa-ac-next__meta">{when.meta}</span>
         </> : <span className="merqa-ac-next__date merqa-ac-next__date--none">{t('subscriptions.none')}</span>}
       </div>
+      {children}
     </div>
   )
 }
 
-/** One subscription in the list: what it is, where it stands, when it charges next, and the one way in. */
+/**
+ * One subscription in the list: a row of what it is and where it stands, when it charges next, and the way in. The
+ * Manage link covers the row; on a phone its words are for screen readers and the chevron shows the way.
+ */
 function Overview({ contract: c, catalog }: { contract: Contract; catalog: Purchases }) {
   const { config, t } = useApp()
   const s = useSummary(c, catalog)
   const id = useId()
   return (
-    <li className="merqa-ac-subcard">
-      <Card>
-        <article className="merqa-ac-subcard__inner" aria-labelledby={id}>
-          <div className="merqa-ac-subcard__what">
-            <Status summary={s} />
-            <h2 id={id} className="merqa-ac-subcard__title">{s.title}</h2>
-            <p className="merqa-ac-subcard__plan">{s.quantity} · {s.weeks}</p>
-          </div>
-          <NextCharge contract={c} summary={s} size="small" />
-          {s.help && <p className={'merqa-ac-subcard__alert' + (s.tone === 'info' ? ' merqa-ac-subcard__alert--info' : '')}>
-            {s.tone === 'info' ? <Info size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
-            <span>{s.help}</span>
-          </p>}
-          <div className="merqa-ac-subcard__action">
-            <Button variant={s.lead ? 'primary' : 'secondary'} fullWidth asChild>
-              <a href={href({ name: 'subscriptions', id: c.id }, config.prefix)} data-manage-subscription={c.id} aria-describedby={id}>
-                {t('subscriptions.manage')}
-              </a>
-            </Button>
-          </div>
-        </article>
-      </Card>
+    <li className="merqa-ac-sub">
+      <article className="merqa-ac-sub__inner" aria-labelledby={id}>
+        <div className="merqa-ac-sub__what">
+          <h2 id={id} className="merqa-ac-sub__title">{s.title}</h2>
+          <p className="merqa-ac-sub__plan"><Status summary={s} /><span>{s.quantity} · {s.weeks}</span></p>
+        </div>
+        <NextCharge contract={c} summary={s} size="small" />
+        <a className="merqa-ac-sub__link" href={href({ name: 'subscriptions', id: c.id }, config.prefix)} data-manage-subscription={c.id} aria-describedby={id}>
+          <span className="merqa-ac-sub__manage">{t('subscriptions.manage')}</span>
+          <ChevronRight size={18} aria-hidden="true" />
+        </a>
+        {s.help && <p className={'merqa-ac-sub__alert' + (s.tone === 'info' ? ' merqa-ac-sub__alert--info' : '')}>
+          {s.tone === 'info' ? <Info size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
+          <span>{s.help}</span>
+        </p>}
+      </article>
     </li>
   )
 }
@@ -178,8 +165,7 @@ function Overview({ contract: c, catalog }: { contract: Contract; catalog: Purch
 type DetailProps = { contract: Contract; catalog: Purchases; notice: string; refresh: (message?: string) => void }
 
 /**
- * A subscription's own page. The main column holds what comes next and what the customer changes, with pausing and
- * cancelling apart at its end; the side column holds the agreed limits and the orders so far.
+ * The detail page groups the schedule, address and payment method above the pause and cancel actions.
  */
 function Detail({ contract: c, catalog, notice, refresh }: DetailProps) {
   const { config, t } = useApp()
@@ -188,7 +174,7 @@ function Detail({ contract: c, catalog, notice, refresh }: DetailProps) {
   const ids = useId()
   const has = (action: Operation) => s.actions.includes(action)
   const start = (action: Operation) => () => setOp(action)
-  const lines = addressLines(c.address, [])
+  const [name, ...rest] = addressLines(c.address, [])
   const stops = (['pause', 'cancel'] as const).filter(has)
   const title = useRef<HTMLHeadingElement>(null)
   const reloaded = useRef(false)
@@ -198,11 +184,19 @@ function Detail({ contract: c, catalog, notice, refresh }: DetailProps) {
     if (!reloaded.current) { reloaded.current = true; return }
     if (!document.activeElement || document.activeElement === document.body) title.current?.focus({ preventScroll: true })
   }, [c])
+  const change = (action: Operation, labelId: string) => has(action)
+    ? <Button variant="plain" data-action={action} aria-describedby={labelId} onClick={start(action)}>{t('subscriptions.change')}</Button>
+    : null
   return (
     <>
-      <header className="merqa-ac-subhead">
-        <h1 ref={title} tabIndex={-1} className="merqa-ac-title">{s.title}</h1>
-        <p className="merqa-ac-subhead__meta"><Status summary={s} /><span>{s.quantity}</span></p>
+      <header className="merqa-ac-head">
+        <a className="merqa-ac-up" href={href({ name: 'subscriptions' }, config.prefix)} aria-label={t('subscriptions.title')}>
+          <ChevronLeft size={20} aria-hidden="true" />
+        </a>
+        <div className="merqa-ac-head__text">
+          <h1 ref={title} tabIndex={-1} className="merqa-ac-title">{s.title}</h1>
+          <p className="merqa-ac-head__meta"><Status summary={s} /><span>{s.quantity}</span></p>
+        </div>
       </header>
       {notice && <div role="alert"><Banner tone="warning">{notice}</Banner></div>}
       {s.help && (
@@ -215,59 +209,49 @@ function Detail({ contract: c, catalog, notice, refresh }: DetailProps) {
       )}
       <Layout>
         <Layout.Section>
-          <Card title={t('subscriptions.schedule')}>
+          <Card>
             <div className="merqa-ac-plan">
-              <NextCharge contract={c} summary={s} size="large" />
-              <div className="merqa-ac-plan__foot">
-                <span className="merqa-ac-plan__repeat"><Repeat size={16} aria-hidden="true" />{s.weeks}</span>
-                {(has('skip') || has('frequency')) && <div className="merqa-ac-plan__actions">
-                  {has('skip') && <Button data-action="skip" onClick={start('skip')}>{t('subscriptions.skip')}</Button>}
-                  {has('frequency') && <Button data-action="frequency" onClick={start('frequency')}>{t('subscriptions.frequency')}</Button>}
-                </div>}
-              </div>
+              <NextCharge contract={c} summary={s} size="large">
+                {has('skip') && <Button variant="plain" data-action="skip" onClick={start('skip')}>{t('subscriptions.skip')}</Button>}
+              </NextCharge>
+              <ul className="merqa-ac-rows">
+                <Row id={`${ids}-weeks`} label={t('subscriptions.interval')} actions={change('frequency', `${ids}-weeks`)}>{s.weeks}</Row>
+                <Row id={`${ids}-address`} label={t('order.shipping_address')} actions={change('address', `${ids}-address`)}>
+                  <address className="merqa-ac-address">
+                    <span>{name}</span>
+                    {rest.length ? <span>{rest.join(', ')}</span> : null}
+                  </address>
+                </Row>
+                <Row id={`${ids}-card`} label={t('order.payment')} actions={change('card', `${ids}-card`)}>{t('subscriptions.card_on_file')}</Row>
+                {!!stops.length && (
+                  <li className="merqa-ac-row merqa-ac-plan__actions">
+                    {stops.map((action) => (
+                      // Cancelling stands last, in the error colour, and asks again in its dialog before it stops anything.
+                      <Button key={action} variant="plain" critical={action === 'cancel'} data-action={action} onClick={start(action)}>
+                        {t('subscriptions.' + action)}
+                      </Button>
+                    ))}
+                  </li>
+                )}
+              </ul>
             </div>
           </Card>
-          <Card title={t('subscriptions.details')}>
-            <ul className="merqa-ac-settings">
-              <Setting icon={MapPin} label={t('order.shipping_address')} id={`${ids}-address`} action={has('address') ? 'address' : undefined} onStart={setOp}>
-                <address className="merqa-ac-address">{lines.map((line, i) => <span key={i}>{line}</span>)}</address>
-              </Setting>
-              <Setting icon={CreditCard} label={t('order.payment')} id={`${ids}-card`} action={has('card') ? 'card' : undefined} onStart={setOp}>
-                {t('subscriptions.card_on_file')}
-              </Setting>
-            </ul>
-          </Card>
-          {!!stops.length && (
-            <Card title={t('subscriptions.stop_title')}>
-              <ul className="merqa-ac-settings">
-                {stops.map((action) => (
-                  <li key={action} className="merqa-ac-stop">
-                    <p>{t(action === 'pause' ? 'subscriptions.pause_help' : 'subscriptions.cancel_short')}</p>
-                    {/* Cancelling stands last and asks again in its dialog before it stops the subscription. */}
-                    <Button variant={action === 'cancel' ? 'plain' : 'secondary'} critical={action === 'cancel'} data-action={action} onClick={start(action)}>
-                      {t('subscriptions.' + action)}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
         </Layout.Section>
         <Layout.Section variant="oneThird">
-          <Card title={t('subscriptions.terms')}>
-            <div className="merqa-ac-limits">
-              <div className="merqa-ac-limits__total">
-                <span>{t('subscriptions.limit')}</span>
-                <strong className="merqa-ac-num">{s.price(c.total_cap)}</strong>
-              </div>
-              <p>{t('subscriptions.caps', { unit: s.price(c.unit_cap), shipping: s.price(c.shipping_cap), total: s.price(c.total_cap) })}</p>
-              {c.notice_total != null && <p>{t('subscriptions.noticed', { amount: s.price(c.notice_total) })}</p>}
-              <p className="merqa-ac-sub-terms">{c.terms}</p>
-              <p className="merqa-ac-meta">{t('subscriptions.accepted', { date: date(c.accepted_at, config.locale) })}</p>
-            </div>
-          </Card>
+          <section className="merqa-ac-aside" aria-labelledby={`${ids}-terms`}>
+            <h2 id={`${ids}-terms`} className="merqa-ac-aside__title">{t('subscriptions.terms')}</h2>
+            <dl className="merqa-ac-limits">
+              <dt>{t('subscriptions.limit')}</dt>
+              <dd className="merqa-ac-num">{s.price(c.total_cap)}</dd>
+            </dl>
+            <p>{t('subscriptions.caps', { unit: s.price(c.unit_cap), shipping: s.price(c.shipping_cap), total: s.price(c.total_cap) })}</p>
+            {c.notice_total != null && <p>{t('subscriptions.noticed', { amount: s.price(c.notice_total) })}</p>}
+            <p className="merqa-ac-sub-terms">{c.terms}</p>
+            <p className="merqa-ac-meta">{t('subscriptions.accepted', { date: date(c.accepted_at, config.locale) })}</p>
+          </section>
           {!!c.orders.length && (
-            <Card title={t('account.order_history')}>
+            <section className="merqa-ac-aside" aria-labelledby={`${ids}-orders`}>
+              <h2 id={`${ids}-orders`} className="merqa-ac-aside__title">{t('account.order_history')}</h2>
               <ul className="merqa-ac-sub-orders">
                 {c.orders.map((number) => (
                   <li key={number}>
@@ -278,7 +262,7 @@ function Detail({ contract: c, catalog, notice, refresh }: DetailProps) {
                   </li>
                 ))}
               </ul>
-            </Card>
+            </section>
           )}
         </Layout.Section>
       </Layout>
@@ -287,19 +271,15 @@ function Detail({ contract: c, catalog, notice, refresh }: DetailProps) {
   )
 }
 
-/** Setting is a row of a settings card: what it is, its value, and Change when the store allows it. */
-function Setting({ icon: Icon, label, id, action, onStart, children }: {
-  icon: LucideIcon; label: string; id: string; action?: Operation; onStart: (action: Operation) => void; children: ReactNode
-}) {
-  const { t } = useApp()
+/** Row is a fact of the subscription: its label, its value and the quiet actions that change it. */
+function Row({ id, label, actions, children }: { id: string; label: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <li className="merqa-ac-setting">
-      <span className="merqa-ac-setting__icon" aria-hidden="true"><Icon size={18} strokeWidth={1.75} /></span>
-      <div className="merqa-ac-setting__body">
-        <span id={id} className="merqa-ac-setting__label">{label}</span>
-        <div className="merqa-ac-setting__value">{children}</div>
+    <li className="merqa-ac-row">
+      <div className="merqa-ac-row__body">
+        <span id={id} className="merqa-ac-row__label">{label}</span>
+        <div className="merqa-ac-row__value">{children}</div>
       </div>
-      {action && <Button variant="plain" data-action={action} aria-describedby={id} onClick={() => onStart(action)}>{t('subscriptions.change')}</Button>}
+      {actions ? <div className="merqa-ac-row__actions">{actions}</div> : null}
     </li>
   )
 }
@@ -486,18 +466,15 @@ function Step({ op, contract: c, catalog, summary: s, onClose, onDone }: StepPro
   )
 }
 
-/** StepDate is a charge the dialog acts on, as on the subscription's page. */
+/** StepDate is a charge the dialog acts on, in the words the subscription's page uses. */
 function StepDate({ contract: c, value, label }: { contract: Contract; value: string; label: string }) {
   const when = useWhen(c, value)
   if (!when) return null
   return (
-    <div className="merqa-ac-step__fact merqa-ac-step__fact--date">
-      <DateTile parts={'unknown' in when ? null : when} />
-      <div className="merqa-ac-next__text">
-        <span className="merqa-ac-next__label">{label}</span>
-        <strong>{when.date}</strong>
-        <span className="merqa-ac-meta">{when.meta}</span>
-      </div>
+    <div className="merqa-ac-step__fact">
+      <span className="merqa-ac-next__label">{label}</span>
+      <strong>{when.date}</strong>
+      <span className="merqa-ac-meta">{when.meta}</span>
     </div>
   )
 }
@@ -538,20 +515,18 @@ function ListSkeleton() {
   return (
     <div className="merqa-ac-stack" aria-hidden="true">
       <SkeletonDisplayText maxWidth="10ch" />
-      <div className="merqa-ac-subs">
-        {[0, 1].map((i) => (
-          <Card key={i}>
-            <div className="merqa-ac-skeleton">
-              <Skeleton width={72} height={14} />
-              <Skeleton width="55%" height={18} />
-              <div className="merqa-ac-next merqa-ac-next--small">
-                <Skeleton width={48} height={52} borderRadius="200" />
-                <SkeletonText lines={2} />
+      <Card>
+        <ul className="merqa-ac-subs">
+          {[0, 1].map((i) => (
+            <li key={i} className="merqa-ac-sub">
+              <div className="merqa-ac-sub__inner">
+                <div className="merqa-ac-sub__what"><Skeleton width="55%" height={18} /><Skeleton width={160} height={14} /></div>
+                <div className="merqa-ac-next merqa-ac-next--small"><div className="merqa-ac-next__text"><SkeletonText lines={2} /></div></div>
               </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
     </div>
   )
 }
@@ -566,15 +541,16 @@ function DetailSkeleton() {
       <Layout>
         <Layout.Section>
           <Card>
-            <div className="merqa-ac-next merqa-ac-next--large">
-              <Skeleton width={60} height={64} borderRadius="200" />
-              <SkeletonText lines={3} />
+            <div className="merqa-ac-plan" aria-hidden="true">
+              <div className="merqa-ac-skeleton"><Skeleton width={88} height={12} /><Skeleton width="60%" height={24} /><Skeleton width={160} height={12} /></div>
+              <div className="merqa-ac-rows">
+                {[0, 1, 2].map((i) => <div key={i} className="merqa-ac-row"><div className="merqa-ac-row__body"><Skeleton width={96} height={12} /><Skeleton width="50%" height={14} /></div></div>)}
+              </div>
             </div>
           </Card>
-          <Card><SkeletonText lines={4} /></Card>
         </Layout.Section>
         <Layout.Section variant="oneThird">
-          <Card><SkeletonText lines={5} /></Card>
+          <div className="merqa-ac-aside" aria-hidden="true"><SkeletonText lines={5} /></div>
         </Layout.Section>
       </Layout>
     </>

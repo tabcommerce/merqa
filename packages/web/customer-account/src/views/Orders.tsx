@@ -1,4 +1,5 @@
 import { Button, Card, Empty, Pagination } from '@project-w/storefront-ui'
+import { RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import type * as React from 'react'
 
@@ -10,7 +11,7 @@ import { OrdersSkeleton } from '../skeletons'
 import { LoadError, StatusLine, Thumbs, useLoad, useTitle } from '../ui'
 import { statusLabel } from '../order-state'
 
-/** Orders: one card per order, newest first, as on Shopify's customer accounts. */
+/** One card per order, newest first. */
 export function OrdersView({ page }: { page: number }) {
   const { config, t, api, navigate } = useApp()
   const load = useLoad(() => api.orders(page), [page])
@@ -45,7 +46,7 @@ export function OrdersView({ page }: { page: number }) {
 function OrderCard({ order: o, index }: { order: OrderRow; index: number }) {
   const { config, t } = useApp()
   const view = href({ name: 'order', id: o.id }, config.prefix)
-  const items = o.item_count === 1 ? t('account.item') : t('account.items', { count: o.item_count })
+  const title = t('order.title', { name: '#' + o.number })
   const label = statusLabel(o.status, o.status_name, o.shipment_state, t)
   return (
     <li className="merqa-ac-order-card" style={{ '--i': Math.min(index, 8) } as React.CSSProperties}>
@@ -53,22 +54,27 @@ function OrderCard({ order: o, index }: { order: OrderRow; index: number }) {
         <StatusLine status={o.status} label={label} shipping={o.shipment_state} />
         <span className="merqa-ac-meta">{date(o.created_at, config.locale)}</span>
       </div>
-      <a className="merqa-ac-order-card__thumbs" href={view} aria-label={t('order.title', { name: '#' + o.number })}>
+      {/* The photos open the order too; keyboards and screen readers use the order number's link below. */}
+      <a className="merqa-ac-order-card__thumbs" href={view} tabIndex={-1} aria-hidden="true">
         <Thumbs items={o.items} total={o.item_count} />
       </a>
-      <div className="merqa-ac-order-card__body">
-        <a className="merqa-ac-order-card__number" href={view}>{t('order.title', { name: '#' + o.number })}</a>
-        <span className="merqa-ac-meta">{items} · <span className="merqa-ac-num">{money(o.total, o.currency, o.currency_decimals, config.locale)}</span></span>
-      </div>
-      <div className="merqa-ac-order-card__actions">
-        {o.pay_url ? <Button variant="primary" fullWidth asChild><a href={o.pay_url}>{t('order.pay_now')}</a></Button> : <BuyAgain orderId={o.id} />}
+      <div className="merqa-ac-order-card__footer">
+        <div className="merqa-ac-order-card__body">
+          <a className="merqa-ac-order-card__number" href={view}>{title}</a>
+          <div className="merqa-ac-order-card__items">
+            <span>{o.item_count === 1 ? t('account.item') : t('account.items', { count: o.item_count })}</span>
+            <span aria-hidden="true">·</span>
+            <span className="merqa-ac-order-card__total merqa-ac-num">{money(o.total, o.currency, o.currency_decimals, config.locale)}</span>
+          </div>
+        </div>
+        {o.pay_url ? <Button variant="primary" asChild><a href={o.pay_url}>{t('order.pay_now')}</a></Button> : <BuyAgain orderId={o.id} quiet />}
       </div>
     </li>
   )
 }
 
-/** BuyAgain puts the order's items back in the cart and opens it. */
-export function BuyAgain({ orderId, lines }: { orderId: string; lines?: { product_id: number; variation_id: number; quantity: number }[] }) {
+/** BuyAgain puts the order's items back in the cart and opens it; quiet is the order list's secondary action. */
+export function BuyAgain({ orderId, lines, quiet }: { orderId: string; lines?: { product_id: number; variation_id: number; quantity: number }[]; quiet?: boolean }) {
   const { config, t, api } = useApp()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -89,7 +95,9 @@ export function BuyAgain({ orderId, lines }: { orderId: string; lines?: { produc
   }
   return (
     <div className="merqa-ac-buy-again">
-      <Button fullWidth onClick={run} loading={busy}>{t('order.buy_again')}</Button>
+      {quiet
+        ? <Button variant="tertiary" icon={<RotateCcw size={16} strokeWidth={1.75} />} onClick={run} loading={busy}>{t('order.buy_again')}</Button>
+        : <Button fullWidth onClick={run} loading={busy}>{t('order.buy_again')}</Button>}
       {failed ? <p className="merqa-ac-error" role="alert">{t('order.buy_again_failed')}</p> : null}
     </div>
   )

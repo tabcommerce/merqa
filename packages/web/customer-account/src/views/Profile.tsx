@@ -71,7 +71,7 @@ export function ProfileView({ editing }: { editing: Kind | null }) {
         ) : (
           <div className="merqa-ac-rows">
             {(['shipping', 'billing'] as const).map((kind) => (
-              <div key={kind} className="merqa-ac-row merqa-ac-row--top">
+              <div key={kind} className="merqa-ac-row">
                 <div className="merqa-ac-row__body">
                   <span className="merqa-ac-row__label">{kind === 'billing' ? t('addresses.billing') : t('addresses.shipping')}</span>
                   {isEmpty(current[kind]) ? (
@@ -92,11 +92,11 @@ export function ProfileView({ editing }: { editing: Kind | null }) {
       </Card>
       {fields.data?.length ? (
         <Card title={t('profile.fields')}>
-          <dl className="merqa-ac-details">
+          <dl className="merqa-ac-rows">
             {fields.data.map((f) => (
-              <div key={f.namespace + '.' + f.key} className="merqa-ac-details__item">
-                <dt>{f.name}</dt>
-                <dd>{fieldValue(f, config.locale)}</dd>
+              <div key={f.namespace + '.' + f.key} className="merqa-ac-row">
+                <dt className="merqa-ac-row__label">{f.name}</dt>
+                <dd className="merqa-ac-row__value">{fieldValue(f, config.locale)}</dd>
               </div>
             ))}
           </dl>

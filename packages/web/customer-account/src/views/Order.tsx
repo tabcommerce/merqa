@@ -1,6 +1,6 @@
 import { Badge, Banner, Button, Card, CopyButton, Empty, FormLayout, Input, Layout, useToast } from '@project-w/storefront-ui'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { addressLines, orderDelivery } from '../address'
 import { ORDER_STATUS_REGION, OrderStatusBlocks } from '../blocks'
@@ -21,16 +21,21 @@ export function OrderView({ id }: { id: string }) {
   const [order, setOrder] = useState<Order | null>(null)
   const current = order ?? load.data
   useTitle(current ? t('order.title', { name: '#' + current.number }) : t('account.order'))
-  const back = (
-    <a className="merqa-ac-back" href={href({ name: 'orders', page: 1 }, config.prefix)}>
-      <ChevronLeft size={16} aria-hidden="true" />{t('account.orders')}
+  // The way back to the orders sits beside the title, not on a line of its own.
+  const up = (
+    <a className="merqa-ac-up" href={href({ name: 'orders', page: 1 }, config.prefix)} aria-label={t('account.orders')}>
+      <ChevronLeft size={20} aria-hidden="true" />
     </a>
   )
-  if (load.loading && !current) return <OrderSkeleton back={back} />
-  if (load.error instanceof ApiError && load.error.code === 'no_order') {
-    return <div className="merqa-ac-stack">{back}<Card><Empty heading={t('order.not_found')} /></Card></div>
-  }
-  if (load.error || !current) return <div className="merqa-ac-stack">{back}<LoadError error={load.error} onRetry={load.reload} /></div>
+  const bare = (body: ReactNode) => (
+    <div className="merqa-ac-stack">
+      <header className="merqa-ac-head">{up}<div className="merqa-ac-head__text"><h1 className="merqa-ac-title">{t('account.order')}</h1></div></header>
+      {body}
+    </div>
+  )
+  if (load.loading && !current) return <OrderSkeleton up={up} />
+  if (load.error instanceof ApiError && load.error.code === 'no_order') return bare(<Card><Empty heading={t('order.not_found')} /></Card>)
+  if (load.error || !current) return bare(<LoadError error={load.error} onRetry={load.reload} />)
   const o = current
   const m = (n: number) => money(n, o.currency, o.currency_decimals, config.locale)
   const st = stage(o)
@@ -62,13 +67,15 @@ export function OrderView({ id }: { id: string }) {
   ) : null
   return (
     <div className="merqa-ac-stack">
-      {back}
       <header className="merqa-ac-order-head">
-        <div>
-          <h1 className="merqa-ac-title">{t('order.title', { name: '#' + o.number })}</h1>
-          <p className="merqa-ac-meta">
-            {t('order.placed', { date: date(o.created_at, config.locale) })} · {units === 1 ? t('account.item') : t('account.items', { count: units })}
-          </p>
+        <div className="merqa-ac-head">
+          {up}
+          <div className="merqa-ac-head__text">
+            <h1 className="merqa-ac-title">{t('order.title', { name: '#' + o.number })}</h1>
+            <p className="merqa-ac-head__meta">
+              {t('order.placed', { date: date(o.created_at, config.locale) })} · {units === 1 ? t('account.item') : t('account.items', { count: units })}
+            </p>
+          </div>
         </div>
         <div className="merqa-ac-order-head__actions">
           {o.pay_url ? <Button variant="primary" asChild><a href={o.pay_url}>{t('order.pay_now')}</a></Button> : <BuyAgain orderId={o.id} lines={o.line_items} />}
@@ -91,10 +98,10 @@ export function OrderView({ id }: { id: string }) {
             {narrow ? facts : null}
             {o.shipments.length ? <Shipments order={o} stage={st} /> : null}
             {o.returns.length ? <Returns order={o} /> : null}
+            {/* The items and what they came to in one card: the totals close the list under a hairline. */}
             <Card title={t('order.items')}>
               <Lines orderNumber={o.number} lines={o.line_items} money={m} display={o.discount_display} />
-            </Card>
-            <Card title={t('order.summary')}>
+              <h3 className="merqa-ac-sr">{t('order.summary')}</h3>
               <dl className="merqa-ac-totals">
                 <div><dt>{t('order.subtotal')}</dt><dd className="merqa-ac-num">{m(o.discount_display?.subtotal ?? o.totals.subtotal)}</dd></div>
                 {o.discount_display ? o.discount_display.discounts.map((d,i)=><div key={i}><dt>{d.title || d.code.toUpperCase() || t('order.discount')}</dt><dd className="merqa-ac-num">−{m(d.amount)}</dd></div>) : o.totals.discount ? <div><dt>{t('order.discount')}</dt><dd className="merqa-ac-num">−{m(o.totals.discount)}</dd></div> : null}

@@ -5,16 +5,18 @@ import type { ReactNode } from 'react'
 // where the placeholder was. The app shows them before the account state
 // answers too, picked by the address, so the first load keeps one shape.
 
-/** OrdersSkeleton is the order grid: badge and date, photo, number and total, action. */
+/** Match the status, photo and summary on each order card. */
 export function OrdersSkeleton() {
   return (
     <ul className="merqa-ac-orders" aria-hidden="true">
       {[0, 1, 2].map((i) => (
         <li key={i} className="merqa-ac-order-card merqa-ac-order-card--skeleton">
           <div className="merqa-ac-order-card__head"><Skeleton width={96} height={16} /><Skeleton width={72} height={12} /></div>
-          <div className="merqa-ac-order-card__thumbs"><Skeleton className="merqa-ac-skeleton-square" borderRadius="200" /></div>
-          <div className="merqa-ac-order-card__body"><Skeleton width="50%" height={16} /><Skeleton width="70%" height={12} /></div>
-          <div className="merqa-ac-order-card__actions"><Skeleton width="100%" height={36} borderRadius="200" /></div>
+          <div className="merqa-ac-thumbs"><Skeleton width="100%" height="100%" borderRadius="200" /></div>
+          <div className="merqa-ac-order-card__footer">
+            <div className="merqa-ac-order-card__body"><Skeleton width={112} height={16} /><Skeleton width={88} height={12} /></div>
+            <Skeleton width={96} height={32} borderRadius="200" />
+          </div>
         </li>
       ))}
     </ul>
@@ -27,9 +29,9 @@ export function WishlistSkeleton() {
     <ul className="merqa-ac-products" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
         <li key={i} className="merqa-ac-product merqa-ac-product--skeleton">
-          <div className="merqa-ac-product__media"><Skeleton className="merqa-ac-skeleton-square" borderRadius="200" /></div>
-          <div className="merqa-ac-product__body"><Skeleton width="70%" height={14} /><Skeleton width="35%" height={14} /></div>
-          <div className="merqa-ac-product__action"><Skeleton width="100%" height={36} borderRadius="200" /></div>
+          <div className="merqa-ac-product__media" />
+          <div className="merqa-ac-product__body"><Skeleton width="75%" height={14} /><Skeleton width="40%" height={14} /></div>
+          <div className="merqa-ac-product__action"><Skeleton width={96} height={16} /></div>
         </li>
       ))}
     </ul>
@@ -41,7 +43,7 @@ export function AddressesSkeleton() {
   return (
     <div className="merqa-ac-rows" aria-hidden="true">
       {[0, 1].map((i) => (
-        <div key={i} className="merqa-ac-row merqa-ac-row--top"><div className="merqa-ac-skeleton merqa-ac-skeleton--field"><Skeleton width={112} height={12} /><SkeletonText lines={3} /></div></div>
+        <div key={i} className="merqa-ac-row"><div className="merqa-ac-skeleton merqa-ac-skeleton--field"><Skeleton width={112} height={12} /><SkeletonText lines={3} /></div></div>
       ))}
     </div>
   )
@@ -84,7 +86,7 @@ export function AuthSkeleton() {
 /** PageSkeleton is the page for an address while the account state loads. */
 export function PageSkeleton({ page }: { page: 'auth' | 'orders' | 'order' | 'profile' | 'wishlist' | 'other' }) {
   if (page === 'auth') return <AuthSkeleton />
-  if (page === 'order') return <OrderSkeleton back={<Skeleton width={64} height={16} />} />
+  if (page === 'order') return <OrderSkeleton up={<Skeleton width={20} height={20} />} />
   if (page === 'profile') return <ProfileSkeleton />
   if (page === 'wishlist') {
     return (
@@ -111,14 +113,16 @@ export function PageSkeleton({ page }: { page: 'auth' | 'orders' | 'order' | 'pr
 }
 
 /** OrderSkeleton is the order page's shape while it loads: header, status, items, summary and details. */
-export function OrderSkeleton({ back }: { back: ReactNode }) {
+export function OrderSkeleton({ up }: { up: ReactNode }) {
   return (
     <div className="merqa-ac-stack" aria-hidden="true">
-      {back}
       <header className="merqa-ac-order-head">
-        <div>
-          <SkeletonDisplayText maxWidth="9ch" />
-          <Skeleton width={200} height={14} />
+        <div className="merqa-ac-head">
+          {up}
+          <div className="merqa-ac-head__text">
+            <SkeletonDisplayText maxWidth="9ch" />
+            <Skeleton width={200} height={14} />
+          </div>
         </div>
         <div className="merqa-ac-order-head__actions"><Skeleton width="100%" height={36} borderRadius="200" /></div>
       </header>
@@ -147,12 +151,7 @@ export function OrderSkeleton({ back }: { back: ReactNode }) {
                     </div>
                   ))}
                 </div>
-              </div>
-            </Card>
-            <Card>
-              <div className="merqa-ac-skeleton">
-                <Skeleton width={120} height={16} />
-                <SkeletonText lines={4} />
+                <SkeletonText lines={3} />
               </div>
             </Card>
           </div>

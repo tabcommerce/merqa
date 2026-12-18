@@ -1,5 +1,5 @@
 import { Button, Card, Empty, useToast } from '@project-w/storefront-ui'
-import { X } from 'lucide-react'
+import { ImageIcon, ShoppingBag, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 
@@ -10,9 +10,10 @@ import { WishlistSkeleton } from '../skeletons'
 import { Img, LoadError, useLoad, useTitle } from '../ui'
 
 /**
- * Wishlist: the customer's saved products as cards, newest first. A product
- * with one variant goes to the cart from here; one with options opens its
- * page; sold-out products stay listed. Removing takes the card away at once
+ * Wishlist: the customer's saved products as cards, newest first, photo first
+ * and then name and price. A product with one variant goes to the cart from
+ * here; one with options opens its page; sold-out products stay listed, marked
+ * on the photo. Removing takes the card away at once
  * and puts it back if the store refuses.
  */
 export function WishlistView() {
@@ -84,9 +85,9 @@ export function WishlistView() {
           {current.items.map((item, i) => {
             const m = (n: number) => money(n, current.currency, current.currency_decimals, config.locale)
             return (
-              <li key={item.product_id} className="merqa-ac-product" style={{ '--i': Math.min(i, 8) } as React.CSSProperties}>
+              <li key={item.product_id} className={'merqa-ac-product' + (item.in_stock ? '' : ' merqa-ac-product--sold-out')} style={{ '--i': Math.min(i, 8) } as React.CSSProperties}>
                 <a className="merqa-ac-product__media" href={item.url} tabIndex={-1} aria-hidden="true">
-                  {item.image ? <Img src={item.image} alt="" /> : null}
+                  {item.image ? <Img src={item.image} alt="" /> : <ImageIcon size={24} strokeWidth={1.5} />}
                 </a>
                 <button type="button" className="merqa-ac-product__remove" aria-label={t('wishlist.remove_label', { name: item.title })} onClick={() => void remove(item, i)}>
                   <X size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -97,7 +98,7 @@ export function WishlistView() {
                   <span className="merqa-ac-product__price merqa-ac-num">
                     <span className="merqa-ac-product__amount">
                       {item.price_varies ? t('wishlist.from', { price: m(item.price) }) : m(item.price)}
-                      {item.compare_at && item.compare_at > item.price ? <s className="merqa-ac-meta">{m(item.compare_at)}</s> : null}
+                      {item.compare_at && item.compare_at > item.price ? <s>{m(item.compare_at)}</s> : null}
                     </span>
                     {item.unit_price && <small>{item.unit_price.varies ? t('wishlist.from', { price: m(item.unit_price.amount) }) : m(item.unit_price.amount)} / {item.unit_price.reference}</small>}
                     {item.lowest_prior_price != null ? <small>{t('wishlist.lowest_prior_price')} {m(item.lowest_prior_price)}</small> : null}
@@ -107,15 +108,15 @@ export function WishlistView() {
                     {item.delivery_time && <small>{item.delivery_time.varies ? t('wishlist.delivery_varies') : t('wishlist.delivery_time')+' '+item.delivery_time.text}</small>}
                   </span>
                 </div>
-                <div className="merqa-ac-product__action">
-                  {!item.in_stock ? (
-                    <Button fullWidth disabled>{t('wishlist.sold_out')}</Button>
-                  ) : item.variant_id ? (
-                    <Button fullWidth loading={busy === item.product_id} onClick={() => void add(item)}>{t('wishlist.add')}</Button>
-                  ) : (
-                    <Button fullWidth asChild><a href={item.url}>{t('wishlist.choose')}</a></Button>
-                  )}
-                </div>
+                {item.in_stock ? (
+                  <div className="merqa-ac-product__action">
+                    {item.variant_id ? (
+                      <Button variant="plain" icon={<ShoppingBag size={16} strokeWidth={1.75} />} loading={busy === item.product_id} onClick={() => void add(item)}>{t('wishlist.add')}</Button>
+                    ) : (
+                      <Button variant="plain" asChild><a href={item.url}>{t('wishlist.choose')}</a></Button>
+                    )}
+                  </div>
+                ) : <span className="merqa-ac-product__badge">{t('wishlist.sold_out')}</span>}
               </li>
             )
           })}

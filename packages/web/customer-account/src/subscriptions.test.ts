@@ -58,8 +58,8 @@ it('prefills the contract date in its own zone and keeps the controls usable wit
 it('shows the next charge on the contract\'s own day, whatever the browser\'s zone', () => {
   // 23:00 UTC on 12 March is already 13 March in Auckland and still 12 March in Los Angeles.
   const instant = '2027-03-12T23:00:00Z'
-  expect(chargeParts(instant, 'Pacific/Auckland', 'en')).toMatchObject({ month: 'Mar', day: '13', date: 'Saturday, March 13, 2027' })
-  expect(chargeParts(instant, 'America/Los_Angeles', 'en')).toMatchObject({ day: '12', time: expect.stringMatching(/^3:00\sPM$/), zone: 'Pacific Time' })
+  expect(chargeParts(instant, 'Pacific/Auckland', 'en')).toMatchObject({ date: 'Saturday, March 13, 2027' })
+  expect(chargeParts(instant, 'America/Los_Angeles', 'en')).toMatchObject({ date: 'Friday, March 12, 2027', time: expect.stringMatching(/^3:00\sPM$/), zone: 'Pacific Time' })
   expect(chargeParts(instant, 'Unknown/Zone', 'en')).toBeNull()
   expect(zoneName('Unknown/Zone', 'en')).toBe('Unknown/Zone')
 })

@@ -52,18 +52,20 @@ export function Thumb({ src, alt, quantity, size = 'medium' }: { src: string; al
   )
 }
 
-/** Thumbs is an order's first items as a 2 × 2 grid; the last tile says how many more there are. */
+/** Preview the order in up to three tiles, reserving the last for a count when more items follow. */
 export function Thumbs({ items, total }: { items: OrderPreview[]; total: number }) {
-  const shown = items.slice(0, 4)
-  const rest = total - shown.reduce((n, i) => n + i.quantity, 0)
+  const units = (list: OrderPreview[]) => list.reduce((n, i) => n + i.quantity, 0)
+  const first = items.slice(0, 3)
+  const shown = first.length === 3 && total > units(first) ? first.slice(0, 2) : first
+  const rest = total - units(shown)
   return (
-    <span className={`merqa-ac-thumbs merqa-ac-thumbs--${Math.max(1, shown.length)}`}>
-      {shown.map((item, i) => (
+    <span className="merqa-ac-thumbs">
+      {shown.length ? shown.map((item, i) => (
         <span key={i} className="merqa-ac-thumbs__tile">
           {item.image ? <Img src={item.image} alt={item.name} /> : <ImageIcon size={20} aria-hidden="true" />}
-          {i === shown.length - 1 && rest > 0 ? <span className="merqa-ac-thumbs__more">+{rest}</span> : null}
         </span>
-      ))}
+      )) : <span className="merqa-ac-thumbs__tile"><ImageIcon size={20} aria-hidden="true" /></span>}
+      {shown.length > 0 && rest > 0 ? <span className="merqa-ac-thumbs__tile merqa-ac-thumbs__more" aria-hidden="true">+{rest}</span> : null}
     </span>
   )
 }

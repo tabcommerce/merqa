@@ -76,19 +76,13 @@ export function chargeDate(value: string, timeZone: string, locale: string) {
   } catch { return value }
 }
 
-/**
- * chargeParts splits a charge instant in the contract's zone for display: the short month and the day for the date
- * tile, the weekday and date, the time, and the zone's name in the page language. Null when the browser does not know
- * the zone: the caller then shows chargeDate's exact instant.
- */
+/** The local date, time and zone shown together. Fall back to the exact instant if the zone is unknown. */
 export function chargeParts(value: string, timeZone: string, locale: string) {
   try {
     const at = new Date(value)
     if (Number.isNaN(at.getTime())) return null
     const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { ...options, timeZone }).format(at)
     return {
-      month: part({ month: 'short' }),
-      day: part({ day: 'numeric' }),
       date: part({ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
       time: part({ hour: 'numeric', minute: '2-digit' }),
       zone: zoneName(timeZone, locale, at),
