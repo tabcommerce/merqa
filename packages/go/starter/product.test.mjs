@@ -370,7 +370,7 @@ test('selected variant updates the price block in place', () => {
 test('recurring delivery is opt-in, follows quantity quotes and forgets a previous SKU', async () => {
   const target = (data = {}) => Object.assign(new EventTarget(), data);
   const once = { checked: true }, repeat = { checked: false };
-  const display = {}, details = {}, saving = {}, named = {}, group = {}, review = target({ hidden: true });
+  const display = {}, details = {}, saving = {}, named = {}, group = {}, oncePrice = {}, review = target({ hidden: true });
   const quantity = target({ value: '1', reportValidity: () => true });
   const add = { dataset: { variantId: '11', available: 'true' } };
   // Frequency pills: each label holds its radio first, then its text.
@@ -380,23 +380,26 @@ test('recurring delivery is opt-in, follows quantity quotes and forgets a previo
   const box = target({
     hidden: true, dataset: { purchaseOptions: '10', checkout: '/ca/checkout', interval: 'Every [weeks] weeks' },
     querySelector: s => ({ '[value="once"]': once, '[value="repeat"]': repeat, '[data-plan]': pills, '[data-plan-group]': group,
-      '.purchase-details': details, '[data-plan-total]': display, '[data-plan-saving]': saving, '[data-plan-interval]': named }[s] || {}),
+      '.purchase-details': details, '[data-plan-total]': display, '[data-plan-saving]': saving, '[data-plan-interval]': named, '[data-once-price]': oncePrice }[s] || {}),
   });
   const product = { querySelector: s => ({ '[data-purchase-options]': box, '[data-quantity]': quantity, '[data-plan-checkout]': review }[s]) };
   const root = { hasAttribute: () => true, toggleAttribute() {}, querySelector: () => ({ dataset: { currency: 'USD' } }) };
   const window = { MerqaShopping: shopping() };
   const element = () => ({ kids: [], textContent: '', append(...kids) { this.kids.push(...kids); } });
   const document = { body: { dataset: { market: 'us', locale: 'en_US' } }, documentElement: { lang: 'en' }, querySelectorAll: () => [], addEventListener() {}, createElement: element };
-  let destination, notify, secondInterval = 8;
+  let destination, notify, secondInterval = 8, offline = false;
   const location = { origin: 'https://store.example', assign: url => { destination = url; } };
   const fetch = async url => {
     const query = new URL(url, location.origin).searchParams;
     assert.equal(query.get('market'), 'us');
     assert.equal(query.get('locale'), 'en_US');
+    if (offline) throw new Error('offline');
     const two = query.get('quantity') === '2';
+    // Two items reach a quantity break: the one-time price falls to $8.00, so the same plans save less.
+    const once = two ? 800 : 1000;
     return { ok: true, json: async () => ({ data: { plans: [
-      { id: 'a', currency: 'USD', product_id: 10, variant_id: 11, weeks: 4, discount_bps: 1000, unit: two ? 750 : 900, subtotal: two ? 1500 : 900 },
-      { id: 'b', currency: 'USD', product_id: 10, variant_id: 11, weeks: secondInterval, discount_bps: 1500, unit: two ? 700 : 850, subtotal: two ? 1400 : 850 },
+      { id: 'a', currency: 'USD', product_id: 10, variant_id: 11, weeks: 4, discount_bps: 1000, unit: two ? 750 : 900, subtotal: two ? 1500 : 900, one_time_unit: once },
+      { id: 'b', currency: 'USD', product_id: 10, variant_id: 11, weeks: secondInterval, discount_bps: 1500, unit: two ? 700 : 850, subtotal: two ? 1400 : 850, one_time_unit: once },
     ] } }) };
   };
   const ctx = { window, document, location, fetch, URL, URLSearchParams, AbortController, clearTimeout, setTimeout: fn => { fn(); },
@@ -408,10 +411,11 @@ test('recurring delivery is opt-in, follows quantity quotes and forgets a previo
   assert.equal(review.hidden, true);
   // Two frequencies with different discounts: a pill each, named with its own saving; the first is chosen.
   assert.equal(group.hidden, false);
-  const text = node => node.textContent + node.kids.map(kid => kid.textContent ?? kid).join('');
+  const text = node => (node.textContent + node.kids.map(kid => kid.textContent ?? kid).join('')).trim();
   assert.deepEqual(pills.nodes.map(node => text(node.kids[1])), ['Every 4 weeks −10%', 'Every 8 weeks −15%']);
   assert.deepEqual(pills.querySelectorAll().map(input => [input.name, input.value, input.checked]), [['plan-10', 'a', true], ['plan-10', 'b', false]]);
   assert.equal(display.textContent, '$9.00');
+  assert.equal(oncePrice.textContent, '$10.00');
   assert.equal(named.textContent, 'Every 4 weeks');
   once.checked = false; repeat.checked = true;
   box.dispatchEvent(new Event('change'));
@@ -420,16 +424,20 @@ test('recurring delivery is opt-in, follows quantity quotes and forgets a previo
   quantity.value = '2';
   quantity.dispatchEvent(new Event('input'));
   assert.equal(review.disabled, true);
+  assert.equal(saving.hidden, true, 'no saving is claimed for a quantity the store has not priced yet');
   await new Promise(setImmediate);
   assert.equal(display.textContent, '2 × $7.50 = $15.00');
+  // The saving is what two items cost less than buying them once ($8.00 each), never the plan's 10% off the list price.
+  assert.equal(oncePrice.textContent, '$8.00');
   assert.equal(saving.hidden, false);
-  assert.equal(saving.textContent, '−10%');
+  assert.equal(saving.textContent, '−6%');
   assert.equal(pills.built, 1, 'a new quote for the same choices keeps the pills');
+  assert.deepEqual(pills.nodes.map(node => text(node.kids[1])), ['Every 4 weeks −6%', 'Every 8 weeks −12%']);
   const choose = new Event('change');
   Object.defineProperty(choose, 'target', { value: pills.querySelectorAll()[1] });
   box.dispatchEvent(choose);
   assert.equal(display.textContent, '2 × $7.00 = $14.00');
-  assert.equal(saving.textContent, '−15%');
+  assert.equal(saving.textContent, '−12%');
   review.dispatchEvent(new Event('click'));
   assert.equal(destination.href, 'https://store.example/ca/checkout?purchase_plan=b&product_id=10&quantity=2');
   // A merchant may change a plan's interval without changing its ID or discount.
@@ -444,4 +452,62 @@ test('recurring delivery is opt-in, follows quantity quotes and forgets a previo
   assert.equal(box.hidden, true);
   assert.equal(review.hidden, true);
   assert.equal(once.checked, true);
+  // A quote that cannot be read never leaves a disabled review button: the item is bought once as usual.
+  add.dataset.variantId = '11';
+  notify();
+  once.checked = false; repeat.checked = true;
+  box.dispatchEvent(new Event('change'));
+  assert.equal(review.hidden, false);
+  offline = true;
+  quantity.value = '3';
+  quantity.dispatchEvent(new Event('input'));
+  await new Promise(setImmediate);
+  assert.equal(box.hidden, true);
+  assert.equal(review.hidden, true);
+  assert.equal(once.checked, true);
+});
+
+test('a subscription claims a saving only against the one-time price', async () => {
+  const once = { checked: true }, repeat = { checked: false };
+  const saving = {}, oncePrice = {}, price = {}, group = {};
+  const pills = { dataset: {}, nodes: [], replaceChildren(...nodes) { this.nodes = nodes; }, querySelectorAll() { return this.nodes.map(node => node.kids[0]); } };
+  const box = Object.assign(new EventTarget(), {
+    hidden: true, dataset: { purchaseOptions: '10', checkout: '/checkout', interval: 'Every [weeks] weeks' },
+    querySelector: s => ({ '[value="once"]': once, '[value="repeat"]': repeat, '[data-plan]': pills, '[data-plan-group]': group,
+      '[data-plan-saving]': saving, '[data-once-price]': oncePrice, '[data-plan-price]': price }[s] || {}),
+  });
+  const quantity = Object.assign(new EventTarget(), { value: '1', reportValidity: () => true });
+  const product = { querySelector: s => ({ '[data-purchase-options]': box, '[data-quantity]': quantity, '[data-plan-checkout]': Object.assign(new EventTarget(), { hidden: true }) }[s]) };
+  const root = { hasAttribute: () => true, toggleAttribute() {}, removeAttribute() {}, querySelector: () => ({ dataset: { currency: 'USD' } }) };
+  const element = () => ({ kids: [], textContent: '', append(...kids) { this.kids.push(...kids); } });
+  const text = node => (node.textContent + node.kids.map(kid => kid.textContent ?? kid).join('')).trim();
+  const open = async (plans, lang = 'en') => {
+    const ctx = { window: { MerqaShopping: shopping() }, location: { origin: 'https://store.example' }, URL, URLSearchParams, AbortController, clearTimeout, setTimeout,
+      document: { body: { dataset: {} }, documentElement: { lang }, querySelectorAll: () => [], addEventListener() {}, createElement: element },
+      fetch: async () => ({ ok: true, json: async () => ({ data: { plans } }) }), MutationObserver: class { observe() {} disconnect() {} } };
+    runInNewContext(readFileSync(new URL('./theme/assets/product.js', import.meta.url), 'utf8'), ctx);
+    const controller = new AbortController();
+    box.hidden = true; pills.dataset = {};
+    ctx.purchaseOptions(root, product, { dataset: { variantId: '11', available: 'true' } }, [{ id: '11', price: 2700 }], controller.signal);
+    await new Promise(setImmediate);
+    const state = { badge: saving.hidden ? '' : saving.textContent, once: oncePrice.textContent, price: price.textContent, pills: pills.nodes.map(node => text(node.kids[1])) };
+    controller.abort();
+    return state;
+  };
+  const plan = (id, weeks, discount_bps, unit, extra = { one_time_unit: 2700 }) => ({ id, currency: 'USD', product_id: 10, variant_id: 11, weeks, discount_bps, unit, subtotal: unit, ...extra });
+  // $32.00 list price on sale for $27.00. A 20% plan costs $25.60: 5% under the price beside it, not 20%.
+  assert.deepEqual(await open([plan('a', 4, 2000, 2560)]), { badge: '−5%', once: '$27.00', price: '$25.60', pills: ['Every 4 weeks'] });
+  // A 10% plan costs what the sale already does: nothing to claim, on the choice or on its frequency.
+  assert.deepEqual(await open([plan('a', 4, 2000, 2560), plan('b', 6, 1000, 2700)]),
+    { badge: '−5%', once: '$27.00', price: '$25.60', pills: ['Every 4 weeks −5%', 'Every 6 weeks'] });
+  assert.deepEqual(await open([plan('b', 6, 1000, 2700)]), { badge: '', once: '$27.00', price: '$27.00', pills: ['Every 6 weeks'] });
+  // Two frequencies that save the same name it once, on the choice.
+  assert.deepEqual((await open([plan('a', 4, 2000, 2560), plan('b', 6, 2000, 2560)])).pills, ['Every 4 weeks', 'Every 6 weeks']);
+  // Under one percent, or a store that sends no one-time price: the plan's own rate is never shown as a saving.
+  assert.equal((await open([plan('a', 4, 2000, 2690)])).badge, '');
+  assert.deepEqual(await open([plan('a', 4, 2000, 2560, {})]), { badge: '', once: '$27.00', price: '$25.60', pills: ['Every 4 weeks'] });
+  // Arabic keeps the sign with its number: the locale's own marks place it, not a glued-on character.
+  const arabic = (await open([plan('a', 4, 2000, 2560)], 'ar')).badge;
+  assert.equal(arabic, new Intl.NumberFormat('ar', { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' }).format(-0.05).replace('-', '−'));
+  assert.match(arabic, /[\u200e\u061c]−/);
 });

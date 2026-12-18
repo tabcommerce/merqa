@@ -108,7 +108,6 @@ export function AuthView({ notice, createsAccounts = false }: { notice?: string;
         : { content: t('signin.continue'), onAction: () => void send(), loading: busy }}
       footer={
         <div className="merqa-ac-auth__footer">
-          {!sentTo ? <p className="merqa-ac-auth__hint">{t(createsAccounts ? 'signin.auto_hint' : 'signin.existing_hint')}</p> : null}
           {!sentTo && createsAccounts && config.registration_notice_html ? (
             <p className="merqa-ac-auth__hint" dangerouslySetInnerHTML={{ __html: config.registration_notice_html }} />
           ) : null}
@@ -127,7 +126,9 @@ export function AuthView({ notice, createsAccounts = false }: { notice?: string;
               error={error?.field === 'code' ? error.text : undefined} disabled={busy} resendAfter={resendAfter} onResend={resend}
               extra={<Button variant="plain" onClick={changeEmail}>{t('signin.change_email')}</Button>} />
           ) : (
+            // What to enter is said under the field it is about, before the button, not after it.
             <Input label={t('signin.email')} placeholder={t('signin.email_placeholder')} type="email" autoComplete="email" required autoFocus value={email}
+              helpText={t(createsAccounts ? 'signin.auto_hint' : 'signin.existing_hint')}
               onChange={(v) => { setEmail(v); if (error?.field === 'email') setError(null) }} error={error?.field === 'email' ? error.text : undefined} />
           )}
         </FormLayout>

@@ -17,6 +17,16 @@ describe('format', () => {
     expect(money(500, 'XXX-bad', 2, 'en-US')).toBe('XXX-bad 5.00')
   })
 
+  it('keeps a currency symbol in its own order in a right-to-left language', () => {
+    // "US$" beside an Arabic number would otherwise show as "$US": the symbol is isolated left to right.
+    expect(money(5620, 'USD', 2, 'ar')).toContain('\u2066US$\u2069')
+    expect(money(5620, 'USD', 2, 'ar-SA')).toContain('\u2066US$\u2069')
+    expect(money(5620, 'USD', 2, 'ar').replace(/[\u2066\u2069]/g, '')).toBe(new Intl.NumberFormat('ar', { style: 'currency', currency: 'USD' }).format(56.2))
+    // Left-to-right languages get the formatter's own text, nothing added.
+    expect(money(5620, 'USD', 2, 'zh-CN')).toBe('US$56.20')
+    expect(money(5620, 'USD', 2, 'pl')).not.toMatch(/[\u2066\u2069]/)
+  })
+
   it('folds long orders after the first lines, never a single one', () => {
     expect(VISIBLE_LINES).toBe(5)
     expect(foldedLines(0)).toBe(0)

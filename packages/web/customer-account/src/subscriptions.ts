@@ -4,6 +4,8 @@ import type { Address } from './api'
 
 export type Contract = {
   id: string; version: number; product_title: string; product_id: number; quantity: number; orders: string[]
+  /** The variant the contract buys (0 without one), and its title when the store sends it. */
+  variant_id?: number; variant_title?: string
   status: 'active' | 'pending' | 'paused' | 'cancelled'; block_reason: string; first_paid: boolean; processing: boolean
   timezone: string; next_due_at: string | null; weeks: number; address: Address
   currency: string; unit_cap: number; shipping_cap: number; total_cap: number; notice_total?: number
@@ -59,6 +61,33 @@ export async function followPayment(number: string, answer: Payment, authenticat
   const result = await resume({ order_number: number })
   if (result.order.number !== number) throw new Error()
   return result.payment.status
+}
+
+/**
+ * variantOf is what tells this subscription from another to the same product: the variant's title, else its number
+ * when another subscription shares the product. Nothing is made up for a product bought in its only form.
+ */
+export function variantOf(c: Pick<Contract, 'id' | 'product_id' | 'variant_id' | 'variant_title'>,
+  all: Pick<Contract, 'id' | 'product_id' | 'variant_id'>[]): { title: string } | { number: number } | null {
+  const title = c.variant_title?.trim()
+  if (title) return { title }
+  const number = c.variant_id
+  if (!number || !all.some((o) => o.id !== c.id && o.product_id === c.product_id && o.variant_id !== number)) return null
+  return { number }
+}
+
+export type Need = 'date' | 'consent' | 'payment'
+
+/**
+ * stepNeeds is what a step still lacks before it may be sent, in the order the dialog shows it. The button stays
+ * usable and says what is missing; nothing is sent while anything is, and the store checks every request again.
+ */
+export function stepNeeds(s: { choosing: boolean; day: string; consentAsked: boolean; consent: boolean; paying: boolean; payNow: boolean }): Need[] {
+  const needs: Need[] = []
+  if (s.choosing && !s.day) needs.push('date')
+  if (s.consentAsked && !s.consent) needs.push('consent')
+  if (s.paying && !s.payNow) needs.push('payment')
+  return needs
 }
 
 // The store also checks the notice's individual price and tax components.

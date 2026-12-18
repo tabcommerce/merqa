@@ -27,9 +27,14 @@ function purchaseOptions(root, product, add, variants, signal) {
   const field = 'plan-' + id;
   const lang = document.documentElement.lang || 'en';
   const money = value => window.MerqaShopping.money(value, json.dataset.currency, Number(json.dataset.currencyDecimals || 2), lang);
-  const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 });
-  const saving = p => p.discount_bps ? '−' + percent.format(p.discount_bps / 10000) : '';
+  // A saving is what the customer pays less than buying once at this quantity, in whole percent rounded down.
+  // discount_bps is the plan's rate off the list price, which a sale can already beat: it is never shown.
+  // The locale places the sign (Arabic keeps it with the number); only the hyphen becomes a minus.
+  const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' });
+  const saved = p => Number.isSafeInteger(p.one_time_unit) && p.one_time_unit > 0 ? Math.max(0, Math.floor((p.one_time_unit - p.unit) * 100 / p.one_time_unit)) : 0;
+  const saving = p => saved(p) ? percent.format(-saved(p) / 100).replace('-', '−') : '';
   const interval = p => box.dataset.interval.replace('[weeks]', p.weeks);
+  const notes = new Map();
   let sku, quoted, picked, timer, request, plans = [], choices = [];
   const update = () => {
     const plan = choices.find(p => p.id === picked);
@@ -40,7 +45,7 @@ function purchaseOptions(root, product, add, variants, signal) {
     review.disabled = quoted !== Number(quantity.value) || add.disabled;
     box.querySelector('[data-plan-price]').textContent = review.disabled ? '—' : money(plan.unit);
     const badge = box.querySelector('[data-plan-saving]');
-    badge.hidden = !plan.discount_bps;
+    badge.hidden = review.disabled || !saved(plan);
     badge.textContent = saving(plan);
     // The choice names its frequency unless the frequency pills below already show it.
     const named = box.querySelector('[data-plan-interval]');
@@ -63,30 +68,37 @@ function purchaseOptions(root, product, add, variants, signal) {
     box.hidden = !choices.length;
     if (choices.some(p => p.id === kept)) picked = kept;
     else { picked = choices[0]?.id; once.checked = true; }
-    // One frequency needs no choice. Several share one discount, so only differing ones name theirs.
+    // One frequency needs no choice. Several that save the same name it once, so only differing ones name theirs.
     group.hidden = choices.length < 2;
-    const varied = new Set(choices.map(p => p.discount_bps)).size > 1;
-    // A new quote for the same choices keeps the pills, and the focus on them.
-    const labels = choices.map(p => [p.id, p.weeks, p.discount_bps].join(':')).join();
+    const varied = new Set(choices.map(saved)).size > 1;
+    // A new quote for the same choices keeps the pills, and the focus on them. Only their savings are rewritten.
+    const labels = choices.map(p => [p.id, p.weeks].join(':')).join();
     if (pills.dataset.labels === labels) {
       pills.querySelectorAll('input').forEach(input => { input.checked = input.value === picked; });
-    } else pills.replaceChildren(...choices.map(p => {
-      const pill = document.createElement('label');
-      const input = document.createElement('input');
-      const text = document.createElement('span');
-      pill.className = 'pill';
-      Object.assign(input, { type: 'radio', name: field, value: p.id, checked: p.id === picked });
-      text.textContent = interval(p);
-      if (varied && p.discount_bps) {
+    } else {
+      notes.clear();
+      pills.replaceChildren(...choices.map(p => {
+        const pill = document.createElement('label');
+        const input = document.createElement('input');
+        const text = document.createElement('span');
         const off = document.createElement('small');
-        off.textContent = saving(p);
+        pill.className = 'pill';
+        Object.assign(input, { type: 'radio', name: field, value: p.id, checked: p.id === picked });
+        text.textContent = interval(p);
         text.append(' ', off);
-      }
-      pill.append(input, text);
-      return pill;
-    }));
+        notes.set(p.id, off);
+        pill.append(input, text);
+        return pill;
+      }));
+    }
+    for (const p of choices) {
+      const off = notes.get(p.id);
+      off.textContent = varied ? saving(p) : '';
+      off.hidden = !off.textContent;
+    }
     pills.dataset.labels = labels;
-    if (choices.length) box.querySelector('[data-once-price]').textContent = money(variant.price);
+    // The one-time price is the one the saving is measured against: the store's price for this quantity when it sends one.
+    if (choices.length) box.querySelector('[data-once-price]').textContent = money(choices[0].one_time_unit > 0 ? choices[0].one_time_unit : variant.price);
     update();
   };
   const load = async () => {
@@ -95,14 +107,16 @@ function purchaseOptions(root, product, add, variants, signal) {
     const controller = new AbortController();
     request = controller;
     query.set('quantity', count);
+    let fresh;
     try {
       const res = await fetch('/api/storefront/v1/purchase-plans?' + query, { signal: controller.signal });
-      const fresh = res.ok && (await res.json()).data.plans;
-      if (controller.signal.aborted || !Array.isArray(fresh)) return;
-      plans = fresh;
-      quoted = count;
-      sync(true);
-    } catch { /* An unavailable offer never blocks ordinary purchasing. */ }
+      fresh = res.ok && (await res.json()).data.plans;
+    } catch { /* Handled below: an unavailable offer never blocks ordinary purchasing. */ }
+    if (controller.signal.aborted) return;
+    // Without a quote for this quantity the offer is withdrawn, so no disabled button stands in the way of buying once.
+    plans = Array.isArray(fresh) ? fresh : [];
+    quoted = Array.isArray(fresh) ? count : undefined;
+    sync(true);
   };
   const observer = new MutationObserver(() => sync());
   observer.observe(add, { attributes: true, attributeFilter: ['data-available', 'data-variant-id', 'disabled'] });

@@ -127,14 +127,19 @@ Only show plans matching the selected variant, product and currency.
 Use the market-prefixed checkout URL with `purchase_plan`, `product_id` and
 `quantity` for a separate delivery agreement. This route always uses the
 platform checkout. Its verified customer and address determine the final
-quote. The buyer must accept the displayed terms before submitting a card.
+quote. Checkout labels and consent text use the theme's `checkout.purchase_*`
+messages. Display the merchant's terms separately in the language supplied.
+The buyer must accept the displayed terms before submitting a card.
 An identical replay after a shopper challenge can finish the original
 submission within its original window. A new card or quote needs fresh
-confirmation. Never put a card reference or a client secret in a link.
+confirmation. When a quote changes, retain the address, compare the old and
+new amounts and terms, and clear the prior consent. Never put a card
+reference or a client secret in a link.
 
 The customer can review deliveries at `/account/orders?view=subscriptions`.
 The test store admin provides plans, contracts, stock forecasts and renewal
-cohorts under Orders → Subscriptions. Turning off signups leaves existing
+cohorts under Orders → Subscriptions. Store-wide controls are under
+Settings → Subscription settings. Turning off signups leaves existing
 agreements intact. Turning off charges prevents new renewal admissions.
 
 ## Test store contracts
@@ -253,7 +258,8 @@ Check the order again after a lost response. Never resend automatically.
 Send a customer-confirmed action to `POST /account/purchase-contracts/{contract}/actions`.
 For example, `{"action":"skip","version":3}` invalidates the unadmitted cycle.
 A resume or frequency change needs a future local `date` with more than 72 hours
-for a new notice. To review changed prices, post the current version and date
+for a new notice. To change just the date, use the frequency action with the
+existing `weeks` value. To review changed prices, post the current version and date
 to `/{contract}/quote` under the account path. After renewed consent, send
 `action: "authorize"`, the same version and date, the returned `quote_digest`
 and `accept_recurring: true` to the actions endpoint. Include any new `address`

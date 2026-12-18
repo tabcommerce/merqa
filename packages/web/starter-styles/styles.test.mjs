@@ -64,6 +64,9 @@ test('recurring purchase controls stretch and keep amounts and dates aligned', (
   assert.match(source, /\[data-recurring\] \.buy-row:has\(\[data-plan-checkout\]\) > \.qty\s*\{[^}]*height: auto/);
   assert.match(source, /\.purchase-facts > div\s*\{[^}]*grid-template-columns:/);
   assert.match(source, /\.purchase-facts dd\s*\{[^}]*text-align: end/);
+  // A saving keeps its sign with its number in right-to-left text.
+  assert.match(source, /\.purchase-saving\s*\{[^}]*unicode-bidi: isolate/);
+  assert.match(source, /\.purchase-frequency \.pill small\s*\{[^}]*unicode-bidi: isolate/);
 });
 
 // A card that slides up as it is revealed but sits off-screen in a

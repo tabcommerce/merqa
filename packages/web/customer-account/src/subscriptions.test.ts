@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 
 import { defaults, translator } from './strings'
-import { availableChanges, followPayment, needsConsent, chargeDate, chargeParts, localDay, cardSubmission, scheduleDays, zoneName, type Contract } from './subscriptions'
+import { availableChanges, followPayment, needsConsent, chargeDate, chargeParts, localDay, cardSubmission, scheduleDays, stepNeeds, variantOf, zoneName, type Contract } from './subscriptions'
 
 const active = {
   status: 'active', block_reason: '', first_paid: true, processing: false,
@@ -82,6 +82,43 @@ it('keeps an immediate replacement charge separate from recurring consent and bi
     version: 3, accept_recurring: true, confirm_payment: true, payment_method: 'pm_new',
     order_number: 'MQ-101', expected_total: 2400, currency: 'USD',
   })
+})
+
+it('tells two subscriptions to one product apart by the variant, and invents nothing for a product bought one way', () => {
+  const a = { id: 'a', product_id: 7, variant_id: 71 }
+  const b = { id: 'b', product_id: 7, variant_id: 72 }
+  const other = { id: 'c', product_id: 9, variant_id: 91 }
+  // The store's title wins whenever it sends one.
+  expect(variantOf({ ...a, variant_title: ' 250 g / Whole bean ' }, [a])).toEqual({ title: '250 g / Whole bean' })
+  // Without a title, the variant's number only where another subscription buys the same product in another variant.
+  expect(variantOf(a, [a, b, other])).toEqual({ number: 71 })
+  expect(variantOf(a, [a, other])).toBeNull()
+  expect(variantOf(a, [a, { ...a, id: 'd' }])).toBeNull()
+  expect(variantOf({ id: 'e', product_id: 7 }, [a, b])).toBeNull()
+  expect(variantOf({ id: 'e', product_id: 7, variant_id: 0, variant_title: '' }, [a, b])).toBeNull()
+})
+
+it('says what a step still needs and sends nothing until the date, the consent and the payment confirmation are there', () => {
+  const ready = { choosing: false, day: '', consentAsked: false, consent: false, paying: false, payNow: false }
+  expect(stepNeeds(ready)).toEqual([])
+  expect(stepNeeds({ ...ready, choosing: true })).toEqual(['date'])
+  expect(stepNeeds({ ...ready, choosing: true, day: '2027-01-08' })).toEqual([])
+  // A replacement payment needs both boxes; one never stands for the other.
+  const retry = { ...ready, consentAsked: true, paying: true }
+  expect(stepNeeds(retry)).toEqual(['consent', 'payment'])
+  expect(stepNeeds({ ...retry, consent: true })).toEqual(['payment'])
+  expect(stepNeeds({ ...retry, payNow: true })).toEqual(['consent'])
+  expect(stepNeeds({ ...retry, consent: true, payNow: true })).toEqual([])
+})
+
+it('never words an agreed limit as the price of the next charge', () => {
+  // The amount under the next charge is the notified total, or a promise of a notice under the limit; the limits
+  // themselves are introduced as limits. A theme's wording keeps the same amounts in the same sentences.
+  expect(defaults['subscriptions.noticed']).toContain('{{ amount }}')
+  expect(defaults['subscriptions.amount_pending']).toMatch(/can’t be more than \{\{ total \}\}/)
+  expect(defaults['subscriptions.limits_help']).not.toMatch(/\{\{/)
+  expect(defaults['subscriptions.limit_now']).toContain('{{ amount }}')
+  for (const gone of ['subscriptions.limit', 'subscriptions.caps']) expect(defaults[gone]).toBeUndefined()
 })
 
 it('ships the subscription words in every starter language, with the English placeholders', () => {

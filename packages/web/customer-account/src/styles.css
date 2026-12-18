@@ -354,11 +354,11 @@ body.merqa-ac-body--auth { background: var(--ac-bg); }
 .merqa-ac-product__action { display: flex; padding: 10px 16px 0; }
 .merqa-ac-product__action .loom-Button { text-align: start; }
 
-/* An order's photos: a strip of whole photos (never cropped) on the card's fill, the last tile "+n" when more follow. */
-.merqa-ac-thumbs { display: flex; gap: 6px; height: 144px; }
+/* An order's photos: up to three square tiles of whole photos (never cropped) on the card's fill, the last "+n" when more follow. */
+.merqa-ac-thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 9rem)); gap: 6px; }
 .merqa-ac-thumbs__tile, .merqa-ac-thumb { position: relative; display: grid; place-items: center; overflow: hidden; background: var(--ac-fill); color: var(--ac-subdued); }
-.merqa-ac-thumbs__tile { flex: 1; min-width: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); border-radius: var(--p-border-radius-200, 8px); }
-/* Product photos are never cropped: the whole photo sits in its tile, its own light ground blended into the tile's. */
+.merqa-ac-thumbs__tile { aspect-ratio: 1; min-width: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); border-radius: var(--p-border-radius-200, 8px); }
+/* Product photos are never cropped: the whole photo sits in its square tile (no bars beside a square photo), its own light ground blended into the tile's. */
 .merqa-ac-thumbs__tile img, .merqa-ac-thumb img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: var(--ac-blend, multiply); }
 .merqa-ac-thumbs__more { color: var(--ac-text-2); font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .merqa-ac-thumb { flex: none; overflow: visible; border-radius: var(--p-border-radius-200, 8px); box-shadow: inset 0 0 0 1px var(--p-color-border); }
@@ -371,8 +371,8 @@ body.merqa-ac-body--auth { background: var(--ac-bg); }
 .merqa-ac-order-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .merqa-ac-order-head p { margin: 0; }
 .merqa-ac-order-head__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.merqa-ac-order-head__actions .loom-Button { min-width: 160px; }
-.merqa-ac-order-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.merqa-ac-order-head__actions .loom-Button:not(.loom-Button--variantTertiary) { min-width: 160px; }
+.merqa-ac-order-head__actions .loom-Button--variantTertiary { margin-inline-end: -10px; }
 .merqa-ac-status { display: grid; gap: 20px; }
 .merqa-ac-status__head { display: grid; gap: 4px; }
 .merqa-ac-status__title { margin: 0; font-size: 1.0625rem; line-height: 1.3; font-weight: 600; }
@@ -421,6 +421,10 @@ body.merqa-ac-body--auth { background: var(--ac-bg); }
 .merqa-ac-totals > div { display: flex; justify-content: space-between; gap: 16px; }
 .merqa-ac-totals dt { color: var(--p-color-text-secondary); }
 .merqa-ac-totals dd { margin: 0; }
+/* A quote against the agreed limits: the limit that stands under the amount's name, a rise marked beside the amount. */
+.merqa-ac-totals dt .merqa-ac-meta { display: block; font-weight: 400; }
+.merqa-ac-totals .is-raised dd { font-weight: 600; white-space: nowrap; }
+.merqa-ac-totals .is-raised svg { margin-inline-end: 4px; vertical-align: -2px; color: var(--ac-warning); }
 .merqa-ac-totals__total { padding-top: 8px; font-size: 1rem; font-weight: 600; }
 .merqa-ac-totals__total dt { color: var(--p-color-text); }
 .merqa-ac-totals__refund dt { min-width: 0; overflow-wrap: anywhere; }
@@ -488,12 +492,11 @@ body.merqa-ac-body--auth { background: var(--ac-bg); }
   .merqa-ac-title { font-size: 1.5rem; }
   .merqa-ac-order-head__actions { width: 100%; }
   .merqa-ac-order-head__actions > * { flex: 1; }
-  .merqa-ac-order-head__actions .loom-Button { width: 100%; }
+  .merqa-ac-order-head__actions .loom-Button:not(.loom-Button--variantTertiary) { width: 100%; }
   .merqa-ac-orders { gap: 16px; }
   .merqa-ac-order-card { gap: 14px; padding: 16px; }
   .merqa-ac-order-card__footer { column-gap: 8px; }
   .merqa-ac-order-card__number { font-size: 0.9375rem; }
-  .merqa-ac-thumbs { height: 112px; }
   .merqa-ac-products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .merqa-ac-product { padding-bottom: 12px; }
   .merqa-ac-product__body { padding: 10px 12px 0; }
@@ -607,6 +610,11 @@ body.merqa-ac-body--auth { background: var(--ac-bg); }
 .merqa-ac-next__date { font-weight: 600; overflow-wrap: anywhere; }
 .merqa-ac-next__date--none { color: var(--ac-subdued); font-weight: 500; }
 .merqa-ac-next__meta { color: var(--ac-subdued); font-size: 0.8125rem; overflow-wrap: anywhere; }
+/* What the charge comes to, under its date: the notified total in the text colour, the words around it quieter. */
+.merqa-ac-next__amount { max-width: 34rem; margin-top: 6px; color: var(--ac-text-2); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.merqa-ac-next__amount strong { color: var(--ac-text); font-size: 0.9375rem; font-weight: 600; }
+.merqa-ac-next--large .merqa-ac-next__text { flex: 1 1 16rem; }
+.merqa-ac-next__actions { flex: none; display: flex; flex-wrap: wrap; gap: 4px 20px; max-width: 100%; }
 .merqa-ac-next--large .merqa-ac-next__text { gap: 4px; }
 .merqa-ac-next--large .merqa-ac-next__date { text-wrap: balance; font-family: var(--merqa-font-heading, var(--merqa-font-body)); font-size: 1.5rem; line-height: 1.25; letter-spacing: -0.015em; }
 .merqa-ac-next--large .merqa-ac-next__date--none { font-size: 1.125rem; }
@@ -628,10 +636,12 @@ body.merqa-ac-body--auth { background: var(--ac-bg); }
 .merqa-ac-aside p { margin: 0; }
 .merqa-ac-aside .merqa-ac-meta { font-size: 0.75rem; }
 @media (min-width: 48rem) { .merqa-ac-aside:first-child { padding-top: 24px; } }
-.merqa-ac-limits { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--ac-border); }
-.merqa-ac-limits dt { color: var(--ac-subdued); }
-.merqa-ac-limits dd { margin: 0; color: var(--ac-text); font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; }
+.merqa-ac-aside .merqa-ac-totals { padding-block: 2px; }
+.merqa-ac-aside .merqa-ac-totals dd { color: var(--ac-text); }
+.merqa-ac-aside .loom-Button { justify-self: start; }
 .merqa-ac-sub-terms { margin: 0; font-size: 0.8125rem; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+/* A long text of the store's shows its first lines; one button shows the rest. */
+.merqa-ac-sub-terms--folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
 .merqa-ac-sub-orders { display: grid; margin: 0; padding: 0; list-style: none; }
 .merqa-ac-sub-orders li + li { border-top: 1px solid var(--ac-border); }
 .merqa-ac-sub-orders a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; color: var(--p-color-text-link); font-weight: 500; text-decoration: none; }
@@ -655,7 +665,12 @@ body.merqa-ac-body--auth { background: var(--ac-bg); }
 .merqa-ac-step__title { margin: 0; font-size: 1rem; font-weight: 600; }
 .merqa-ac-step__title:focus { outline: none; }
 .merqa-ac-step__lead { margin: 0; color: var(--ac-text-2); }
-.merqa-ac-step__terms { color: var(--ac-subdued); }
+.merqa-ac-step__terms { display: grid; gap: 2px; color: var(--ac-subdued); }
+/* What a step still needs, said under the control it is about once the customer pressed the button without it. */
+.merqa-ac-need { display: grid; gap: 4px; }
+.merqa-ac-need .merqa-ac-error { margin: 0; }
+.merqa-ac-need[data-need] .loom-Checkbox__Input:not(:checked) { border-color: var(--ac-critical); }
+.merqa-ac-need[data-need] .loom-DateField:not(:focus-visible, [data-state="open"]) { box-shadow: var(--p-shadow-input-error); }
 .merqa-ac-step__fact { display: grid; gap: 2px; padding: 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--ac-border); overflow-wrap: anywhere; }
 .merqa-ac-review { padding: 4px 14px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--ac-border); }
 .merqa-ac-review .merqa-ac-facts__item:first-child { padding-top: 12px; }

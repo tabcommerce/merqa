@@ -1,10 +1,18 @@
 import type { CustomerField } from './api'
 
-/** money formats minor units in currency for the page locale. */
+/** Languages written right to left, where a Latin currency code and its sign would part ways ("$US"). */
+const RTL = /^(?:ar|fa|he|ur)(?:[-_]|$)/i
+
+/**
+ * money formats minor units in currency for the page locale. In a right-to-left language the currency symbol is
+ * isolated in its own direction, so "US$" keeps its order beside the number.
+ */
 export function money(amount: number, currency: string, decimals: number, locale: string): string {
   const value = amount / 10 ** decimals
   try {
-    return new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value)
+    const format = new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+    if (!RTL.test(locale)) return format.format(value)
+    return format.formatToParts(value).map((part) => (part.type === 'currency' ? `\u2066${part.value}\u2069` : part.value)).join('')
   } catch {
     return `${currency} ${value.toFixed(decimals)}`
   }

@@ -9,19 +9,43 @@
 .merqa-co-purchase__next > .merqa-co-icon { margin-block-start: 2px; color: var(--co-muted); }
 .merqa-co-purchase__next p { margin: 0; font-size: 13px; }
 .merqa-co-purchase__next time { display: block; margin-block: 2px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.merqa-co-purchase__zone { color: var(--co-muted); }
+.merqa-co-purchase__zone, .merqa-co-purchase__expected { color: var(--co-muted); }
+.merqa-co-purchase__next .merqa-co-purchase__expected { margin-block-start: 6px; color: var(--co-ink-2); font-variant-numeric: tabular-nums; }
+/* The one-time price stays beside the subscription price only while the difference is a real saving. */
+.merqa-co-purchase__unit s { margin-inline-end: 8px; color: var(--co-muted); }
+/* A value the store replaced: the old one in words, quiet, before the new one. */
+.merqa-co-purchase__was { color: var(--co-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.merqa-co-purchase__was--total { margin: 4px 0 0; text-align: end; }
 .merqa-co-purchase__preview { margin-block-start: 20px; padding-block-start: 20px; border-block-start: 1px solid var(--co-line); font-size: 14px; }
 /* Payment: the card field under the test note. */
 .merqa-co-purchase__card { border: 1px solid var(--co-field-line); background: var(--co-field); border-radius: var(--co-r); min-height: 52px; padding: 16px 12px; }
 .merqa-co-purchase__card.StripeElement--focus { outline: 2px solid var(--co-accent); }
+/* A new quote after a refused payment: what changed, old beside new, right above the agreement it voids. */
+.merqa-co-purchase__revised:focus { outline: none; }
+.merqa-co-purchase__revised:focus-visible { outline: 2px solid var(--co-accent); outline-offset: 2px; }
+.merqa-co-purchase__revised-body { display: flex; flex: 1; flex-direction: column; gap: 10px; min-width: 0; font-size: 14px; line-height: 1.5; }
+.merqa-co-purchase__revised-body p { margin: 0; }
+.merqa-co-purchase__revised-title { color: var(--co-ink-2); font-size: 13px; font-weight: 500; }
+.merqa-co-purchase__changes { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 0; }
+.merqa-co-purchase__changes > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.merqa-co-purchase__changes dt { color: var(--co-ink-2); }
+.merqa-co-purchase__changes dd { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 2px 10px; margin: 0; margin-inline-start: auto; text-align: end; font-variant-numeric: tabular-nums; }
+.merqa-co-purchase__changes strong { font-weight: 600; }
+.merqa-co-purchase__link { color: var(--co-ink); font-weight: 500; text-underline-offset: 3px; }
 /* Agreement: one hairline panel, the consent in the text colour, the fine print muted and aligned with it. */
 .merqa-co-purchase__consent { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--co-line-strong); border-radius: var(--co-r); }
 .merqa-co-purchase__consent:has(input:checked) { border-color: var(--co-accent); }
+.merqa-co-purchase__consent--missing { border-color: var(--co-error); }
+.merqa-co-purchase__missing { margin: -4px 0 0; margin-inline-start: 30px; }
 .merqa-co-purchase__consent .merqa-co-check { font-size: 14px; }
 .merqa-co-purchase__fine { display: flex; flex-direction: column; gap: 6px; margin-inline-start: 30px; color: var(--co-muted); font-size: 13px; line-height: 1.5; }
 .merqa-co-purchase__fine p { margin: 0; }
 .merqa-co-purchase__fine a { color: var(--co-ink-2); text-underline-offset: 3px; }
+.merqa-co-purchase__terms-title { color: var(--co-ink-2); font-weight: 500; }
 .merqa-co-purchase__terms { white-space: pre-wrap; }
+/* Results and the sign-in step: the order number is a quiet fact under the next step, never the headline. */
+.merqa-co-purchase__number { color: var(--co-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.merqa-co-purchase .merqa-co-state-card { padding-block: 40px; }
 /* Paid result: the summary the customer agreed to, in a quiet card under the confirmation. */
 .merqa-co-purchase__recap { width: 100%; max-width: 420px; margin-block-start: 12px; padding: 20px; border: 1px solid var(--co-line); border-radius: var(--co-r); text-align: start; }
 .merqa-co-purchase__recap-title { font-weight: 600; }

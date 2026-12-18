@@ -71,7 +71,7 @@ const wishlist: Wishlist = {
 
 export function sampleApi(signedIn: boolean): AccountApi {
   let sample: Contract = {
-    id: 'sample', version: 1, product_id: 1, product_title: 'Linen shirt', quantity: 1, orders: ['10002', '10001'],
+    id: 'sample', version: 1, product_id: 1, variant_id: 11, product_title: 'Linen shirt', variant_title: 'Sand / M', quantity: 1, orders: ['10002', '10001'],
     status: 'active', block_reason: '', first_paid: true, processing: false, timezone: 'America/Los_Angeles', weeks: 4,
     next_due_at: '2027-01-08T17:00:00Z', address, currency: 'USD', unit_cap: 3700, shipping_cap: 500, total_cap: 4200, notice_total: 4200,
     terms: 'We’ll email you before each charge. You can skip, pause or cancel future orders in your account.',

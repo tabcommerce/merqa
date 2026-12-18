@@ -67,14 +67,17 @@ function OrderCard({ order: o, index }: { order: OrderRow; index: number }) {
             <span className="merqa-ac-order-card__total merqa-ac-num">{money(o.total, o.currency, o.currency_decimals, config.locale)}</span>
           </div>
         </div>
-        {o.pay_url ? <Button variant="primary" asChild><a href={o.pay_url}>{t('order.pay_now')}</a></Button> : <BuyAgain orderId={o.id} quiet />}
+        {o.pay_url ? <Button variant="primary" asChild><a href={o.pay_url}>{t('order.pay_now')}</a></Button> : <BuyAgain orderId={o.id} />}
       </div>
     </li>
   )
 }
 
-/** BuyAgain puts the order's items back in the cart and opens it; quiet is the order list's secondary action. */
-export function BuyAgain({ orderId, lines, quiet }: { orderId: string; lines?: { product_id: number; variation_id: number; quantity: number }[]; quiet?: boolean }) {
+/**
+ * BuyAgain puts the order's items back in the cart and opens it: a quiet action on an order's card and on its page,
+ * never a filled bar that reads as the page's main button (or as a disabled one).
+ */
+export function BuyAgain({ orderId, lines }: { orderId: string; lines?: { product_id: number; variation_id: number; quantity: number }[] }) {
   const { config, t, api } = useApp()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -95,9 +98,7 @@ export function BuyAgain({ orderId, lines, quiet }: { orderId: string; lines?: {
   }
   return (
     <div className="merqa-ac-buy-again">
-      {quiet
-        ? <Button variant="tertiary" icon={<RotateCcw size={16} strokeWidth={1.75} />} onClick={run} loading={busy}>{t('order.buy_again')}</Button>
-        : <Button fullWidth onClick={run} loading={busy}>{t('order.buy_again')}</Button>}
+      <Button variant="tertiary" icon={<RotateCcw size={16} strokeWidth={1.75} />} onClick={run} loading={busy}>{t('order.buy_again')}</Button>
       {failed ? <p className="merqa-ac-error" role="alert">{t('order.buy_again_failed')}</p> : null}
     </div>
   )

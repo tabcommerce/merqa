@@ -12,7 +12,7 @@ export function OrdersSkeleton() {
       {[0, 1, 2].map((i) => (
         <li key={i} className="merqa-ac-order-card merqa-ac-order-card--skeleton">
           <div className="merqa-ac-order-card__head"><Skeleton width={96} height={16} /><Skeleton width={72} height={12} /></div>
-          <div className="merqa-ac-thumbs"><Skeleton width="100%" height="100%" borderRadius="200" /></div>
+          <div className="merqa-ac-thumbs"><span className="merqa-ac-thumbs__tile" /></div>
           <div className="merqa-ac-order-card__footer">
             <div className="merqa-ac-order-card__body"><Skeleton width={112} height={16} /><Skeleton width={88} height={12} /></div>
             <Skeleton width={96} height={32} borderRadius="200" />
