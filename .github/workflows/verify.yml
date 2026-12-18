@@ -22,6 +22,31 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y imagemagick libjpeg-turbo-progs qpdf php-cli php-sqlite3
       - run: npm install --global pnpm@10.34.6
       - run: pnpm install --frozen-lockfile
+      # Seed embedded-postgres's Linux x64 cache. Its downloader treats every
+      # non-200 response from a single Maven host as a missing version.
+      - name: Fetch and verify the PostgreSQL test binaries
+        shell: bash
+        run: |
+          version=18.3.0 # embeddedpostgres.V18 in services/db-migrator
+          name=embedded-postgres-binaries-linux-amd64
+          artifact="io/zonky/test/postgres/$name/$version/$name-$version.jar"
+          sha256=1974c3a59c3ae010e9818e81637e425aad94eaac26e4ef533b42e081fe7ca345
+          cache="$HOME/.embedded-postgres-go"
+          mkdir -p "$cache"
+          tmp=$(mktemp -d "$cache/download.XXXXXXXX")
+          trap 'rm -rf "$tmp"' EXIT
+          for host in repo.maven.apache.org maven-central.storage-download.googleapis.com repo1.maven.org; do
+            echo "Fetching $name $version from $host"
+            if curl --fail --silent --show-error --retry 2 --connect-timeout 10 --max-time 90 \
+                "https://$host/maven2/$artifact" -o "$tmp/postgres.jar" &&
+                echo "$sha256  $tmp/postgres.jar" | sha256sum -c -; then
+              unzip -p "$tmp/postgres.jar" postgres-linux-x86_64.txz > "$tmp/postgres.txz"
+              mv "$tmp/postgres.txz" "$cache/$name-$version.txz"
+              exit 0
+            fi
+          done
+          echo "::error::Could not fetch a verified PostgreSQL $version archive from any Maven mirror"
+          exit 1
       - run: pnpm verify:source
       - if: always()
         run: pnpm test:db down
