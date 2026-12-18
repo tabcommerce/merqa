@@ -31,17 +31,17 @@
       "protocol_version": 5
     },
     "admin-dist": {
-      "version": "0.1.0-replenishment.f7b65f6a",
-      "url": "https://downloads.merqa.app/artifacts/0.1.0-replenishment.f7b65f6a/admin-dist-0.1.0-replenishment.f7b65f6a.tar.gz",
-      "size": 2849788,
-      "sha256": "af3827e9c2da383bb7c19e43133dbdf3e69ab58537772a862df8eff166a2eb51",
+      "version": "0.1.0-replenishment.03d7da68",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-replenishment.03d7da68/admin-dist-0.1.0-replenishment.03d7da68.tar.gz",
+      "size": 2860226,
+      "sha256": "05139a8fa2adde50f85e59603f16835186cd50d91a08d4feb5b31b3d2090e147",
       "openapi_sha256": "f337d96b2f391db042bef30f8bcd8473a0e045e80b964e479a2f21e5a12f74ac"
     },
     "theme-editor-local": {
-      "version": "0.1.0-replenishment.f7b65f6a",
-      "url": "https://downloads.merqa.app/artifacts/0.1.0-replenishment.f7b65f6a/theme-editor-local-0.1.0-replenishment.f7b65f6a.tar.gz",
-      "size": 927430,
-      "sha256": "296713d6634f1a21c87851b4f8fbdb639ab77b03e1a90d49e55046245c8e2ef6",
+      "version": "0.1.0-replenishment.03d7da68",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-replenishment.03d7da68/theme-editor-local-0.1.0-replenishment.03d7da68.tar.gz",
+      "size": 927431,
+      "sha256": "3d1a61a93c05a9b80d54d01d6edb4d608b3eb1e8a87753e077216f6022511b67",
       "openapi_sha256": "f337d96b2f391db042bef30f8bcd8473a0e045e80b964e479a2f21e5a12f74ac"
     }
   }
