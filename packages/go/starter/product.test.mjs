@@ -370,51 +370,75 @@ test('selected variant updates the price block in place', () => {
 test('recurring delivery is opt-in, follows quantity quotes and forgets a previous SKU', async () => {
   const target = (data = {}) => Object.assign(new EventTarget(), data);
   const once = { checked: true }, repeat = { checked: false };
-  const display = {}, details = {}, review = target({ hidden: true });
+  const display = {}, details = {}, saving = {}, named = {}, group = {}, review = target({ hidden: true });
   const quantity = target({ value: '1', reportValidity: () => true });
   const add = { dataset: { variantId: '11', available: 'true' } };
-  const select = {
-    selectedIndex: -1, value: '',
-    replaceChildren() { this.selectedIndex = -1; this.value = ''; },
-    add(option) { this.selectedIndex = 0; this.value = option.value; },
-  };
+  // Frequency pills: each label holds its radio first, then its text.
+  const pills = { dataset: {}, nodes: [], built: 0,
+    replaceChildren(...nodes) { this.nodes = nodes; this.built++; },
+    querySelectorAll() { return this.nodes.map(node => node.kids[0]); } };
   const box = target({
     hidden: true, dataset: { purchaseOptions: '10', checkout: '/ca/checkout', interval: 'Every [weeks] weeks' },
-    querySelector: s => ({ '[value="once"]': once, '[value="repeat"]': repeat, '[data-plan]': select,
-      '.purchase-details': details, '[data-plan-total]': display }[s] || {}),
+    querySelector: s => ({ '[value="once"]': once, '[value="repeat"]': repeat, '[data-plan]': pills, '[data-plan-group]': group,
+      '.purchase-details': details, '[data-plan-total]': display, '[data-plan-saving]': saving, '[data-plan-interval]': named }[s] || {}),
   });
   const product = { querySelector: s => ({ '[data-purchase-options]': box, '[data-quantity]': quantity, '[data-plan-checkout]': review }[s]) };
   const root = { hasAttribute: () => true, toggleAttribute() {}, querySelector: () => ({ dataset: { currency: 'USD' } }) };
   const window = { MerqaShopping: shopping() };
-  const document = { body: { dataset: { market: 'us', locale: 'en_US' } }, documentElement: { lang: 'en' }, querySelectorAll: () => [], addEventListener() {} };
-  let destination, notify;
+  const element = () => ({ kids: [], textContent: '', append(...kids) { this.kids.push(...kids); } });
+  const document = { body: { dataset: { market: 'us', locale: 'en_US' } }, documentElement: { lang: 'en' }, querySelectorAll: () => [], addEventListener() {}, createElement: element };
+  let destination, notify, secondInterval = 8;
   const location = { origin: 'https://store.example', assign: url => { destination = url; } };
   const fetch = async url => {
     const query = new URL(url, location.origin).searchParams;
     assert.equal(query.get('market'), 'us');
     assert.equal(query.get('locale'), 'en_US');
-    const subtotal = query.get('quantity') === '2' ? 1500 : 900;
+    const two = query.get('quantity') === '2';
     return { ok: true, json: async () => ({ data: { plans: [
-      { id: 'a', currency: 'USD', product_id: 10, variant_id: 11, weeks: 4, discount_bps: 1000, unit: subtotal === 900 ? 900 : 750, subtotal },
+      { id: 'a', currency: 'USD', product_id: 10, variant_id: 11, weeks: 4, discount_bps: 1000, unit: two ? 750 : 900, subtotal: two ? 1500 : 900 },
+      { id: 'b', currency: 'USD', product_id: 10, variant_id: 11, weeks: secondInterval, discount_bps: 1500, unit: two ? 700 : 850, subtotal: two ? 1400 : 850 },
     ] } }) };
   };
   const ctx = { window, document, location, fetch, URL, URLSearchParams, AbortController, clearTimeout, setTimeout: fn => { fn(); },
-    MutationObserver: class { constructor(fn) { notify = fn; } observe() {} }, Option: class { constructor(label, value) { this.value = value; } } };
+    MutationObserver: class { constructor(fn) { notify = fn; } observe() {} } };
   runInNewContext(readFileSync(new URL('./theme/assets/product.js', import.meta.url), 'utf8'), ctx);
   ctx.purchaseOptions(root, product, add, [{ id: '11', price: 1000 }, { id: '12', price: 1000 }], new AbortController().signal);
   await new Promise(setImmediate);
   assert.equal(box.hidden, false);
   assert.equal(review.hidden, true);
+  // Two frequencies with different discounts: a pill each, named with its own saving; the first is chosen.
+  assert.equal(group.hidden, false);
+  const text = node => node.textContent + node.kids.map(kid => kid.textContent ?? kid).join('');
+  assert.deepEqual(pills.nodes.map(node => text(node.kids[1])), ['Every 4 weeks −10%', 'Every 8 weeks −15%']);
+  assert.deepEqual(pills.querySelectorAll().map(input => [input.name, input.value, input.checked]), [['plan-10', 'a', true], ['plan-10', 'b', false]]);
+  assert.equal(display.textContent, '$9.00');
+  assert.equal(named.textContent, 'Every 4 weeks');
   once.checked = false; repeat.checked = true;
   box.dispatchEvent(new Event('change'));
   assert.equal(review.hidden, false);
+  assert.equal(named.hidden, true);
   quantity.value = '2';
   quantity.dispatchEvent(new Event('input'));
   assert.equal(review.disabled, true);
   await new Promise(setImmediate);
   assert.equal(display.textContent, '2 × $7.50 = $15.00');
+  assert.equal(saving.hidden, false);
+  assert.equal(saving.textContent, '−10%');
+  assert.equal(pills.built, 1, 'a new quote for the same choices keeps the pills');
+  const choose = new Event('change');
+  Object.defineProperty(choose, 'target', { value: pills.querySelectorAll()[1] });
+  box.dispatchEvent(choose);
+  assert.equal(display.textContent, '2 × $7.00 = $14.00');
+  assert.equal(saving.textContent, '−15%');
   review.dispatchEvent(new Event('click'));
-  assert.equal(destination.href, 'https://store.example/ca/checkout?purchase_plan=a&product_id=10&quantity=2');
+  assert.equal(destination.href, 'https://store.example/ca/checkout?purchase_plan=b&product_id=10&quantity=2');
+  // A merchant may change a plan's interval without changing its ID or discount.
+  secondInterval = 6;
+  quantity.value = '1';
+  quantity.dispatchEvent(new Event('input'));
+  await new Promise(setImmediate);
+  assert.equal(text(pills.nodes[1].kids[1]), 'Every 6 weeks −15%');
+  assert.equal(pills.querySelectorAll()[1].checked, true);
   add.dataset.variantId = '12';
   notify();
   assert.equal(box.hidden, true);

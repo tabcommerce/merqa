@@ -131,4 +131,4 @@ shadow-overlay
 
 ## Purchase options
 
-`.purchase-options` groups the one-time and recurring `.purchase-choice` controls. Only the selected `.purchase-repeat` opens `.purchase-details`. Keep the quantity field visible in either mode. Subscription review uses the trusted checkout URL.
+`.purchase-options` groups the one-time and recurring `.purchase-choice` controls: a drawn radio, the title (with the `.purchase-saving` tag and the `.purchase-choice__meta` frequency) and the `.purchase-choice__price`. Only the selected `.purchase-repeat` opens `.purchase-details`: the `.purchase-frequency` pills (only with two or more frequencies), the `.purchase-facts` rows and one note. Keep the quantity field visible in either mode. Subscription review uses the trusted checkout URL.

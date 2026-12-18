@@ -9,6 +9,8 @@ describe('routes', () => {
       ['/account/orders', '', { name: 'orders', page: 1 }],
       ['/account/orders', '?page=3', { name: 'orders', page: 3 }],
       ['/account/orders', '?view=subscriptions', { name: 'subscriptions' }],
+      // One subscription's page stays on the subscriptions document, which alone allows the card field.
+      ['/account/orders', '?view=subscriptions&subscription=0b7e5f8a-1c2d-4e3f-8a9b-0c1d2e3f4a5b', { name: 'subscriptions', id: '0b7e5f8a-1c2d-4e3f-8a9b-0c1d2e3f4a5b' }],
       ['/account/orders/41', '', { name: 'order', id: '41' }],
       // Orders are addressed by the number the customer sees (order-numbers.md), prefix and suffix included.
       ['/account/orders/MQ-1001-EU', '', { name: 'order', id: 'MQ-1001-EU' }],
@@ -27,6 +29,7 @@ describe('routes', () => {
       expect(parse(path, '', '')).toEqual({ name: 'unknown' })
     }
     expect(parse('/account/orders', '?page=0', '')).toEqual({ name: 'unknown' })
+    expect(parse('/account/orders', '?view=subscriptions&subscription=../x', '')).toEqual({ name: 'unknown' })
     expect(parse('/account/login', '', '')).toEqual({ name: 'home' })
   })
 

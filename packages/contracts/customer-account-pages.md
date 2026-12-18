@@ -19,6 +19,7 @@ Account paths follow the [storefront URL contract](storefront-urls.md) under eac
 | `/account`, `/account/login`, `/account/register` | Sign in with an emailed code. First sign-in creates the account. |
 | `/account/orders`, `/account/orders?page=<n>` | Orders list |
 | `/account/orders?view=subscriptions` | Signed-in customer's replenishment subscriptions |
+| `/account/orders?view=subscriptions&subscription=<id>` | Details and management for one of the customer's subscriptions |
 | `/account/orders/<number>` | One order by its customer-facing number |
 | `/account/addresses`, `…/billing`, `…/shipping` | Saved addresses |
 | `/account/profile` | Name, display name and email |
@@ -47,7 +48,7 @@ The signed-in account menu and navigation open `/account/orders?view=subscriptio
 
 Entering or leaving this view loads a new document. Only this account view outside previews extends the shell CSP with the checkout Stripe component’s allowlist. Scripts and frames may use `https://js.stripe.com` and `https://*.js.stripe.com`. Frames may also use `https://hooks.stripe.com`. Connections may also use `https://api.stripe.com`. The app loads Stripe.js on demand for a test card or a bank challenge. Card details stay in Stripe’s hosted field.
 
-Each subscription shows the product, quantity, interval, next scheduled charge in its time zone, delivery address, order numbers, accepted terms, per-item, delivery and total limits, and latest notice amount when available. Skipping, pausing and cancelling require confirmation. An in-flight order can still complete after a pause or cancellation. Cancelled subscriptions are read-only.
+The list shows the product, quantity, interval and next scheduled charge in the subscription's time zone. Each entry links to a detail page within the same view using the `subscription` query parameter. The page resolves the ID against the signed-in customer's subscriptions and shows the delivery address, order numbers, accepted terms, per-item, delivery and total limits, and latest notice amount when available. The schedule picker uses calendar days in the subscription's time zone. Skipping, pausing and cancelling require confirmation. An in-flight order can still complete after a pause or cancellation. Cancelled subscriptions are read-only.
 
 The shopper reviews a fresh quote before changing the schedule, resuming or updating the delivery address. A price increase beyond the agreed limits or notice needs explicit acceptance of new terms and limits. Changing cards requires consent for recurring use. A bank challenge continues the existing order. A replacement attempt requires separate confirmation of the original order amount and recurring use of a new card. After an uncertain outcome the app fetches the latest subscription state. See [replenishment](replenishment.md#storefront-example) for the payment and consent rules.
 

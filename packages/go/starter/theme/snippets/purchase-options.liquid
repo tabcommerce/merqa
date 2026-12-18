@@ -3,23 +3,25 @@
   <legend class="label">{{ 'products.purchase_options' | t }}</legend>
   <label class="purchase-choice">
     <input type="radio" value="once" checked autocomplete="off">
-    <span>{{ 'products.one_time' | t }}</span><span data-once-price></span>
+    <span class="purchase-choice__title">{{ 'products.one_time' | t }}</span>
+    <span class="purchase-choice__price" data-once-price></span>
   </label>
   <div class="purchase-repeat">
     <label class="purchase-choice">
       <input type="radio" value="repeat" autocomplete="off">
-      <span>{{ 'products.recurring' | t }}</span><span data-plan-price></span>
+      <span class="purchase-choice__title">{{ 'products.recurring' | t }} <span class="purchase-saving" data-plan-saving hidden></span><span class="purchase-choice__meta" data-plan-interval></span></span>
+      <span class="purchase-choice__price" data-plan-price></span>
     </label>
-    <div class="purchase-details stack" hidden>
-      <label class="field">
-        <span class="label">{{ 'products.frequency' | t }}</span>
-        <select class="select" data-plan></select>
-      </label>
-      <div class="t-small" aria-live="polite">
-        <p>{{ 'products.delivery_subtotal' | t }} <strong data-plan-total></strong></p>
-        <p>{{ 'products.next_charge' | t }} <span data-plan-date></span></p>
-      </div>
-      <p class="hint">{{ 'products.subscription_note' | t }}</p>
+    <div class="purchase-details" hidden>
+      <fieldset class="purchase-frequency" data-plan-group hidden>
+        <legend class="purchase-details__label">{{ 'products.frequency' | t }}</legend>
+        <div class="pills" data-plan></div>
+      </fieldset>
+      <dl class="purchase-facts" aria-live="polite">
+        <div><dt>{{ 'products.delivery_subtotal' | t }}</dt><dd data-plan-total></dd></div>
+        <div><dt>{{ 'products.next_charge' | t }}</dt><dd data-plan-date></dd></div>
+      </dl>
+      <p class="purchase-details__note">{{ 'products.subscription_note' | t }}</p>
     </div>
   </div>
 </fieldset>

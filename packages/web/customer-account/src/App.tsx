@@ -259,7 +259,7 @@ function Router({ signedOutNotice }: { signedOutNotice: boolean }) {
       {view.name === 'orders' ? <OrdersView page={view.page} /> : null}
       {view.name === 'addresses' ? <ProfileView editing={view.editing} /> : null}
       {view.name === 'profile' ? <ProfileView editing={null} /> : null}
-      {view.name === 'subscriptions' ? <SubscriptionsView /> : null}
+      {view.name === 'subscriptions' ? <SubscriptionsView id={view.id} /> : null}
       {view.name === 'wishlist' ? <WishlistView /> : null}
     </main>
   )

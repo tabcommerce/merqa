@@ -11,6 +11,8 @@ const english = {
   'common.pagination': 'Pagination',
   'common.previousPage': 'Previous page',
   'copyButton.failed': "Couldn't copy",
+  'datePicker.nextMonth': 'Next month',
+  'datePicker.previousMonth': 'Previous month',
   'modal.close': 'Close modal',
   'pagination.page': 'Page {page}',
   'spinner.loading': 'Loading',

@@ -22,20 +22,32 @@ function purchaseOptions(root, product, add, variants, signal) {
   const repeat = box.querySelector('[value="repeat"]');
   once.name = repeat.name = 'purchase-' + id;
   const details = box.querySelector('.purchase-details');
-  const select = box.querySelector('[data-plan]');
+  const group = box.querySelector('[data-plan-group]');
+  const pills = box.querySelector('[data-plan]');
+  const field = 'plan-' + id;
   const lang = document.documentElement.lang || 'en';
   const money = value => window.MerqaShopping.money(value, json.dataset.currency, Number(json.dataset.currencyDecimals || 2), lang);
   const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 });
-  let sku, quoted, timer, request, plans = [], choices = [];
+  const saving = p => p.discount_bps ? '−' + percent.format(p.discount_bps / 10000) : '';
+  const interval = p => box.dataset.interval.replace('[weeks]', p.weeks);
+  let sku, quoted, picked, timer, request, plans = [], choices = [];
   const update = () => {
-    const plan = choices[select.selectedIndex];
+    const plan = choices.find(p => p.id === picked);
     const active = Boolean(plan && repeat.checked);
     root.toggleAttribute('data-recurring', active);
     details.hidden = review.hidden = !active;
     if (!plan) return;
     review.disabled = quoted !== Number(quantity.value) || add.disabled;
     box.querySelector('[data-plan-price]').textContent = review.disabled ? '—' : money(plan.unit);
-    box.querySelector('[data-plan-total]').textContent = review.disabled ? '—' : quoted + ' × ' + money(plan.unit) + ' = ' + money(plan.subtotal);
+    const badge = box.querySelector('[data-plan-saving]');
+    badge.hidden = !plan.discount_bps;
+    badge.textContent = saving(plan);
+    // The choice names its frequency unless the frequency pills below already show it.
+    const named = box.querySelector('[data-plan-interval]');
+    named.hidden = active && choices.length > 1;
+    named.textContent = interval(plan);
+    box.querySelector('[data-plan-total]').textContent = review.disabled ? '—'
+      : quoted > 1 ? quoted + ' × ' + money(plan.unit) + ' = ' + money(plan.subtotal) : money(plan.subtotal);
     const due = new Date();
     due.setDate(due.getDate() + 7 * plan.weeks);
     box.querySelector('[data-plan-date]').textContent = due.toLocaleDateString(lang, { dateStyle: 'medium' });
@@ -43,23 +55,38 @@ function purchaseOptions(root, product, add, variants, signal) {
   const sync = (refresh = false) => {
     const current = add.dataset.available === 'true' ? add.dataset.variantId : '';
     if (sku === current && !refresh) { update(); return; }
-    const selected = sku === current && repeat.checked && select.value;
+    const kept = sku === current && repeat.checked && picked;
     sku = current;
     const variant = variants.find(v => String(v.id) === sku);
     choices = variant?.price > 0 ? plans.filter(p => String(p.product_id) === id &&
       String(p.variant_id || p.product_id) === sku && p.currency === json.dataset.currency) : [];
     box.hidden = !choices.length;
-    select.replaceChildren();
-    if (choices.length) {
-      box.querySelector('[data-once-price]').textContent = money(variant.price);
-      for (const p of choices) {
-        const label = box.dataset.interval.replace('[weeks]', p.weeks);
-        const saving = p.discount_bps ? ' · −' + percent.format(p.discount_bps / 10000) : '';
-        select.add(new Option(label + saving, p.id));
+    if (choices.some(p => p.id === kept)) picked = kept;
+    else { picked = choices[0]?.id; once.checked = true; }
+    // One frequency needs no choice. Several share one discount, so only differing ones name theirs.
+    group.hidden = choices.length < 2;
+    const varied = new Set(choices.map(p => p.discount_bps)).size > 1;
+    // A new quote for the same choices keeps the pills, and the focus on them.
+    const labels = choices.map(p => [p.id, p.weeks, p.discount_bps].join(':')).join();
+    if (pills.dataset.labels === labels) {
+      pills.querySelectorAll('input').forEach(input => { input.checked = input.value === picked; });
+    } else pills.replaceChildren(...choices.map(p => {
+      const pill = document.createElement('label');
+      const input = document.createElement('input');
+      const text = document.createElement('span');
+      pill.className = 'pill';
+      Object.assign(input, { type: 'radio', name: field, value: p.id, checked: p.id === picked });
+      text.textContent = interval(p);
+      if (varied && p.discount_bps) {
+        const off = document.createElement('small');
+        off.textContent = saving(p);
+        text.append(' ', off);
       }
-    }
-    if (choices.some(p => p.id === selected)) select.value = selected;
-    else once.checked = true;
+      pill.append(input, text);
+      return pill;
+    }));
+    pills.dataset.labels = labels;
+    if (choices.length) box.querySelector('[data-once-price]').textContent = money(variant.price);
     update();
   };
   const load = async () => {
@@ -86,7 +113,10 @@ function purchaseOptions(root, product, add, variants, signal) {
     root.removeAttribute('data-recurring');
     box.hidden = review.hidden = true;
   }, { once: true });
-  box.addEventListener('change', update, { signal });
+  box.addEventListener('change', (event) => {
+    if (event.target?.name === field) picked = event.target.value;
+    update();
+  }, { signal });
   quantity.addEventListener('input', () => {
     update();
     clearTimeout(timer);
@@ -97,7 +127,7 @@ function purchaseOptions(root, product, add, variants, signal) {
     sync();
     if (review.hidden || review.disabled || !quantity.reportValidity()) return;
     const url = new URL(box.dataset.checkout, location.origin);
-    url.searchParams.set('purchase_plan', select.value);
+    url.searchParams.set('purchase_plan', picked);
     url.searchParams.set('product_id', id);
     url.searchParams.set('quantity', quantity.value);
     location.assign(url);

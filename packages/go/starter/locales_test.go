@@ -14,7 +14,7 @@ import (
 
 // pluralCounts are the flat count keys the checkout, receipt and account bundles read with a count: a language with
 // few/many forms (Polish) ships <key>_few and <key>_many beside them (packages/web/checkout/src/strings.ts pluralKey).
-var pluralCounts = []string{"checkout.items_other", "checkout.transit_days", "checkout.transit_range", "checkout.pickup_parcels", "order_received.items_other", "customer.account.items"}
+var pluralCounts = []string{"checkout.items_other", "checkout.transit_days", "checkout.transit_range", "checkout.pickup_parcels", "order_received.items_other", "customer.account.items", "customer.subscriptions.weeks"}
 
 // pluralExtra reports whether key is a plural form beyond one/other of a key the default locale has: a nested
 // form (collections.product_count.few beside .other) or a bundle count form (checkout.items_few for items_other).

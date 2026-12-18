@@ -7,9 +7,10 @@ import { gzipSync } from 'node:zlib'
 
 import { OUT, bundle, differences, listFiles } from './build.mjs'
 
-// The gate, not a goal. React 19 is most of account.js. Measured 2026-12-13 with the
-// pages' own kit (@project-w/storefront-ui): 129.8 KiB and 16.1 KiB gzip.
-const BUDGET = { 'account.js': 140 * 1024, 'account.css': 18 * 1024 }
+// The gate, not a goal. React 19 is most of account.js. Measured 2026-12-18 with the
+// pages' own kit (@project-w/storefront-ui), its calendar and the subscription pages:
+// 140.4 KiB and 18.2 KiB gzip.
+const BUDGET = { 'account.js': 148 * 1024, 'account.css': 20 * 1024 }
 
 test('bundle is fresh and within budget', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'merqa-account-test-'))

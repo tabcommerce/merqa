@@ -21,6 +21,8 @@ describe('account styles surfaces', () => {
       const block = css.slice(css.indexOf(selector))
       expect(block.slice(0, block.indexOf('}'))).toContain(`--ac-bg: var(--merqa-${surface}-bg`)
     }
+    // The kit's toast is an ink card: the section text colour must not reach it.
+    expect(css).toMatch(/\.loom-Toast\.loom-Toast--dark \{ color: var\(--p-color-text-inverse\); \}/)
     // Cards draw the section colours, not white.
     expect(css).toMatch(/\.merqa-ac-order-card \{[^}]*background: var\(--ac-bg\)/)
   })

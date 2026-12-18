@@ -1,0 +1,55 @@
+.loom-Checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--p-space-200);
+  line-height: var(--p-font-line-height-500);
+  cursor: pointer;
+}
+
+.loom-Checkbox__Input {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  margin: calc((var(--p-font-line-height-500) - 1rem) / 2) 0 0;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--p-color-input-border);
+  border-radius: var(--p-border-radius-100);
+  background: var(--p-color-input-bg-surface);
+  cursor: inherit;
+}
+
+.loom-Checkbox:hover .loom-Checkbox__Input:enabled:not(:checked) {
+  border-color: var(--p-color-input-border-hover);
+}
+
+.loom-Checkbox__Input:checked {
+  border-color: var(--p-color-bg-fill-brand);
+  background: var(--p-color-bg-fill-brand);
+}
+
+.loom-Checkbox__Input:checked::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  margin-block-start: -2px;
+  border: solid var(--p-color-text-brand-on-bg-fill);
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+
+.loom-Checkbox__Input:focus-visible {
+  outline: 2px solid var(--p-color-border-focus);
+  outline-offset: 2px;
+}
+
+.loom-Checkbox:has(:disabled) {
+  cursor: default;
+  color: var(--p-color-text-disabled);
+}
+
+@media (forced-colors: active) {
+  .loom-Checkbox__Input { appearance: auto; }
+  .loom-Checkbox__Input:checked::after { display: none; }
+}

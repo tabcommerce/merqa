@@ -1,11 +1,33 @@
 .merqa-co-purchase { overflow-wrap: anywhere; }
-.merqa-co-purchase .merqa-co-ty-hero__title { margin-block: 8px; }
-.merqa-co-purchase .merqa-co-aside__inner:focus { outline: none; }
+/* Summary: what recurs (product, frequency, saving), what is due today, then when it repeats. */
+.merqa-co-purchase__kicker { margin: 0 0 6px; color: var(--co-muted); font-size: 13px; font-weight: 500; }
+.merqa-co-purchase .merqa-co-ty-hero__title { margin-block-end: 6px; font-size: clamp(22px, 2.4vw, 28px); }
+.merqa-co-purchase__tags { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 14px; }
+.merqa-co-purchase__tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--co-line); border-radius: 999px; background: var(--co-page); color: var(--co-ink-2); font-size: 13px; font-weight: 500; line-height: 18px; }
+.merqa-co-purchase__tag--saving { border-color: transparent; background: var(--co-saving-bg); color: var(--co-saving); }
+.merqa-co-purchase__next { display: flex; gap: 12px; align-items: flex-start; margin-block-start: 20px; padding: 14px 16px; border-radius: var(--co-r); background: var(--co-fill); }
+.merqa-co-purchase__next > .merqa-co-icon { margin-block-start: 2px; color: var(--co-muted); }
+.merqa-co-purchase__next p { margin: 0; font-size: 13px; }
+.merqa-co-purchase__next time { display: block; margin-block: 2px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.merqa-co-purchase__zone { color: var(--co-muted); }
+.merqa-co-purchase__preview { margin-block-start: 20px; padding-block-start: 20px; border-block-start: 1px solid var(--co-line); font-size: 14px; }
+/* Payment: the card field under the test note. */
 .merqa-co-purchase__card { border: 1px solid var(--co-field-line); background: var(--co-field); border-radius: var(--co-r); min-height: 52px; padding: 16px 12px; }
 .merqa-co-purchase__card.StripeElement--focus { outline: 2px solid var(--co-accent); }
+/* Agreement: one hairline panel, the consent in the text colour, the fine print muted and aligned with it. */
+.merqa-co-purchase__consent { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--co-line-strong); border-radius: var(--co-r); }
+.merqa-co-purchase__consent:has(input:checked) { border-color: var(--co-accent); }
+.merqa-co-purchase__consent .merqa-co-check { font-size: 14px; }
+.merqa-co-purchase__fine { display: flex; flex-direction: column; gap: 6px; margin-inline-start: 30px; color: var(--co-muted); font-size: 13px; line-height: 1.5; }
+.merqa-co-purchase__fine p { margin: 0; }
+.merqa-co-purchase__fine a { color: var(--co-ink-2); text-underline-offset: 3px; }
 .merqa-co-purchase__terms { white-space: pre-wrap; }
-.merqa-co-purchase__next { border-block-start: 1px solid var(--co-line); margin-block-start: 20px; padding-block-start: 20px; }
-.merqa-co-purchase__next time { display: block; margin-block: 4px; font-size: 16px; font-weight: 600; }
+/* Paid result: the summary the customer agreed to, in a quiet card under the confirmation. */
+.merqa-co-purchase__recap { width: 100%; max-width: 420px; margin-block-start: 12px; padding: 20px; border: 1px solid var(--co-line); border-radius: var(--co-r); text-align: start; }
+.merqa-co-purchase__recap-title { font-weight: 600; }
+.merqa-co-purchase__recap .merqa-co-hint { margin-block-start: 2px; font-size: 14px; }
+.merqa-co-purchase__recap .merqa-co-totals { margin-block-start: 16px; padding-block-start: 16px; }
+.merqa-co-purchase__recap dd { white-space: normal; }
 @media (max-width: 999px) {
   .merqa-co-purchase .merqa-co-aside__inner { padding: 24px 16px; }
 }

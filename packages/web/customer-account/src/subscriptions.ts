@@ -1,3 +1,5 @@
+import { addDays } from '@project-w/storefront-ui'
+
 import type { Address } from './api'
 
 export type Contract = {
@@ -67,10 +69,52 @@ export function needsConsent(c: Pick<Contract, 'unit_cap' | 'shipping_cap' | 'to
 
 // The browser's zone database may be older than the store's. If the local
 // day is unknown, display the exact instant and leave the date picker blank.
+// The caller shows the zone name beside the result.
 export function chargeDate(value: string, timeZone: string, locale: string) {
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value)) + ' · ' + timeZone
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value))
   } catch { return value }
+}
+
+/**
+ * chargeParts splits a charge instant in the contract's zone for display: the short month and the day for the date
+ * tile, the weekday and date, the time, and the zone's name in the page language. Null when the browser does not know
+ * the zone: the caller then shows chargeDate's exact instant.
+ */
+export function chargeParts(value: string, timeZone: string, locale: string) {
+  try {
+    const at = new Date(value)
+    if (Number.isNaN(at.getTime())) return null
+    const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { ...options, timeZone }).format(at)
+    return {
+      month: part({ month: 'short' }),
+      day: part({ day: 'numeric' }),
+      date: part({ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+      time: part({ hour: 'numeric', minute: '2-digit' }),
+      zone: zoneName(timeZone, locale, at),
+    }
+  } catch { return null }
+}
+
+/** zoneName is the zone as people say it in the locale (Pacific Time), else its database name. */
+export function zoneName(timeZone: string, locale: string, at = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'longGeneric' }).formatToParts(at)
+    return parts.find((p) => p.type === 'timeZoneName')?.value || timeZone
+  } catch { return timeZone }
+}
+
+/** The store needs more than 72 hours before a new charge date to send its notice. */
+const NOTICE_MS = 72 * 3600 * 1000
+
+/**
+ * scheduleDays is today and the earliest day the date picker offers, both in the contract's zone. The earliest day is
+ * the one after the notice period ends, so no day the picker offers falls inside it; the store still checks the date.
+ */
+export function scheduleDays(timeZone: string, now = Date.now()) {
+  const today = localDay(new Date(now).toISOString(), timeZone)
+  const notice = localDay(new Date(now + NOTICE_MS).toISOString(), timeZone)
+  return { today, min: notice ? addDays(notice, 1) : '' }
 }
 
 export function localDay(value: string, timeZone: string) {

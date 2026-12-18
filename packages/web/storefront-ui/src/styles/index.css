@@ -5,6 +5,7 @@
 @import "./card.css";
 @import "./auth-page.css";
 @import "./button.css";
+@import "./checkbox.css";
 @import "./copy-button.css";
 @import "./tooltip.css";
 @import "./input.css";
@@ -19,5 +20,6 @@
 @import "./empty.css";
 @import "./modal.css";
 @import "./popover.css";
+@import "./date-picker.css";
 @import "./action-list.css";
 @import "./icons.css";

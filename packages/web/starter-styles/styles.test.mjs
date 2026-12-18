@@ -57,6 +57,15 @@ test('drawer offsets flip by direction without per-direction transforms', () => 
   assert.match(source, /\[dir="rtl"\]\s*\{[^}]*--merqa-dir:\s*-1/);
 });
 
+// On narrow product pages, a translated review label can wrap to two lines.
+// The stepper shares that row's height and both facts keep an end-aligned value.
+test('recurring purchase controls stretch and keep amounts and dates aligned', () => {
+  const source = readFileSync(new URL('./src/theme.css', import.meta.url), 'utf8');
+  assert.match(source, /\[data-recurring\] \.buy-row:has\(\[data-plan-checkout\]\) > \.qty\s*\{[^}]*height: auto/);
+  assert.match(source, /\.purchase-facts > div\s*\{[^}]*grid-template-columns:/);
+  assert.match(source, /\.purchase-facts dd\s*\{[^}]*text-align: end/);
+});
+
 // A card that slides up as it is revealed but sits off-screen in a
 // horizontal track keeps its offset, makes the track taller than its
 // content and lets it scroll vertically (walkthrough 2026-11-05). Cards in
