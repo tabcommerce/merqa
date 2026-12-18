@@ -180,3 +180,34 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 		t.Fatal("authorization not revoked")
 	}
 }
+
+func TestPurchaseDisplayPricesAndVariant(t *testing.T) {
+	ctx := t.Context()
+	s, svc, _, _, selectGrant := cardShop(t, &shopperProvider{})
+	selectGrant()
+	product := s.Variable("Coffee", "coffee", "Size", "Large")
+	variant := s.Variant(product, "Large", "32", "publish")
+	s.TrackVariant(variant, 6)
+	s.Exec("UPDATE commerce.product_variants SET sale_price=27 WHERE id=$1", variant)
+	s.Exec("UPDATE commerce.purchase_settings SET enrolling=true")
+	plan, id := uuid.New(), uuid.New()
+	s.Exec("INSERT INTO commerce.purchase_plans(id,product_id,variant_id,market_id,currency,enrolling) VALUES($1,$2,$3,'us','USD',true)", plan, product, variant)
+	s.Exec("INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms) VALUES($1,1,4,2000,'example','Weekly delivery')", plan)
+	v := s.visit("")
+	v.Customer = "ada"
+	plans, err := svc.PurchasePlans(ctx, v, product, 2)
+	if err != nil || len(plans.Plans) != 1 || plans.Plans[0].OneTimeUnit != 2700 || plans.Plans[0].Unit != 2560 {
+		t.Fatalf("expected sale and subscription prices: %+v %v", plans, err)
+	}
+	s.Exec("INSERT INTO commerce.purchase_contracts(id,customer_id,plan_id,plan_version,quantity,address,timezone,anchor_date,local_time,weeks) VALUES($1,$2,$3,1,2,'{}','UTC',CURRENT_DATE,'09:00',4)", id, s.customer, plan)
+	s.Exec("INSERT INTO commerce.recurring_authorizations(contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap) VALUES($1,1,'Delivery','en_US',2560,0,5120)", id)
+	list, err := svc.Purchases(ctx, v)
+	if err != nil || len(list.Contracts) != 1 || list.Contracts[0].VariantTitle != "Large" {
+		t.Fatalf("missing variant: %+v %v", list, err)
+	}
+	s.Exec("UPDATE commerce.product_variants SET status='private' WHERE id=$1", variant)
+	list, err = svc.Purchases(ctx, v)
+	if err != nil || len(list.Contracts) != 1 || list.Contracts[0].VariantTitle != "" {
+		t.Fatalf("exposed unpublished variant: %+v %v", list, err)
+	}
+}

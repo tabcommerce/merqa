@@ -88,6 +88,7 @@ type renewalPeer struct {
 	t *testing.T
 	sync.Mutex
 	first              bool
+	decline, cancelled bool
 	binding            string
 	created, confirmed int
 }
@@ -116,6 +117,8 @@ func (p *renewalPeer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.t.Error("incorrect purchase intent")
 		}
 	case "/v1/payment_intents/pi_renew":
+	case "/v1/payment_intents/pi_renew/cancel":
+		p.cancelled = true
 	case "/v1/payment_intents/pi_renew/confirm":
 		p.confirmed++
 		if r.PostFormValue("payment_method") != "pm_first" || (r.PostFormValue("off_session") == "true") == p.first {
@@ -127,14 +130,20 @@ func (p *renewalPeer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status, received, method := "requires_payment_method", 0, ""
-	if p.confirmed > 0 {
+	if p.cancelled {
+		status = "canceled"
+	} else if p.confirmed > 0 && !p.decline {
 		status, received, method = "succeeded", 1400, "pm_first"
 	}
 	future := ""
 	if p.first {
 		future = "off_session"
 	}
-	fmt.Fprintf(w, `{"id":"pi_renew","object":"payment_intent","status":%q,"livemode":false,"amount":1400,"amount_received":%d,"currency":"usd","payment_method_types":["card"],"confirmation_method":"manual","capture_method":"automatic","customer":"cus_one","setup_future_usage":%q,"payment_method":%q,"metadata":{"merqa_attempt":%q}}`, status, received, future, method, p.binding)
+	fmt.Fprintf(w, `{"id":"pi_renew","object":"payment_intent","status":%q,"livemode":false,"amount":1400,"amount_received":%d,"currency":"usd","payment_method_types":["card"],"confirmation_method":"manual","capture_method":"automatic","customer":"cus_one","setup_future_usage":%q,"payment_method":%q,"metadata":{"merqa_attempt":%q}`, status, received, future, method, p.binding)
+	if p.confirmed > 0 && p.decline && !p.cancelled {
+		fmt.Fprint(w, `,"last_payment_error":{"code":"card_declined","payment_method":{"id":"pm_first"}}`)
+	}
+	fmt.Fprint(w, "}")
 }
 
 func (s workerShop) pay(stages ...string) {

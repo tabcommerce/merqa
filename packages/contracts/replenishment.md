@@ -206,6 +206,10 @@ Obtain `selectedPlan` from `GET /api/storefront/v1/purchase-plans?market=us&prod
 using the customer's chosen product and variant. Display the quantity, terms,
 frequency, item unit price, shipping, tax, total and next charge date before
 requesting confirmation. Prices use the market currency's minor units.
+For the same market and quantity, compare the plan's `unit` with
+`one_time_unit` to show savings over a one-time purchase. The plan's
+`discount_bps` applies to the regular price. A sale can reduce the
+additional savings to zero.
 Obtain the PaymentMethod from Stripe's test card component. Reuse the same
 key and request only when checking an uncertain submission. A changed quote
 requires another review and a fresh key.
@@ -216,6 +220,12 @@ Continue that order through `POST /account/purchase-contracts/{contract}/payment
 under the same API prefix with `{"order_number":"1001"}`. Check the resulting
 contract status separately. A paid order alone does not establish permission
 to renew.
+
+When the first payment fails after enrollment, the HTTP 402 response includes
+a payment entry in `error.details` with `details.contract_id`. Match this ID
+against the signed-in customer's contracts and check `retry_order` before
+offering another payment. If the ID is absent or unmatched, direct the customer
+to their account. Never select a contract by recency or product name.
 
 After a confirmed decline, offer the customer one replacement attempt within
 the original payment window. Show the existing order and amount. Collect a

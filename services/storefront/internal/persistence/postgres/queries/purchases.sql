@@ -28,6 +28,7 @@ WHERE c.id=$1;
 -- name: CustomerPurchaseContracts :many
 SELECT sqlc.embed(c), p.product_id, coalesce(p.variant_id,0)::bigint AS variant_id,
        coalesce(item.title,'')::text AS product_title,
+       coalesce(variant.title,'')::text AS variant_title,
        EXISTS(SELECT FROM commerce.purchase_cycles init WHERE init.contract_id=c.id AND init.cycle=1 AND init.status='paid') AS first_paid,
        coalesce((SELECT (n.notice_quote->>'total')::bigint FROM commerce.purchase_cycles n
           WHERE n.contract_id=c.id AND n.authorization_version=c.authorization_version AND n.notice_at IS NOT NULL
@@ -52,6 +53,7 @@ FROM commerce.purchase_contracts c
 JOIN commerce.purchase_plans p ON p.id=c.plan_id
 JOIN commerce.recurring_authorizations a ON (a.contract_id,a.version)=(c.id,c.authorization_version)
 LEFT JOIN commerce.products item ON item.id=p.product_id
+LEFT JOIN commerce.product_variants variant ON variant.id=p.variant_id AND variant.product_id=item.id AND variant.status='publish'
 CROSS JOIN commerce.purchase_settings settings
 LEFT JOIN commerce.purchase_cycles last_cycle ON last_cycle.contract_id=c.id
  AND last_cycle.cycle=(SELECT max(x.cycle) FROM commerce.purchase_cycles x WHERE x.contract_id=c.id)

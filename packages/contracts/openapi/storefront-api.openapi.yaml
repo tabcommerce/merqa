@@ -790,7 +790,7 @@ paths:
       - { $ref: "#/components/parameters/Locale" }
     post:
       operationId: checkoutPurchase
-      description: Same-origin JSON. Confirm a fresh quote and consent explicitly to recurring card payments. The first Stripe test payment is immediate. Reuse the same idempotency key only for the same request. The ordinary cart is untouched.
+      description: Same-origin JSON. Confirm a fresh quote and consent explicitly to recurring card payments. The first Stripe test payment is immediate. Reuse the same idempotency key only for the same request. The ordinary cart is untouched. After enrollment a 402 payment_failed response identifies the contract in the payment detail's details.contract_id. Check retry_order on that exact account contract before offering replacement payment.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseCheckout' } } }
@@ -2557,11 +2557,12 @@ components:
         idempotency_key: { type: string, format: uuid }
     PurchasePlan:
       type: object
-      required: [id, version, product_id, product_title, variant_id, unit, subtotal, currency, weeks, discount_bps, shipping_method, terms]
+      required: [id, version, product_id, product_title, variant_id, one_time_unit, unit, subtotal, currency, weeks, discount_bps, shipping_method, terms]
       properties:
         id: { type: string, format: uuid }
         version: { type: integer, minimum: 1 }
         product_id: { type: integer, format: int64 }
+        one_time_unit: { type: integer, format: int64, description: Current one-time unit price for the same market and quantity before cart promotions or address-dependent charges. }
         unit: { type: integer, format: int64, description: Estimated unit price before address-dependent charges. }
         subtotal: { type: integer, format: int64, description: Item subtotal for the requested quantity in minor units. }
         variant_title: { type: string }
@@ -2606,6 +2607,7 @@ components:
         product_id: { type: integer, format: int64 }
         product_title: { type: string }
         variant_id: { type: integer, format: int64 }
+        variant_title: { type: string, description: Current variant title when the variant is published and still belongs to the plan product. }
         quantity: { type: integer, minimum: 1, maximum: 999 }
         address: { $ref: '#/components/schemas/PurchaseAddress' }
         timezone: { type: string, minLength: 1, maxLength: 100 }

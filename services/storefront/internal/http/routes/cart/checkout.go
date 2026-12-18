@@ -234,6 +234,10 @@ func registerCheckout(api huma.API, svc *cart.Service, logger *slog.Logger, cook
 			ctx.Value(requestKey{}).(request).clear(e.SessionEnded)
 		}
 		details := make([]platformhttp.ErrorDetail, 0, len(e.Fields)+1)
+		var declined *cart.PurchaseDecline
+		if errors.As(err, &declined) {
+			details = append(details, platformhttp.ErrorDetail{Field: "payment", Message: e.Message, Details: map[string]any{"contract_id": declined.ContractID.String()}})
+		}
 		for _, f := range e.Fields {
 			details = append(details, platformhttp.ErrorDetail{Field: f.Field, Message: f.Message})
 		}

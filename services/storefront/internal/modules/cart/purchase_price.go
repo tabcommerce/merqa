@@ -29,6 +29,7 @@ var (
 )
 
 type PurchasePlan struct {
+	OneTimeUnit    int64     `json:"one_time_unit"`
 	Unit           int64     `json:"unit"`
 	Subtotal       int64     `json:"subtotal"`
 	VariantTitle   string    `json:"variant_title,omitempty"`

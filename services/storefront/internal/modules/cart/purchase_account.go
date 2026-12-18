@@ -23,6 +23,7 @@ type PurchaseContracts struct {
 
 type PurchaseContract struct {
 	ProductTitle string            `json:"product_title"`
+	VariantTitle string            `json:"variant_title,omitempty"`
 	FirstPaid    bool              `json:"first_paid"`
 	PaymentOrder string            `json:"payment_order"`
 	RetryOrder   string            `json:"retry_order"`
@@ -98,7 +99,7 @@ func (s *Service) contracts(ctx context.Context, v visit) (PurchaseContracts, er
 	for _, r := range rows {
 		c := r.CommercePurchaseContract
 		x := PurchaseContract{Terms: r.Terms, AcceptedAt: r.AcceptedAt, Processing: r.Processing, ID: c.ID, PlanID: c.PlanID, PlanVersion: c.PlanVersion, ProductID: r.ProductID, VariantID: r.VariantID, Quantity: c.Quantity, Timezone: c.Timezone, Weeks: c.Weeks, Status: c.Status, Version: c.Version, BlockReason: c.BlockReason, UnitCap: r.UnitCap, TotalCap: r.TotalCap, ShippingCap: r.ShippingCap, Currency: r.Currency, Orders: r.Orders}
-		x.ProductTitle, x.FirstPaid = r.ProductTitle, r.FirstPaid
+		x.ProductTitle, x.VariantTitle, x.FirstPaid = r.ProductTitle, r.VariantTitle, r.FirstPaid
 		x.PaymentOrder = r.PaymentOrder
 		// A decline alone cannot authorize another payment. The ledger must
 		// have released inventory and the original quote must still be valid.

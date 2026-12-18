@@ -112,6 +112,7 @@ func (s *Service) PurchasePlans(ctx context.Context, v Visit, product, quantity 
 		if err != nil {
 			return out, err
 		}
+		plan.OneTimeUnit = offer.Unit
 		plan.Unit = purchaseUnit(regular.Unit, offer.Unit, int64(plan.DiscountBPS))
 		if !regular.Visible || !offer.Visible || plan.Unit == 0 {
 			continue
@@ -214,6 +215,13 @@ func (s *Service) QuotePurchase(ctx context.Context, request Visit, in PurchaseI
 
 var purchaseCard = regexp.MustCompile(`^pm_[A-Za-z0-9_]{1,252}$`)
 
+// PurchaseDecline identifies the signed-in shopper's committed enrollment.
+// It does not establish retry eligibility. Only the ledger can do that.
+type PurchaseDecline struct{ ContractID uuid.UUID }
+
+func (e *PurchaseDecline) Error() string { return errPaymentFailed.Error() }
+func (e *PurchaseDecline) Unwrap() error { return errPaymentFailed }
+
 func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in PurchaseCheckout) (*storeapi.Result, error) {
 	v, err := s.purchaseVisit(ctx, request)
 	if err != nil {
@@ -295,6 +303,12 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 	if err != nil {
 		return nil, err
 	}
+	enrolled := func(result *storeapi.Result, err error) (*storeapi.Result, error) {
+		if errors.Is(err, errPaymentFailed) {
+			return nil, &PurchaseDecline{ContractID: contract}
+		}
+		return result, err
+	}
 	if replay {
 		p, err := s.payment(ctx, v.store, checkout, "stripe")
 		if err != nil {
@@ -304,10 +318,10 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 		// placement but before Payments journals an attempt. Resume only
 		// that identical request and its original connection generation.
 		if p.session.Original != nil || generation == "" || !waiting(p.order) {
-			return standing(p, v.sel.Prefix)
+			return enrolled(standing(p, v.sel.Prefix))
 		}
 	}
-	return s.pay(ctx, v, checkout, storeapi.SubmitInput{PaymentMethod: "merqa_stripe", PaymentData: []storeapi.KeyValue{{Key: "merqa_payment_method", Value: in.PaymentMethod}, {Key: "merqa_checkout_generation", Value: generation}}})
+	return enrolled(s.pay(ctx, v, checkout, storeapi.SubmitInput{PaymentMethod: "merqa_stripe", PaymentData: []storeapi.KeyValue{{Key: "merqa_payment_method", Value: in.PaymentMethod}, {Key: "merqa_checkout_generation", Value: generation}}}))
 }
 
 // ContinuePurchase only presents the current provider challenge of the

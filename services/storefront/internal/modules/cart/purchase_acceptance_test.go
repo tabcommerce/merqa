@@ -50,6 +50,15 @@ func TestReminderReturnsToOrdinaryCheckout(t *testing.T) {
 }
 
 func TestPurchaseVerifiedEmailAndReplay(t *testing.T) {
+	testPurchaseEnrollment(t, false)
+}
+
+func TestPurchaseDeclineIdentifiesOnlyCommittedEnrollment(t *testing.T) {
+	testPurchaseEnrollment(t, true)
+}
+
+func testPurchaseEnrollment(t *testing.T, decline bool) {
+	t.Helper()
 	ctx := t.Context()
 	s := newWorkerShop(t, 0)
 	s.Exec("UPDATE commerce.purchase_settings SET enrolling=true")
@@ -58,7 +67,7 @@ func TestPurchaseVerifiedEmailAndReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := provider.Merchant{Store: s.ID.String(), Provider: "stripe", Mode: "test", Source: hex.EncodeToString(nativesource.OriginKey(s.ID)), Account: "acct_fixture", Generation: 2}
-	peer := &renewalPeer{t: t, first: true}
+	peer := &renewalPeer{t: t, first: true, decline: decline}
 	endpoint := httptest.NewServer(peer)
 	defer endpoint.Close()
 	gateway, err := paytest.ShopperStripe(ctx, m, workerTransport{strings.TrimPrefix(endpoint.URL, "http://"), func(string) {}})
@@ -126,6 +135,20 @@ func TestPurchaseVerifiedEmailAndReplay(t *testing.T) {
 		t.Fatal("marketing is not consent", err)
 	}
 	pay.AcceptRecurring = true
+	if decline {
+		_, err = svc.CheckoutPurchase(ctx, v, pay)
+		var failure *PurchaseDecline
+		if !errors.Is(err, errPaymentFailed) || !errors.As(err, &failure) {
+			t.Fatalf("expected declined enrollment: %v", err)
+		}
+		list, err := svc.Purchases(ctx, v)
+		if err != nil || len(list.Contracts) != 1 || list.Contracts[0].ID != failure.ContractID || list.Contracts[0].FirstPaid {
+			t.Fatalf("decline did not identify the shopper's unpaid contract: %+v %v", list, err)
+		}
+		s.expect(1, "orders")
+		s.expect(0, "payment_captures")
+		return
+	}
 	for range 2 {
 		if _, err = svc.CheckoutPurchase(ctx, v, pay); err != nil {
 			t.Fatal(err)
