@@ -121,13 +121,14 @@ type CDFieldDefinitionCapability struct {
 }
 
 type CDTypesResult struct {
-	FieldDefinitions map[string]CDFieldDefinitionCapability `json:"field_definitions,omitempty" doc:"Field definition constraints by owner type. A missing entry supplies no owner-specific capability information."`
-	SourceLocale     string                                 `json:"source_locale"`
-	Markets          []CDContextMarket                      `json:"markets"`
-	ContractVersion  string                                 `json:"contract_version" enum:"1"`
-	Types            []CDTypeCapability                     `json:"types"`
-	Limits           CDTypesResultLimits                    `json:"limits"`
-	SchemaRevision   string                                 `json:"schema_revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
+	ProductOptionReferences bool                                   `json:"product_option_references,omitempty"`
+	FieldDefinitions        map[string]CDFieldDefinitionCapability `json:"field_definitions,omitempty" doc:"Field definition constraints by owner type. A missing entry supplies no owner-specific capability information."`
+	SourceLocale            string                                 `json:"source_locale"`
+	Markets                 []CDContextMarket                      `json:"markets"`
+	ContractVersion         string                                 `json:"contract_version" enum:"1"`
+	Types                   []CDTypeCapability                     `json:"types"`
+	Limits                  CDTypesResultLimits                    `json:"limits"`
+	SchemaRevision          string                                 `json:"schema_revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
 }
 
 type CDDefinitionsGetResult struct {

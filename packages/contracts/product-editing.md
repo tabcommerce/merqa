@@ -4,14 +4,16 @@ Product organization, publication, variants and collection membership. Products,
 
 ## Organization
 
-Merqa classifies products with merchant-defined terms only: **categories** (hierarchical), **brands**, **tags**, plus **collections**. Brand covers what a product type used to describe.
+A product may have one standard `category` key for option suggestions. Omission preserves it and the empty string clears it. Changing this key never rewrites variants, collections or tax settings. See [option references](custom-data-admin.md#product-option-references) for the built-in palette.
 
-- Admin edits them inline on the product: categories in a searchable multi-select tree (several per product; a search with no match offers to create the category in a dialog, optionally under a parent); brands in a server-searched multi-select where a typed name with no exact match offers to create the brand, which is created at once and selected; tags are searched on the server too, and a new tag name is created when the product is saved.
-- Maintenance pages under Products (Categories, Brands, Tags) offer a searchable index with product counts, add in a dialog, edit of name, URL handle and description (plus parent and image for categories, image for brands), and delete with a confirmation naming the product count.
-- Categories use `/api/v1/product-categories`; brands and tags use the versioned content API `/api/v1/content/{brands|tags}`. Creation is idempotent; update and delete carry `expected_version`. A change in a term's product count does not make its version stale.
+Merchant organization uses **brands**, **tags** and **collections**. Brand covers what a product type used to describe.
+
+- Admin edits them inline on the product: brands in a server-searched multi-select where a typed name with no exact match offers to create the brand, which is created at once and selected; tags are searched on the server too, and a new tag name is created when the product is saved.
+- Manage brands and tags from the product editor. Name, description and brand image changes apply across the catalog. Deletion requires confirmation. Old brand and tag links lead to Products, filtered by the term when an ID is present.
+- Brands and tags use the versioned content API `/api/v1/content/{brands|tags}`. Creation is idempotent; update and delete carry `expected_version`. A change in a term's product count does not make its version stale.
 - Deleting a term keeps its products. A product may have no category; the engine assigns no implicit default category.
 
-Product saves send `category_ids`, `brand_ids` and `tags` only when they changed (a new product only when non-empty). Omission preserves the relationships; an empty list clears them.
+Product saves send `brand_ids` and `tags` only when they changed (a new product only when non-empty). Omission preserves the relationships; an empty list clears them.
 
 `vendor` and `product_type` (one merchant string each, at most 200 characters) are retained product attributes: Admin product, bulk and list editing neither shows nor edits them, so saves omit them and existing values are never cleared or inferred. The product API and CSV keep accepting them. In Liquid, `product.type` returns the stored product type as is (empty when none), with no fallback to brand or category; `product.vendor` is the stored vendor when non-empty, else the name of the product's first brand (by name), else empty.
 
@@ -65,7 +67,7 @@ The product page exposes these actions in a dedicated collection dialog whose Sa
 
 A product has options, which make its variants, and metafields, which describe it. There is no store-wide attribute. `scripts/ci/check-no-attributes.mjs` refuses WooCommerce's attribute names outside the importer, the migration reader and released migrations.
 
-Admin and public product details return `options: [{id,name,position,values:[{id,name,has_variants}]}]`. Omit options to leave them untouched. Send the complete list to replace it, including IDs for retained rows. Omitted IDs create rows. Positions are one-based and default to array order. Values follow array order. Names are unique ignoring case within their parent. Write only id and name for a value. The response computes has_variants. A fourth option, a 101st value, a 2049th variant, an unrelated ID, removing a selected value or removing an option in use returns 422. Renames retain selections and translations.
+Admin and public product details return `options: [{id,name,position,values:[{id,name,has_variants,metaobject_id?}]}]`. Omit options to leave them untouched. Send the complete list to replace it, including IDs for retained rows. Omitted IDs create rows. Positions are one-based and default to array order. Values follow array order. Names are unique ignoring case within their parent. Values accept id, name and an optional [metaobject reference](custom-data-admin.md#product-option-references). The Admin editor requires content read access to link entries. The response computes has_variants. A fourth option, a 101st value, a 2049th variant, an unrelated ID, removing a selected value or removing an option in use returns 422. Renames retain selections and translations.
 
 When PATCH adds one or more options to a product with variants, each existing variant selects the first listed value of each new option. The replacement and selections commit together under the product lock. Existing variant IDs, prices, stock and retained selections stay unchanged. Adding options creates no variants. Generate missing combinations separately.
 

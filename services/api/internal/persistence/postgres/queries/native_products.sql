@@ -205,7 +205,7 @@ WITH eligible AS (
     SELECT p.pos, to_jsonb(p) || jsonb_build_object(
         'name',title,'type',product_kind,'status',admin_status,'editable',true,'permalink','/products/'||slug,
         'publication',jsonb_build_object('status',status,'online_store',coalesce(online_store,true)),
-        'catalog_visibility',coalesce(metadata->>'catalog_visibility','visible'),
+        'category',metadata->>'category','catalog_visibility',coalesce(metadata->>'catalog_visibility','visible'),
         'regular_price',trim_scale(regular_price)::text,'sale_price',trim_scale(sale_price)::text,
         'price',trim_scale(CASE WHEN product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish') ELSE coalesce(sale_price,regular_price) END)::text,
         'stock_quantity',CASE WHEN manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b WHERE b.owner_id=p.id) END,
@@ -213,7 +213,7 @@ WITH eligible AS (
         'weight',trim_scale(weight)::text,'dimensions',jsonb_build_object('length',trim_scale(length)::text,'width',trim_scale(width)::text,'height',trim_scale(height)::text),
         'images',coalesce(images,'[]'::jsonb),'image',images->0,
         'options',coalesce((SELECT jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,'position',o.position,
-            'values',coalesce((SELECT jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'has_variants',
+            'values',coalesce((SELECT jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'metaobject_id',x.metaobject_id::text,'has_variants',
                 EXISTS(SELECT FROM commerce.variant_option_values sel WHERE sel.option_value_id=x.id))
                 ORDER BY x.position,x.id) FROM commerce.product_option_values x WHERE x.option_id=o.id),'[]'))
             ORDER BY o.position,o.id) FROM commerce.product_options o WHERE o.product_id=p.id),'[]'),
@@ -309,19 +309,26 @@ WITH axes AS (
 INSERT INTO commerce.product_options(product_id,name,position)
 SELECT @product_id,label,ordinal FROM axes WHERE id IS NULL RETURNING id;
 
+-- name: LockOptionMetaobjects :many
+SELECT id FROM commerce.metaobject_entries
+WHERE id = ANY(@ids::bigint[]) AND status='active' AND deleted_at IS NULL
+ORDER BY id FOR SHARE;
+
 -- name: SaveProductOptionValues :exec
 -- Positions are unique within this validated replacement.
 WITH items AS (
-    SELECT o.id AS option_id,(v->>'id')::bigint AS value_id,v->>'name' AS label,pos::integer AS ordinal
+    SELECT o.id AS option_id,(v->>'id')::bigint AS value_id,v->>'name' AS label,pos::integer AS ordinal,
+        v->>'metaobject_id' AS link
     FROM jsonb_array_elements(@options::jsonb) a
     JOIN commerce.product_options o ON o.product_id = @product_id AND o.position=(a->>'position')::integer
     CROSS JOIN LATERAL jsonb_array_elements(a->'values') WITH ORDINALITY AS j(v,pos)
 ), changed AS (
-    UPDATE commerce.product_option_values x SET name=i.label,position=i.ordinal FROM items i
+    UPDATE commerce.product_option_values x SET name=i.label,position=i.ordinal,
+        metaobject_id=CASE WHEN i.link IS NULL THEN x.metaobject_id ELSE nullif(i.link,'')::bigint END FROM items i
     WHERE x.option_id=i.option_id AND x.id=i.value_id
 )
-INSERT INTO commerce.product_option_values(option_id,name,position)
-SELECT option_id,label,ordinal FROM items WHERE value_id IS NULL;
+INSERT INTO commerce.product_option_values(option_id,name,position,metaobject_id)
+SELECT option_id,label,ordinal,nullif(link,'')::bigint FROM items WHERE value_id IS NULL;
 
 -- name: SelectNewOptionDefaults :exec
 -- Extend all existing combinations under the product lock. Only new axes
@@ -534,3 +541,17 @@ WITH balances AS MATERIALIZED (
 )
 INSERT INTO commerce.stock_movements(owner_id, location_id, before_balance, after_balance, owner_total, delta, reason, reference_kind)
 SELECT owner_id, location_id, quantity, 0, 0, -quantity, 'adjustment','admin' FROM cleared;
+
+-- name: StandardColorDefinition :one
+SELECT id FROM commerce.metaobject_definitions WHERE type='merqa_color' FOR SHARE;
+
+-- name: AddStandardColors :many
+INSERT INTO commerce.metaobject_entries(definition_id,handle,status,values_json)
+SELECT @definition_id, c.key, 'active', jsonb_build_object('label', initcap(c.key), 'hex', c.value)
+FROM jsonb_each_text(@colors::jsonb) c
+ON CONFLICT (definition_id,handle) DO NOTHING
+RETURNING values_json;
+
+-- name: StandardColorEntries :many
+SELECT id,handle FROM commerce.metaobject_entries
+WHERE definition_id = @definition_id AND handle=ANY(@handles::text[]) AND status='active' AND deleted_at IS NULL FOR SHARE;

@@ -43,6 +43,14 @@ func TestNativeProductFormsAndVariableInventory(t *testing.T) {
 		return result.Data
 	}
 	base := "/api/v1/products"
+	send("POST", base, `{"name":"Shirt","type":"variable","options":[{"name":"Color","values":[{"name":"Navy","metaobject_id":"123"}]}]}`, 403, "permission_required")
+	ctx = identity.WithAccess(t.Context(), accounts.Access{StoreID: store, UserID: uuid.New(), Role: "staff", Permissions: []string{"products.write", "products.delete", "content.read"}})
+	linked := send("POST", base, `{"name":"Hat","type":"variable","category":"accessories","options":[{"name":"Color","values":[{"name":"Navy","standard_color":"navy"}]}]}`, 201, `"metaobject_id":"`)
+	var hat module.Product
+	if err := json.Unmarshal(linked, &hat); err != nil || hat.Category != "accessories" {
+		t.Fatal(hat, err)
+	}
+	send("PATCH", fmt.Sprintf("%s/%d", base, hat.ID), fmt.Sprintf(`{"product":{"options":[{"id":%d,"name":"Color","values":[{"id":%d,"name":"Navy","metaobject_id":""}]}]}}`, hat.Options[0].ID, hat.Options[0].Values[0].ID), 200, `"name":"Navy"`)
 	send("POST", base, `{"name":"Mug","type":"simple","description":"Linen","sku":"LIN","regular_price":"20","sale_price":"","status":"draft","options":[],"idempotency_key":"product-01234567890"}`, 201, `"regular_price":"20"`)
 	raw := send("POST", base, `{"name":"Shirt","type":"variable","description":"Linen","sku":"SHIRT","status":"draft","stock_quantity":9,"options":[{"name":"Size","values":[{"name":"Small"}]}],"idempotency_key":"product-11234567890"}`, 201, `"type":"variable"`)
 	var parent module.Product

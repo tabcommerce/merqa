@@ -99,6 +99,20 @@ func (h *Handler) list(ctx context.Context, in *listInput) (*listOutput, error) 
 	return &listOutput{Body: platformhttp.List(rows, wooerr.PageInfo(in.Page, res))}, nil
 }
 
+// Linking an entry must not turn a catalog-only write into an entry lookup.
+func permitOptionLinks(ctx context.Context, options *[]products.ProductOptionInput) error {
+	if options != nil {
+		for _, o := range *options {
+			for _, v := range o.Values {
+				if v.MetaobjectID != nil || v.StandardColor != "" {
+					return identity.Permit(ctx, "content.read")
+				}
+			}
+		}
+	}
+	return nil
+}
+
 func (h *Handler) create(ctx context.Context, in *createInput) (*createdOutput, error) {
 	actor, err := identity.Actor(ctx)
 	if err != nil {
@@ -110,6 +124,9 @@ func (h *Handler) create(ctx context.Context, in *createInput) (*createdOutput, 
 	}
 	if len(in.Body.Variations) > 0 && in.Body.IdempotencyKey == "" {
 		return nil, platformhttp.NewHumaError(422, "invalid_request", "Supply a key for this save.", platformhttp.ErrorDetail{Field: "body.idempotency_key", Message: "Required with variations."})
+	}
+	if err := permitOptionLinks(ctx, in.Body.ProductInput.Options); err != nil {
+		return nil, err
 	}
 	p, err := h.products.CreateWithVariations(ctx, actor, products.ProductInput(in.Body.ProductInput), in.Body.Variations, in.Body.IdempotencyKey)
 	if err != nil {
@@ -133,6 +150,9 @@ func (h *Handler) get(ctx context.Context, in *idPath) (*productOutput, error) {
 func (h *Handler) update(ctx context.Context, in *updateInput) (*productOutput, error) {
 	actor, err := identity.Actor(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := permitOptionLinks(ctx, in.Body.Product.Options); err != nil {
 		return nil, err
 	}
 	p, err := h.products.Update(ctx, actor, in.ID, products.ProductInput(in.Body.Product))

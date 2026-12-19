@@ -277,3 +277,73 @@ func TestBatchSwapSelectedOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionMetaobjectIdentity(t *testing.T) {
+	s, a := catalogFixture(t)
+	ctx := t.Context()
+	var entry string
+	err := s.deps.DB.QueryRow(ctx, `WITH d AS (
+ INSERT INTO commerce.metaobject_definitions(type,name,cursor_revision) VALUES ('color','Color',gen_random_uuid()) RETURNING id
+ ) INSERT INTO commerce.metaobject_entries(definition_id,handle,status)
+ SELECT id,'navy','active' FROM d RETURNING id::text`).Scan(&entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "Shirt"
+	opts := []ProductOptionInput{{Name: "Color", Values: []ProductOptionValueInput{{Name: "Navy", MetaobjectID: &entry}}}}
+	p, err := s.CreateWithVariations(ctx, a, ProductInput{Name: &name, Options: &opts}, []NewVariation{{SelectedOptions: []SelectedOptionInput{{Name: "Color", Value: "Navy"}}, RegularPrice: "20"}}, "create-linked-option")
+	if err != nil || p.Options[0].Values[0].MetaobjectID != entry {
+		t.Fatal(p, err)
+	}
+	value := p.Options[0].Values[0]
+	opts[0].ID = p.Options[0].ID
+	opts[0].Values[0] = ProductOptionValueInput{ID: value.ID, Name: "Midnight"}
+	update := func(id *string) (Product, error) {
+		opts[0].Values[0].MetaobjectID = id
+		return s.Update(ctx, a, p.ID, ProductInput{Options: &opts})
+	}
+	if saved, err := update(nil); err != nil || saved.Options[0].Values[0].MetaobjectID != entry || !saved.Options[0].Values[0].HasVariants {
+		t.Fatal(saved, err)
+	}
+	for _, bad := range []string{"9223372036854775807", "9223372036854775808", "-1"} {
+		if _, err := update(&bad); err == nil {
+			t.Fatal("accepted invalid entry", bad)
+		}
+	}
+	clear := ""
+	if saved, err := update(&clear); err != nil || saved.Options[0].Values[0].MetaobjectID != "" {
+		t.Fatal(saved, err)
+	}
+	if _, err := s.deps.DB.Exec(ctx, `UPDATE commerce.metaobject_entries SET status='draft' WHERE handle='navy'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := update(&entry); err == nil {
+		t.Fatal("linked draft")
+	}
+}
+
+func TestBuiltInOptionColors(t *testing.T) {
+	s, a := catalogFixture(t)
+	ctx := t.Context()
+	category, name := "clothing", "Linen shirt"
+	opts := []ProductOptionInput{{Name: "颜色", Values: []ProductOptionValueInput{{Name: "深蓝色", StandardColor: "navy"}, {Name: "White", StandardColor: "white"}}}}
+	create := func() (Product, error) {
+		return s.Create(ctx, a, ProductInput{Name: &name, Category: &category, Options: &opts})
+	}
+	p, err := create()
+	if err != nil || p.Category != category || p.Options[0].Values[0].MetaobjectID == "" {
+		t.Fatal(p, err)
+	}
+	again, err := create()
+	if err != nil || again.Options[0].Values[0].MetaobjectID != p.Options[0].Values[0].MetaobjectID {
+		t.Fatal(again, err)
+	}
+	var count int
+	if err := s.deps.DB.QueryRow(ctx, `SELECT count(*) FROM commerce.metaobject_entries WHERE status='active' AND values_json->>'hex' LIKE '#%'`).Scan(&count); err != nil || count != 2 {
+		t.Fatal(count, err)
+	}
+	opts[0].Values[0].StandardColor = "unknown"
+	if _, err := create(); err == nil {
+		t.Fatal("unknown standard color accepted")
+	}
+}

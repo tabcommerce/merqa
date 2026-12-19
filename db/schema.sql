@@ -4286,6 +4286,7 @@ CREATE TABLE commerce.product_option_values (
     option_id bigint NOT NULL,
     name text NOT NULL,
     "position" integer NOT NULL,
+    metaobject_id bigint,
     CONSTRAINT product_option_values_name_check CHECK (((length(name) >= 1) AND (length(name) <= 255)))
 );
 
@@ -7777,6 +7778,8 @@ CREATE INDEX privacy_erasures_recent ON commerce.privacy_erasures USING btree (r
 
 CREATE INDEX product_brand_links_brand ON commerce.product_brand_links USING btree (brand_id, product_id);
 
+CREATE INDEX product_option_values_metaobject_idx ON commerce.product_option_values USING btree (metaobject_id) WHERE (metaobject_id IS NOT NULL);
+
 CREATE UNIQUE INDEX product_option_values_name ON commerce.product_option_values USING btree (option_id, lower(name));
 
 CREATE INDEX product_options_filter ON commerce.product_options USING btree (lower(name));
@@ -8585,6 +8588,9 @@ ALTER TABLE ONLY commerce.product_brand_links
 
 ALTER TABLE ONLY commerce.product_brand_links
     ADD CONSTRAINT product_brand_links_store_id_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.product_option_values
+    ADD CONSTRAINT product_option_values_metaobject_id_fkey FOREIGN KEY (metaobject_id) REFERENCES commerce.metaobject_entries(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY commerce.product_option_values
     ADD CONSTRAINT product_option_values_option_id_fkey FOREIGN KEY (option_id) REFERENCES commerce.product_options(id) ON DELETE CASCADE;

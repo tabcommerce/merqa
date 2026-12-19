@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -24,6 +25,7 @@ func ReplaceProductOptions(ctx context.Context, q *sqlc.Queries, productID int64
 		return err
 	}
 	keep := sqlc.StageProductOptionsParams{ProductID: productID, Keep: []int64{}, KeepValues: []int64{}}
+	var links []int64
 	names := map[string]bool{}
 	positions := map[int]bool{}
 	normalized := make([]ProductOptionInput, len(options))
@@ -46,6 +48,13 @@ func ReplaceProductOptions(ctx context.Context, q *sqlc.Queries, productID int64
 		normalized[i] = ProductOptionInput{ID: o.ID, Name: strings.TrimSpace(o.Name), Position: pos, Values: slices.Clone(o.Values)}
 		for j, v := range o.Values {
 			normalized[i].Values[j].Name = strings.TrimSpace(v.Name)
+			if v.MetaobjectID != nil && *v.MetaobjectID != "" && !slices.ContainsFunc(existing, func(x ProductOptionValue) bool { return x.ID == v.ID && x.MetaobjectID == *v.MetaobjectID }) {
+				id, err := strconv.ParseInt(*v.MetaobjectID, 10, 64)
+				if err != nil || id < 1 {
+					return catalogInvalid("Choose an active metaobject entry.")
+				}
+				links = append(links, id)
+			}
 			if !uniqueLabel(labels, v.Name, 255) {
 				return catalogInvalid("Use unique, non-empty option values.")
 			}
@@ -66,6 +75,18 @@ func ReplaceProductOptions(ctx context.Context, q *sqlc.Queries, productID int64
 				}
 				return &adminerr.Error{Status: 422, Message: fmt.Sprintf("Remove the variants using %s: %s first.", o.Name, v.Name), Data: map[string]any{"field": path}}
 			}
+		}
+	}
+	// Check all new links together, holding their status stable until this write commits.
+	if len(links) > 0 {
+		slices.Sort(links)
+		links = slices.Compact(links)
+		found, err := q.LockOptionMetaobjects(ctx, links)
+		if err != nil {
+			return err
+		}
+		if len(found) != len(links) {
+			return catalogInvalid("Choose an active metaobject entry.")
 		}
 	}
 	if err = q.StageProductOptions(ctx, keep); err != nil {

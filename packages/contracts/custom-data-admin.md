@@ -88,3 +88,21 @@ from `available_filters` while saved keys and labels remain in `filters`.
 Specification positions range from 0 to 65535. Omitted or null on create means
 unlisted. On PATCH omission preserves, null removes and zero selects the first
 position. Discovery order is independent. Metaobject fields follow definition order.
+
+## Product option references
+
+When `GET /api/v1/custom-data/types` returns `product_option_references: true`,
+each product option value can reference one active metaobject entry. Product
+create and update accept `metaobject_id` as a decimal ID string. An empty
+string disconnects it. Omitting it preserves a retained value's reference.
+The product read returns the ID for linked values. Variants share the link
+through their selected value ID. Renaming or reordering values preserves it.
+New links to missing, deleted or draft entries fail the product write with
+422. The link carries no entry fields and grants no storefront access.
+
+An option value can instead send a built-in `standard_color` key. The first
+use creates a private `merqa_color` definition with label and hex text fields
+and materializes only the selected colors in the same transaction as the
+product. Further uses share active entries by handle. No product label is
+overwritten. Removing a link keeps the entry. Entries referenced by options
+cannot be deleted until disconnected.

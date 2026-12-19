@@ -11,6 +11,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addStandardColors = `-- name: AddStandardColors :many
+INSERT INTO commerce.metaobject_entries(definition_id,handle,status,values_json)
+SELECT $1, c.key, 'active', jsonb_build_object('label', initcap(c.key), 'hex', c.value)
+FROM jsonb_each_text($2::jsonb) c
+ON CONFLICT (definition_id,handle) DO NOTHING
+RETURNING values_json
+`
+
+type AddStandardColorsParams struct {
+	DefinitionID int64
+	Colors       []byte
+}
+
+func (q *Queries) AddStandardColors(ctx context.Context, arg AddStandardColorsParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, addStandardColors, arg.DefinitionID, arg.Colors)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := [][]byte{}
+	for rows.Next() {
+		var values_json []byte
+		if err := rows.Scan(&values_json); err != nil {
+			return nil, err
+		}
+		items = append(items, values_json)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adjustProductBalance = `-- name: AdjustProductBalance :one
 INSERT INTO commerce.stock_balances AS b(owner_id,location_id,quantity)
 VALUES ($1::bigint,$2::bigint,$3::bigint)
@@ -694,6 +727,32 @@ func (q *Queries) LockNativeCatalogWrites(ctx context.Context) error {
 	return err
 }
 
+const lockOptionMetaobjects = `-- name: LockOptionMetaobjects :many
+SELECT id FROM commerce.metaobject_entries
+WHERE id = ANY($1::bigint[]) AND status='active' AND deleted_at IS NULL
+ORDER BY id FOR SHARE
+`
+
+func (q *Queries) LockOptionMetaobjects(ctx context.Context, ids []int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, lockOptionMetaobjects, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockProductCollectionMemberships = `-- name: LockProductCollectionMemberships :one
 SELECT c.title,c.mode,c.version,c.sources,
     ARRAY(SELECT l.product_id FROM commerce.collection_products l WHERE l.collection_id=c.id ORDER BY l.position,l.product_id)::bigint[] AS members
@@ -823,7 +882,7 @@ WITH eligible AS (
     SELECT p.pos, to_jsonb(p) || jsonb_build_object(
         'name',title,'type',product_kind,'status',admin_status,'editable',true,'permalink','/products/'||slug,
         'publication',jsonb_build_object('status',status,'online_store',coalesce(online_store,true)),
-        'catalog_visibility',coalesce(metadata->>'catalog_visibility','visible'),
+        'category',metadata->>'category','catalog_visibility',coalesce(metadata->>'catalog_visibility','visible'),
         'regular_price',trim_scale(regular_price)::text,'sale_price',trim_scale(sale_price)::text,
         'price',trim_scale(CASE WHEN product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish') ELSE coalesce(sale_price,regular_price) END)::text,
         'stock_quantity',CASE WHEN manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b WHERE b.owner_id=p.id) END,
@@ -831,7 +890,7 @@ WITH eligible AS (
         'weight',trim_scale(weight)::text,'dimensions',jsonb_build_object('length',trim_scale(length)::text,'width',trim_scale(width)::text,'height',trim_scale(height)::text),
         'images',coalesce(images,'[]'::jsonb),'image',images->0,
         'options',coalesce((SELECT jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,'position',o.position,
-            'values',coalesce((SELECT jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'has_variants',
+            'values',coalesce((SELECT jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'metaobject_id',x.metaobject_id::text,'has_variants',
                 EXISTS(SELECT FROM commerce.variant_option_values sel WHERE sel.option_value_id=x.id))
                 ORDER BY x.position,x.id) FROM commerce.product_option_values x WHERE x.option_id=o.id),'[]'))
             ORDER BY o.position,o.id) FROM commerce.product_options o WHERE o.product_id=p.id),'[]'),
@@ -1180,16 +1239,18 @@ func (q *Queries) SaveManualCollectionSources(ctx context.Context, arg SaveManua
 
 const saveProductOptionValues = `-- name: SaveProductOptionValues :exec
 WITH items AS (
-    SELECT o.id AS option_id,(v->>'id')::bigint AS value_id,v->>'name' AS label,pos::integer AS ordinal
+    SELECT o.id AS option_id,(v->>'id')::bigint AS value_id,v->>'name' AS label,pos::integer AS ordinal,
+        v->>'metaobject_id' AS link
     FROM jsonb_array_elements($1::jsonb) a
     JOIN commerce.product_options o ON o.product_id = $2 AND o.position=(a->>'position')::integer
     CROSS JOIN LATERAL jsonb_array_elements(a->'values') WITH ORDINALITY AS j(v,pos)
 ), changed AS (
-    UPDATE commerce.product_option_values x SET name=i.label,position=i.ordinal FROM items i
+    UPDATE commerce.product_option_values x SET name=i.label,position=i.ordinal,
+        metaobject_id=CASE WHEN i.link IS NULL THEN x.metaobject_id ELSE nullif(i.link,'')::bigint END FROM items i
     WHERE x.option_id=i.option_id AND x.id=i.value_id
 )
-INSERT INTO commerce.product_option_values(option_id,name,position)
-SELECT option_id,label,ordinal FROM items WHERE value_id IS NULL
+INSERT INTO commerce.product_option_values(option_id,name,position,metaobject_id)
+SELECT option_id,label,ordinal,nullif(link,'')::bigint FROM items WHERE value_id IS NULL
 `
 
 type SaveProductOptionValuesParams struct {
@@ -1384,6 +1445,52 @@ type StageProductOptionsParams struct {
 func (q *Queries) StageProductOptions(ctx context.Context, arg StageProductOptionsParams) error {
 	_, err := q.db.Exec(ctx, stageProductOptions, arg.KeepValues, arg.ProductID, arg.Keep)
 	return err
+}
+
+const standardColorDefinition = `-- name: StandardColorDefinition :one
+SELECT id FROM commerce.metaobject_definitions WHERE type='merqa_color' FOR SHARE
+`
+
+func (q *Queries) StandardColorDefinition(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, standardColorDefinition)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const standardColorEntries = `-- name: StandardColorEntries :many
+SELECT id,handle FROM commerce.metaobject_entries
+WHERE definition_id = $1 AND handle=ANY($2::text[]) AND status='active' AND deleted_at IS NULL FOR SHARE
+`
+
+type StandardColorEntriesParams struct {
+	DefinitionID int64
+	Handles      []string
+}
+
+type StandardColorEntriesRow struct {
+	ID     int64
+	Handle string
+}
+
+func (q *Queries) StandardColorEntries(ctx context.Context, arg StandardColorEntriesParams) ([]StandardColorEntriesRow, error) {
+	rows, err := q.db.Query(ctx, standardColorEntries, arg.DefinitionID, arg.Handles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StandardColorEntriesRow{}
+	for rows.Next() {
+		var i StandardColorEntriesRow
+		if err := rows.Scan(&i.ID, &i.Handle); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const touchNativeStockOwner = `-- name: TouchNativeStockOwner :exec

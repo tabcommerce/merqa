@@ -148,7 +148,7 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 		for _, owner := range []string{"collection", "file"} {
 			fieldDefinitions[owner] = CDFieldDefinitionCapability{ValueTypes: []string{}, CreateFields: []string{}, UpdateFields: []string{}}
 		}
-		*out.(*CDTypesResult) = CDTypesResult{FieldDefinitions: fieldDefinitions, SchemaRevision: number(schema), ContractVersion: "1", Types: caps, Markets: []CDContextMarket{}, Limits: CDTypesResultLimits{Fields: 100, ListItems: 100, Operations: 100, DocumentBytes: 256 << 10}}
+		*out.(*CDTypesResult) = CDTypesResult{ProductOptionReferences: true, FieldDefinitions: fieldDefinitions, SchemaRevision: number(schema), ContractVersion: "1", Types: caps, Markets: []CDContextMarket{}, Limits: CDTypesResultLimits{Fields: 100, ListItems: 100, Operations: 100, DocumentBytes: 256 << 10}}
 		return nil
 	case "definitions/get":
 		d, err := q.AdminMetaobjectDefinition(ctx, v.ID)

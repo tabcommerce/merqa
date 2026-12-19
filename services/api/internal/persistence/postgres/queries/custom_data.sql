@@ -73,7 +73,8 @@ SELECT entry_id FROM commerce.custom_text_index
 WHERE definition_id=$1 AND field_id=$2 AND value=$3 AND entry_id>$4 ORDER BY entry_id LIMIT $5;
 
 -- name: HasIncomingMetaobjectEdges :one
-SELECT EXISTS(SELECT FROM commerce.custom_reference_edges WHERE target_id=$1 AND entry_id<>$1);
+SELECT EXISTS(SELECT FROM commerce.custom_reference_edges WHERE target_id=$1 AND entry_id<>$1
+ UNION ALL SELECT FROM commerce.product_option_values WHERE metaobject_id=$1);
 
 -- name: DropMetaobjectEdges :exec
 DELETE FROM commerce.custom_reference_edges WHERE entry_id=$1;

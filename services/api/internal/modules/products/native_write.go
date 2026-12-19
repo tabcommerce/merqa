@@ -96,6 +96,7 @@ func productPatch(in ProductInput) (map[string]any, map[string]any, error) {
 	set(extra, "catalog_visibility", in.CatalogVisibility)
 	set(extra, "unit_measurement", in.UnitMeasurement)
 	set(extra, "delivery_periods", in.DeliveryPeriods)
+	set(extra, "category", in.Category)
 	set(extra, "customization_fields", in.CustomizationFields)
 	if in.UnitMeasurement != nil && *in.UnitMeasurement == (UnitMeasurement{}) {
 		extra["unit_measurement"] = nil
@@ -334,6 +335,13 @@ func applyProductAt(ctx context.Context, tx pgx.Tx, store uuid.UUID, id int64, i
 		}
 		if n != 1 {
 			return &adminerr.ConflictError{}
+		}
+		if in.Options != nil {
+			resolved, err := resolveStandardColors(ctx, tx, *in.Options)
+			if err != nil {
+				return err
+			}
+			in.Options = &resolved
 		}
 		if err := productLinks(ctx, q, store, id, in); err != nil {
 			return err

@@ -219,7 +219,8 @@ func (q *Queries) FinishCustomDataCommand(ctx context.Context, arg FinishCustomD
 }
 
 const hasIncomingMetaobjectEdges = `-- name: HasIncomingMetaobjectEdges :one
-SELECT EXISTS(SELECT FROM commerce.custom_reference_edges WHERE target_id=$1 AND entry_id<>$1)
+SELECT EXISTS(SELECT FROM commerce.custom_reference_edges WHERE target_id=$1 AND entry_id<>$1
+ UNION ALL SELECT FROM commerce.product_option_values WHERE metaobject_id=$1)
 `
 
 func (q *Queries) HasIncomingMetaobjectEdges(ctx context.Context, targetID int64) (bool, error) {

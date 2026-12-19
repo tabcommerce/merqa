@@ -622,6 +622,8 @@ components:
             - search
             - hidden
           type: string
+        category:
+          type: string
         customization_fields:
           items:
             $ref: "#/components/schemas/ProductCustomizationField"
@@ -819,6 +821,9 @@ components:
             - catalog
             - search
             - hidden
+          type: string
+        category:
+          pattern: ^([a-z][a-z0-9_]{0,63})?$
           type: string
         customization_fields:
           items:
@@ -2996,6 +3001,8 @@ components:
           items:
             $ref: "#/components/schemas/CDContextMarket"
           type: array
+        product_option_references:
+          type: boolean
         schema_revision:
           pattern: ^(0|[1-9][0-9]{0,18})$
           type: string
@@ -5331,6 +5338,9 @@ components:
             - catalog
             - search
             - hidden
+          type: string
+        category:
+          pattern: ^([a-z][a-z0-9_]{0,63})?$
           type: string
         customization_fields:
           items:
@@ -17125,6 +17135,8 @@ components:
             - search
             - hidden
           type: string
+        category:
+          type: string
         customization_fields:
           items:
             $ref: "#/components/schemas/ProductCustomizationField"
@@ -17494,6 +17506,9 @@ components:
             - search
             - hidden
           type: string
+        category:
+          pattern: ^([a-z][a-z0-9_]{0,63})?$
+          type: string
         customization_fields:
           items:
             $ref: "#/components/schemas/ProductCustomizationField"
@@ -17664,6 +17679,8 @@ components:
         id:
           format: int64
           type: integer
+        metaobject_id:
+          type: string
         name:
           type: string
       required:
@@ -17678,9 +17695,31 @@ components:
           format: int64
           minimum: 1
           type: integer
+        metaobject_id:
+          description: Active entry ID. Empty string disconnects it, omission keeps the current link.
+          pattern: ^([1-9][0-9]{0,18})?$
+          type: string
         name:
           maxLength: 255
           minLength: 1
+          type: string
+        standard_color:
+          enum:
+            - black
+            - white
+            - gray
+            - navy
+            - blue
+            - green
+            - red
+            - pink
+            - purple
+            - yellow
+            - orange
+            - brown
+            - beige
+            - silver
+            - gold
           type: string
       required:
         - name

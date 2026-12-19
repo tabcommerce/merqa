@@ -26,9 +26,10 @@ type ProductOption struct {
 	Values   []ProductOptionValue `json:"values"`
 }
 type ProductOptionValue struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	HasVariants bool   `json:"has_variants"`
+	MetaobjectID string `json:"metaobject_id,omitempty"`
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	HasVariants  bool   `json:"has_variants"`
 }
 type ProductOptionInput struct {
 	ID       int64                     `json:"id,omitempty" minimum:"1"`
@@ -37,8 +38,10 @@ type ProductOptionInput struct {
 	Values   []ProductOptionValueInput `json:"values" minItems:"1" maxItems:"100"`
 }
 type ProductOptionValueInput struct {
-	ID   int64  `json:"id,omitempty" minimum:"1"`
-	Name string `json:"name" minLength:"1" maxLength:"255"`
+	StandardColor string  `json:"standard_color,omitempty" enum:"black,white,gray,navy,blue,green,red,pink,purple,yellow,orange,brown,beige,silver,gold"`
+	MetaobjectID  *string `json:"metaobject_id,omitempty" pattern:"^([1-9][0-9]{0,18})?$" doc:"Active entry ID. Empty string disconnects it, omission keeps the current link."`
+	ID            int64   `json:"id,omitempty" minimum:"1"`
+	Name          string  `json:"name" minLength:"1" maxLength:"255"`
 }
 
 // ProductSummary is one row of the product list.
@@ -74,6 +77,7 @@ type ProductCustomizationField struct {
 }
 
 type Product struct {
+	Category         string                   `json:"category,omitempty"`
 	PriceInformation *ProductPriceInformation `json:"price_information,omitempty"`
 	DeliveryPeriods  []DeliveryPeriod         `json:"delivery_periods,omitempty" maxItems:"32"`
 	UnitMeasurement  *UnitMeasurement         `json:"unit_measurement,omitempty"`
@@ -156,6 +160,7 @@ type Variation struct {
 
 // ProductInput is a create or a partial update: omitted fields are left as they are.
 type ProductInput struct {
+	Category        *string             `json:"category,omitempty" pattern:"^([a-z][a-z0-9_]{0,63})?$"`
 	DeliveryPeriods *[]DeliveryPeriod   `json:"delivery_periods,omitempty" maxItems:"32"`
 	UnitMeasurement *UnitMeasurement    `json:"unit_measurement,omitempty"`
 	Vendor          *string             `json:"vendor,omitempty" maxLength:"200"`

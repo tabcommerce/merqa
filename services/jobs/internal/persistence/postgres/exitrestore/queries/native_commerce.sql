@@ -66,8 +66,8 @@ insert_product_variants AS (
     RETURNING id
 ),
 insert_product_option_values AS (
-    INSERT INTO commerce.product_option_values(id, option_id, name, position)
-    SELECT v.id, v.option_id, v.name, v.position
+    INSERT INTO commerce.product_option_values(id, option_id, name, position, metaobject_id)
+    SELECT v.id, v.option_id, v.name, v.position, v.metaobject_id
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_option_values, r.fact) v
     WHERE r.section = 'product_option_values'
     RETURNING id

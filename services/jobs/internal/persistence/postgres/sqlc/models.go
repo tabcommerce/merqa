@@ -1172,10 +1172,11 @@ type CommerceProductOption struct {
 }
 
 type CommerceProductOptionValue struct {
-	ID       int64
-	OptionID int64
-	Name     string
-	Position int32
+	ID           int64
+	OptionID     int64
+	Name         string
+	Position     int32
+	MetaobjectID pgtype.Int8
 }
 
 type CommerceProductTag struct {
