@@ -18,8 +18,10 @@
 .merqa-co-purchase__was--total { margin: 4px 0 0; text-align: end; }
 .merqa-co-purchase__preview { margin-block-start: 20px; padding-block-start: 20px; border-block-start: 1px solid var(--co-line); font-size: 14px; }
 /* Payment: the card field under the test note. */
-.merqa-co-purchase__card { border: 1px solid var(--co-field-line); background: var(--co-field); border-radius: var(--co-r); min-height: 52px; padding: 16px 12px; }
-.merqa-co-purchase__card.StripeElement--focus { outline: 2px solid var(--co-accent); }
+.merqa-co-purchase__card { border: 1px solid var(--co-field-line); background: var(--co-field); border-radius: var(--co-r); min-height: var(--co-control); padding: 14px; transition: border-color 150ms var(--co-ease), box-shadow 150ms var(--co-ease); }
+.merqa-co-purchase__card.StripeElement--focus { border-color: var(--co-accent); box-shadow: 0 0 0 2px var(--co-ring); outline: 2px solid transparent; }
+.merqa-co-purchase__card.StripeElement--invalid { border-color: var(--co-error); }
+.merqa-co-purchase__card.StripeElement--invalid.StripeElement--focus { box-shadow: 0 0 0 2px var(--co-error-ring); }
 /* A new quote after a refused payment: what changed, old beside new, right above the agreement it voids. */
 .merqa-co-purchase__revised:focus { outline: none; }
 .merqa-co-purchase__revised:focus-visible { outline: 2px solid var(--co-accent); outline-offset: 2px; }
@@ -34,7 +36,7 @@
 .merqa-co-purchase__link { color: var(--co-ink); font-weight: 500; text-underline-offset: 3px; }
 /* Agreement: one hairline panel, the consent in the text colour, the fine print muted and aligned with it. */
 .merqa-co-purchase__consent { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--co-line-strong); border-radius: var(--co-r); }
-.merqa-co-purchase__consent:has(input:checked) { border-color: var(--co-accent); }
+.merqa-co-purchase__consent:has(input:checked) { border-color: var(--co-chosen); }
 .merqa-co-purchase__consent--missing { border-color: var(--co-error); }
 .merqa-co-purchase__missing { margin: -4px 0 0; margin-inline-start: 30px; }
 .merqa-co-purchase__consent .merqa-co-check { font-size: 14px; }

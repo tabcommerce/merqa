@@ -369,6 +369,21 @@ func TestStarterWishlistTemplate(t *testing.T) {
 	}
 }
 
+func TestStarterCheckoutSurfaces(t *testing.T) {
+	r, _ := reader(t)
+	layout, err := settings.LoadCheckoutLayout(context.Background(), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := layout.Branding
+	if b.Checkout.Main.Background != "#ffffff" || b.Checkout.OrderSummary.Background != "#fafafa" {
+		t.Errorf("expected a white form and neutral summary, got %+v", b.Checkout)
+	}
+	if b.CornerRadius == nil || *b.CornerRadius != 8 {
+		t.Error("expected 8px checkout controls")
+	}
+}
+
 // Name and Version label the starter's releases in the theme library; they
 // must say what theme_info says.
 func TestStarterInfoMatchesThemeInfo(t *testing.T) {

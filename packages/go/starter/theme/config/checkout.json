@@ -1,1 +1,9 @@
-{}
+{
+  "branding": {
+    "checkout": {
+      "main": { "background": "#ffffff", "text": "#202020" },
+      "order_summary": { "background": "#fafafa" }
+    },
+    "corner_radius": 8
+  }
+}

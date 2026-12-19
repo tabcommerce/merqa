@@ -47,13 +47,27 @@ export const carryState = (form: CheckoutForm, country: string, state: string) =
 export const countries = (form: Pick<CheckoutForm, 'countries' | 'shipping_countries'>, kind: 'shipping' | 'billing') =>
   kind === 'shipping' ? form.countries.filter((c) => form.shipping_countries.includes(c.code)) : form.countries
 
-const fold = (v: unknown) => String(v ?? '').trim().toLowerCase()
+/** Case, Latin accents and the curly apostrophe set aside, so "cote d'iv" finds Côte d’Ivoire. */
+const fold = (v: unknown) => String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/’/g, "'").trim()
+const words = (folded: string) => ' ' + folded.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
 
-/** Searchable choices filter by name, case-insensitive, in list order; a typed code finds its option. */
+/**
+ * Searchable choices filter by name in any case; a typed code finds its option. The likeliest comes first, so Enter takes
+ * what was meant: the option whose code or name it is (US is the United States, not Australia), then names starting with
+ * it, then names with a word starting with it, then the rest, each in list order.
+ */
 export function filterOptions(options: Option[], query: string): Option[] {
   const needle = fold(query)
   if (!needle) return options
-  return options.filter((o) => fold(o.label).includes(needle) || fold(o.value) === needle)
+  const exact = optionMatch(options, query)
+  const ranks: Option[][] = [[], [], [], []]
+  for (const o of options) {
+    const name = fold(o.label)
+    if (o.value === exact) ranks[0]!.push(o)
+    else if (name.startsWith(needle) || fold(o.value) === needle) ranks[1]!.push(o)
+    else if (name.includes(needle)) ranks[words(name).includes(words(needle)) ? 2 : 3]!.push(o)
+  }
+  return ranks.flat()
 }
 
 /**

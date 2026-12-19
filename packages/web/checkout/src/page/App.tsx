@@ -15,6 +15,7 @@ import { Block, Blocks } from '../ui/blocks'
 import { Icon } from '../ui/icons'
 import { Legal } from '../ui/legal'
 import { PaymentMethods } from '../ui/PaymentMethods'
+import { useQuery } from '../ui/query'
 import { Pickup } from './Pickup'
 import type { Group, Store } from './store'
 
@@ -22,16 +23,6 @@ const wideQuery = typeof window !== 'undefined' ? window.matchMedia('(min-width:
 // Phones: the final review before the button is compact, its item details open in place.
 const phoneQuery = typeof window !== 'undefined' ? window.matchMedia('(max-width: 559px)') : null
 
-function useQuery(query: MediaQueryList | null) {
-  const matches = useSignal(Boolean(query?.matches))
-  useEffect(() => {
-    if (!query) return
-    const on = () => { matches.value = query.matches }
-    query.addEventListener('change', on)
-    return () => query.removeEventListener('change', on)
-  }, [])
-  return matches
-}
 const useWide = () => useQuery(wideQuery)
 
 function ActionNode({ action }: { action?: Action }) {
@@ -109,7 +100,7 @@ function Control({ store, group, field: f, kind, width }: { store: FieldStore; g
   // Country and a listed state search as you type, like the account center's address form.
   if (f.key === 'country' || (f.key === 'state' && choices.length)) {
     return <Combobox id={id} label={label} options={choices} value={String(value || '')} autocomplete={autocomplete(group, f)} required={f.required} disabled={busy}
-      error={error} noMatches={t('no_matches')} size={size} onChange={(v) => { set(v); changed() }} />
+      error={error} t={t} size={size} onChange={(v) => { set(v); changed() }} />
   }
   if (f.type === 'select' || f.type === 'country') {
     return (
@@ -118,6 +109,7 @@ function Control({ store, group, field: f, kind, width }: { store: FieldStore; g
           <option value="">{t('select')}</option>
           {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
+        <Icon name="chevron" class="merqa-co-select__icon" />
         <label for={id}>{label}</label>
         <ErrorLine id={id + '-error'} message={error} />
       </div>
@@ -306,7 +298,7 @@ function Coupon({ store }: { store: Store }) {
       <form id="merqa-co-coupon-form" class="merqa-co-coupon-form" onSubmit={(e) => { e.preventDefault(); const code = coupon.text.value.trim(); if (code) void store.changeCoupon('POST', code) }}>
         <div class="merqa-co-coupon-row">
           <div class="merqa-co-field">
-            <input ref={input} class="merqa-co-input merqa-co-input--dark" id="merqa-co-coupon" autocomplete="off" maxLength={200} placeholder={t('coupon')} aria-describedby="merqa-co-coupon-error"
+            <input ref={input} class="merqa-co-input merqa-co-input--dark" id="merqa-co-coupon" autocomplete="off" maxLength={200} placeholder={t('coupon')} aria-invalid={coupon.error.value ? 'true' : undefined} aria-describedby="merqa-co-coupon-error"
               value={coupon.text.value} onInput={(e) => { coupon.text.value = e.currentTarget.value }} />
             <label for="merqa-co-coupon">{t('coupon')}</label>
           </div>

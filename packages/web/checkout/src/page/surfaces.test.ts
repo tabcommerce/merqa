@@ -9,8 +9,9 @@ const css = readFileSync(new URL('./checkout.css', import.meta.url), 'utf8').rep
 describe('checkout.css surfaces', () => {
   it('holds no fixed colour outside the palette fallbacks', () => {
     const fixed = css.split('\n').flatMap((line, i) => {
-      // Fallbacks of the palette's variables, the editor's own selection marks and the button's hover darkening are allowed.
-      const rest = line.replace(/var\(--merqa-[a-z0-9-]+, #[0-9a-fA-F]{3,8}\)/g, '').replace(/\.merqa-pv-[a-z]+ \{[^}]*\}/g, '').replace(/86%, #000000\)/g, '')
+      // Fallbacks of the palette's variables, the editor's own selection marks, the button's hover darkening and the shade behind the choice sheet
+      // (it dims light and dark stores alike, so it cannot be mixed from their colours) are allowed.
+      const rest = line.replace(/var\(--merqa-[a-z0-9-]+, #[0-9a-fA-F]{3,8}\)/g, '').replace(/\.merqa-pv-[a-z]+ \{[^}]*\}/g, '').replace(/86%, #000000\)/g, '').replace('::backdrop { background: rgb(0 0 0 / 0.4);', '')
       return /#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(rest) ? [`${i + 1}: ${line.trim()}`] : []
     })
     expect(fixed).toEqual([])

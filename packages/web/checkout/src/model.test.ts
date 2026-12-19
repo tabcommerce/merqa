@@ -293,6 +293,12 @@ test('address combobox resolves typed and autofilled values', () => {
   assert.deepEqual(M.filterOptions(countries, 'united').map((o) => o.value), ['US', 'GB', 'AE'])
   assert.deepEqual(M.filterOptions(countries, 'de').map((o) => o.value), ['DE'])
   assert.deepEqual(M.filterOptions(countries, '').map((o) => o.value), ['US', 'GB', 'DE', 'AE'])
+  // The likeliest first: the exact code or name, names starting so, words starting so, then anywhere.
+  const more = [{ value: 'AU', label: 'Australia' }, { value: 'CI', label: 'Côte d’Ivoire' }, { value: 'CY', label: 'Cyprus' }, { value: 'TR', label: 'Türkiye' }, { value: 'VI', label: 'U.S. Virgin Islands' }, ...countries, { value: 'JP', label: '日本' }]
+  assert.deepEqual(M.filterOptions(more, 'US').map((o) => o.value), ['US', 'AU', 'CY'])
+  assert.deepEqual(M.filterOptions(more, 'aus').map((o) => o.value), ['AU'])
+  assert.deepEqual(M.filterOptions(more, 'i').map((o) => o.value), ['CI', 'VI', 'AU', 'TR', 'US', 'GB', 'AE'])
+  for (const [typed, want] of [["cote d'iv", 'CI'], ['turkiye', 'TR'], ['日', 'JP']]) assert.deepEqual(M.filterOptions(more, typed!).map((o) => o.value), [want], typed)
   // The country leads the address (it decides the other fields), then Woo's order.
   const ordered = M.addressFields({ ...form, fields: { ...form.fields, address: [field('first_name', { index: 10 }), field('postcode', { index: 90 }), field('country', { type: 'country', index: 40 })] } }, 'US')
   assert.deepEqual(ordered.map((f) => f.key), ['country', 'first_name', 'postcode'])
