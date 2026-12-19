@@ -198,3 +198,28 @@ test('long product galleries reveal the selected mark in either direction and le
     }
   }
 });
+
+test('article sharing works without a product gallery, including the copy fallback', async () => {
+  const ui = readFileSync(new URL('./theme/assets/ui.js', import.meta.url), 'utf8').replace(/^export /gm, '');
+  const document = Object.assign(new EventTarget(), {
+    documentElement: { classList: { add() {} } }, body: { hasAttribute: () => false, dataset: {} },
+    getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
+  });
+  const status = {}, calls = [];
+  const button = {
+    dataset: { shareUrl: '/journal/story', shareTitle: 'Story', labelCopied: 'Copied' },
+    closest: selector => selector === '[data-share]' ? button : null,
+    parentElement: { querySelector: () => status },
+  };
+  const navigator = { share: ({ url, title }) => calls.push([url, title]), clipboard: { writeText: url => calls.push(url) } };
+  runInNewContext(ui, { window: {}, document, navigator, location: new URL('https://store.test/'), URL,
+    HTMLElement: class {}, customElements: { define() {} }, CustomEvent });
+  const click = new Event('click');
+  Object.defineProperty(click, 'target', { value: button });
+  document.dispatchEvent(click);
+  delete navigator.share;
+  document.dispatchEvent(click);
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [['https://store.test/journal/story', 'Story'], 'https://store.test/journal/story']);
+  assert.equal(status.textContent, 'Copied');
+});

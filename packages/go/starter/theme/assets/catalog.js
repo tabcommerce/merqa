@@ -53,6 +53,11 @@
       let revision = 0;
       let abort;
       return {
+        // Drops the request under way: its answer is never applied.
+        cancel() {
+          ++revision;
+          abort?.abort();
+        },
         // push: false re-renders a URL the browser already shows (back and forward), adding no history entry;
         // top: true (a page link) starts the new page at the top of the list.
         async change(url, { push = true, top = false } = {}) {
@@ -77,21 +82,28 @@
   const announce = (root) => document.dispatchEvent(new CustomEvent('merqa:content', { detail: { root } }));
 
   document.querySelectorAll('[data-catalog]').forEach((root) => {
+    let debounceTimer;
     const controller = catalog.controller({
       async load(url, signal) {
+        // Any request (a filter, a page link, back or forward) replaces the one a typed price was waiting to send.
+        clearTimeout(debounceTimer);
         root.setAttribute('aria-busy', 'true');
         try {
           const response = await fetch(url, { credentials: 'same-origin', signal: window.MerqaShopping.timeoutSignal(15000, signal) });
           if (!response.ok || new URL(response.url || url, location.href).origin !== location.origin) throw new Error('unavailable');
           return await response.text();
         } finally {
-          root.removeAttribute('aria-busy');
+          // A dropped request leaves the busy state to whatever dropped it.
+          if (!signal.aborted) root.removeAttribute('aria-busy');
         }
       },
       apply(html, url, { push, top }) {
         const next = new DOMParser().parseFromString(html, 'text/html').querySelector(`[data-catalog="${root.dataset.catalog}"]`);
         if (!next) { location.assign(url); return; }
-        const focused = document.activeElement?.id;
+        // The focused control is replaced with the rest. Its replacement takes the focus and, in a text field, the
+        // caret or selection, so typing goes on where it was. The value is the fetched one.
+        const active = document.activeElement;
+        const selection = typeof active?.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
         for (const part of root.querySelectorAll('[data-catalog-part]')) {
           const replacement = next.querySelector(`[data-catalog-part="${part.dataset.catalogPart}"]`);
           if (replacement) part.replaceChildren(...replacement.childNodes);
@@ -101,7 +113,11 @@
         if (top) root.querySelector('[data-catalog-part="bar"]')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         document.dispatchEvent(new CustomEvent('merqa:catalog:updated'));
         announce(root);
-        if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+        const again = active?.id ? document.getElementById(active.id) : null;
+        if (again && again !== active) {
+          again.focus({ preventScroll: true });
+          if (selection && typeof again.selectionStart === 'number') again.setSelectionRange(...selection);
+        }
         const status = root.querySelector('[data-catalog-status]');
         const count = root.querySelector('[data-catalog-count]');
         if (status && count) status.textContent = count.textContent.trim();
@@ -113,12 +129,14 @@
       const url = catalog.url(form.action, [...data.entries()]);
       if (url) controller.change(url);
     };
-    let debounceTimer;
     root.addEventListener('input', (event) => {
       const wrap = event.target.closest('[data-price-range]');
       if (wrap) catalog.syncRange(wrap, event.target);
       const form = event.target.closest('[data-catalog-form]');
       if (!form || !event.target.matches('input[inputmode="decimal"]')) return;
+      // An answer on its way would replace the field under the caret: the price is sent again once the typing pauses.
+      controller.cancel();
+      root.removeAttribute('aria-busy');
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => refresh(form), 450);
     });
@@ -127,7 +145,6 @@
       if (wrap) catalog.syncRange(wrap, event.target);
       const form = event.target.closest('[data-catalog-form]');
       if (!form || event.target.matches('[type="search"]')) return;
-      clearTimeout(debounceTimer);
       refresh(form);
     });
     root.addEventListener('submit', (event) => {
@@ -150,19 +167,22 @@
 
   // A product list with no collection chosen yet (a fresh store's home) shows the store's products from the
   // all-products listing instead of example cards, as soon as the store has any.
-  const filled = new WeakSet();
-  const fill = async (section) => {
-    if (filled.has(section)) return;
-    filled.add(section);
-    const slots = [...section.querySelectorAll('[data-placeholder-card]')];
+  const listing = async (url) => {
+    const response = await fetch(url, { credentials: 'same-origin', signal: window.MerqaShopping.timeoutSignal(15000) });
+    if (!response.ok || new URL(response.url || url, location.href).origin !== location.origin) return [];
+    const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+    return [...doc.querySelectorAll('[data-catalog] .pcard')];
+  };
+  const examples = (section) => [...section.querySelectorAll('[data-placeholder-card]')];
+  const fill = async (section, listings) => {
     const url = section.dataset.fillProducts;
-    if (!slots.length || !url) return;
+    if (!url || !examples(section).length) return;
     try {
-      const response = await fetch(url, { credentials: 'same-origin', signal: window.MerqaShopping.timeoutSignal(15000) });
-      if (!response.ok || new URL(response.url || url, location.href).origin !== location.origin) return;
-      const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-      const cards = [...doc.querySelectorAll('[data-catalog] .pcard')].slice(0, slots.length);
-      if (!cards.length) return;
+      if (!listings.has(url)) listings.set(url, listing(url));
+      const cards = await listings.get(url);
+      // Read after the wait: only the example cards still in the section are replaced.
+      const slots = examples(section);
+      if (!cards.length || !slots.length) return;
       slots.forEach((slot, i) => {
         if (!cards[i]) { slot.remove(); return; }
         slot.replaceChildren(document.importNode(cards[i], true));
@@ -171,7 +191,12 @@
       announce(section);
     } catch { /* The example cards stay. */ }
   };
-  const scan = (scope) => scope?.querySelectorAll?.('[data-fill-products]').forEach(fill);
+  // One fetch and parse serve every list of a scan. The editor merges a reloaded section into the page with its
+  // example cards back: that scan reads the listing anew and fills the same section again.
+  const scan = (scope) => {
+    const listings = new Map();
+    for (const section of scope?.querySelectorAll?.('[data-fill-products]') ?? []) fill(section, listings);
+  };
   scan(document);
   document.addEventListener('merqa:section:load', (event) => scan(event.target));
 })();

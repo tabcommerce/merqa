@@ -183,3 +183,161 @@ test('a replaced catalog grid announces its new content and keeps its own event'
   await new Promise(setImmediate); await new Promise(setImmediate);
   assert.deepEqual(events, [['merqa:catalog:updated', undefined, ['new card']], ['merqa:content', root, ['new card']]]);
 });
+
+test('history navigation cancels a pending price filter and keeps the new request busy', async () => {
+  const on = {}, timers = new Set(), requests = [];
+  const listen = (type, handler) => { on[type] = handler; };
+  const root = { addEventListener: listen, setAttribute() { this.busy = true; }, removeAttribute() { this.busy = false; } };
+  const form = { action: '/shop/' };
+  const target = { closest: s => s === '[data-catalog-form]' ? form : null, matches: () => true };
+  runInNewContext(readFileSync(new URL('./theme/assets/catalog.js', import.meta.url), 'utf8'), {
+    document: { querySelectorAll: s => s === '[data-catalog]' ? [root] : [], addEventListener() {} },
+    window: { addEventListener: listen, MerqaShopping: { timeoutSignal: (_, signal) => signal } },
+    location: new URL('https://store.test/shop/?page=2'), URL, URLSearchParams, AbortController,
+    FormData: class { entries() { return [['min', '20']]; } },
+    setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+    fetch: (url, { signal }) => new Promise((resolve, reject) => {
+      requests.push(url);
+      signal.addEventListener('abort', () => reject(signal.reason));
+    }),
+  });
+  on.input({ target });
+  on.popstate();
+  for (const run of timers) run();
+  assert.deepEqual(requests, ['/shop/?page=2']);
+  on.popstate();
+  await new Promise(setImmediate);
+  assert.equal(root.busy, true, 'an aborted fetch must not clear the next request’s busy state');
+});
+
+test('home sections share a listing per scan, and a section the editor reloads in place fills again', async () => {
+  let reads = 0, parses = 0, reload;
+  const shown = [];
+  const section = () => {
+    const slot = { example: true, replaceChildren(card) { shown.push(card); }, removeAttribute() { this.example = false; } };
+    return { slot, dataset: { fillProducts: '/shop/' }, querySelectorAll: () => slot.example ? [slot] : [] };
+  };
+  const sections = [section(), section()];
+  const scope = { querySelectorAll: s => s === '[data-fill-products]' ? sections : [] };
+  const document = {
+    ...scope, importNode: card => ({ ...card }), dispatchEvent() {},
+    addEventListener(type, fn) { if (type === 'merqa:section:load') reload = fn; },
+  };
+  runInNewContext(readFileSync(new URL('./theme/assets/catalog.js', import.meta.url), 'utf8'), {
+    window: { MerqaShopping: { timeoutSignal() {} } }, document, location: new URL('https://store.test/'), URL, CustomEvent,
+    fetch: async () => new Response(String(++reads)),
+    DOMParser: class { parseFromString(id) { parses++; return { querySelectorAll: () => [{ id }] }; } },
+  });
+  await new Promise(setImmediate);
+  assert.equal(reads, 1);
+  assert.equal(parses, 1);
+  assert.notEqual(shown[0], shown[1]);
+  // The editor merges a reloaded section into the page: the same elements, with their example cards back.
+  for (const { slot } of sections) slot.example = true;
+  reload({ target: scope });
+  await new Promise(setImmediate);
+  assert.deepEqual(shown.map(card => card.id), ['1', '1', '2', '2']);
+});
+
+// A catalog whose filter part holds the given controls. Every answer swaps in new controls, as a fetched page does;
+// a control that leaves the page loses the focus, and a new text field starts with its caret at 0.
+function catalogPage(controls) {
+  const on = {}, timers = new Set(), requests = [], navigated = [];
+  const listen = (type, handler) => { on[type] = handler; };
+  const form = { action: '/shop/', querySelectorAll: () => [] };
+  let shown = [];
+  const document = { activeElement: null, addEventListener() {}, dispatchEvent() {},
+    querySelectorAll: (s) => s === '[data-catalog]' ? [root] : [], getElementById: (id) => shown.find((control) => control.id === id) ?? null };
+  const control = (props) => ({ ...props, focus() { document.activeElement = this; },
+    closest: (s) => s === '[data-catalog-form]' ? form : null, matches: (s) => s === 'input[inputmode="decimal"]' ? props.selectionStart !== null : false });
+  const price = (id, value) => control({ id, name: id, value, selectionStart: 0, selectionEnd: 0, selectionDirection: 'none',
+    // As in the DOM: an offset past the value stops at its end.
+    setSelectionRange(start, end, direction) { Object.assign(this, { selectionStart: Math.min(start, this.value.length), selectionEnd: Math.min(end, this.value.length), selectionDirection: direction }); } });
+  const checkbox = (id) => control({ id, selectionStart: null, selectionEnd: null, setSelectionRange() { throw new Error('InvalidStateError'); } });
+  const part = { dataset: { catalogPart: 'facets-side' }, replaceChildren(...nodes) { if (shown.includes(document.activeElement)) document.activeElement = null; shown = nodes; } };
+  const root = { busy: false, dataset: { catalog: 'main' }, addEventListener: listen, setAttribute() { this.busy = true; }, removeAttribute() { this.busy = false; },
+    querySelectorAll: (s) => s === '[data-catalog-part]' ? [part] : [], querySelector: () => null };
+  part.replaceChildren(...controls({ price, checkbox }));
+  runInNewContext(readFileSync(new URL('./theme/assets/catalog.js', import.meta.url), 'utf8'), {
+    document, window: { addEventListener: listen, MerqaShopping: { timeoutSignal: (_, signal) => signal } },
+    location: Object.assign(new URL('https://store.test/shop/'), { assign: (url) => navigated.push(url) }), history: { pushState() {} },
+    URL, URLSearchParams, AbortController, CustomEvent,
+    FormData: class { entries() { return shown.filter((item) => item.name && item.value).map((item) => [item.name, item.value]); } },
+    // The fetched page is its new controls: the parser hands them to the part.
+    DOMParser: class { parseFromString(nodes) { return { querySelector: () => ({ querySelector: () => ({ childNodes: nodes }) }) }; } },
+    setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+    fetch: (url, { signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason));
+      requests.push({ url, signal, answer: async (...nodes) => { resolve({ ok: true, text: async () => nodes }); await new Promise(setImmediate); } });
+    }),
+  });
+  return { document, root, requests, navigated, price, checkbox, popstate: () => on.popstate(), change: (target) => on.change({ target }),
+    pause() { for (const run of [...timers]) { timers.delete(run); run(); } },
+    type(field, value, at = value.length) { Object.assign(field, { value, selectionStart: at, selectionEnd: at }); on.input({ target: field }); } };
+}
+
+test('a price filter that refreshes mid-edit leaves the caret and the selection where the shopper had them', async () => {
+  const page = catalogPage(({ price }) => [price('side-from', ''), price('side-to', '')]);
+  const from = page.document.getElementById('side-from');
+  from.focus();
+  page.type(from, '125');
+  page.pause();
+  assert.deepEqual(page.requests.map((request) => request.url), ['/shop/?side-from=125']);
+  // Arrow keys move the caret without an input event.
+  from.selectionStart = from.selectionEnd = 1;
+  await page.requests[0].answer(page.price('side-from', '125'), page.price('side-to', '900'));
+  const again = page.document.activeElement;
+  assert.notEqual(again, from, 'the field is the fetched one');
+  assert.deepEqual([again.id, again.value, again.selectionStart, again.selectionEnd], ['side-from', '125', 1, 1], 'the next digit lands where the caret was');
+
+  // Tab selects the next field whole: typing must still replace it after a refresh.
+  const to = page.document.getElementById('side-to');
+  to.focus();
+  Object.assign(to, { selectionStart: 0, selectionEnd: 3, selectionDirection: 'backward' });
+  page.popstate();
+  await page.requests[1].answer(page.price('side-from', '125'), page.price('side-to', '900'));
+  const next = page.document.activeElement;
+  assert.notEqual(next, to);
+  assert.deepEqual([next.id, next.selectionStart, next.selectionEnd, next.selectionDirection], ['side-to', 0, 3, 'backward']);
+  assert.deepEqual(page.navigated, []);
+});
+
+test('a price the server answers differently is shown as answered, with the caret inside it', async () => {
+  const page = catalogPage(({ price }) => [price('side-from', '')]);
+  const from = page.document.getElementById('side-from');
+  from.focus();
+  page.type(from, '20 ');
+  page.pause();
+  await page.requests[0].answer(page.price('side-from', '20'));
+  const again = page.document.activeElement;
+  assert.deepEqual([again.value, again.selectionStart, again.selectionEnd], ['20', 2, 2]);
+});
+
+test('typing on while a price filter loads drops that answer and filters once more with the whole price', async () => {
+  const page = catalogPage(({ price }) => [price('side-from', '')]);
+  const from = page.document.getElementById('side-from');
+  from.focus();
+  page.type(from, '2');
+  page.pause();
+  page.type(from, '20');
+  assert.equal(page.requests[0].signal.aborted, true);
+  assert.equal(page.root.busy, false, 'nothing loads while the shopper types');
+  await new Promise(setImmediate);
+  assert.equal(page.document.activeElement, from, 'the field under the caret stays');
+  page.pause();
+  assert.deepEqual(page.requests.map((request) => request.url), ['/shop/?side-from=2', '/shop/?side-from=20']);
+  await page.requests[1].answer(page.price('side-from', '20'));
+  assert.deepEqual([page.document.activeElement.value, page.document.activeElement.selectionStart, page.root.busy], ['20', 2, false]);
+  assert.deepEqual(page.navigated, []);
+});
+
+test('a focused checkbox gets the focus back after a refresh and no caret', async () => {
+  const page = catalogPage(({ checkbox }) => [checkbox('side-filter-1-1')]);
+  const box = page.document.getElementById('side-filter-1-1');
+  box.focus();
+  page.change(box);
+  await page.requests[0].answer(page.checkbox('side-filter-1-1'));
+  assert.notEqual(page.document.activeElement, box);
+  assert.equal(page.document.activeElement.id, 'side-filter-1-1');
+  assert.deepEqual(page.navigated, [], 'a control without a caret must not fail the update into a page load');
+});

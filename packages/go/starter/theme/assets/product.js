@@ -332,21 +332,3 @@ function views(root) {
 window.MerqaProductViews = views;
 document.querySelectorAll('[data-product-root]').forEach(views);
 document.addEventListener('merqa:content', (event) => (event.detail?.root || document).querySelectorAll('[data-product-root]').forEach(views));
-
-// ---------- share ----------
-document.addEventListener('click', async (event) => {
-  const button = event.target.closest('[data-share]');
-  if (!button) return;
-  const url = new URL(button.dataset.shareUrl || location.pathname, location.origin).href;
-  const status = button.parentElement.querySelector('[data-share-status]');
-  if (navigator.share) {
-    try { await navigator.share({ url, title: button.dataset.shareTitle }); } catch { /* dismissed */ }
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(url);
-    if (status) status.textContent = button.dataset.labelCopied;
-  } catch {
-    if (status) status.textContent = url;
-  }
-});
