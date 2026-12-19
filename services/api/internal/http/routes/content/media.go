@@ -54,7 +54,7 @@ type mediaOutput struct {
 func mediaResult(out module.MediaSettings, err error) (*mediaOutput, error) {
 	if err != nil {
 		if errors.Is(err, module.ErrMediaManaged) {
-			return nil, platformhttp.NewHumaError(403, "media_managed", err.Error())
+			return nil, platformhttp.NewHumaError(403, "media_settings_forbidden", err.Error())
 		}
 		if errors.Is(err, module.ErrMediaSubscriptionRequired) {
 			return nil, platformhttp.NewHumaError(http.StatusPaymentRequired, "subscription_required", err.Error())

@@ -980,11 +980,6 @@
     "service": "api"
   },
   {
-    "code": "media_managed",
-    "status": 403,
-    "service": "api"
-  },
-  {
     "code": "media_mode_unavailable",
     "status": 422,
     "service": "api"
@@ -1007,6 +1002,11 @@
   {
     "code": "media_probe_write_failed",
     "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "media_settings_forbidden",
+    "status": 403,
     "service": "api"
   },
   {
@@ -1220,13 +1220,13 @@
     "service": "api"
   },
   {
-    "code": "notification_managed",
-    "status": 403,
+    "code": "notification_no_order",
+    "status": 404,
     "service": "api"
   },
   {
-    "code": "notification_no_order",
-    "status": 404,
+    "code": "notification_settings_forbidden",
+    "status": 403,
     "service": "api"
   },
   {

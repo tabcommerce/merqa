@@ -26,7 +26,7 @@ func result[T any](value T, err error) (*response[T], error) {
 	if err != nil {
 		switch {
 		case errors.Is(err, module.ErrManaged):
-			return nil, platformhttp.NewHumaError(403, "notification_managed", err.Error())
+			return nil, platformhttp.NewHumaError(403, "notification_settings_forbidden", err.Error())
 		case errors.Is(err, module.ErrLanguageKey):
 			return nil, platformhttp.NewHumaError(404, "notification_template_not_found", err.Error())
 		case errors.Is(err, module.ErrConflict):
