@@ -244,25 +244,41 @@ test('home sections share a listing per scan, and a section the editor reloads i
 function catalogPage(controls) {
   const on = {}, timers = new Set(), requests = [], navigated = [];
   const listen = (type, handler) => { on[type] = handler; };
-  const form = { action: '/shop/', querySelectorAll: () => [] };
   let shown = [];
+  const words = () => shown.filter((item) => item.kind === 'search');
+  const form = { action: '/shop/', querySelectorAll: (s) => s === 'input[type="search"]' ? words() : [] };
   const document = { activeElement: null, addEventListener() {}, dispatchEvent() {},
     querySelectorAll: (s) => s === '[data-catalog]' ? [root] : [], getElementById: (id) => shown.find((control) => control.id === id) ?? null };
-  const control = (props) => ({ ...props, focus() { document.activeElement = this; },
-    closest: (s) => s === '[data-catalog-form]' ? form : null, matches: (s) => s === 'input[inputmode="decimal"]' ? props.selectionStart !== null : false });
-  const price = (id, value) => control({ id, name: id, value, selectionStart: 0, selectionEnd: 0, selectionDirection: 'none',
+  const kinds = { 'input[inputmode="decimal"]': 'price', '[type="search"]': 'search', 'input[type="range"]': 'range' };
+  const control = (kind, props) => ({ kind, ...props, focus() { document.activeElement = this; },
+    closest: (s) => s === '[data-catalog-form]' ? form : null, matches: (s) => kinds[s] === kind });
+  const text = (kind, id, name, value) => control(kind, { id, name, value, defaultValue: value, selectionStart: 0, selectionEnd: 0, selectionDirection: 'none',
     // As in the DOM: an offset past the value stops at its end.
     setSelectionRange(start, end, direction) { Object.assign(this, { selectionStart: Math.min(start, this.value.length), selectionEnd: Math.min(end, this.value.length), selectionDirection: direction }); } });
-  const checkbox = (id) => control({ id, selectionStart: null, selectionEnd: null, setSelectionRange() { throw new Error('InvalidStateError'); } });
+  const price = (id, value) => text('price', id, id, value);
+  // The collection's own search field (show_search): sent with Enter only.
+  const search = (id, value) => text('search', id, 'q', value);
+  // A ticked box is sent under its id.
+  const checkbox = (id, checked = false) => control('checkbox', { id, name: id, value: checked ? '1' : '', selectionStart: null, selectionEnd: null, setSelectionRange() { throw new Error('InvalidStateError'); } });
+  // A slider thumb has no name: it writes its price field. The filter form names the page's order in a hidden field.
+  const range = () => control('range', {});
+  const hidden = (name, value) => control('hidden', { name, value });
   const part = { dataset: { catalogPart: 'facets-side' }, replaceChildren(...nodes) { if (shown.includes(document.activeElement)) document.activeElement = null; shown = nodes; } };
   const root = { busy: false, dataset: { catalog: 'main' }, addEventListener: listen, setAttribute() { this.busy = true; }, removeAttribute() { this.busy = false; },
-    querySelectorAll: (s) => s === '[data-catalog-part]' ? [part] : [], querySelector: () => null };
-  part.replaceChildren(...controls({ price, checkbox }));
+    querySelectorAll: (s) => s === '[data-catalog-part]' ? [part] : s === '[data-catalog-part] input[type="search"]' ? words() : [], querySelector: () => null };
+  part.replaceChildren(...controls({ price, search, checkbox, range, hidden }));
   runInNewContext(readFileSync(new URL('./theme/assets/catalog.js', import.meta.url), 'utf8'), {
     document, window: { addEventListener: listen, MerqaShopping: { timeoutSignal: (_, signal) => signal } },
     location: Object.assign(new URL('https://store.test/shop/'), { assign: (url) => navigated.push(url) }), history: { pushState() {} },
     URL, URLSearchParams, AbortController, CustomEvent,
-    FormData: class { entries() { return shown.filter((item) => item.name && item.value).map((item) => [item.name, item.value]); } },
+    // The filter form sends its controls as they stand; the sort form sends the fields it was rendered with and the option pressed.
+    FormData: class {
+      constructor(source, submitter) { Object.assign(this, { source, submitter }); }
+      entries() {
+        const sent = this.source.fields ?? shown.filter((item) => item.name && item.value).map((item) => [item.name, item.value]);
+        return this.submitter ? [...sent, [this.submitter.name, this.submitter.value]] : sent;
+      }
+    },
     // The fetched page is its new controls: the parser hands them to the part.
     DOMParser: class { parseFromString(nodes) { return { querySelector: () => ({ querySelector: () => ({ childNodes: nodes }) }) }; } },
     setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
@@ -271,7 +287,18 @@ function catalogPage(controls) {
       requests.push({ url, signal, answer: async (...nodes) => { resolve({ ok: true, text: async () => nodes }); await new Promise(setImmediate); } });
     }),
   });
-  return { document, root, requests, navigated, price, checkbox, popstate: () => on.popstate(), change: (target) => on.change({ target }),
+  return { document, root, requests, navigated, price, search, checkbox, range, hidden, popstate: () => on.popstate(), change: (target) => on.change({ target }),
+    shown: () => shown, urls: () => requests.map((request) => request.url),
+    // Enter in a field of the filter form.
+    submit(target) { on.submit({ target, submitter: null, preventDefault() {} }); },
+    sort(value, ...fields) {
+      const sorter = { action: '/shop/', fields, querySelectorAll: () => [] };
+      on.submit({ target: { closest: (s) => s === '[data-catalog-form]' ? sorter : null }, submitter: { name: 'sort_by', value }, preventDefault() {} });
+    },
+    follow(href) { on.click({ target: { closest: (s) => s === 'a[data-catalog-link]' ? { href, closest: () => null } : null }, preventDefault() {} }); },
+    press(target) { on.pointerdown?.({ target }); },
+    // As a browser orders them: the pointer goes up, a slider that moved reports its change, then the next task runs.
+    release(changed) { on.pointerup?.({}); if (changed) on.change({ target: changed }); this.pause(); },
     pause() { for (const run of [...timers]) { timers.delete(run); run(); } },
     type(field, value, at = value.length) { Object.assign(field, { value, selectionStart: at, selectionEnd: at }); on.input({ target: field }); } };
 }
@@ -340,4 +367,116 @@ test('a focused checkbox gets the focus back after a refresh and no caret', asyn
   assert.notEqual(page.document.activeElement, box);
   assert.equal(page.document.activeElement.id, 'side-filter-1-1');
   assert.deepEqual(page.navigated, [], 'a control without a caret must not fail the update into a page load');
+});
+
+test('a search word still being typed outlasts an earlier filter answer, unsent, and Enter sends it with that filter', async () => {
+  const page = catalogPage(({ search, checkbox }) => [search('side-catalog-search', ''), checkbox('side-filter-1-1')]);
+  const box = page.document.getElementById('side-filter-1-1');
+  box.value = '1';
+  page.change(box);
+  const word = page.document.getElementById('side-catalog-search');
+  word.focus();
+  page.type(word, 'sho');
+  assert.equal(page.requests[0].signal.aborted, false, 'the filter already chosen is still on its way');
+  await page.requests[0].answer(page.search('side-catalog-search', ''), page.checkbox('side-filter-1-1', true));
+  const again = page.document.activeElement;
+  assert.notEqual(again, word, 'the field is the fetched one');
+  assert.deepEqual([again.id, again.value, again.selectionStart, again.selectionEnd], ['side-catalog-search', 'sho', 3, 3], 'the next letter follows the ones typed');
+  assert.equal(page.document.getElementById('side-filter-1-1').value, '1', 'the filter shows as answered');
+  assert.deepEqual(page.urls(), ['/shop/?side-filter-1-1=1'], 'a word not yet entered is not searched');
+
+  page.type(again, 'shoes ');
+  page.submit(again);
+  assert.deepEqual(page.urls().slice(1), ['/shop/?q=shoes&side-filter-1-1=1']);
+  // Typing on after Enter: the word sent is the page's, the letters after it are still the shopper's.
+  page.type(again, 'shoes red');
+  await page.requests[1].answer(page.search('side-catalog-search', 'shoes'), page.checkbox('side-filter-1-1', true));
+  assert.equal(page.document.activeElement.value, 'shoes red');
+  page.submit(page.document.activeElement);
+  await page.requests[2].answer(page.search('side-catalog-search', 'shoes red'), page.checkbox('side-filter-1-1', true));
+  // A word that was sent is shown as the page answers it.
+  page.type(page.document.activeElement, ' shoes ');
+  page.submit(page.document.activeElement);
+  await page.requests[3].answer(page.search('side-catalog-search', 'shoes'), page.checkbox('side-filter-1-1', true));
+  assert.equal(page.document.activeElement.value, 'shoes');
+  assert.deepEqual(page.navigated, []);
+});
+
+test('a slider thumb in hand is not replaced by an earlier answer, and letting it go filters with every choice', async () => {
+  const page = catalogPage(({ checkbox, range, price }) => [checkbox('side-filter-1-1'), range(), price('side-filter-2-to', '')]);
+  const [box, thumb, to] = page.shown();
+  box.value = '1';
+  page.change(box);
+  page.press(thumb);
+  await page.requests[0].answer(page.checkbox('side-filter-1-1', true), page.range(), page.price('side-filter-2-to', ''));
+  assert.equal(page.shown().includes(thumb), true, 'the thumb being dragged stays in the page');
+  // The thumb writes its price field as it moves (syncRange).
+  to.value = '60';
+  page.release(thumb);
+  assert.equal(page.shown().includes(thumb), true, 'the answer that waited is not shown in between: the change asked again');
+  assert.deepEqual(page.urls(), ['/shop/?side-filter-1-1=1', '/shop/?side-filter-1-1=1&side-filter-2-to=60']);
+  assert.equal(page.root.busy, true);
+  await page.requests[1].answer(page.checkbox('side-filter-1-1', true), page.range(), page.price('side-filter-2-to', '60'));
+  assert.deepEqual([page.shown().includes(thumb), page.shown()[2].value, page.root.busy], [false, '60', false], 'the page is the one answered for the new price');
+  assert.deepEqual(page.urls().length, 2, 'the answer that waited asks for nothing more');
+  assert.deepEqual(page.navigated, []);
+});
+
+test('a slider thumb let go where it was picked up shows the answer that waited for it', async () => {
+  const page = catalogPage(({ checkbox, range }) => [checkbox('side-filter-1-1'), range()]);
+  const [box, thumb] = page.shown();
+  box.value = '1';
+  page.change(box);
+  page.press(thumb);
+  await page.requests[0].answer(page.checkbox('side-filter-1-1', true), page.range());
+  assert.equal(page.shown().includes(thumb), true);
+  page.release();
+  assert.deepEqual([page.shown().includes(thumb), page.shown()[0].value], [false, '1'], 'the filter chosen before the drag is not lost');
+  // Nothing is held any more: the next answer is shown as it comes.
+  page.popstate();
+  const [, next] = page.shown();
+  await page.requests[1].answer(page.checkbox('side-filter-1-1'), page.range());
+  assert.equal(page.shown().includes(next), false);
+  assert.deepEqual(page.urls().length, 2);
+  assert.deepEqual(page.navigated, []);
+});
+
+test('an order picked just before a price or a filter stays in the address with them', async () => {
+  const page = catalogPage(({ hidden, price, checkbox }) => [hidden('sort_by', 'price-ascending'), price('side-from', ''), checkbox('side-filter-1-1')]);
+  const [, from, box] = page.shown();
+  page.sort('title-ascending');
+  from.focus();
+  page.type(from, '20');
+  page.pause();
+  assert.deepEqual(page.urls(), ['/shop/?sort_by=title-ascending', '/shop/?side-from=20&sort_by=title-ascending']);
+  // Another order, then a filter before its answer.
+  page.sort('created-descending', ['side-from', '20']);
+  box.value = '1';
+  page.change(box);
+  assert.deepEqual(page.urls().slice(2), ['/shop/?side-from=20&sort_by=created-descending', '/shop/?side-from=20&side-filter-1-1=1&sort_by=created-descending']);
+  // Back to the store's own order: the order the page was rendered with is not sent again.
+  page.sort('manual', ['side-from', '20'], ['side-filter-1-1', '1']);
+  page.type(from, '25');
+  page.pause();
+  assert.equal(page.urls().at(-1), '/shop/?side-from=25&side-filter-1-1=1&sort_by=manual');
+  await page.requests.at(-1).answer(page.price('side-from', '25'), page.checkbox('side-filter-1-1', true));
+  assert.deepEqual(page.shown().map((item) => item.value), ['25', '1'], 'the price typed is on the page');
+  assert.deepEqual(page.navigated, []);
+});
+
+test('an order whose answer never showed is not carried into back, forward, a page link or the page shown since', async () => {
+  const page = catalogPage(({ hidden, checkbox }) => [hidden('sort_by', 'price-ascending'), checkbox('side-filter-1-1')]);
+  const tick = () => { const box = page.shown().at(-1); box.value = '1'; page.change(box); return page.urls().at(-1); };
+  page.sort('title-ascending');
+  page.popstate();
+  assert.equal(tick(), '/shop/?sort_by=price-ascending&side-filter-1-1=1', 'back keeps the order of the page it returns to');
+  page.sort('title-ascending');
+  page.follow('https://store.test/shop/?sort_by=price-ascending&page=2');
+  assert.equal(page.urls().at(-1), '/shop/?sort_by=price-ascending&page=2');
+  assert.equal(tick(), '/shop/?sort_by=price-ascending&side-filter-1-1=1', 'so does a page link');
+  // The answer names the order the store sorted by: later filters follow the page.
+  page.sort('title-ascending');
+  await page.requests.at(-1).answer(page.checkbox('side-filter-1-1'));
+  assert.equal(tick(), '/shop/?side-filter-1-1=1');
+  assert.deepEqual(page.navigated, []);
 });

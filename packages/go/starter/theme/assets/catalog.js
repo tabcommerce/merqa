@@ -83,10 +83,50 @@
 
   document.querySelectorAll('[data-catalog]').forEach((root) => {
     let debounceTimer;
+    // The order just picked, until a page shows it: the filter forms still name the order they were rendered with.
+    let sort;
+    // A slider thumb is under the pointer (held); the answer that came for the page meanwhile (waiting).
+    let held = false;
+    let waiting;
+    const show = (html, url, { push, top }) => {
+      const next = new DOMParser().parseFromString(html, 'text/html').querySelector(`[data-catalog="${root.dataset.catalog}"]`);
+      if (!next) { location.assign(url); return; }
+      // The focused control is replaced with the rest. Its replacement takes the focus and, in a text field, the
+      // caret or selection, so typing goes on where it was. The value is the fetched one, except a search word
+      // typed since the last request sent it: that draft stays in its field until Enter sends it.
+      const active = document.activeElement;
+      const selection = typeof active?.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
+      const drafts = Array.from(root.querySelectorAll('[data-catalog-part] input[type="search"]'))
+        .filter((field) => field.id && field.value !== field.defaultValue).map((field) => [field.id, field.value]);
+      for (const part of root.querySelectorAll('[data-catalog-part]')) {
+        const replacement = next.querySelector(`[data-catalog-part="${part.dataset.catalogPart}"]`);
+        if (replacement) part.replaceChildren(...replacement.childNodes);
+      }
+      for (const [id, value] of drafts) {
+        const field = document.getElementById(id);
+        if (field) field.value = value;
+      }
+      // The forms on the page name its order now.
+      sort = undefined;
+      if (push) history.pushState({ catalog: true }, '', url);
+      // The toolbar sits below the sticky header (scroll-margin in theme.css).
+      if (top) root.querySelector('[data-catalog-part="bar"]')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      document.dispatchEvent(new CustomEvent('merqa:catalog:updated'));
+      announce(root);
+      const again = active?.id ? document.getElementById(active.id) : null;
+      if (again && again !== active) {
+        again.focus({ preventScroll: true });
+        if (selection && typeof again.selectionStart === 'number') again.setSelectionRange(...selection);
+      }
+      const status = root.querySelector('[data-catalog-status]');
+      const count = root.querySelector('[data-catalog-count]');
+      if (status && count) status.textContent = count.textContent.trim();
+    };
     const controller = catalog.controller({
       async load(url, signal) {
         // Any request (a filter, a page link, back or forward) replaces the one a typed price was waiting to send.
         clearTimeout(debounceTimer);
+        waiting = undefined;
         root.setAttribute('aria-busy', 'true');
         try {
           const response = await fetch(url, { credentials: 'same-origin', signal: window.MerqaShopping.timeoutSignal(15000, signal) });
@@ -97,36 +137,22 @@
           if (!signal.aborted) root.removeAttribute('aria-busy');
         }
       },
-      apply(html, url, { push, top }) {
-        const next = new DOMParser().parseFromString(html, 'text/html').querySelector(`[data-catalog="${root.dataset.catalog}"]`);
-        if (!next) { location.assign(url); return; }
-        // The focused control is replaced with the rest. Its replacement takes the focus and, in a text field, the
-        // caret or selection, so typing goes on where it was. The value is the fetched one.
-        const active = document.activeElement;
-        const selection = typeof active?.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
-        for (const part of root.querySelectorAll('[data-catalog-part]')) {
-          const replacement = next.querySelector(`[data-catalog-part="${part.dataset.catalogPart}"]`);
-          if (replacement) part.replaceChildren(...replacement.childNodes);
-        }
-        if (push) history.pushState({ catalog: true }, '', url);
-        // The toolbar sits below the sticky header (scroll-margin in theme.css).
-        if (top) root.querySelector('[data-catalog-part="bar"]')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-        document.dispatchEvent(new CustomEvent('merqa:catalog:updated'));
-        announce(root);
-        const again = active?.id ? document.getElementById(active.id) : null;
-        if (again && again !== active) {
-          again.focus({ preventScroll: true });
-          if (selection && typeof again.selectionStart === 'number') again.setSelectionRange(...selection);
-        }
-        const status = root.querySelector('[data-catalog-status]');
-        const count = root.querySelector('[data-catalog-count]');
-        if (status && count) status.textContent = count.textContent.trim();
+      // Replacing a slider thumb under the pointer would end the drag: the answer waits for the release.
+      apply(...answer) {
+        if (held) waiting = answer;
+        else show(...answer);
       },
       navigate(url) { location.assign(url); },
     });
     const refresh = (form, submitter) => {
       const data = submitter ? new FormData(form, submitter) : new FormData(form);
-      const url = catalog.url(form.action, [...data.entries()]);
+      let entries = [...data.entries()];
+      // A price or a filter sent before the answer to a new order goes with that order, not with its form's.
+      if (submitter?.name === 'sort_by') sort = submitter.value;
+      else if (sort !== undefined) entries = [...entries.filter(([name]) => name !== 'sort_by'), ['sort_by', sort]];
+      // A search word that is sent is no draft any more (show).
+      for (const field of form.querySelectorAll('input[type="search"]')) field.defaultValue = field.value;
+      const url = catalog.url(form.action, entries);
       if (url) controller.change(url);
     };
     root.addEventListener('input', (event) => {
@@ -136,6 +162,7 @@
       if (!form || !event.target.matches('input[inputmode="decimal"]')) return;
       // An answer on its way would replace the field under the caret: the price is sent again once the typing pauses.
       controller.cancel();
+      waiting = undefined;
       root.removeAttribute('aria-busy');
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => refresh(form), 450);
@@ -160,9 +187,29 @@
       event.preventDefault();
       const url = catalog.url(link.href, [...new URL(link.href, location.href).searchParams.entries()].filter(([name]) => name !== 'page'));
       const page = new URL(link.href, location.href).searchParams.get('page');
+      // A link names its own order, as back and forward do.
+      sort = undefined;
       if (url) controller.change(page ? `${url}${url.includes('?') ? '&' : '?'}page=${encodeURIComponent(page)}` : url, { top: Boolean(link.closest('.pagination')) });
     });
-    window.addEventListener('popstate', () => controller.change(location.pathname + location.search, { push: false }));
+    window.addEventListener('popstate', () => {
+      sort = undefined;
+      controller.change(location.pathname + location.search, { push: false });
+    });
+    root.addEventListener('pointerdown', (event) => {
+      if (event.target.matches?.('input[type="range"]')) held = true;
+    });
+    // The thumb is let go. A change it made is reported in this same task and asks again (load forgets the answer
+    // that waited); a thumb back where it started reports none, and the answer that waited is shown.
+    const release = () => {
+      if (held) setTimeout(() => {
+        const answer = waiting;
+        held = false;
+        waiting = undefined;
+        if (answer) show(...answer);
+      });
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
   });
 
   // A product list with no collection chosen yet (a fresh store's home) shows the store's products from the
