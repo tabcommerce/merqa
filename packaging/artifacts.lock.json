@@ -31,17 +31,17 @@
       "protocol_version": 5
     },
     "admin-dist": {
-      "version": "0.1.0-product.bafd2b49",
-      "url": "https://downloads.merqa.app/artifacts/0.1.0-product.bafd2b49/admin-dist-0.1.0-product.bafd2b49.tar.gz",
-      "size": 2872031,
-      "sha256": "dc41c16925e8c47ad929dcf357df32a3b1a1fc4a146dcb8ee27f7597279bfaf9",
+      "version": "0.1.0-product.4e293b0a",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-product.4e293b0a/admin-dist-0.1.0-product.4e293b0a.tar.gz",
+      "size": 2871752,
+      "sha256": "df4a1f6c58081d82184428ccffc546587c630e7a0072378d1f3757b1ccf22309",
       "openapi_sha256": "9034f37b5f2bce19a1a1701dd75481c5f1cba69dcb9ee6b82b9adced09557135"
     },
     "theme-editor-local": {
-      "version": "0.1.0-product.bafd2b49",
-      "url": "https://downloads.merqa.app/artifacts/0.1.0-product.bafd2b49/theme-editor-local-0.1.0-product.bafd2b49.tar.gz",
+      "version": "0.1.0-product.4e293b0a",
+      "url": "https://downloads.merqa.app/artifacts/0.1.0-product.4e293b0a/theme-editor-local-0.1.0-product.4e293b0a.tar.gz",
       "size": 927367,
-      "sha256": "4f7c5681c1d7dcd95a0212dd08cf54640ef4a6bb0ae57b6c7061abce319a4698",
+      "sha256": "9d55c97d9cde5bcd0b00b96c2364b3abeef34e205c0ef4f790a39182367d5c47",
       "openapi_sha256": "9034f37b5f2bce19a1a1701dd75481c5f1cba69dcb9ee6b82b9adced09557135"
     }
   }
