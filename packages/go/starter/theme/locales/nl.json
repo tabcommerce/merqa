@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "Nieuwsbrief",
-        "heading": "Weet het als eerste",
+        "heading": "Nieuws per e-mail",
         "text_html": "<p>Schrijf je in voor nieuwe items, aanvullingen en aanbiedingen voor abonnees.</p>"
       },
       "privacy": {
@@ -141,14 +141,14 @@
       },
       "home": {
         "hero_eyebrow": "Nieuwe collectie",
-        "hero_heading": "Dagelijkse basics die lang meegaan",
-        "hero_text_html": "<p>Zorgvuldig gemaakte items voor elke dag.</p>",
+        "hero_heading": "Shop de nieuwe collectie",
+        "hero_text_html": "<p>Bekijk wat er nieuw is in de winkel.</p>",
         "shop_all": "Alles bekijken",
         "explore": "Collecties ontdekken",
         "seasonal_eyebrow": "Seizoensselectie",
-        "seasonal_heading": "Gemaakt voor elke ruimte",
-        "seasonal_text_html": "<p>Strakke lijnen en duurzame materialen, gekozen voor dagelijks gebruik.</p>",
-        "discover": "Ontdek nieuwe items",
+        "seasonal_heading": "Selectie voor dit seizoen",
+        "seasonal_text_html": "<p>Een selectie producten voor deze tijd van het jaar.</p>",
+        "discover": "Shop nieuwe items",
         "featured": "Uitgelichte producten",
         "view_all": "Bekijk alles",
         "collections": "Winkel per collectie",
@@ -157,13 +157,13 @@
         "essentials": "Basics",
         "gifts": "Cadeaus",
         "story_eyebrow": "Ons verhaal",
-        "story_heading": "Met aandacht gemaakt",
-        "story_text_html": "<p>Vertel wat je winkel bijzonder maakt: je materialen, herkomst, ontwerpfilosofie of de mensen achter elk item.</p>",
+        "story_heading": "Over onze winkel",
+        "story_text_html": "<p>Vertel klanten wie je bent, wat je verkoopt en waar het vandaan komt.</p>",
         "learn_more": "Meer informatie",
         "why": "Waarom bij ons winkelen",
         "delivery_heading": "Verzendopties",
         "delivery_text_html": "<p>Verzendopties en -kosten zie je bij het afrekenen, voordat je betaalt.</p>",
-        "returns_heading": "Duidelijke retouren",
+        "returns_heading": "Retourneren",
         "returns_text_html": "<p>Ons retourbeleid legt uit hoe je een artikel terugstuurt.</p>",
         "secure_heading": "Veilig afrekenen",
         "secure_text_html": "<p>Betalingen worden versleuteld en veilig verwerkt.</p>",
@@ -174,6 +174,7 @@
         "browse": "Bekijk de catalogus"
       },
       "product": {
+        "details_heading": "Details en afmetingen",
         "shipping_heading": "Verzending en retourneren",
         "shipping_text_html": "<p>Verzendopties en -kosten zie je bij het afrekenen. Ons retourbeleid legt uit hoe retourneren werkt.</p>",
         "related": "Misschien vind je dit ook leuk",
@@ -209,6 +210,8 @@
     "view_image": "Afbeelding {{ index }} bekijken",
     "placeholder_title": "Voorbeeldproduct",
     "wishlist": {
+      "saved": "Bewaard op je verlanglijst",
+      "view": "Verlanglijst bekijken",
       "save": "{{ title }} op je verlanglijst zetten",
       "full": "Je verlanglijst is vol. Verwijder een product om dit op te slaan.",
       "error": "Je verlanglijst kon niet worden bijgewerkt. Probeer het opnieuw."

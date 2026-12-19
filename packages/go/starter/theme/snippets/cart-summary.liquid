@@ -2,60 +2,12 @@
   Cart totals shared by the drawer and the cart page. Lines already show their
   discounted prices; here the discounts are listed, then one total (items less
   discounts, in the cart currency). Shipping and taxes come at checkout.
-  Discount code and order note sit above as two folded disclosure rows (Cart › Cart features: either can be
-  turned off, and the note can start open).
+  The discount code and order note rows are snippets/cart-extras.liquid: above the totals on the cart page, with the
+  lines in the drawer, whose totals and Checkout stay in view.
   full: the cart page always shows the subtotal row; the drawer only with a discount. Both end in one Checkout button:
   the drawer is the cart, so it has no competing "View cart" action.
 {%- endcomment -%}
 <div class="cart-summary">
-  {%- comment -%}
-    Discount code and order note: one disclosure row each, its panel opening right under it.
-    A row shows what is set (the applied codes, the saved note) so it can stay folded.
-  {%- endcomment -%}
-  {%- if settings.show_add_discount_code or settings.show_cart_note -%}
-  <div class="cart-extras" data-cart-extras>
-    {%- if settings.show_add_discount_code -%}
-    <div class="cart-extra">
-      <button type="button" class="cart-extra__toggle" aria-expanded="false" aria-controls="cart-code-{{ id }}-panel" data-extra-toggle="code">
-        {%- render 'icon', name: 'price_tag', class: 'icon-sm' -%}
-        <span class="cart-extra__label">{{ 'cart.coupon' | t }}</span>
-        <span class="cart-extra__value" data-extra-value></span>
-        {%- render 'icon', name: 'chevron-down', class: 'icon-sm cart-extra__chevron' -%}
-      </button>
-      <div class="cart-extras__panel" id="cart-code-{{ id }}-panel" data-extra-panel>
-        <form class="cart-extras__body" data-cart-coupon novalidate>
-          <label class="visually-hidden" for="cart-code-{{ id }}">{{ 'cart.coupon' | t }}</label>
-          <div class="cart-field">
-            <input class="cart-field__input" id="cart-code-{{ id }}" name="code" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="{{ 'cart.coupon' | t | escape }}" aria-describedby="cart-code-{{ id }}-error">
-            <button type="submit" class="cart-field__action">{{ 'cart.apply' | t }}</button>
-          </div>
-          <p class="cart-extras__error" id="cart-code-{{ id }}-error" data-coupon-error role="alert" hidden></p>
-        </form>
-      </div>
-    </div>
-    {%- endif -%}
-    {%- if settings.show_cart_note -%}
-    {%- assign note_open = settings.cart_note_open_by_default -%}
-    <div class="cart-extra">
-      <button type="button" class="cart-extra__toggle" aria-expanded="{% if note_open %}true{% else %}false{% endif %}" aria-controls="cart-note-{{ id }}-panel" data-extra-toggle="note">
-        {%- render 'icon', name: 'pencil', class: 'icon-sm' -%}
-        <span class="cart-extra__label">{{ 'cart.note' | t }}</span>
-        <span class="cart-extra__value" data-extra-value></span>
-        {%- render 'icon', name: 'chevron-down', class: 'icon-sm cart-extra__chevron' -%}
-      </button>
-      <div class="cart-extras__panel" id="cart-note-{{ id }}-panel" data-extra-panel{% if note_open %} data-open{% endif %}>
-        <div class="cart-extras__body">
-          <label class="visually-hidden" for="cart-note-{{ id }}">{{ 'cart.note' | t }}</label>
-          <div class="cart-field">
-            <textarea class="cart-field__input" id="cart-note-{{ id }}" name="note" maxlength="2000" rows="2" placeholder="{{ 'cart.note_placeholder' | t | escape }}" data-cart-note></textarea>
-          </div>
-          <p class="cart-extras__error" data-cart-note-error role="alert" hidden></p>
-        </div>
-      </div>
-    </div>
-    {%- endif -%}
-  </div>
-  {%- endif -%}
   {%- comment -%} Subtotal → discounts → total, so a discount shows what it came off. The drawer shows the
     subtotal only when there is a discount (otherwise it would repeat the total); the cart page always. {%- endcomment -%}
   <div class="cart-summary__row"{% unless full %} data-cart-discount-row hidden{% endunless %}><span>{{ 'cart.subtotal' | t }}</span><span class="tabular-nums" data-cart-subtotal></span></div>
@@ -67,12 +19,12 @@
   <a class="btn btn-lg btn-block" href="{{ routes.checkout_url }}" data-cart-checkout data-consent-keep aria-disabled="true" tabindex="-1">{% render 'icon', name: 'lock', class: 'icon-sm' %}{{ 'cart.checkout' | t }}</a>
   {%- if full -%}
   {%- comment -%}
-    On a phone, while the consent banner covers the checkout button, this bar above the banner stands in for it
-    (assets/consent.js shows it); cart.js keeps its total and link like the summary's.
+    On a phone this bar carries the total and Checkout while the button above is below the fold or under the consent
+    banner (cart.js, place).
   {%- endcomment -%}
-  <div class="sticky-buy" data-consent-standin aria-hidden="true" inert>
+  <div class="sticky-buy" data-cart-bar aria-hidden="true" inert>
     <div class="shell cluster justify-between" style="--cluster-gap: 1rem">
-      <span class="font-medium tabular-nums" data-cart-grand></span>
+      <span class="font-medium"><span class="block text-xs text-muted font-normal">{{ 'cart.total' | t }}</span><span class="tabular-nums" data-cart-grand></span></span>
       <a class="btn" href="{{ routes.checkout_url }}" data-cart-checkout aria-disabled="true" tabindex="-1">{% render 'icon', name: 'lock', class: 'icon-sm' %}{{ 'cart.checkout' | t }}</a>
     </div>
   </div>

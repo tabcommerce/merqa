@@ -267,8 +267,22 @@ function views(root) {
       stickyPrice.replaceChildren(copy);
     }
   };
+  // What one press adds: the chosen variant's price times the quantity. Empty (no figure) with volume prices,
+  // which depend on the whole cart, and with customizations, which may add to the price.
+  const amount = product?.querySelector('[data-quantity]');
+  const money = root.querySelector('[data-product-json]')?.dataset;
+  const syncPrice = () => {
+    if (!addButton || addButton.dataset.btnPrice === undefined || !money) return;
+    const variant = variants.find((v) => String(v.id) === addButton.dataset.variantId);
+    const count = Number(amount?.value || 1);
+    const plain = variant?.price != null && !variant.quantity_prices?.length && ['', 'null', '[]'].includes(money.customizationFields || '') && Number.isInteger(count) && count > 0;
+    const text = plain ? window.MerqaShopping.money(variant.price * count, money.currency, Number(money.currencyDecimals || 2), document.documentElement.lang) : '';
+    if (addButton.dataset.btnPrice !== text) addButton.dataset.btnPrice = text;
+  };
+  amount?.addEventListener('input', syncPrice, { signal });
   const sync = () => {
     if (!addButton) return;
+    syncPrice();
     const available = addButton.dataset.available === 'true';
     if (inventory) {
       inventory.querySelector('[data-available]')?.setAttribute('data-available', String(available));

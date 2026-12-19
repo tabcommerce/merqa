@@ -4,11 +4,11 @@
   the list and takes a card away when its heart is cleared.
 {%- endcomment -%}
 <div class="shell section account" data-width="{{ section.settings.section_width | escape }}" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}" data-wishlist-page>
-  <div class="account__header">
-    <div>
-      <h1>{{ 'customer.wishlist.title' | t }}</h1>
+  <div class="page-head">
+    <div class="stack" style="--stack-gap: 0.5rem">
+      <h1 class="t-h1">{{ 'customer.wishlist.title' | t }}</h1>
       {%- unless wishlist.signed_in -%}
-        <p data-wishlist-guest>{{ 'customer.wishlist.guest' | t }} <a href="{{ routes.account_url }}">{{ 'customer.wishlist.sign_in' | t }}</a></p>
+        <p class="t-muted" data-wishlist-guest>{{ 'customer.wishlist.guest' | t }} <a href="{{ routes.account_url }}">{{ 'customer.wishlist.sign_in' | t }}</a></p>
       {%- endunless -%}
     </div>
     {%- if wishlist.signed_in -%}
@@ -22,8 +22,8 @@
       {%- endfor -%}
     </ul>
   {%- endif -%}
-  <div class="wishlist__empty" data-wishlist-empty{% if wishlist.products.size > 0 %} hidden{% endif %}>
-    <p>{{ 'customer.wishlist.empty' | t }}</p>
+  <div class="empty-state" data-wishlist-empty{% if wishlist.products.size > 0 %} hidden{% endif %}>
+    <p class="t-lead">{{ 'customer.wishlist.empty' | t }}</p>
     <a class="btn" href="{{ routes.all_products_url }}">{{ 'general.continue_shopping' | t }}</a>
   </div>
 </div>
@@ -38,7 +38,7 @@
     { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
     { "type": "header", "content": "t:content.padding" },
     { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
-    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 }
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 72 }
   ]
 }
 {% endschema %}

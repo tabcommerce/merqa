@@ -1001,7 +1001,7 @@
       "title": "Living room",
       "slug": "living-room",
       "status": "publish",
-      "content": "<p>Seating, tables and finishing touches for the living room.</p>",
+      "content": "<p>Armchairs, footstools, tables and cushions.</p>",
       "image": "images/collection-living.webp",
       "products": [
         "oak-armchair",
@@ -1017,7 +1017,7 @@
       "title": "Storage",
       "slug": "storage",
       "status": "publish",
-      "content": "<p>Shelves, drawers and baskets that give things a place.</p>",
+      "content": "<p>Shelves, drawers, cabinets and baskets.</p>",
       "image": "images/collection-storage.webp",
       "products": [
         "drawer-shelf",
@@ -1031,7 +1031,7 @@
       "title": "Vases and plants",
       "slug": "vases-and-plants",
       "status": "publish",
-      "content": "<p>Ceramics for fresh flowers, dried stems or nothing at all.</p>",
+      "content": "<p>Stoneware vases and potted aloes.</p>",
       "image": "images/collection-vases.webp",
       "products": [
         "long-neck-vase",
@@ -1044,7 +1044,7 @@
       "title": "Table and lighting",
       "slug": "table-and-lighting",
       "status": "publish",
-      "content": "<p>A light above the table and a few good things on it.</p>",
+      "content": "<p>Pendants, bowls and candlesticks.</p>",
       "image": "images/collection-table.webp",
       "products": [
         "glass-globe-pendant",
@@ -1055,10 +1055,10 @@
       ]
     },
     {
-      "title": "Favorites",
+      "title": "Our picks",
       "slug": "favorites",
       "status": "publish",
-      "content": "<p>A short list to start with, one or two from every room.</p>",
+      "content": "<p>One or two products from every room.</p>",
       "image": "images/room-still-life.webp",
       "products": [
         "oak-armchair",
@@ -1079,7 +1079,7 @@
       "status": "publish",
       "image": "images/story-shop.webp",
       "excerpt": "A small shop for things that get used every day.",
-      "content": "<p>We sell things for the home that get used every day: a chair to read in, a table that holds the mail and the coffee, a bowl that never leaves the counter.</p><p>We keep the range small on purpose. We live with each piece before it reaches the shop. Ask us how the leather softens or how to care for the oak.</p><h2>How we choose</h2><ul><li><strong>It has a job.</strong> We skip things that only look good in a photo.</li><li><strong>You can look after it.</strong> Wood that can be oiled, covers that come off, glass that wipes clean.</li><li><strong>It sits well with what you own.</strong> Quiet shapes and colors that do not ask you to start again.</li></ul><h2>What we tell you</h2><p>Every product page lists the size, the weight, the material and how to care for it. If something is missing, ask us and we will measure it.</p><h2>Come and say hello</h2><p>Questions about a color, a size or whether a shelf fits your wall? Write to us. A person reads every message.</p>"
+      "content": "<p>We sell things for the home that get used every day: a chair to read in, a table that holds the mail and the coffee, a bowl that never leaves the counter.</p><p>We use each piece at home before we sell it, so we can tell you how the leather softens and how to care for the oak.</p><h2>How we choose</h2><ul><li><strong>It has a job.</strong> We skip things that only look good in a photo.</li><li><strong>You can look after it.</strong> Wood that can be oiled, covers that come off, glass that wipes clean.</li></ul><h2>What we tell you</h2><p>Every product page lists the size, the weight, the material and how to care for it. If something is missing, ask us and we will measure it.</p><h2>Contact</h2><p>Questions about a color, a size or whether a shelf fits your wall? Write to us. A person reads every message.</p>"
     },
     {
       "title": "Shipping and returns",
@@ -1167,7 +1167,7 @@
         },
         {
           "key": "favorites",
-          "title": "Favorites",
+          "title": "Our picks",
           "kind": "collection",
           "resource": "favorites"
         },
@@ -1199,7 +1199,7 @@
     }
   ],
   "footer": {
-    "description": "Oak furniture, leather seating and ceramics for the rooms you use most.",
+    "description": "Oak furniture, leather seating and ceramics.",
     "signup": "New pieces and notes on caring for wood, leather and stoneware."
   },
   "home": {
@@ -1232,7 +1232,7 @@
               "heading_1": {
                 "type": "heading",
                 "settings": {
-                  "heading": "Settle in.",
+                  "heading": "Oak and leather for the living room",
                   "size": "display",
                   "tag": "h1"
                 }
@@ -1241,9 +1241,8 @@
                 "type": "button",
                 "settings": {
                   "label": "Shop living room",
-                  "size": "large",
                   "link": "/collections/living-room",
-                  "style": "primary"
+                  "style": "link"
                 }
               }
             },
@@ -1269,7 +1268,7 @@
               "heading_2": {
                 "type": "heading",
                 "settings": {
-                  "heading": "In bloom.",
+                  "heading": "Vases in white, sand and sage",
                   "size": "display",
                   "tag": "h2"
                 }
@@ -1278,9 +1277,8 @@
                 "type": "button",
                 "settings": {
                   "label": "Shop vases",
-                  "size": "large",
                   "link": "/collections/vases-and-plants",
-                  "style": "primary"
+                  "style": "link"
                 }
               }
             },
@@ -1317,7 +1315,7 @@
               "header_heading": {
                 "type": "heading",
                 "settings": {
-                  "heading": "Our favorites",
+                  "heading": "Our picks",
                   "size": "h2",
                   "tag": "h2"
                 }
@@ -1445,18 +1443,10 @@
           "horizontal_alignment": "flex-start"
         },
         "blocks": {
-          "eyebrow": {
-            "type": "heading",
-            "settings": {
-              "heading": "Our story",
-              "size": "eyebrow",
-              "tag": "p"
-            }
-          },
           "heading": {
             "type": "heading",
             "settings": {
-              "heading": "At home with Fieldform",
+              "heading": "Our story",
               "size": "h2",
               "tag": "h2"
             }
@@ -1478,7 +1468,6 @@
           }
         },
         "block_order": [
-          "eyebrow",
           "heading",
           "text",
           "button"
@@ -1504,7 +1493,7 @@
               "header_heading": {
                 "type": "heading",
                 "settings": {
-                  "heading": "A place for everything",
+                  "heading": "Storage",
                   "size": "h2",
                   "tag": "h2"
                 }
@@ -1557,7 +1546,7 @@
       "highlights": {
         "type": "multicolumn",
         "settings": {
-          "color_scheme": "scheme-2",
+          "color_scheme": "scheme-1",
           "columns": 3,
           "horizontal_alignment": "flex-start"
         },

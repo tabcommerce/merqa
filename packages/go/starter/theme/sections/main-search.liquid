@@ -31,8 +31,8 @@
       {%- if search.results_count == 0 and active_filter_count == 0 -%}
         {%- comment -%}Nothing matched and no filter narrowed it: the heading says so once (the query stays in the field),
           then one action; no empty toolbar or facets.{%- endcomment -%}
-        <div class="stack items-center text-center" style="--stack-gap: 1.25rem">
-          <a class="btn btn-secondary" href="{{ routes.all_products_url }}">{{ 'sections.header.shop_all' | t }}</a>
+        <div class="empty-state items-center text-center">
+          <a class="btn" href="{{ routes.all_products_url }}">{{ 'sections.header.shop_all' | t }}</a>
         </div>
       {%- else -%}
         {% if search.performed %}<span hidden data-discovery-query="{{ search.terms | escape }}"></span>{% endif %}
@@ -102,7 +102,7 @@
     { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
     { "type": "header", "content": "t:content.padding" },
     { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 },
-    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 72 }
   ]
 }
 {% endschema %}

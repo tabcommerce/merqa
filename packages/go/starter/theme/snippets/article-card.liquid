@@ -17,7 +17,7 @@
     {%- if show_date -%}
       <p class="t-small t-muted"><time datetime="{{ article.published_at }}">{{ article.published_at | date: date_format }}</time></p>
     {%- endif -%}
-    <{{ tag }} class="t-h4"><a class="pcard-title" href="{{ article.url }}">{{ article.title | escape }}</a></{{ tag }}>
+    <{{ tag }} class="t-h3"><a class="pcard-title" href="{{ article.url }}">{{ article.title | escape }}</a></{{ tag }}>
     {%- if article.excerpt != blank -%}<p class="t-small t-muted article-excerpt">{{ article.excerpt | strip_html | escape | truncatewords: 30 }}</p>{%- endif -%}
   </div>
 </article>

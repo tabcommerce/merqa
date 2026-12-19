@@ -49,7 +49,6 @@
       "name": "t:names.featured_product",
       "category": "t:categories.products",
       "blocks": {
-        "eyebrow": { "type": "heading", "settings": { "heading": "Featured product", "size": "eyebrow", "tag": "p" } },
         "vendor": { "type": "_product-vendor" },
         "title": { "type": "_product-title", "settings": { "tag": "h2", "size": "t-h2", "link": true } },
         "price": { "type": "_product-price" },
@@ -57,7 +56,7 @@
         "variants": { "type": "_product-variant-picker" },
         "buy": { "type": "_product-buy-buttons", "settings": { "layout": "paired" } }
       },
-      "block_order": ["eyebrow", "vendor", "title", "price", "description", "variants", "buy"]
+      "block_order": ["vendor", "title", "price", "description", "variants", "buy"]
     }
   ]
 }

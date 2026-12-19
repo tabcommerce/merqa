@@ -3,7 +3,6 @@
     {%- if section.blocks.size > 0 -%}
       {%- content_for 'blocks' -%}
     {%- else -%}
-      <p class="t-eyebrow">404</p>
       <h1 class="t-h1">{{ 'general.not_found_title' | t | default: "We couldn't find that page" }}</h1>
     {%- endif -%}
     {%- if section.settings.show_search -%}
@@ -34,7 +33,6 @@
     {
       "name": "t:names.page_not_found",
       "blocks": {
-        "eyebrow": { "type": "heading", "settings": { "heading": "404", "size": "eyebrow", "tag": "p" } },
         "heading": { "type": "heading", "settings": { "heading": "We couldn't find that page", "size": "h1", "tag": "h1" } },
         "text": {
           "type": "text",
@@ -48,7 +46,7 @@
           "settings": { "label": "Continue shopping", "style": "primary", "link": "/collections/all" }
         }
       },
-      "block_order": ["eyebrow", "heading", "text", "button"]
+      "block_order": ["heading", "text", "button"]
     }
   ]
 }

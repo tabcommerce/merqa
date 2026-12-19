@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "Newsletter",
-        "heading": "Buďte u toho první",
+        "heading": "Novinky e-mailem",
         "text_html": "<p>Přihlaste se k odběru novinek, naskladnění a nabídek pro odběratele.</p>"
       },
       "privacy": {
@@ -141,14 +141,14 @@
       },
       "home": {
         "hero_eyebrow": "Nová kolekce",
-        "hero_heading": "Každodenní základ, který vydrží",
-        "hero_text_html": "<p>Pečlivě vyrobené kousky pro každodenní život.</p>",
+        "hero_heading": "Nakupujte novou kolekci",
+        "hero_text_html": "<p>Podívejte se, co je v obchodě nového.</p>",
         "shop_all": "Nakoupit vše",
         "explore": "Prozkoumat kolekce",
         "seasonal_eyebrow": "Sezónní výběr",
-        "seasonal_heading": "Pro každý prostor",
-        "seasonal_text_html": "<p>Čisté linie a odolné materiály zvolené pro každodenní použití.</p>",
-        "discover": "Objevit novinky",
+        "seasonal_heading": "Výběr na tuto sezónu",
+        "seasonal_text_html": "<p>Výběr produktů pro toto roční období.</p>",
+        "discover": "Nakupovat novinky",
         "featured": "Doporučené produkty",
         "view_all": "Zobrazit vše",
         "collections": "Nakupovat podle kolekce",
@@ -157,13 +157,13 @@
         "essentials": "Základy",
         "gifts": "Dárky",
         "story_eyebrow": "Náš příběh",
-        "story_heading": "Vytvořeno s úmyslem",
-        "story_text_html": "<p>Představte, čím je váš obchod výjimečný – materiály, původ, filozofie designu nebo lidé za každým kouskem.</p>",
+        "story_heading": "O našem obchodě",
+        "story_text_html": "<p>Řekněte zákazníkům, kdo jste, co prodáváte a odkud to pochází.</p>",
         "learn_more": "Zjistit více",
         "why": "Proč nakupovat u nás",
         "delivery_heading": "Možnosti doručení",
         "delivery_text_html": "<p>Možnosti a ceny dopravy uvidíte v pokladně, ještě před zaplacením.</p>",
-        "returns_heading": "Jasné vracení",
+        "returns_heading": "Vrácení zboží",
         "returns_text_html": "<p>Naše zásady vracení vysvětlují, jak zboží vrátit.</p>",
         "secure_heading": "Bezpečná pokladna",
         "secure_text_html": "<p>Platby jsou šifrované a bezpečně zpracované.</p>",
@@ -174,6 +174,7 @@
         "browse": "Procházet katalog"
       },
       "product": {
+        "details_heading": "Podrobnosti a rozměry",
         "shipping_heading": "Doprava a vrácení",
         "shipping_text_html": "<p>Možnosti a ceny dopravy uvidíte v pokladně. Naše zásady vracení vysvětlují, jak vrácení funguje.</p>",
         "related": "Mohlo by se vám líbit",
@@ -209,6 +210,8 @@
     "view_image": "Zobrazit obrázek {{ index }}",
     "placeholder_title": "Ukázkový název produktu",
     "wishlist": {
+      "saved": "Uloženo do oblíbených",
+      "view": "Zobrazit oblíbené",
       "save": "Uložit do oblíbených: {{ title }}",
       "full": "Seznam oblíbených je plný. Odeberte některý produkt, abyste mohli uložit tento.",
       "error": "Oblíbené se nepodařilo aktualizovat. Zkuste to znovu."

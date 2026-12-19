@@ -4,7 +4,8 @@
   of product.media, as on Shopify). The chosen variant only decides where the
   gallery starts (data-start); product.js moves it when the variant changes.
   A swipeable carousel (pagination below the photo on phones), thumbnails beside or below from
-  tablets up (layout: thumbs | grid), zoom when zoom_id names a dialog.
+  tablets up (layout: thumbs | grid), zoom when zoom_id names a dialog. The
+  photo carries no controls; the wishlist heart ends the product name's row.
   Pass product, variant (default: selected or first available), ratio,
   layout, zoom_id, main_sizes, preload.
 {%- endcomment -%}
@@ -64,6 +65,6 @@
       </div>
     {%- endif -%}
   {%- else -%}
-    <div class="media" style="--ratio: var(--gallery-ratio)"><div class="placeholder">{{ 'product-1' | placeholder_svg_tag }}</div></div>
+    <div class="media" style="--ratio: var(--gallery-ratio)"><div class="placeholder placeholder-missing">{{ 'image' | placeholder_svg_tag }}</div></div>
   {%- endif -%}
 </div>

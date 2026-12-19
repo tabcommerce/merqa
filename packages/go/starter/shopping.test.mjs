@@ -424,3 +424,129 @@ test('money prints the shop money_format exactly as the server does (N-4: "70,21
   assert.equal(m.formatMoney('${{amount_no_decimals}}', 1250, 2), '$13');
   assert.equal(m.formatMoney('${{amount}}', 5, 2), '$0.05');
 });
+
+// The cart page with the real controller and model: only the network and the DOM are stand-ins.
+async function cartPage({refuse = () => false, lose = () => false, refuseRead = () => false} = {}) {
+  const listeners = new Map(), writes = [], visits = [], windowEvents = new Map();
+  let quantity = 1, note = '';
+  class Node {
+    dataset = {}; children = []; attrs = {}; on = {}; hidden = false; isConnected = true; value = ''; style = {};
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = nodes; }
+    setAttribute(name, value) { this.attrs[name] = value; }
+    getAttribute(name) { return this.attrs[name] ?? null; }
+    removeAttribute(name) { delete this.attrs[name]; }
+    toggleAttribute() {} focus() {} closest() { return null; }
+    addEventListener(name, run) { (this.on[name] ||= []).push(run); }
+    fire(name, event = {}) { return Promise.all((this.on[name] || []).map((run) => run({currentTarget: this, target: this, preventDefault() { event.prevented = true; }, ...event}))); }
+    get all() { return this.children.flatMap((c) => (c instanceof Node ? [c, ...c.all] : [])); }
+    querySelector() { return this.parts?.() ?? null; }
+    querySelectorAll() { return this.all.filter((c) => /^(de|in)crease$/.test(c.dataset.cartAction)); }
+    checkValidity() { return this.value === '' || Number(this.value) >= 1; }
+    reportValidity() {}
+  }
+  const parts = new Map(), part = (selector) => { if (!parts.has(selector)) parts.set(selector, new Node()); return parts.get(selector); };
+  const root = new Node(), link = part('[data-cart-checkout]'), field = part('[data-cart-note]'), error = part('[data-cart-error]');
+  link.href = '/checkout'; field.parentElement = root;
+  root.querySelector = part;
+  root.querySelectorAll = (s) => s === '[data-cart-key]' ? part('[data-cart-items]').all.filter((c) => c.dataset.cartKey) : ['[data-cart-checkout]', '[data-cart-note]'].includes(s) ? [part(s)] : [];
+  const product = new Node(), slot = new Node(), add = new Node();
+  slot.closest = () => product; product.querySelector = () => ({value: '1', checkValidity: () => true});
+  add.dataset = {variantId: '7'}; add.closest = (s) => s === '[data-add-to-cart]' ? add : s === '[data-product]' ? product : null;
+  const document = {
+    body: {dataset: {}}, documentElement: {lang: 'en'}, activeElement: null, addEventListener: (name, run) => listeners.set(name, run), getElementById: () => null,
+    querySelector: (s) => s === '[data-cart]' ? root : s === '[data-shopping-labels]' ? {dataset: {error: 'Try again.'}} : null,
+    querySelectorAll: (s) => s === '[data-cart-error]' ? [error, slot] : [], createElement: () => new Node(), createElementNS: () => Object.assign(new Node(), {classList: {add() {}}}),
+  };
+  const fetch = async (url, {method, body}) => {
+    const path = url.split('/v1/')[1], sent = body && JSON.parse(body);
+    if (method === 'GET' && refuseRead()) return {ok: false, status: 429, json: async () => ({error: {message: 'Try later.'}})};
+    if (method !== 'GET') {
+      writes.push([method, path, sent]);
+      await new Promise((r) => setTimeout(r, 5));
+      if (lose(path)) throw new TypeError('connection lost');
+      if (refuse(path)) return {ok: false, status: 409, json: async () => ({error: {message: 'Only 1 left.', code: 'out_of_stock'}})};
+      if (path === 'cart/note') note = sent.note; else quantity = method === 'DELETE' ? 0 : sent.quantity;
+    }
+    const total = quantity * 100;
+    return {ok: true, status: 200, json: async () => ({data: {items: quantity ? [{key: 'a', title: 'Jar', quantity, total, subtotal: total, max_quantity: 5}] : [], discounts: [], note, total, subtotal: total, discount_total: 0, currency: 'USD', currency_decimals: 2}})};
+  };
+  const window = {addEventListener: (name, run) => windowEvents.set(name, run)};
+  const context = {window, document, fetch, URL, URLSearchParams, Intl, AbortController, setTimeout: (run, ms) => setTimeout(run, Math.min(ms, 20)), clearTimeout, location: {href: 'http://shop.test/cart', origin: 'http://shop.test', assign: (url) => visits.push(url)}};
+  for (const file of ['shopping-model.js', 'cart.js']) runInNewContext(readFileSync(new URL(`./theme/assets/${file}`, import.meta.url), 'utf8'), context);
+  const rest = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+  await rest(10);
+  const control = (action) => part('[data-cart-items]').all.find((c) => c.dataset.cartAction === action);
+  return {
+    writes, visits, error, slot, rest, add: () => listeners.get('click')({target: add, preventDefault() {}}), windowEvents, server: () => ({quantity, note}),
+    reload: () => listeners.get('click')({target: {closest: (s) => s === '[data-cart-reload]'}, preventDefault() {}}),
+    plus: () => control('increase').fire('click'), quantity: () => control('quantity'),
+    type(value) { control('quantity').value = value; return control('quantity').fire('change'); },
+    note(value) { field.value = value; field.fire('input'); field.fire('change'); },
+    // A click the page did not stop follows the link.
+    checkout() { const event = {}; const done = link.fire('click', event); if (!event.prevented) visits.push('/checkout'); return done; },
+  };
+}
+test('emptying a quantity field keeps the last quantity the shopper asked for and never removes the line', async () => {
+  const page = await cartPage();
+  await page.type(''); await page.rest();
+  assert.equal(page.quantity().value, 1); assert.deepEqual(page.writes, []);
+  page.plus(); await page.type(''); await page.rest();
+  assert.deepEqual(page.writes, [['PUT', 'cart/items/a', {quantity: 2}]]);
+  assert.equal(page.server().quantity, 2);
+});
+test('a quantity over the limit becomes the limit, and zero or a fraction changes nothing', async () => {
+  const page = await cartPage();
+  for (const value of ['0', '-2', '1.5']) { await page.type(value); assert.equal(page.quantity().value, 1, value); }
+  await page.type('99'); await page.rest();
+  assert.deepEqual(page.writes, [['PUT', 'cart/items/a', {quantity: 5}]]);
+});
+test('a refused quantity stops the checkout that waited for it; the shopper can press it again', async () => {
+  const page = await cartPage({refuse: (path) => path.startsWith('cart/items')});
+  page.plus(); page.checkout(); await page.rest();
+  assert.deepEqual(page.visits, []); assert.equal(page.error.textContent, 'Only 1 left.');
+  page.checkout(); await page.rest();
+  assert.deepEqual(page.visits, ['/checkout']);
+});
+test('a note saved after a refused quantity neither resumes checkout nor hides the refusal', async () => {
+  const page = await cartPage({refuse: (path) => path.startsWith('cart/items')});
+  page.plus(); page.note('Ring twice'); page.checkout(); await page.rest();
+  assert.equal(page.server().note, 'Ring twice');
+  assert.deepEqual(page.visits, []); assert.equal(page.error.textContent, 'Only 1 left.');
+});
+test('pressing checkout twice leaves once, and coming back unlocks it', async () => {
+  for (const pending of [true, false]) {
+    const page = await cartPage();
+    if (pending) page.plus();
+    page.checkout(); page.checkout(); await page.rest(80);
+    assert.deepEqual(page.visits, ['/checkout'], String(pending));
+    page.windowEvents.get('pageshow')({persisted: true}); await page.rest(20);
+    page.checkout(); await page.rest(20);
+    assert.equal(page.visits.length, 2);
+  }
+});
+test('an add whose answer is lost says so beside the button pressed, and other forms stay quiet', async () => {
+  const page = await cartPage({lose: (path) => path === 'cart/items'});
+  await page.add();
+  assert.equal(page.slot.textContent, 'Try again.'); assert.equal(page.slot.hidden, false);
+  const other = await cartPage({lose: (path) => path.startsWith('cart/items/')});
+  other.plus(); await other.rest();
+  assert.equal(other.slot.textContent, ''); assert.equal(other.error.textContent, 'Try again.');
+});
+
+test('a failed cart reload after a lost add explains the error on the same form without repeating the add', async () => {
+  let limited = false;
+  const page = await cartPage({lose: (path) => path === 'cart/items', refuseRead: () => limited});
+  await page.add();
+  limited = true;
+  await page.reload();
+  assert.equal(page.slot.textContent, 'Try later.');
+  assert.equal(page.slot.hidden, false);
+  limited = false;
+  await page.reload();
+  assert.equal(page.slot.hidden, true);
+  assert.equal(page.writes.length, 1);
+  limited = true;
+  await page.reload();
+  assert.equal(page.slot.hidden, true, 'a later, unrelated read belongs to the cart');
+});

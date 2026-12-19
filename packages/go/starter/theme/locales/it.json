@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "Newsletter",
-        "heading": "Sii il primo a saperlo",
+        "heading": "Novità via email",
         "text_html": "<p>Iscriviti per novità, riassortimenti e offerte per gli iscritti.</p>"
       },
       "privacy": {
@@ -141,14 +141,14 @@
       },
       "home": {
         "hero_eyebrow": "Nuova collezione",
-        "hero_heading": "Essenziali di ogni giorno, fatti per durare",
-        "hero_text_html": "<p>Pezzi realizzati con cura per la vita quotidiana.</p>",
+        "hero_heading": "Acquista la nuova collezione",
+        "hero_text_html": "<p>Scopri le novità del negozio.</p>",
         "shop_all": "Acquista tutto",
         "explore": "Esplora le collezioni",
         "seasonal_eyebrow": "Selezione di stagione",
-        "seasonal_heading": "Pensato per ogni ambiente",
-        "seasonal_text_html": "<p>Linee pulite e materiali resistenti scelti per l’uso quotidiano.</p>",
-        "discover": "Scopri le novità",
+        "seasonal_heading": "Selezione per la stagione",
+        "seasonal_text_html": "<p>Una selezione di prodotti per questo periodo dell’anno.</p>",
+        "discover": "Acquista le novità",
         "featured": "Prodotti in evidenza",
         "view_all": "Vedi tutti",
         "collections": "Acquista per collezione",
@@ -157,13 +157,13 @@
         "essentials": "Essenziali",
         "gifts": "Regali",
         "story_eyebrow": "La nostra storia",
-        "story_heading": "Creato con intenzione",
-        "story_text_html": "<p>Racconta cosa rende unico il tuo negozio: i materiali, la provenienza, la filosofia di design o le persone dietro ogni pezzo.</p>",
+        "story_heading": "Il nostro negozio",
+        "story_text_html": "<p>Racconta ai clienti chi sei, cosa vendi e da dove provengono i prodotti.</p>",
         "learn_more": "Scopri di più",
         "why": "Perché acquistare da noi",
         "delivery_heading": "Opzioni di consegna",
         "delivery_text_html": "<p>Metodi e costi di spedizione sono indicati al checkout, prima del pagamento.</p>",
-        "returns_heading": "Resi chiari",
+        "returns_heading": "Resi",
         "returns_text_html": "<p>La nostra politica di reso spiega come restituire un articolo.</p>",
         "secure_heading": "Pagamento sicuro",
         "secure_text_html": "<p>I pagamenti sono crittografati ed elaborati in modo sicuro.</p>",
@@ -174,6 +174,7 @@
         "browse": "Sfoglia il catalogo"
       },
       "product": {
+        "details_heading": "Dettagli e dimensioni",
         "shipping_heading": "Spedizioni e resi",
         "shipping_text_html": "<p>Metodi e costi di spedizione sono indicati al checkout. La nostra politica di reso spiega come funzionano i resi.</p>",
         "related": "Potrebbe piacerti anche",
@@ -209,6 +210,8 @@
     "view_image": "Vedi immagine {{ index }}",
     "placeholder_title": "Nome del prodotto di esempio",
     "wishlist": {
+      "saved": "Salvato nella lista dei desideri",
+      "view": "Vedi la lista dei desideri",
       "save": "Salva {{ title }} nella lista dei desideri",
       "full": "La tua lista dei desideri è piena. Rimuovi un prodotto per salvare questo.",
       "error": "Non è stato possibile aggiornare la lista dei desideri. Riprova."

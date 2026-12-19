@@ -16,18 +16,34 @@ test('compiled theme.css matches the source', () => {
   assert.equal(css(), build(), 'assets/theme.css is stale: run pnpm --filter @project-w/starter-styles build');
 });
 
+test('the product heart tracks the first line and serif capitals are centered in it', () => {
+  const title = readFileSync(join(THEME, 'blocks/_product-title.liquid'), 'utf8');
+  assert.match(title, /title-row {{ size }}/);
+  const source = readFileSync(join(import.meta.dirname, 'src/theme.css'), 'utf8');
+  assert.match(source, /\.title-row \.wishlist-button {[^}]*margin-block: calc\(\(1lh - 2\.5rem\) \/ 2\)/);
+  assert.match(source, /\.title-row > :is\(h1, h2, h3\) {[^}]*text-box: trim-both cap alphabetic;[^}]*1lh - 1cap/);
+});
+
 test('Base uses the same corners after install, reset and switching back to the preset', () => {
   const config = (name) => JSON.parse(readFileSync(join(THEME, 'config', name), 'utf8'));
   const { current, presets } = config('settings_data.json');
   const schema = config('settings_schema.json').flatMap((group) => group.settings || []);
   const radii = schema.filter(({ id }) => id?.endsWith('_radius') || id?.startsWith('button_border_radius_'));
   for (const { id, default: value } of radii) {
-    const expected = id === 'variant_swatch_radius' ? 100 : 4;
+    // Pictures are square, controls carry a hairline corner, color dots are round.
+    const expected = id === 'variant_swatch_radius' ? 100 : ['card_radius', 'product_corner_radius', 'card_corner_radius', 'cart_thumbnail_border_radius'].includes(id) ? 0 : 2;
     assert.equal(value, expected, id);
     for (const settings of [current, presets.Base]) {
       assert.equal(settings[id] ?? value, expected, id);
     }
   }
+});
+
+// The dock holds round arrows, so it keeps its own capsule whatever corner the store picks for buttons and chips.
+test('slideshow controls stay a capsule apart from the global pill radius', () => {
+  const source = readFileSync(new URL('./src/theme.css', import.meta.url), 'utf8');
+  assert.match(source, /\n  \.slideshow-dock \{[^}]*border-radius: 999px;/);
+  assert.match(source, /--merqa-radius-pill: var\(--merqa-radius-button, var\(--merqa-radius\)\);/);
 });
 
 // Tailwind only sees literal class names. A class assembled in Liquid
@@ -145,6 +161,15 @@ test('fluid tokens use rem bounds and a rem plus vw preferred value', () => {
   const viewportOnly = [...compiled.matchAll(/font-size:([^;}]*\d(?:vw|vh|vmin|vmax)[^;}]*)/g)].map((m) => m[1].trim())
     .filter((value) => !/^clamp\([\d.]+rem,\s*[\d.]+rem\s*\+\s*[\d.]+vw,\s*[\d.]+rem\)$/.test(value));
   assert.deepEqual(viewportOnly, [], 'no viewport-only font sizes');
+});
+
+test('small labels are sentence case without tracking', () => {
+  const compiled = css();
+  for (const name of ['t-eyebrow', 'pcard-vendor', 'search-panel__label', 'cart-upsell__title']) {
+    const rules = [...compiled.matchAll(new RegExp(`\\.${name}(?![\\w-])[^{}]*\\{([^}]*)\\}`, 'g'))].map((m) => m[1]);
+    assert.ok(rules.length, `.${name} is styled`);
+    assert.doesNotMatch(rules.join(';'), /uppercase|letter-spacing/, `.${name}`);
+  }
 });
 
 // D7 budget (gzip): the stylesheet, and scripts the layout loads on every page.

@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "Nyhetsbrev",
-        "heading": "Bli den første som får vite det",
+        "heading": "Nyheter på e-post",
         "text_html": "<p>Meld deg på for nyheter, påfyll og tilbud til abonnenter.</p>"
       },
       "privacy": {
@@ -141,14 +141,14 @@
       },
       "home": {
         "hero_eyebrow": "Ny kolleksjon",
-        "hero_heading": "Hverdagsfavoritter som varer",
-        "hero_text_html": "<p>Nøye laget for hverdagen.</p>",
+        "hero_heading": "Se den nye kolleksjonen",
+        "hero_text_html": "<p>Se hva som er nytt i butikken.</p>",
         "shop_all": "Se alt",
         "explore": "Utforsk kolleksjoner",
         "seasonal_eyebrow": "Sesongens utvalg",
-        "seasonal_heading": "Laget for hvert rom",
-        "seasonal_text_html": "<p>Rene linjer og slitesterke materialer valgt for daglig bruk.</p>",
-        "discover": "Oppdag nyheter",
+        "seasonal_heading": "Utvalgt for sesongen",
+        "seasonal_text_html": "<p>Et utvalg produkter for denne tiden av året.</p>",
+        "discover": "Se nyheter",
         "featured": "Utvalgte produkter",
         "view_all": "Se alle",
         "collections": "Handle etter kolleksjon",
@@ -157,13 +157,13 @@
         "essentials": "Basisvarer",
         "gifts": "Gaver",
         "story_eyebrow": "Vår historie",
-        "story_heading": "Laget med omtanke",
-        "story_text_html": "<p>Fortell hva som gjør butikken din unik – materialene, opprinnelsen, designfilosofien eller menneskene bak hver vare.</p>",
+        "story_heading": "Om butikken vår",
+        "story_text_html": "<p>Fortell kundene hvem du er, hva du selger og hvor det kommer fra.</p>",
         "learn_more": "Les mer",
         "why": "Hvorfor handle hos oss",
         "delivery_heading": "Leveringsalternativer",
         "delivery_text_html": "<p>Leveringsalternativer og kostnader vises i kassen før du betaler.</p>",
-        "returns_heading": "Tydelig retur",
+        "returns_heading": "Retur",
         "returns_text_html": "<p>Returpolicyen vår forklarer hvordan du sender en vare tilbake.</p>",
         "secure_heading": "Sikker betaling",
         "secure_text_html": "<p>Betalinger krypteres og behandles sikkert.</p>",
@@ -174,6 +174,7 @@
         "browse": "Se sortimentet"
       },
       "product": {
+        "details_heading": "Detaljer og mål",
         "shipping_heading": "Frakt og retur",
         "shipping_text_html": "<p>Leveringsalternativer og kostnader vises i kassen. Returpolicyen vår forklarer hvordan retur fungerer.</p>",
         "related": "Du vil kanskje også like",
@@ -209,6 +210,8 @@
     "view_image": "Se bilde {{ index }}",
     "placeholder_title": "Eksempel på produktnavn",
     "wishlist": {
+      "saved": "Lagret på ønskelisten",
+      "view": "Se ønskelisten",
       "save": "Lagre {{ title }} i ønskelisten",
       "full": "Ønskelisten din er full. Fjern et produkt for å lagre dette.",
       "error": "Ønskelisten kunne ikke oppdateres. Prøv igjen."

@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "Newsletter",
-        "heading": "Soyez les premiers informés",
+        "heading": "Nos nouveautés par e-mail",
         "text_html": "<p>Inscrivez-vous pour les nouveautés, les retours en stock et les offres réservées aux abonnés.</p>"
       },
       "privacy": {
@@ -141,14 +141,14 @@
       },
       "home": {
         "hero_eyebrow": "Nouvelle collection",
-        "hero_heading": "Des essentiels du quotidien, faits pour durer",
-        "hero_text_html": "<p>Des pièces soigneusement conçues pour la vie de tous les jours.</p>",
+        "hero_heading": "Découvrez la nouvelle collection",
+        "hero_text_html": "<p>Voir les nouveautés de la boutique.</p>",
         "shop_all": "Tout voir",
         "explore": "Découvrir les collections",
         "seasonal_eyebrow": "Sélection de saison",
-        "seasonal_heading": "Pensé pour chaque pièce",
-        "seasonal_text_html": "<p>Des lignes épurées et des matériaux durables, choisis pour un usage quotidien.</p>",
-        "discover": "Découvrir les nouveautés",
+        "seasonal_heading": "Sélection de la saison",
+        "seasonal_text_html": "<p>Une sélection de produits pour cette période de l’année.</p>",
+        "discover": "Acheter les nouveautés",
         "featured": "Produits phares",
         "view_all": "Tout afficher",
         "collections": "Acheter par collection",
@@ -157,13 +157,13 @@
         "essentials": "Indispensables",
         "gifts": "Cadeaux",
         "story_eyebrow": "Notre histoire",
-        "story_heading": "Fait avec intention",
-        "story_text_html": "<p>Présentez ce qui rend votre boutique unique : vos matériaux, vos sources, votre philosophie de création ou les personnes derrière chaque pièce.</p>",
+        "story_heading": "À propos de notre boutique",
+        "story_text_html": "<p>Dites à vos clients qui vous êtes, ce que vous vendez et d’où viennent vos produits.</p>",
         "learn_more": "En savoir plus",
         "why": "Pourquoi acheter chez nous",
         "delivery_heading": "Options de livraison",
         "delivery_text_html": "<p>Les modes et frais de livraison s’affichent au paiement, avant de payer.</p>",
-        "returns_heading": "Des retours clairs",
+        "returns_heading": "Retours",
         "returns_text_html": "<p>Notre politique de retour explique comment renvoyer un article.</p>",
         "secure_heading": "Paiement sécurisé",
         "secure_text_html": "<p>Les paiements sont chiffrés et traités en toute sécurité.</p>",
@@ -174,6 +174,7 @@
         "browse": "Parcourir le catalogue"
       },
       "product": {
+        "details_heading": "Détails et dimensions",
         "shipping_heading": "Livraison et retours",
         "shipping_text_html": "<p>Les modes et frais de livraison s’affichent au paiement. Notre politique de retour explique comment fonctionnent les retours.</p>",
         "related": "Vous aimerez aussi",
@@ -209,6 +210,8 @@
     "view_image": "Voir l’image {{ index }}",
     "placeholder_title": "Exemple de titre de produit",
     "wishlist": {
+      "saved": "Enregistré dans votre liste d’envies",
+      "view": "Voir la liste d’envies",
       "save": "Enregistrer {{ title }} dans votre liste d’envies",
       "full": "Votre liste d’envies est pleine. Retirez un produit pour enregistrer celui-ci.",
       "error": "La liste de souhaits n’a pas pu être mise à jour. Veuillez réessayer."

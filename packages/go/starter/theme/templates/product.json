@@ -16,13 +16,18 @@
           "blocks": { "quantity": { "type": "_product-quantity", "static": true } }
         },
         "inventory": { "type": "_product-inventory" },
-        "description": { "type": "_product-description" },
-        "specifications": { "type": "_product-specifications" },
+        "details": {
+          "type": "accordion",
+          "settings": { "heading": "t:sections.defaults.product.details_heading", "content": "" },
+          "blocks": {
+            "description": { "type": "_product-description" },
+            "specifications": { "type": "_product-specifications" }
+          },
+          "block_order": ["description", "specifications"]
+        },
         "shipping": {
           "type": "accordion",
           "settings": {
-            "icon": "truck",
-            "width": 22,
             "heading": "t:sections.defaults.product.shipping_heading",
             "content": "t:sections.defaults.product.shipping_text_html"
           }
@@ -36,11 +41,10 @@
         "price",
         "rating",
         "variant_picker",
-        "inventory",
         "buy_buttons",
+        "inventory",
+        "details",
         "shipping",
-        "description",
-        "specifications",
         "share"
       ]
     },

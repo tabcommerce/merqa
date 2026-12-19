@@ -14,7 +14,7 @@
       endif
   endcase
 -%}
-<div class="merqa-block media pcard-media" {{ block.editor_attributes }} style="--ratio: {{ ratio | escape }}">
+<div class="merqa-block media pcard-media" {{ block.editor_attributes }}{% unless block.settings.show_wishlist %} data-no-wish{% endunless %} style="--ratio: {{ ratio | escape }}">
   {%- if card_product -%}
     {%- if card_product.featured_image -%}
       {%- assign image_alt = card_product.featured_image.alt | default: card_product.title -%}
@@ -25,7 +25,7 @@
         {%- endfor -%}
       {%- endif -%}
     {%- else -%}
-      <div class="placeholder">{{ 'product-1' | placeholder_svg_tag }}</div>
+      <div class="placeholder placeholder-missing">{{ 'image' | placeholder_svg_tag }}</div>
     {%- endif -%}
     {%- if block.settings.show_badges -%}
       <div class="pcard-badges">
@@ -36,9 +36,6 @@
           <span class="badge badge-sale">{{ 'products.sale' | t }}</span>
         {%- endif -%}
       </div>
-    {%- endif -%}
-    {%- if block.settings.show_wishlist -%}
-      <div class="pcard-wish">{% render 'wishlist-button', product: card_product %}</div>
     {%- endif -%}
     {%- if block.settings.show_quick_add and settings.quick_add -%}
       <div class="pcard-actions">
@@ -58,7 +55,7 @@
     { "type": "select", "id": "image_ratio", "label": "t:labels.image_shape", "default": "inherit", "options": [{ "value": "inherit", "label": "t:options.theme_default" }, { "value": "portrait", "label": "t:options.portrait_4_5" }, { "value": "square", "label": "t:options.square_1_1" }, { "value": "landscape", "label": "t:options.landscape_4_3" }, { "value": "natural", "label": "t:options.original" }] },
     { "type": "checkbox", "id": "show_badges", "label": "t:labels.show_sale_and_stock_badges", "default": true },
     { "type": "checkbox", "id": "show_quick_add", "label": "t:labels.show_quick_add_overlay", "default": true },
-    { "type": "checkbox", "id": "show_wishlist", "label": "t:labels.show_wishlist_button", "default": false }
+    { "type": "checkbox", "id": "show_wishlist", "label": "t:labels.show_wishlist_button", "default": true }
   ],
   "presets": [{ "name": "t:names.product_image" }]
 }

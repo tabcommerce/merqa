@@ -148,13 +148,38 @@ test('a product list with no collection shows the store products instead of exam
   const cards = ['tee', 'mug'];
   const fetched = [];
   const window = { MerqaShopping: { timeoutSignal: () => undefined } };
-  const document = { querySelectorAll: (s) => s === '[data-fill-products]' ? [section] : [], addEventListener() {}, importNode: (node) => ({ copy: node }) };
+  const events = [];
+  const document = { querySelectorAll: (s) => s === '[data-fill-products]' ? [section] : [], addEventListener() {}, importNode: (node) => ({ copy: node }),
+    dispatchEvent(event) { events.push([event.type, event.detail?.root, slots.filter((slot) => slot.node).length]); } };
   class DOMParser { parseFromString() { return { querySelectorAll: (s) => s === '[data-catalog] .pcard' ? cards : [] }; } }
-  runInNewContext(readFileSync(new URL('./theme/assets/catalog.js', import.meta.url), 'utf8'), { window, document, DOMParser, URL, URLSearchParams, AbortController,
+  runInNewContext(readFileSync(new URL('./theme/assets/catalog.js', import.meta.url), 'utf8'), { window, document, DOMParser, URL, URLSearchParams, AbortController, CustomEvent,
     location: { origin: 'http://shop.localhost', href: 'http://shop.localhost/' },
     fetch: async (url) => { fetched.push(url); return { ok: true, url: 'http://shop.localhost/shop/', text: async () => '<html></html>' }; } });
   await new Promise(setImmediate); await new Promise(setImmediate);
   assert.deepEqual(fetched, ['/shop/']);
   assert.deepEqual(slots.map((slot) => slot.node?.copy), ['tee', 'mug', undefined]);
   assert.equal(slots[2].removed, true, 'a store with fewer products shows only those');
+  assert.deepEqual(events, [['merqa:content', section, 2]], 'the new cards announce themselves once, after they are in the page');
+});
+
+// The hearts and quick-add buttons of a replaced grid are set up by the merqa:content listeners.
+test('a replaced catalog grid announces its new content and keeps its own event', async () => {
+  const events = [];
+  const on = {};
+  const part = { dataset: { catalogPart: 'grid' }, replaceChildren(...nodes) { this.nodes = nodes; } };
+  const root = { dataset: { catalog: 'main' }, setAttribute() {}, removeAttribute() {}, addEventListener: (type, listener) => { on[type] = listener; },
+    querySelectorAll: (s) => s === '[data-catalog-part]' ? [part] : [], querySelector: () => null };
+  const document = { activeElement: null, querySelectorAll: (s) => s === '[data-catalog]' ? [root] : [], addEventListener() {},
+    dispatchEvent(event) { events.push([event.type, event.detail?.root, part.nodes]); } };
+  const next = { querySelector: () => ({ childNodes: ['new card'] }) };
+  class DOMParser { parseFromString() { return { querySelector: () => next }; } }
+  class FormData { entries() { return [['sort_by', 'title-ascending']]; } }
+  const window = { MerqaShopping: { timeoutSignal: () => undefined }, addEventListener() {} };
+  runInNewContext(readFileSync(new URL('./theme/assets/catalog.js', import.meta.url), 'utf8'), { window, document, DOMParser, FormData, URL, URLSearchParams, AbortController, CustomEvent, setTimeout, clearTimeout,
+    history: { pushState() {} }, location: { origin: 'http://shop.localhost', href: 'http://shop.localhost/shop/', assign() { throw new Error('navigated'); } },
+    fetch: async () => ({ ok: true, url: 'http://shop.localhost/shop/', text: async () => '<html></html>' }) });
+  const form = { action: 'http://shop.localhost/shop/', querySelectorAll: () => [] };
+  on.change({ target: { closest: (s) => s === '[data-catalog-form]' ? form : null, matches: () => false } });
+  await new Promise(setImmediate); await new Promise(setImmediate);
+  assert.deepEqual(events, [['merqa:catalog:updated', undefined, ['new card']], ['merqa:content', root, ['new card']]]);
 });

@@ -11,12 +11,11 @@
       "disabled": true,
       "settings": {},
       "blocks": {
-        "eyebrow": { "type": "heading", "settings": { "heading": "t:sections.defaults.popup.eyebrow", "size": "eyebrow", "tag": "p" } },
         "heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.popup.heading", "size": "h2", "tag": "h2" } },
         "text": { "type": "text", "settings": { "text": "t:sections.defaults.popup.text_html", "muted": true } },
         "form": { "type": "email-signup" }
       },
-      "block_order": ["eyebrow", "heading", "text", "form"]
+      "block_order": ["heading", "text", "form"]
     },
     "privacy-banner": {
       "type": "privacy-banner",

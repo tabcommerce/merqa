@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "新闻邮件",
-        "heading": "抢先了解最新消息",
+        "heading": "通过邮件获取最新消息",
         "text_html": "<p>订阅即可获取新品、补货和订阅者优惠信息。</p>"
       },
       "privacy": {
@@ -141,14 +141,14 @@
       },
       "home": {
         "hero_eyebrow": "新系列",
-        "hero_heading": "经久耐用的日常必备",
-        "hero_text_html": "<p>为日常生活精心打造的单品。</p>",
+        "hero_heading": "选购新系列",
+        "hero_text_html": "<p>看看店里有哪些新品。</p>",
         "shop_all": "选购全部",
         "explore": "浏览系列",
         "seasonal_eyebrow": "当季精选",
-        "seasonal_heading": "为每个空间而作",
-        "seasonal_text_html": "<p>简洁的轮廓与耐用的材质，适合日常使用。</p>",
-        "discover": "发现新品",
+        "seasonal_heading": "当季精选",
+        "seasonal_text_html": "<p>适合这个季节的一组商品。</p>",
+        "discover": "选购新品",
         "featured": "精选商品",
         "view_all": "查看全部",
         "collections": "按系列选购",
@@ -157,13 +157,13 @@
         "essentials": "基础款",
         "gifts": "礼品",
         "story_eyebrow": "我们的故事",
-        "story_heading": "用心之作",
-        "story_text_html": "<p>介绍您的店铺与众不同之处：材质、来源、设计理念，或每件商品背后的人。</p>",
+        "story_heading": "关于本店",
+        "story_text_html": "<p>告诉顾客您是谁、卖什么、商品从哪里来。</p>",
         "learn_more": "了解更多",
         "why": "为什么选择我们",
         "delivery_heading": "配送方式",
         "delivery_text_html": "<p>配送方式和运费会在结账时、付款前显示。</p>",
-        "returns_heading": "退货说明清楚",
+        "returns_heading": "退货",
         "returns_text_html": "<p>我们的退货政策说明了如何退回商品。</p>",
         "secure_heading": "安全结账",
         "secure_text_html": "<p>付款经过加密，安全处理。</p>",
@@ -174,6 +174,7 @@
         "browse": "浏览商品目录"
       },
       "product": {
+        "details_heading": "详情与尺寸",
         "shipping_heading": "配送与退货",
         "shipping_text_html": "<p>配送方式和运费会在结账时显示。退货方式请参阅我们的退货政策。</p>",
         "related": "您可能还喜欢",
@@ -209,6 +210,8 @@
     "view_image": "查看图片 {{ index }}",
     "placeholder_title": "示例商品名称",
     "wishlist": {
+      "saved": "已加入心愿单",
+      "view": "查看心愿单",
       "save": "将 {{ title }} 加入心愿单",
       "full": "您的心愿单已满。请先移除一件商品再保存这件。",
       "error": "无法更新您的心愿单，请重试。"

@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "Newsletter",
-        "heading": "Immer als Erstes informiert",
+        "heading": "Neuigkeiten per E-Mail",
         "text_html": "<p>Melden Sie sich an für Neuheiten, Wiederauffüllungen und Angebote für Abonnenten.</p>"
       },
       "privacy": {
@@ -141,14 +141,14 @@
       },
       "home": {
         "hero_eyebrow": "Neue Kollektion",
-        "hero_heading": "Alltagsbegleiter, die lange halten",
-        "hero_text_html": "<p>Sorgfältig gefertigte Stücke für den Alltag.</p>",
+        "hero_heading": "Die neue Kollektion",
+        "hero_text_html": "<p>Sehen Sie, was es Neues im Shop gibt.</p>",
         "shop_all": "Alle Produkte",
         "explore": "Kollektionen entdecken",
         "seasonal_eyebrow": "Saisonauswahl",
-        "seasonal_heading": "Für jeden Raum gemacht",
-        "seasonal_text_html": "<p>Klare Formen und langlebige Materialien für den täglichen Gebrauch.</p>",
-        "discover": "Neuheiten entdecken",
+        "seasonal_heading": "Auswahl für die Saison",
+        "seasonal_text_html": "<p>Ausgewählte Produkte für diese Jahreszeit.</p>",
+        "discover": "Neuheiten ansehen",
         "featured": "Ausgewählte Produkte",
         "view_all": "Alle ansehen",
         "collections": "Nach Kollektion einkaufen",
@@ -157,13 +157,13 @@
         "essentials": "Basics",
         "gifts": "Geschenke",
         "story_eyebrow": "Unsere Geschichte",
-        "story_heading": "Mit Sorgfalt gemacht",
-        "story_text_html": "<p>Zeigen Sie, was Ihren Shop besonders macht – Ihre Materialien, Ihre Herkunft, Ihre Gestaltungsidee oder die Menschen hinter jedem Stück.</p>",
+        "story_heading": "Über unseren Shop",
+        "story_text_html": "<p>Erzählen Sie, wer Sie sind, was Sie verkaufen und woher es kommt.</p>",
         "learn_more": "Mehr erfahren",
         "why": "Warum bei uns einkaufen",
         "delivery_heading": "Versandoptionen",
         "delivery_text_html": "<p>Versandarten und -kosten sehen Sie an der Kasse, bevor Sie bezahlen.</p>",
-        "returns_heading": "Rückgabe klar geregelt",
+        "returns_heading": "Rückgabe",
         "returns_text_html": "<p>Unsere Rückgaberichtlinie erklärt, wie Sie einen Artikel zurücksenden.</p>",
         "secure_heading": "Sicherer Checkout",
         "secure_text_html": "<p>Zahlungen werden verschlüsselt und sicher verarbeitet.</p>",
@@ -174,6 +174,7 @@
         "browse": "Sortiment ansehen"
       },
       "product": {
+        "details_heading": "Details und Maße",
         "shipping_heading": "Versand und Rückgabe",
         "shipping_text_html": "<p>Versandarten und -kosten sehen Sie an der Kasse. Unsere Rückgaberichtlinie erklärt, wie Rücksendungen funktionieren.</p>",
         "related": "Das könnte Ihnen auch gefallen",
@@ -209,6 +210,8 @@
     "view_image": "Bild {{ index }} ansehen",
     "placeholder_title": "Beispiel-Produkttitel",
     "wishlist": {
+      "saved": "Auf Ihrer Wunschliste gespeichert",
+      "view": "Wunschliste ansehen",
       "save": "{{ title }} auf Ihre Wunschliste setzen",
       "full": "Ihre Wunschliste ist voll. Entfernen Sie ein Produkt, um dieses zu speichern.",
       "error": "Ihre Wunschliste konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut."

@@ -14,7 +14,6 @@
           "type": "_slide",
           "settings": { "color_scheme": "scheme-2", "alignment": "left", "content_position": "bottom", "overlay": 45 },
           "blocks": {
-            "eyebrow_1": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.hero_eyebrow", "size": "eyebrow", "tag": "p" } },
             "heading_1": {
               "type": "heading",
               "settings": { "heading": "t:sections.defaults.home.hero_heading", "size": "display", "tag": "h1" }
@@ -29,7 +28,7 @@
               "blocks": {
                 "primary_1": {
                   "type": "button",
-                  "settings": { "label": "t:sections.defaults.home.shop_all", "link": "/collections/all", "style": "primary", "size": "large" }
+                  "settings": { "label": "t:sections.defaults.home.shop_all", "link": "/collections/all", "style": "link" }
                 },
                 "secondary_1": {
                   "disabled": true,
@@ -45,13 +44,12 @@
               "block_order": ["primary_1", "secondary_1"]
             }
           },
-          "block_order": ["eyebrow_1", "heading_1", "text_1", "actions_1"]
+          "block_order": ["heading_1", "text_1", "actions_1"]
         },
         "slide_2": {
           "type": "_slide",
           "settings": { "color_scheme": "scheme-3", "alignment": "left", "content_position": "bottom", "overlay": 45 },
           "blocks": {
-            "eyebrow_2": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.seasonal_eyebrow", "size": "eyebrow", "tag": "p" } },
             "heading_2": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.seasonal_heading", "size": "display", "tag": "h2" } },
             "text_2": {
               "disabled": true,
@@ -66,15 +64,14 @@
                   "settings": {
                     "label": "t:sections.defaults.home.discover",
                     "link": "/collections/all",
-                    "style": "primary",
-                    "size": "large"
+                    "style": "link"
                   }
                 }
               },
               "block_order": ["primary_2"]
             }
           },
-          "block_order": ["eyebrow_2", "heading_2", "text_2", "actions_2"]
+          "block_order": ["heading_2", "text_2", "actions_2"]
         }
       },
       "block_order": ["slide_1", "slide_2"]
@@ -140,7 +137,6 @@
         "horizontal_alignment": "flex-start"
       },
       "blocks": {
-        "eyebrow": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.story_eyebrow", "size": "eyebrow", "tag": "p" } },
         "heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.story_heading", "size": "h2", "tag": "h2" } },
         "text": {
           "type": "text",
@@ -149,24 +145,17 @@
             "muted": true
           }
         },
-        "button": { "type": "button", "settings": { "label": "t:sections.defaults.home.learn_more", "link": "/collections/all", "style": "secondary" } }
+        "button": { "type": "button", "settings": { "label": "t:sections.defaults.home.learn_more", "link": "/collections/all", "style": "link" } }
       },
-      "block_order": ["eyebrow", "heading", "text", "button"]
+      "block_order": ["heading", "text", "button"]
     },
     "highlights": {
       "type": "multicolumn",
       "settings": { "color_scheme": "scheme-2", "columns": 3, "horizontal_alignment": "flex-start" },
       "blocks": {
-        "header": {
-          "type": "_section-header",
-          "static": true,
-          "settings": { "content_direction": "row" },
-          "blocks": { "header_heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.why" } } },
-          "block_order": ["header_heading"]
-        },
         "c1": {
           "type": "_column",
-          "settings": { "surface": "card" },
+          "settings": { "surface": "none" },
           "blocks": {
             "item_1_icon": { "type": "icon", "settings": { "icon": "truck", "width": 28 } },
             "item_1_title": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.delivery_heading", "size": "h4", "tag": "h3" } },
@@ -183,7 +172,7 @@
         },
         "c2": {
           "type": "_column",
-          "settings": { "surface": "card" },
+          "settings": { "surface": "none" },
           "blocks": {
             "item_2_icon": { "type": "icon", "settings": { "icon": "return", "width": 28 } },
             "item_2_title": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.returns_heading", "size": "h4", "tag": "h3" } },
@@ -200,7 +189,7 @@
         },
         "c3": {
           "type": "_column",
-          "settings": { "surface": "card" },
+          "settings": { "surface": "none" },
           "blocks": {
             "item_3_icon": { "type": "icon", "settings": { "icon": "shield", "width": 28 } },
             "item_3_title": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.secure_heading", "size": "h4", "tag": "h3" } },
@@ -244,27 +233,7 @@
           "block_order": ["media", "title", "price", "swatches"]
         }
       }
-    },
-    "brand_note": {
-      "type": "rich-text",
-      "settings": { "color_scheme": "scheme-2", "horizontal_alignment": "center", "section_width": "narrow" },
-      "blocks": {
-        "note_eyebrow": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.promise_eyebrow", "size": "eyebrow", "tag": "p" } },
-        "note_heading": { "type": "heading", "settings": { "heading": "t:sections.defaults.home.promise_heading", "size": "h2", "tag": "h2" } },
-        "note_text": {
-          "type": "text",
-          "settings": {
-            "text": "t:sections.defaults.home.promise_text_html",
-            "muted": true
-          }
-        },
-        "note_button": {
-          "type": "button",
-          "settings": { "label": "t:sections.defaults.home.browse", "link": "/collections/all", "style": "primary" }
-        }
-      },
-      "block_order": ["note_eyebrow", "note_heading", "note_text", "note_button"]
     }
   },
-  "order": ["hero", "featured", "collections", "story", "highlights", "arrivals", "brand_note"]
+  "order": ["hero", "featured", "collections", "story", "highlights", "arrivals"]
 }

@@ -11,7 +11,8 @@
 <dialog class="drawer cart-drawer" data-shopping-dialog data-cart-drawer data-scheme="{{ section.settings.color_scheme | escape }}" aria-labelledby="drawer-title">
   <section class="cart-drawer__inner" data-cart data-label-gift="{{ 'cart.gift' | t | escape }}" data-label-quantity="{{ 'cart.quantity' | t | escape }}" data-label-remove="{{ 'cart.remove' | t | escape }}" data-label-automatic="{{ 'cart.automatic' | t | escape }}" data-label-discount="{{ 'cart.discount' | t | escape }}">
     <header class="cart-drawer__head">
-      <h2 class="cart-drawer__title" id="drawer-title">{{ 'cart.title' | t }}</h2>
+      <h2 class="cart-drawer__title" id="drawer-title">{{ 'cart.title' | t }}<span class="dialog-count" data-cart-count hidden></span></h2>
+      <p class="cart-drawer__added" data-cart-added role="status" hidden>{% render 'icon', name: 'check', class: 'icon-sm' %}<span data-cart-added-text></span></p>
       <button class="icon-btn" type="button" data-dialog-close aria-label="{{ 'general.close' | t }}">{% render 'icon', name: 'close' %}</button>
     </header>
     <p class="visually-hidden" data-cart-loading role="status"></p>
@@ -28,6 +29,7 @@
       <div class="cart-drawer__scroll">
         {% render 'free-shipping' %}
         <ul class="cart-lines-list" data-cart-items aria-label="{{ 'cart.title' | t }}" role="list"></ul>
+        {% render 'cart-extras', id: 'drawer' %}
         {% render 'cart-upsell' %}
       </div>
       <footer class="cart-drawer__foot">

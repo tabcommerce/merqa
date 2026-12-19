@@ -238,7 +238,7 @@ test('a failed section request leaves the in-page update', async () => {
 });
 
 // The product page's sticky bar (assets/product.js) at its browser boundary.
-function stickyPage({ requiredEmpty = false, addRect, space = '', innerHeight = 800 } = {}) {
+function stickyPage({ requiredEmpty = false, addRect, space = '', innerHeight = 800, btnPrice, variant = {}, customization = '[]' } = {}) {
   const viewsSource = readFileSync(new URL('./theme/assets/product.js', import.meta.url), 'utf8');
   class El {
     constructor(attrs = {}, children = []) { this.attrs = { ...attrs }; this.children = children; this.listeners = {}; this.className = attrs.class || ''; this.textContent = attrs.text || ''; this.dataset = attrs.dataset || {}; this.classList = { set: new Set(), contains: (k) => this.classList.set.has(k), toggle: (k, on) => (on ? this.classList.set.add(k) : this.classList.set.delete(k)) }; }
@@ -262,24 +262,38 @@ function stickyPage({ requiredEmpty = false, addRect, space = '', innerHeight = 
   const pagePrice = new El({ class: 'price price--sale' }, [new El({ 'data-price': '', text: '$49.00' }), new El({ 'data-compare-price': '', text: '$61.25' })]);
   const priceBlock = new El({ 'data-product-price': '' }, [pagePrice]);
   let added = 0, reported = 0;
-  const add = new El({ 'data-add-to-cart': '', text: 'Add to cart', dataset: { variantId: '2', available: 'true' } });
+  const add = new El({ 'data-add-to-cart': '', text: 'Add to cart', dataset: { variantId: '2', available: 'true', ...(btnPrice === undefined ? {} : { btnPrice }) } });
   add.disabled = false; add.click = () => { added += 1; };
   if (addRect) add.getBoundingClientRect = () => addRect;
   const field = new El({ 'data-customization-key': '' });
   field.checkValidity = () => !requiredEmpty; field.reportValidity = () => { reported += 1; };
-  const product = new El({ 'data-product': '' }, [priceBlock, field, add]);
+  const quantity = new El({ 'data-quantity': '' }); quantity.value = '1';
+  const json = new El({ 'data-product-json': '', text: JSON.stringify([{ id: '2', price: 4900, ...variant }]), dataset: { currency: 'EUR', currencyDecimals: '2', customizationFields: customization } });
+  const product = new El({ 'data-product': '' }, [priceBlock, field, quantity, add]);
   const stickyPrice = new El({ 'data-sticky-price': '' }, [new El({ class: 'price' }, [new El({ text: 'stale' })])]);
   const stickyAdd = new El({ 'data-sticky-add': '' });
   const bar = new El({ 'data-sticky-buy': '' }, [stickyPrice, stickyAdd]);
-  const root = new El({ 'data-product-root': '', 'data-product-main': '' }, [product]);
+  const root = new El({ 'data-product-root': '', 'data-product-main': '' }, [product, json]);
   const style = { value: space, getPropertyValue: (k) => (k === '--merqa-consent-space' ? style.value : '') };
-  const document = { documentElement: { style }, querySelector: (s) => (s === '[data-sticky-buy]' ? bar : null), querySelectorAll: (s) => (s === '[data-product-root]' ? [root] : []), addEventListener() {} };
+  const document = { documentElement: { style, lang: 'en' }, querySelector: (s) => (s === '[data-sticky-buy]' ? bar : null), querySelectorAll: (s) => (s === '[data-product-root]' ? [root] : []), addEventListener() {} };
   const listeners = {};
-  runInNewContext(viewsSource, { document, window: { addEventListener: (name, fn) => { listeners[name] = fn; }, innerHeight }, MutationObserver: class { observe() {} disconnect() {} }, AbortController, requestAnimationFrame: (fn) => fn(), customElements: { whenDefined: async () => {} }, matchMedia: () => ({ matches: false }), Number, String });
+  runInNewContext(viewsSource, { document, window: { addEventListener: (name, fn) => { listeners[name] = fn; }, innerHeight, MerqaShopping: { money: (minor, currency) => `${currency} ${minor / 100}` } }, MutationObserver: class { observe() {} disconnect() {} }, AbortController, requestAnimationFrame: (fn) => fn(), customElements: { whenDefined: async () => {} }, matchMedia: () => ({ matches: false }), Number, String });
   // The consent banner showing or closing (assets/consent.js sets --merqa-consent-space and says so).
   const consent = (value) => { style.value = value; listeners['merqa:consent-space']?.(); };
-  return { bar, stickyPrice, stickyAdd, added: () => added, reported: () => reported, consent };
+  const count = (value) => { quantity.value = value; quantity.listeners.input?.(); return add.dataset.btnPrice; };
+  return { count, price: () => add.dataset.btnPrice, bar, stickyPrice, stickyAdd, added: () => added, reported: () => reported, consent };
 }
+
+test('the cart button carries what one press adds: the chosen price times the quantity', () => {
+  const page = stickyPage({ btnPrice: '$49.00' });
+  assert.equal(page.price(), 'EUR 49');
+  assert.equal(page.count('3'), 'EUR 147');
+  assert.equal(page.count(''), 'EUR 49', 'an empty field adds one');
+  assert.equal(page.count('1.5'), '', 'no figure for a quantity the cart refuses');
+  assert.equal(stickyPage({ btnPrice: '', variant: { quantity_prices: [{ minimum_quantity: 5, price: 4000 }] } }).price(), '', 'volume prices depend on the whole cart');
+  assert.equal(stickyPage({ btnPrice: '', customization: '[{"key":"engraving"}]' }).price(), '', 'a customization may cost more');
+  assert.equal(stickyPage().price(), undefined, 'the merchant turned it off');
+});
 
 test('the sticky bar shows the page price markup (sale, struck compare price) without its hooks', () => {
   const page = stickyPage();

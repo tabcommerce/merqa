@@ -3,7 +3,8 @@
   collections, so the trail follows the store's main menu: the menu links
   above the collection, to three levels.
   Pass product on a product page, else collection; optional class (extra
-  classes for the nav). A product uses the first of its collections the menu
+  classes for the nav) and visual_only (no structured data: a page that shows
+  the trail twice describes it once). A product uses the first of its collections the menu
   links to, else its first collection, else Shop all. A collection the menu
   does not link to follows Home directly. Addresses match as menu links mark
   the current page: exactly.
@@ -90,7 +91,7 @@
     {%- if collection.handle == 'all' -%}<span aria-current="page">{{ 'collections.all_title' | t }}</span>{%- else -%}<span aria-current="page">{{ collection.title | escape }}</span>{%- endif -%}
   {%- endif -%}
 </nav>
-{%- if canonical_url != blank -%}
+{%- if canonical_url != blank and visual_only != true -%}
   {%- liquid
     assign position = 1
     assign current_title = collection.title

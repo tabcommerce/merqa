@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "Nyhetsbrev",
-        "heading": "Bli först med att veta",
+        "heading": "Nyheter via e-post",
         "text_html": "<p>Prenumerera på nyheter, påfyllningar och erbjudanden för prenumeranter.</p>"
       },
       "privacy": {
@@ -141,14 +141,14 @@
       },
       "home": {
         "hero_eyebrow": "Ny kollektion",
-        "hero_heading": "Vardagsfavoriter som håller",
-        "hero_text_html": "<p>Omsorgsfullt tillverkade produkter för vardagen.</p>",
+        "hero_heading": "Handla den nya kollektionen",
+        "hero_text_html": "<p>Se vad som är nytt i butiken.</p>",
         "shop_all": "Se allt",
         "explore": "Utforska kollektioner",
         "seasonal_eyebrow": "Säsongens urval",
-        "seasonal_heading": "Skapat för varje rum",
-        "seasonal_text_html": "<p>Rena linjer och slitstarka material valda för daglig användning.</p>",
-        "discover": "Upptäck nyheter",
+        "seasonal_heading": "Utvalt för säsongen",
+        "seasonal_text_html": "<p>Ett urval av produkter för den här tiden på året.</p>",
+        "discover": "Handla nyheter",
         "featured": "Utvalda produkter",
         "view_all": "Visa alla",
         "collections": "Handla efter kollektion",
@@ -157,13 +157,13 @@
         "essentials": "Basvaror",
         "gifts": "Presenter",
         "story_eyebrow": "Vår historia",
-        "story_heading": "Skapat med omsorg",
-        "story_text_html": "<p>Berätta vad som gör din butik unik – dina material, ditt ursprung, din designfilosofi eller människorna bakom varje produkt.</p>",
+        "story_heading": "Om vår butik",
+        "story_text_html": "<p>Berätta för kunderna vem du är, vad du säljer och var det kommer ifrån.</p>",
         "learn_more": "Läs mer",
         "why": "Därför ska du handla hos oss",
         "delivery_heading": "Leveransalternativ",
         "delivery_text_html": "<p>Leveransalternativ och kostnader visas i kassan innan du betalar.</p>",
-        "returns_heading": "Tydliga returer",
+        "returns_heading": "Returer",
         "returns_text_html": "<p>Vår returpolicy förklarar hur du skickar tillbaka en vara.</p>",
         "secure_heading": "Säker kassa",
         "secure_text_html": "<p>Betalningar krypteras och hanteras säkert.</p>",
@@ -174,6 +174,7 @@
         "browse": "Bläddra i sortimentet"
       },
       "product": {
+        "details_heading": "Detaljer och mått",
         "shipping_heading": "Frakt och returer",
         "shipping_text_html": "<p>Leveransalternativ och kostnader visas i kassan. Vår returpolicy förklarar hur returer fungerar.</p>",
         "related": "Du kanske också gillar",
@@ -209,6 +210,8 @@
     "view_image": "Visa bild {{ index }}",
     "placeholder_title": "Exempel på produktnamn",
     "wishlist": {
+      "saved": "Sparad i din önskelista",
+      "view": "Visa önskelistan",
       "save": "Spara {{ title }} i din önskelista",
       "full": "Din önskelista är full. Ta bort en produkt för att spara den här.",
       "error": "Önskelistan kunde inte uppdateras. Försök igen."

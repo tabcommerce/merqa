@@ -12,9 +12,10 @@
           "blocks": {
             "media": { "type": "_product-card-media" },
             "title": { "type": "_product-card-title" },
-            "price": { "type": "_product-card-price" }
+            "price": { "type": "_product-card-price" },
+            "swatches": { "type": "_product-card-swatches" }
           },
-          "block_order": ["media", "title", "price"]
+          "block_order": ["media", "title", "price", "swatches"]
         }
       }
     }

@@ -73,6 +73,9 @@
   };
   window.MerqaCatalog = catalog;
 
+  // New cards get their hearts and quick-add buttons from the merqa:content listeners (ui.js).
+  const announce = (root) => document.dispatchEvent(new CustomEvent('merqa:content', { detail: { root } }));
+
   document.querySelectorAll('[data-catalog]').forEach((root) => {
     const controller = catalog.controller({
       async load(url, signal) {
@@ -97,6 +100,7 @@
         // The toolbar sits below the sticky header (scroll-margin in theme.css).
         if (top) root.querySelector('[data-catalog-part="bar"]')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         document.dispatchEvent(new CustomEvent('merqa:catalog:updated'));
+        announce(root);
         if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
         const status = root.querySelector('[data-catalog-status]');
         const count = root.querySelector('[data-catalog-count]');
@@ -164,6 +168,7 @@
         slot.replaceChildren(document.importNode(cards[i], true));
         slot.removeAttribute('data-placeholder-card');
       });
+      announce(section);
     } catch { /* The example cards stay. */ }
   };
   const scan = (scope) => scope?.querySelectorAll?.('[data-fill-products]').forEach(fill);

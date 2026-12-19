@@ -5,7 +5,7 @@
     "footer": {
       "type": "footer",
       "settings": {
-        "color_scheme": "scheme-3",
+        "color_scheme": "scheme-2",
         "columns": 4,
         "show_copyright": false,
         "show_policies": false,
@@ -56,7 +56,7 @@
     "utilities": {
       "type": "footer-utilities",
       "settings": {
-        "color_scheme": "scheme-3",
+        "color_scheme": "scheme-2",
         "show_divider": true
       },
       "blocks": {

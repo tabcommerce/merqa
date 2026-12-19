@@ -2,7 +2,7 @@
   One product tile (DESIGN.md "Commerce"). Pass product (nil renders an
   editor placeholder), optional sizes and eager (first row above the fold).
   Pass embedded: true when the product block already supplies the article.
-  The title link covers the card; quick view and wishlist sit above it.
+  The title link covers the card; quick view and wishlist stay above it.
 {%- endcomment -%}
 {%- liquid
   assign card_sizes = sizes | default: '(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw'
@@ -24,7 +24,7 @@
           {%- endfor -%}
         {%- endif -%}
       {%- else -%}
-        <div class="placeholder">{{ art | placeholder_svg_tag }}</div>
+        <div class="placeholder placeholder-missing">{{ 'image' | placeholder_svg_tag }}</div>
       {%- endif -%}
       <div class="pcard-badges">
         {%- render 'tag-badges', product: product -%}
@@ -40,11 +40,8 @@
         </div>
       {%- endif -%}
     </div>
-    <div class="pcard-wish">{% render 'wishlist-button', product: product %}</div>
     <div class="pcard-body">
-      <div class="pcard-head">
-        <a class="pcard-title min-w-0 text-pretty" href="{{ product.url | escape }}">{{ product.title | escape }}</a>
-      </div>
+      <div class="title-row text-sm"><a class="pcard-title text-pretty" href="{{ product.url | escape }}">{{ product.title | escape }}</a>{% render 'wishlist-button', product: product %}</div>
       {% render 'price', product: product %}
       {%- render 'card-swatches', product: product -%}
     </div>

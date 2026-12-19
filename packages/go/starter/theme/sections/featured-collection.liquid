@@ -8,6 +8,11 @@
   assign layout = section.settings.layout_type
   assign count = section.settings.max_products
   assign columns = section.settings.columns
+  assign tablet_columns = columns | at_most: 3
+  # Four products fill one tablet row rather than leaving one alone under three.
+  if columns == 4 and count == 4
+    assign tablet_columns = 4
+  endif
   assign mobile_carousel = false
   if layout != 'carousel' and section.settings.carousel_on_mobile
     assign mobile_carousel = true
@@ -43,7 +48,7 @@
       {%- when 'editorial' -%}
         <ul class="editorial-grid" role="list" style="--editorial-gap: {{ section.settings.columns_gap | escape }}px; --carousel-gap: {{ section.settings.columns_gap | escape }}px; --mobile-card-size: {{ section.settings.mobile_card_size | escape }}"{% if mobile_carousel %} data-mobile-carousel{% endif %}>{{ items }}</ul>
       {%- else -%}
-        <ul class="grid-auto" role="list" style="--cols: {{ columns }}; --cols-tablet: {{ columns | at_most: 3 }}; --cols-mobile: {{ section.settings.mobile_columns | escape }}; --grid-gap: {{ section.settings.rows_gap | escape }}px {{ section.settings.columns_gap | escape }}px; --grid-gap-lg: {{ section.settings.rows_gap | escape }}px {{ section.settings.columns_gap | escape }}px; --carousel-gap: {{ section.settings.columns_gap | escape }}px; --mobile-card-size: {{ section.settings.mobile_card_size | escape }}"{% if mobile_carousel %} data-mobile-carousel{% endif %}>{{ items }}</ul>
+        <ul class="grid-auto" role="list" style="--cols: {{ columns }}; --cols-tablet: {{ tablet_columns }}; --cols-mobile: {{ section.settings.mobile_columns | escape }}; --grid-gap: {{ section.settings.rows_gap | escape }}px {{ section.settings.columns_gap | escape }}px; --grid-gap-lg: {{ section.settings.rows_gap | escape }}px {{ section.settings.columns_gap | escape }}px; --carousel-gap: {{ section.settings.columns_gap | escape }}px; --mobile-card-size: {{ section.settings.mobile_card_size | escape }}"{% if mobile_carousel %} data-mobile-carousel{% endif %}>{{ items }}</ul>
     {%- endcase -%}
     {%- if layout == 'carousel' -%}</merqa-carousel>{%- endif -%}
     {%- if content != blank -%}

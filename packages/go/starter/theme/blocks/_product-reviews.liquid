@@ -59,7 +59,7 @@
       <h2 class="merqa-rev-heading">{{ heading | escape }}</h2>
       <p class="merqa-rev-empty-text">{{ 'reviews.empty' | t }}</p>
       {%- if can_write -%}
-        <button type="button" class="merqa-rev-btn merqa-rev-btn-primary" data-merqa-rev-open-write>{{ 'reviews.write' | t }}</button>
+        <button type="button" class="merqa-rev-btn" data-merqa-rev-open-write>{{ 'reviews.write' | t }}</button>
       {%- endif -%}
     </div>
   {%- else -%}

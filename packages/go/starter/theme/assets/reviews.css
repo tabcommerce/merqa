@@ -62,8 +62,8 @@
   font-weight: var(--merqa-heading-weight, 500);
   letter-spacing: var(--merqa-heading-tracking, -0.01em);
   text-transform: var(--merqa-heading-case, none);
-  font-size: var(--merqa-text-h3, 1.5rem);
-  line-height: 1.15;
+  font-size: var(--merqa-text-h2, 2rem);
+  line-height: 1.1;
 }
 .merqa-rev-layout {
   display: grid;
@@ -76,7 +76,6 @@
 }
 /* Spanning the page, the heading matches the theme's section headings; in a narrow slot it stays smaller. */
 @container merqa-rev (width >= 52rem) {
-  .merqa-rev-heading { font-size: var(--merqa-text-h2, 2rem); line-height: 1.1; }
   /* The chip row is as tall as the heading's line so both share a centre line. */
   .merqa-rev-toolbar { align-items: center; min-height: calc(var(--merqa-text-h2, 2rem) * 1.1 + 1.25rem); box-sizing: border-box; }
 }

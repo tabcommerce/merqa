@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "ニュースレター",
-        "heading": "いち早くお知らせ",
+        "heading": "メールでお知らせ",
         "text_html": "<p>新着商品、再入荷、購読者向けのお得な情報をお届けします。</p>"
       },
       "privacy": {
@@ -141,13 +141,13 @@
       },
       "home": {
         "hero_eyebrow": "新コレクション",
-        "hero_heading": "長く使える毎日の定番",
-        "hero_text_html": "<p>日々の暮らしのために丁寧に作られたアイテム。</p>",
+        "hero_heading": "新コレクションを見る",
+        "hero_text_html": "<p>ストアの新着商品をご覧ください。</p>",
         "shop_all": "すべての商品",
         "explore": "コレクションを見る",
         "seasonal_eyebrow": "季節のセレクション",
-        "seasonal_heading": "あらゆる空間のために",
-        "seasonal_text_html": "<p>すっきりとしたシルエットと、毎日使える丈夫な素材。</p>",
+        "seasonal_heading": "今季のおすすめ",
+        "seasonal_text_html": "<p>この季節におすすめの商品です。</p>",
         "discover": "新着商品を見る",
         "featured": "注目の商品",
         "view_all": "すべて表示",
@@ -157,13 +157,13 @@
         "essentials": "定番アイテム",
         "gifts": "ギフト",
         "story_eyebrow": "私たちのストーリー",
-        "story_heading": "想いを込めて",
-        "story_text_html": "<p>素材、調達、デザインの考え方、作り手など、ストアならではの魅力をご紹介ください。</p>",
+        "story_heading": "当ストアについて",
+        "story_text_html": "<p>お店のこと、取り扱い商品、その産地をご紹介ください。</p>",
         "learn_more": "詳しく見る",
         "why": "当ストアが選ばれる理由",
         "delivery_heading": "配送方法",
         "delivery_text_html": "<p>配送方法と送料は、お支払い前にチェックアウトで表示されます。</p>",
-        "returns_heading": "わかりやすい返品",
+        "returns_heading": "返品",
         "returns_text_html": "<p>商品の返品方法は返品ポリシーでご確認いただけます。</p>",
         "secure_heading": "安全なチェックアウト",
         "secure_text_html": "<p>お支払いは暗号化され、安全に処理されます。</p>",
@@ -174,6 +174,7 @@
         "browse": "カタログを見る"
       },
       "product": {
+        "details_heading": "詳細とサイズ",
         "shipping_heading": "配送と返品",
         "shipping_text_html": "<p>配送方法と送料はチェックアウトで表示されます。返品の流れは返品ポリシーでご確認いただけます。</p>",
         "related": "こちらもおすすめ",
@@ -209,6 +210,8 @@
     "view_image": "画像 {{ index }} を表示",
     "placeholder_title": "商品タイトルの例",
     "wishlist": {
+      "saved": "お気に入りに保存しました",
+      "view": "お気に入りを見る",
       "save": "{{ title }}をお気に入りに保存",
       "full": "お気に入りがいっぱいです。この商品を保存するには、ほかの商品を削除してください。",
       "error": "ウィッシュリストを更新できませんでした。もう一度お試しください。"

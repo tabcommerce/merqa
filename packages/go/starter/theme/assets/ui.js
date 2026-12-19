@@ -276,6 +276,7 @@ const loadModules = (scope) => {
   if (scope.querySelector('merqa-carousel') && config.assets?.carousel) import(config.assets.carousel);
   if (scope.querySelector('merqa-slideshow') && config.assets?.slideshow) import(config.assets.slideshow);
   if (scope.querySelector('[data-gallery]') && config.assets?.product) import(config.assets.product);
+  if (scope.querySelector('[data-quick-view]') && config.assets?.quick) import(config.assets.quick);
   if (scope.querySelector('[data-catalog], [data-fill-products]') && config.assets?.catalog) import(config.assets.catalog);
   if (scope.querySelector('merqa-scrolly, merqa-compare, merqa-look, merqa-tabs, merqa-privacy, merqa-popup, merqa-megadrawer, [data-image-reveal]') && config.assets?.components) import(config.assets.components);
 };

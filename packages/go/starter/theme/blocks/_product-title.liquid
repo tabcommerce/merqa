@@ -13,7 +13,8 @@
       assign size = 't-h2'
   endcase
 -%}
-<{{ tag }} class="merqa-block text-balance {{ size }}" {{ block.editor_attributes }}>
+<div class="merqa-block title-row {{ size }}" {{ block.editor_attributes }}>
+<{{ tag }} class="{{ size }}">
   {%- if item -%}
     {%- if block.settings.link -%}
       <a class="link-quiet" href="{{ item.url }}" data-product-link data-product-title>{{ item.title | escape }}</a>
@@ -24,6 +25,8 @@
     {{ 'products.placeholder_title' | t }}
   {%- endif -%}
 </{{ tag }}>
+{%- if item and block.settings.show_wishlist -%}{% render 'wishlist-button', product: item %}{%- endif -%}
+</div>
 {% schema %}
 {
   "name": "t:names.product_title",
@@ -31,7 +34,8 @@
   "settings": [
     { "type": "select", "id": "tag", "label": "t:labels.html_tag", "default": "h1", "options": [{ "value": "h1", "label": "t:options.h1" }, { "value": "h2", "label": "t:options.h2" }, { "value": "h3", "label": "t:options.h3" }] },
     { "type": "select", "id": "size", "label": "t:labels.size", "default": "t-h2", "options": [{ "value": "t-h1", "label": "t:options.large" }, { "value": "t-h2", "label": "t:options.medium" }, { "value": "t-h3", "label": "t:options.small" }] },
-    { "type": "checkbox", "id": "link", "label": "t:labels.link_to_product_page", "default": false }
+    { "type": "checkbox", "id": "link", "label": "t:labels.link_to_product_page", "default": false },
+    { "type": "checkbox", "id": "show_wishlist", "label": "t:labels.show_wishlist_button", "default": true }
   ],
   "presets": [{ "name": "t:names.product_title" }]
 }

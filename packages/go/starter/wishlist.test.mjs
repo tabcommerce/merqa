@@ -6,15 +6,15 @@ import { runInNewContext } from 'node:vm';
 // Exercise the shipped script at its browser boundary, without locking down markup.
 const source = readFileSync(new URL('./theme/assets/theme.js', import.meta.url), 'utf8');
 const settle = () => new Promise(setImmediate);
-function browser(respond, initial = [], guestPageIDs, preview = false) {
+function browser(respond, initial = [], guestPageIDs, preview = false, labels = {}) {
   const storage = new Map([['merqa:wishlist', JSON.stringify(initial)]]);
   const buttons = [1, 2].map(id => ({
-    dataset: { productId: String(id), labelFull: 'Full', labelError: 'Try again' },
+    dataset: { productId: String(id), labelFull: 'Full', labelError: 'Try again', ...labels },
     hidden: true, disabled: false, pressed: false,
     setAttribute(k, v) { if (k === 'aria-pressed') this.pressed = v === 'true'; },
   }));
   const listeners = [];
-  const status = { setAttribute() {}, textContent: '', dataset: {} };
+  const status = { setAttribute() {}, textContent: '', dataset: {}, links: [], append(link) { this.links.push(link); } };
   const calls = [];
   const items = (guestPageIDs || []).map(id => ({ dataset: { wishlistItem: String(id) }, hidden: false }));
   const page = guestPageIDs && {
@@ -25,10 +25,10 @@ function browser(respond, initial = [], guestPageIDs, preview = false) {
     querySelector: selector => selector === '[data-wishlist-page]' ? page : null,
     querySelectorAll: selector => selector === '[data-wishlist-toggle]' ? buttons : [],
     addEventListener: (name, fn) => { if (name === 'click') listeners.push(fn); },
-    createElement: () => status,
+    createElement: tag => tag === 'a' ? {} : status,
     body: { append() {} },
   };
-  runInNewContext(source, { window: {__MERQA_PREVIEW__:preview}, document, location: { search: guestPageIDs ? '?products=' + initial.join(',') : '', pathname: '/' }, history: { replaceState() {} }, URLSearchParams, setTimeout, clearTimeout,
+  runInNewContext(source, { window: {__MERQA_PREVIEW__:preview}, document, location: { search: guestPageIDs ? '?products=' + initial.join(',') : '', pathname: '/', href: 'https://shop.example/' }, history: { replaceState() {} }, URL, URLSearchParams, setTimeout: () => 0, clearTimeout,
     localStorage: { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) },
     fetch: async (path, options) => {
       calls.push({ path, ...options });
@@ -83,6 +83,33 @@ test('wishlist guest additions and removals stay local', async () => {
   assert.equal(b.calls.length, 1);
 });
 
+const saved = { labelSaved: 'Saved', labelView: 'View wishlist', wishlistUrl: '/account/wishlist' };
+test('saving a product says so and links the list with its count, for guests and customers', async () => {
+  const guest = browser(() => list([], false), [1], undefined, false, saved);
+  await settle();
+  guest.click(1);
+  assert.equal(guest.status.textContent, 'Saved');
+  assert.equal(guest.status.dataset.tone, undefined, 'a save is not an error');
+  assert.deepEqual({ ...guest.status.links.at(-1) }, { href: '/account/wishlist?products=2,1', textContent: 'View wishlist (2)' });
+  guest.click(0);
+  assert.equal(guest.status.links.length, 1, 'taking a product off links nothing');
+  assert.equal(guest.status.textContent, '');
+
+  const customer = browser((_, req) => list(req.method === 'GET' ? [1] : [2, 1]), [], undefined, false, saved);
+  await settle();
+  customer.click(1);
+  await settle();
+  assert.deepEqual({ ...customer.status.links.at(-1) }, { href: '/account/wishlist', textContent: 'View wishlist (2)' });
+});
+
+test('a full list says so instead of linking it', async () => {
+  const b = browser((_, req) => req.method === 'GET' ? list([1]) : ({ status: 200, data: { signed_in: true, product_ids: Array.from({ length: 50 }, (_, i) => i + 10), full: true } }), [], undefined, false, saved);
+  await settle();
+  b.click(1);
+  await settle();
+  assert.equal(b.status.textContent, 'Full');
+  assert.equal(b.status.links.length, 0);
+});
 
 test('guest wishlist page removes unpublished IDs from local capacity', async () => {
   const b = browser(() => list([], false), [1, 2], [1]);

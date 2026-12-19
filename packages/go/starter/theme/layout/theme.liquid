@@ -78,9 +78,9 @@
         assign k_base = 0.0282143
         assign k_vw = 0.0380952
       elsif size >= 32
-        assign k_min = 0.045
-        assign k_base = 0.0385
-        assign k_vw = 0.0266667
+        assign k_min = 0.051
+        assign k_base = 0.04673
+        assign k_vw = 0.01752
       else
         assign k_min = 0.053125
         assign k_base = 0.0496429
@@ -175,6 +175,8 @@
       assign card_ratio = '4 / 3'
     when 'natural'
       assign card_ratio = 'auto'
+    when 'soft'
+      assign card_ratio = '7 / 8'
     else
       assign card_ratio = '4 / 5'
   endcase
@@ -189,14 +191,14 @@
   assign radius_cart_media = settings.cart_thumbnail_border_radius | default: 0 | at_most: 100 | at_least: 0
   assign radius_search_product = settings.product_corner_radius | default: 0 | at_most: 32 | at_least: 0
   assign radius_search_card = settings.card_corner_radius | default: 0 | at_most: 16 | at_least: 0
-  assign button_vars = '--merqa-btn-font:var(--merqa-font-body);--merqa-btn-weight:500;'
+  assign button_vars = '--merqa-btn-font:var(--merqa-font-body);--merqa-btn-weight:450;'
   if settings.type_font_button_primary == 'accent'
     assign button_vars = '--merqa-btn-font:var(--merqa-font-accent);--merqa-btn-weight:var(--merqa-font-accent-weight);'
   endif
   if settings.type_font_button_secondary == 'accent'
     assign button_vars = button_vars | append: '--merqa-btn2-font:var(--merqa-font-accent);--merqa-btn2-weight:var(--merqa-font-accent-weight);'
   else
-    assign button_vars = button_vars | append: '--merqa-btn2-font:var(--merqa-font-body);--merqa-btn2-weight:500;'
+    assign button_vars = button_vars | append: '--merqa-btn2-font:var(--merqa-font-body);--merqa-btn2-weight:450;'
   endif
   if settings.button_text_case_primary == 'uppercase'
     assign button_vars = button_vars | append: '--merqa-button-case:uppercase;--merqa-button-tracking:0.06em;'
@@ -209,7 +211,7 @@
     assign badge_font = 'body'
   endunless
   if badge_font == 'body'
-    assign badge_vars = '--merqa-badge-font:var(--merqa-font-body);--merqa-badge-weight:500;'
+    assign badge_vars = '--merqa-badge-font:var(--merqa-font-body);--merqa-badge-weight:450;'
   else
     assign badge_vars = '--merqa-badge-font:var(--merqa-font-' | append: badge_font | append: ');--merqa-badge-weight:var(--merqa-font-' | append: badge_font | append: '-weight);'
   endif
@@ -314,7 +316,7 @@
     {%- endif %}
   </style>
   {{ 'theme.css' | asset_url | stylesheet_tag }}
-  <script type="application/json" id="merqa-config">{"assets":{"recent":{{ 'recent.js' | asset_url | json }},"forms":{{ 'forms.js' | asset_url | json }},"video":{{ 'video.js' | asset_url | json }},"carousel":{{ 'carousel.js' | asset_url | json }},"slideshow":{{ 'slideshow.js' | asset_url | json }},"product":{{ 'product.js' | asset_url | json }},"catalog":{{ 'catalog.js' | asset_url | json }},"components":{{ 'components.js' | asset_url | json }},"consent":{{ 'consent.js' | asset_url | json }},"search":{{ 'search.js' | asset_url | json }},"transition":{{ 'product-transition.js' | asset_url | json }}},"routes":{"cart":{{ routes.cart_url | json }},"search":{{ routes.search_url | json }},"products":{{ routes.all_products_url | json }}},"money":{"format":{{ shop.money_format | json }},"currency":{{ shop.currency | json }}}}</script>
+  <script type="application/json" id="merqa-config">{"assets":{"recent":{{ 'recent.js' | asset_url | json }},"forms":{{ 'forms.js' | asset_url | json }},"video":{{ 'video.js' | asset_url | json }},"carousel":{{ 'carousel.js' | asset_url | json }},"slideshow":{{ 'slideshow.js' | asset_url | json }},"product":{{ 'product.js' | asset_url | json }},"quick":{{ 'quick-view.js' | asset_url | json }},"catalog":{{ 'catalog.js' | asset_url | json }},"components":{{ 'components.js' | asset_url | json }},"consent":{{ 'consent.js' | asset_url | json }},"search":{{ 'search.js' | asset_url | json }},"transition":{{ 'product-transition.js' | asset_url | json }}},"routes":{"cart":{{ routes.cart_url | json }},"search":{{ routes.search_url | json }},"products":{{ routes.all_products_url | json }}},"money":{"format":{{ shop.money_format | json }},"currency":{{ shop.currency | json }}}}</script>
   {{ content_for_header }}
 </head>
 <body data-button-style="{{ settings.button_style | default: 'solid' | escape }}" data-card-style="{{ settings.card_style | default: 'plain' | escape }}" data-card-hover="{{ settings.card_hover_effect | default: 'none' | escape }}" data-badge-position="{{ settings.badge_position | default: 'top-left' | escape }}" data-variant-width="{{ settings.variant_button_width | default: 'default-width-buttons' | escape }}"{% if settings.reveal_on_scroll %} data-reveal{% endif %}{% if settings.card_image_blend %} data-image-blend{% endif %}{% if settings.quick_add and settings.mobile_quick_add %} data-mobile-quick-add{% endif %}{% if settings.page_transition_enabled and settings.transition_to_main_product %} data-product-transition{% endif %}{% if settings.add_to_cart_animation %} data-cart-animation{% endif %}{% if settings.cart_type == 'drawer' and settings.auto_open_cart_drawer == false %} data-cart-stay{% endif %} data-currency-code="{% if settings.currency_code_enabled_product_pages %} product{% endif %}{% if settings.currency_code_enabled_product_cards %} cards{% endif %}{% if settings.currency_code_enabled_cart_items %} items{% endif %}{% if settings.currency_code_enabled_cart_total %} total{% endif %}" data-cart-url="{{ routes.cart_url }}" data-market="{{ localization.market.id }}" data-locale="{{ localization.language.locale }}">

@@ -1,7 +1,7 @@
 {%- assign date_format = 'blogs.date_format' | t -%}
 <section class="section-tight" data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
   <div class="shell" data-width="{{ section.settings.section_width | escape }}">
-    <h1 class="t-h1 mb-8">{{ blog.title | escape }}</h1>
+    <h1 class="t-h1 page-head">{{ blog.title | escape }}</h1>
     {%- if blog.articles.size > 0 -%}
       <ul class="grid-auto" role="list" style="--cols: {{ section.settings.columns | escape }}; --cols-tablet: 2; --cols-mobile: 1; --grid-gap-lg: 3rem 2rem">
         {%- for article in blog.articles -%}
@@ -16,7 +16,7 @@
         </nav>
       {%- endif -%}
     {%- else -%}
-      <p class="panel t-muted">{{ 'blogs.empty' | t }}</p>
+      <div class="empty-state"><p class="t-lead">{{ 'blogs.empty' | t }}</p></div>
     {%- endif -%}
   </div>
 </section>
@@ -33,8 +33,8 @@
     { "type": "select", "id": "section_width", "label": "t:labels.width", "default": "page-width", "options": [{ "value": "page-width", "label": "t:options.page" }, { "value": "full-width", "label": "t:options.full" }] },
     { "type": "color_scheme", "id": "color_scheme", "label": "t:labels.color_scheme", "default": "scheme-1" },
     { "type": "header", "content": "t:content.padding" },
-    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 },
-    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 20 }
+    { "type": "range", "id": "padding-block-start", "label": "t:labels.top", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding-block-end", "label": "t:labels.bottom", "min": 0, "max": 100, "step": 1, "unit": "px", "default": 72 }
   ]
 }
 {% endschema %}

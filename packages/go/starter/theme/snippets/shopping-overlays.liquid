@@ -1,13 +1,13 @@
 {%- comment -%}
   Shopping labels and quick view (packages/contracts/storefront-shopping.md).
   The cart drawer is a section of the Overlays group (sections/cart-drawer.liquid).
-  shopping.js owns these dialogs; cart.js fills the cart.
+  shopping.js owns these dialogs; quick-view.js fills quick view, cart.js the cart.
 {%- endcomment -%}
 <div hidden data-shopping-labels data-prior-price="{{ 'products.lowest_prior_price' | t | escape }}" data-swatch-options="{{ settings.swatch_options | downcase | escape }}" data-variant-images="{{ settings.show_variant_image | escape }}" data-error="{{ 'cart.unavailable' | t | escape }}" data-loading="{{ 'cart.loading' | t | escape }}" data-updating="{{ 'cart.updating' | t | escape }}" data-increase="{{ 'cart.increase' | t | escape }}" data-decrease="{{ 'cart.decrease' | t | escape }}" data-quantity="{{ 'products.quantity' | t | escape }}" data-add="{{ 'products.add_to_cart' | t | escape }}" data-sold-out="{{ 'products.sold_out' | t | escape }}" data-unavailable="{{ 'products.unavailable' | t | escape }}" data-quick-title="{{ 'products.quick_view' | t | escape }}" data-preview="{{ 'cart.preview' | t | escape }}" data-reconcile="{{ 'cart.reconcile' | t | escape }}" data-reload="{{ 'cart.reload' | t | escape }}" data-each="{{ 'cart.each' | t | escape }}" data-added="{{ 'cart.added' | t | escape }}" data-coupon-refused="{{ 'checkout.coupon_refused' | t | escape }}" data-gift-shortfall="{{ 'cart.gift_shortfall' | t | escape }}"></div>
 {%- comment -%} Cart line icons, cloned by cart.js so they follow the icon family and thickness settings. {%- endcomment -%}
 <template data-cart-icons><span data-icon="minus">{% render 'icon', name: 'minus' %}</span><span data-icon="plus">{% render 'icon', name: 'plus' %}</span><span data-icon="trash">{% render 'icon', name: 'trash' %}</span><span data-icon="gift">{% render 'icon', name: 'gift' %}</span></template>
 {%- if settings.quick_add -%}
-<dialog class="modal" data-shopping-dialog data-quick-view aria-labelledby="quick-title" style="--modal-width: 56rem">
+<dialog class="modal quick-view" data-shopping-dialog data-quick-view aria-labelledby="quick-title" style="--modal-width: 56rem">
   <header class="dialog-head"><h2 class="dialog-title" id="quick-title" data-quick-title>{{ 'products.quick_view' | t }}</h2><button class="icon-btn" type="button" data-dialog-close aria-label="{{ 'general.close' | t }}">{% render 'icon', name: 'close' %}</button></header>
   <div class="dialog-body stack" style="--stack-gap: 1rem">
     {%- comment -%} Loading keeps the final layout: the card's image and title right away, skeleton lines for the rest. {%- endcomment -%}
@@ -18,7 +18,6 @@
         <span class="skeleton sk-line" style="--w: 7rem; --h: 1.75rem"></span>
         <span class="skeleton sk-line" style="--w: 12rem"></span>
         <span class="cluster"><span class="skeleton sk-dot"></span><span class="skeleton sk-dot"></span><span class="skeleton sk-dot"></span></span>
-        <span class="skeleton sk-line" style="--w: 4rem"></span>
         <span class="skeleton sk-line sk-pill" style="--w: 8.5rem; --h: 3.125rem"></span>
         <span class="skeleton sk-line sk-pill" style="--h: 3.75rem"></span>
       </div>

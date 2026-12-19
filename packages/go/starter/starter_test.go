@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1160,11 +1161,64 @@ func TestStarterProductCapabilities(t *testing.T) {
 		`data-customization-fields="[{&#34;key&#34;:&#34;engraving&#34;`,
 		`data-quantity-prices`, `5+`, `$22.00`,
 		`data-wishlist-toggle data-product-id="10"`,
-		`data-add-to-cart data-variant-id="10"`,
+		`data-add-to-cart data-btn-price="" data-variant-id="10"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("product page lacks %s", want)
 		}
+	}
+}
+
+// The cart button says what this press adds. Quantity prices and paid
+// customizations change that amount, so it stays blank with them, and a
+// merchant can turn it off.
+func TestStarterCartButtonShowsThePrice(t *testing.T) {
+	page := func(settings string) string {
+		return renderWith(t, map[string][]byte{"templates/product.json": []byte(`{"sections":{"main":{"type":"main-product","blocks":{"buy":{"type":"_product-buy-buttons","settings":` + settings + `}},"block_order":["buy"]}},"order":["main"]}`)}, "product", bindings())
+	}
+	if !strings.Contains(page(`{}`), `data-btn-price="$27.00"`) {
+		t.Error("the cart button does not carry the price by default")
+	}
+	if strings.Contains(page(`{"show_price":false}`), `data-btn-price`) {
+		t.Error("show_price=false keeps the price on the cart button")
+	}
+}
+
+// Details fold into rows that hold the product's own blocks; a row whose
+// blocks have nothing to show for this product is left out.
+func TestStarterAccordionHoldsProductBlocks(t *testing.T) {
+	page := func(description string) string {
+		b := bindings()
+		b["product"].(map[string]interface{})["description"] = description
+		return renderWith(t, map[string][]byte{"templates/product.json": []byte(`{"sections":{"main":{"type":"main-product","blocks":{"details":{"type":"accordion","settings":{"heading":"Details","content":""},"blocks":{"description":{"type":"_product-description"}},"block_order":["description"]}},"block_order":["details"]}},"order":["main"]}`)}, "product", b)
+	}
+	if row := between(page("<p>Solid oak</p>"), `<details class="merqa-block accordion"`, `</details>`); !strings.Contains(row, "<p>Solid oak</p>") {
+		t.Errorf("the row lacks the description: %q", row)
+	}
+	if strings.Contains(page(""), `<details class="merqa-block accordion"`) {
+		t.Error("a row with nothing to show is still drawn")
+	}
+}
+
+// Quick view draws the color dots of the product page (shopping.js reads
+// "tones"), so a color option never turns into plain words there.
+func TestStarterQuickViewKnowsTheColors(t *testing.T) {
+	b := bindings()
+	p := b["product"].(map[string]interface{})
+	p["options_with_values"] = []interface{}{
+		map[string]interface{}{"name": "Farbe", "source_name": "Color", "values": []interface{}{
+			map[string]interface{}{"name": "Salbei", "source_name": "Sage"}, map[string]interface{}{"name": "Muster", "source_name": "Pattern"}}},
+		map[string]interface{}{"name": "Größe", "source_name": "Size", "values": []interface{}{map[string]interface{}{"name": "L", "source_name": "L"}}},
+	}
+	html := renderWith(t, nil, "product", b)
+	_, raw, _ := strings.Cut(html, `<script type="application/json" data-quick-product-json>`)
+	raw, _, _ = strings.Cut(raw, `</script>`)
+	var data struct{ Tones []map[string]string }
+	if err := json.Unmarshal([]byte(raw), &data); err != nil {
+		t.Fatalf("quick view data is not JSON: %v", err)
+	}
+	if len(data.Tones) != 2 || !strings.HasPrefix(data.Tones[0]["Salbei"], "#") || data.Tones[0]["Muster"] != "" || len(data.Tones[1]) != 0 {
+		t.Errorf("tones = %v", data.Tones)
 	}
 }
 
@@ -1335,8 +1389,15 @@ func TestStarterBreadcrumbFollowsTheMenu(t *testing.T) {
 			p["collections"] = tc.collections
 		}
 		b["product"] = p
-		if got := breadcrumbs(t, renderWith(t, nil, "product", b)); len(got) != 1 || got[0] != tc.want {
-			t.Errorf("product, %s:\n got %q\nwant %q", tc.name, got, tc.want)
+		// Above the product, and after it on phones, where the photo opens the page. Only one shows at a time,
+		// and search engines read one.
+		page := renderWith(t, nil, "product", b)
+		want := []string{"hidden md:flex" + tc.want, "breadcrumb-end md:hidden" + tc.want}
+		if got := breadcrumbs(t, page); !slices.Equal(got, want) {
+			t.Errorf("product, %s:\n got %q\nwant %q", tc.name, got, want)
+		}
+		if n := strings.Count(page, `"BreadcrumbList"`); n > 1 {
+			t.Errorf("product, %s: %d breadcrumb descriptions", tc.name, n)
 		}
 	}
 
@@ -1535,33 +1596,109 @@ func TestReviewBlocksAreNativeStarterBlocks(t *testing.T) {
 	reviewsPage(t, `{}`, `{}`, nil)
 }
 
-// The header bar keeps to search, account and cart by default; the wishlist
-// icon is opt-in (the drawer and account pages always link to it), and the
-// cart icon is a bag unless the merchant picks a cart (review 2026-11-05).
-func TestStarterHeaderIconsAreOptIn(t *testing.T) {
+// The wishlist is in the header bar from the tablet width by default, with its
+// count in its accessible name; on phones it is in the menu, so the bar stays
+// one icon against two, and saving a product links the list at once (theme.js).
+// A merchant who turns the icon off keeps it off; the menu still links the list.
+// The cart icon is a bag unless the merchant picks a cart.
+func TestStarterHeaderIcons(t *testing.T) {
 	b := bindings()
 	b["routes"] = map[string]interface{}{"root_url": "/", "search_url": "/search/", "cart_url": "/cart/", "checkout_url": "/checkout/", "account_url": "/my-account/", "account_login_url": "/my-account/", "account_wishlist_url": "/my-account/wishlist/", "all_products_url": "/shop/"}
-	render := func(settings string) string {
+	render := func(settings string) (bar, page string) {
 		html := renderWith(t, map[string][]byte{
 			"sections/header-group.json": []byte(`{"type":"header","name":"Header","sections":{"header":{"type":"header","settings":` + settings + `}},"order":["header"]}`),
 			"sections/footer-group.json": []byte(`{"type":"footer","name":"Footer","sections":{},"order":[]}`),
 			"templates/index.json":       []byte(`{"sections":{},"order":[]}`),
 		}, "index", b)
-		return between(html, `<header`, `</header>`)
+		return between(html, `<header`, `</header>`), html
 	}
-	plain := render(`{}`)
-	if strings.Contains(plain, `data-wishlist-link`) {
-		t.Error("the header bar shows the wishlist icon by default")
+	plain, _ := render(`{}`)
+	link := regexp.MustCompile(`(?s)<a class="([^"]*)" href="/my-account/wishlist/" data-wishlist-link([^>]*)>(.*?)</a>`).FindStringSubmatch(plain)
+	if link == nil {
+		t.Fatal("the header bar has no wishlist link by default")
+	}
+	if link[1] != "icon-btn hidden md:inline-flex" {
+		t.Errorf("the wishlist link's widths: class %q", link[1])
+	}
+	if strings.Contains(link[2], "aria-label") || !strings.Contains(link[3], `<span class="visually-hidden">Wishlist</span>`) || !strings.Contains(link[3], "data-wishlist-count") {
+		t.Errorf("the wishlist link is not named with its count: %s", link[0])
 	}
 	if !strings.Contains(plain, `data-glyph="bag"`) {
 		t.Error("the default cart icon is not the bag")
 	}
-	opted := render(`{"show_wishlist":true,"cart_icon":"cart"}`)
-	if !strings.Contains(opted, `data-wishlist-link`) {
-		t.Error("show_wishlist does not add the wishlist icon")
+	off, page := render(`{"show_wishlist":false,"cart_icon":"cart"}`)
+	if strings.Contains(off, `data-wishlist-link`) {
+		t.Error("show_wishlist=false does not remove the wishlist icon")
 	}
-	if !strings.Contains(opted, `data-glyph="cart"`) {
+	if !strings.Contains(page, `data-wishlist-link`) {
+		t.Error("the menu drawer lost its wishlist link")
+	}
+	if !strings.Contains(off, `data-glyph="cart"`) {
 		t.Error("cart_icon=cart does not draw a cart")
+	}
+}
+
+// The tools stay together at the end wherever the logo sits: one search
+// control, shown at every width.
+func TestStarterHeaderHasOneSearchControl(t *testing.T) {
+	for _, position := range []string{"start", "center"} {
+		html := renderWith(t, map[string][]byte{
+			"sections/header-group.json": []byte(`{"type":"header","name":"Header","sections":{"header":{"type":"header","settings":{"logo_position":"` + position + `"}}},"order":["header"]}`),
+			"templates/index.json":       []byte(`{"sections":{},"order":[]}`),
+		}, "index", bindings())
+		start, end, ok := strings.Cut(between(html, `<header`, `</header>`), `class="site-header-end"`)
+		if !ok {
+			t.Fatalf("%s: the header has no end group", position)
+		}
+		const drawer = `data-dialog-open="search-drawer-`
+		if strings.Contains(start, drawer) || strings.Count(end, drawer) != 1 || !regexp.MustCompile(`<a class="icon-btn" [^>]*`+drawer).MatchString(end) {
+			t.Errorf("%s: want one search control, in the end group, at every width", position)
+		}
+	}
+}
+
+// The heart ends the product's name row, on the product page and on cards:
+// never on the photo, never in the purchase controls. A merchant can turn it
+// off for either.
+func TestStarterWishlistSitsInTheTitleRow(t *testing.T) {
+	const toggle = `data-wishlist-toggle data-product-id="10"`
+	page := func(settings string, images bool) string {
+		b := bindings()
+		p := b["product"].(map[string]interface{})
+		p["media"] = p["images"]
+		if !images {
+			p["images"], p["media"] = []interface{}{}, []interface{}{}
+		}
+		return renderWith(t, map[string][]byte{"templates/product.json": []byte(`{"sections":{"main":{"type":"main-product","blocks":{"title":{"type":"_product-title","settings":` + settings + `},"buy":{"type":"_product-buy-buttons"}},"block_order":["title","buy"]}},"order":["main"]}`)}, "product", b)
+	}
+	for _, images := range []bool{true, false} {
+		html := page(`{}`, images)
+		row := between(html, `class="merqa-block title-row`, `data-add-to-cart`)
+		if strings.Count(row, toggle) != 1 || strings.Index(row, "</h1>") > strings.Index(row, toggle) {
+			t.Errorf("images %v: the heart does not end the name row", images)
+		}
+		if strings.Count(html, toggle) != 1 {
+			t.Errorf("images %v: the page has more than one heart for the product", images)
+		}
+	}
+	if strings.Contains(page(`{"show_wishlist":false}`, true), toggle) {
+		t.Error("show_wishlist=false keeps the heart by the product name")
+	}
+
+	card := func(media string) string {
+		return renderWith(t, map[string][]byte{"templates/collection.json": []byte(`{"sections":{"main":{"type":"featured-collection","settings":{"collection":{"kind":"collection","id":"1"}},
+			"blocks":{"product-card":{"type":"_product-card","static":true,"blocks":{"media":{"type":"_product-card-media","settings":` + media + `},"title":{"type":"_product-card-title"}},"block_order":["media","title"]}}}},"order":["main"]}`)}, "collection", bindings())
+	}
+	html := card(`{}`)
+	if photo := between(html, `pcard-media"`, `title-row`); strings.Contains(photo, "data-wishlist-toggle") || strings.Contains(photo, "data-no-wish") {
+		t.Error("the card's heart is on the photo, or marked off by default")
+	}
+	if !strings.Contains(html, "data-wishlist-toggle") {
+		t.Error("a product card has no heart by default")
+	}
+	// The setting stays on the photo block, where merchants have it; theme.css hides the heart of a marked card.
+	if !strings.Contains(card(`{"show_wishlist":false}`), "data-no-wish") {
+		t.Error("show_wishlist=false does not mark the card")
 	}
 }
 
@@ -2517,5 +2654,26 @@ func TestSharingImageFallback(t *testing.T) {
 	html := renderWith(t, map[string][]byte{"config/settings_data.json": []byte(`{"current":{}}`)}, "page", b)
 	if !strings.Contains(html, `name="twitter:card" content="summary"`) || strings.Contains(html, `property="og:image"`) {
 		t.Error("empty share image must use the summary card")
+	}
+}
+
+// The default pages and section presets open with their heading: no small label
+// above it that says the same again. Merchants can still add an eyebrow.
+func TestStarterDefaultsHaveNoEyebrows(t *testing.T) {
+	files, err := starter.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range files {
+		if path == "blocks/heading.liquid" || strings.HasPrefix(path, "locales/") || strings.HasPrefix(path, "docs/") {
+			continue
+		}
+		if strings.Contains(string(body), `"size": "eyebrow"`) {
+			t.Errorf("%s adds an eyebrow by default", path)
+		}
+	}
+	saved := renderWith(t, map[string][]byte{"templates/index.json": []byte(`{"sections":{"a":{"type":"rich-text","blocks":{"e":{"type":"heading","settings":{"heading":"Since 1998","size":"eyebrow","tag":"p"}}},"block_order":["e"]}},"order":["a"]}`)}, "index", bindings())
+	if !regexp.MustCompile(`<p class="[^"]*t-eyebrow[^"]*"[^>]*>\s*Since 1998`).MatchString(saved) {
+		t.Error("a saved eyebrow is no longer drawn")
 	}
 }

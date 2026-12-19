@@ -222,9 +222,9 @@
   .shell[data-width="narrow"] { max-width: calc(48rem + 2 * var(--merqa-gutter)); }
   .stack { display: flex; flex-direction: column; gap: var(--stack-gap, 1rem); }
   .cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cluster-gap, 0.75rem); }
-  .grid-auto { display: grid; gap: var(--grid-gap, 1.5rem 1rem); grid-template-columns: repeat(var(--cols-mobile, 2), minmax(0, 1fr)); }
+  .grid-auto { display: grid; gap: var(--grid-gap, 1.75rem 0.75rem); grid-template-columns: repeat(var(--cols-mobile, 2), minmax(0, 1fr)); }
   @media (width >= 48rem) { .grid-auto { grid-template-columns: repeat(var(--cols-tablet, var(--cols, 3)), minmax(0, 1fr)); } }
-  @media (width >= 64rem) { .grid-auto { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: var(--grid-gap-lg, 2rem 1.5rem); } }
+  @media (width >= 64rem) { .grid-auto { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: var(--grid-gap-lg, 3rem 1.5rem); } }
   .section-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem 2rem; margin-block-end: var(--section-gap, var(--merqa-space-head)); }
   .section-head[data-align="center"] { flex-direction: column; align-items: center; text-align: center; }
   .section-head > :first-child:not(:has(.section-head)) { max-width: 40rem; }
@@ -235,7 +235,12 @@
     .section-head > .link-arrow { min-height: 2.5rem; }
     .section-head:not([data-align="center"]):has(> .stack > :only-child, > * > .section-head > .stack > :only-child) { align-items: center; }
   }
+  .page-head { display: flex; flex-direction: column; gap: 1rem; margin-block-end: clamp(1.5rem, 1rem + 2vw, 2.5rem); }
+  .empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: 1.5rem; padding-block-end: clamp(2rem, 8vw, 7rem); color: var(--merqa-muted); }
+  .empty-state[hidden] { display: none; }
   @media (width < 48rem) { .section-head:not([data-align="center"]) { flex-direction: column; align-items: flex-start; } .section-head > .carousel-nav { display: none; } }
+  /* The underline already says link; an arrow on every heading row repeats it. */
+  .section-head .link-arrow > svg { display: none; }
   /* Section header blocks (blocks/_section-header, Horizon's _product-list-content): heading, text and button blocks.
      Vertical stacks them at the alignment; horizontal keeps text at the start and buttons at the end, on the text's
      bottom edge (a lone heading centres the row). --head-gap spaces the text blocks; --section-gap follows the header. */
@@ -243,10 +248,10 @@
   .section-head[data-direction][data-align="center"] { align-items: center; text-align: center; }
   .section-head[data-direction][data-align="flex-end"] { align-items: flex-end; text-align: end; }
   .section-head > :is([data-merqa-block-type="button"], [data-merqa-block-type="button-group"]) > .link-arrow { min-height: 2.5rem; }
-  .section-head:has(> * > .section-head[data-direction] > :only-child) { align-items: center; }
   /* In a stack the stack's gap (the section's gap) spaces the header. */
   .stack > .section-head, .stack > .shell > .section-head { margin-block-end: 0; }
   @media (width >= 48rem) {
+    .section-head:has(> * > .section-head[data-direction] > :only-child) { align-items: center; }
     .section-head[data-direction="row"] { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; gap: 0 0.75rem; align-items: end; }
     .section-head[data-direction="row"] > * { grid-column: 1; }
     .section-head[data-direction="row"] > * + * { margin-block-start: var(--head-gap, 0.5rem); }
@@ -266,8 +271,7 @@
   .t-h3 { font-family: var(--merqa-h4-font, var(--merqa-font-heading)); font-weight: var(--merqa-h4-weight, var(--merqa-heading-weight, 700)); font-style: var(--merqa-h4-style, normal); text-transform: var(--merqa-h4-case, none); letter-spacing: var(--merqa-h4-ls, 0); font-size: var(--merqa-text-h3); line-height: var(--merqa-h4-lh, 1.2); }
   .t-h4 { font-family: var(--merqa-h5-font, var(--merqa-font-heading)); font-weight: var(--merqa-h5-weight, var(--merqa-heading-weight, 700)); font-style: var(--merqa-h5-style, normal); text-transform: var(--merqa-h5-case, none); letter-spacing: var(--merqa-h5-ls, 0); font-size: var(--merqa-text-h4); line-height: var(--merqa-h5-lh, 1.3); }
   .t-lead { font-size: 1.0625rem; line-height: 1.6; color: var(--merqa-muted); }
-  .text-gradient { background: var(--gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .t-eyebrow { font-size: 0.75rem; line-height: 1.4; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--merqa-muted); }
+  .t-eyebrow { font-size: 0.875rem; line-height: 1.5; font-weight: 400; color: var(--merqa-muted); }
   .t-small { font-size: 0.875rem; }
   /* Post excerpts stop at three lines so cards in a row end together. */
   .article-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
@@ -276,12 +280,13 @@
   .link:hover { text-decoration-color: currentColor; }
   .link-quiet { text-decoration: none; }
   .link-quiet:hover { text-decoration: underline; }
-  .link-arrow { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 500; text-decoration: none; }
+  /* Third rank of action: text over a hairline that spans label and arrow, whatever the link's own height. */
+  .link-arrow { --rule: 40%; display: inline-flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; text-decoration: none; background: linear-gradient(color-mix(in srgb, currentColor var(--rule), transparent) 0 0) 0 calc(50% + 0.8em) / 100% 1px no-repeat; padding-block: 0.25rem; }
   /* Touch: standalone text links get a 24px+ target (WCAG 2.5.8) without moving anything (padding in, margin back out). */
   @media (pointer: coarse) {
     :is(.link-arrow, .pcard-title, a.link, .footer-links a, .link-quiet) { padding-block: 0.25rem; margin-block: -0.25rem; }
   }
-  .link-arrow:hover { text-decoration: underline; text-underline-offset: 0.25em; }
+  .link-arrow:hover { --rule: 100%; }
   .link-arrow svg { transition: transform var(--merqa-duration) var(--merqa-ease); }
   .link-arrow:hover svg { transform: translateX(3px); }
   :root, [dir="ltr"] { --merqa-dir: 1; }
@@ -315,8 +320,8 @@
     min-height: 2.625rem; padding: 0.5625rem 1.25rem;
     border: var(--merqa-btn-border-width, 1px) solid var(--btn-border); border-radius: var(--merqa-radius-button, var(--merqa-radius));
     background: var(--btn-bg); color: var(--btn-fg);
-    /* Medium weight with a hair of negative tracking reads crisp; 600 at this size reads heavy. */
-    font: inherit; font-family: var(--merqa-btn-font, inherit); font-size: 0.875rem; font-weight: var(--merqa-btn-weight, 500); line-height: 1.25;
+    /* Just over regular: a filled button already carries the weight. */
+    font: inherit; font-family: var(--merqa-btn-font, inherit); font-size: 0.875rem; font-weight: var(--merqa-btn-weight, 450); line-height: 1.25;
     text-transform: var(--merqa-button-case, none); letter-spacing: var(--merqa-button-tracking, -0.006em);
     text-decoration: none; text-align: center; cursor: pointer; user-select: none; -webkit-font-smoothing: antialiased;
     transition: background-color var(--merqa-duration), color var(--merqa-duration), border-color var(--merqa-duration), opacity var(--merqa-duration), scale 120ms var(--merqa-ease);
@@ -334,7 +339,7 @@
   .btn-secondary {
     --btn-bg: var(--merqa-btn2, transparent); --btn-fg: var(--merqa-btn2-fg, var(--merqa-ink)); --btn-border: var(--merqa-btn2-border, color-mix(in srgb, var(--merqa-ink) 22%, transparent));
     border-width: var(--merqa-btn2-border-width, 1px); border-radius: var(--merqa-radius-button-2, var(--merqa-radius-button, var(--merqa-radius)));
-    font-family: var(--merqa-btn2-font, inherit); font-weight: var(--merqa-btn2-weight, 500); text-transform: var(--merqa-button2-case, none); letter-spacing: var(--merqa-button2-tracking, -0.006em);
+    font-family: var(--merqa-btn2-font, inherit); font-weight: var(--merqa-btn2-weight, 450); text-transform: var(--merqa-button2-case, none); letter-spacing: var(--merqa-button2-tracking, -0.006em);
   }
   .btn-secondary:hover { --btn-bg: color-mix(in srgb, var(--merqa-btn2-fg, var(--merqa-ink)) 4%, var(--merqa-btn2, transparent)); --btn-fg: var(--merqa-btn2-fg, var(--merqa-ink)); --btn-border: var(--merqa-btn2-fg, var(--merqa-ink)); }
   /* The "outline" primary style: no fill, a ring and text in the primary color (at least 1px thick). */
@@ -343,7 +348,7 @@
   .btn-ghost { --btn-bg: transparent; --btn-fg: var(--merqa-ink); --btn-border: transparent; }
   .btn-ghost:hover { --btn-bg: color-mix(in srgb, var(--merqa-ink) 7%, transparent); --btn-border: transparent; }
   .btn-sm { min-height: 2.125rem; padding: 0.375rem 0.875rem; font-size: 0.8125rem; }
-  .btn-lg { min-height: 2.875rem; padding: 0.6875rem 1.625rem; font-size: 0.9375rem; }
+  .btn-lg { min-height: 3rem; padding: 0.75rem 1.75rem; }
   /* Soft: a tinted secondary action inside cards and tables. */
   .btn-soft { --btn-bg: color-mix(in srgb, var(--merqa-ink) 8%, transparent); --btn-fg: var(--merqa-ink); --btn-border: transparent; }
   .btn-soft:hover { --btn-bg: color-mix(in srgb, var(--merqa-ink) 13%, transparent); }
@@ -361,19 +366,13 @@
   .icon-btn:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
   .icon { width: 1.25rem; height: 1.25rem; }
   .icon-sm { width: 1rem; height: 1rem; }
-  .site-header-bar .icon-btn > .icon { width: 1.5rem; height: 1.5rem; }
-  .link-arrow > .icon-sm { width: 1.125rem; height: 1.125rem; }
+  .site-header-bar .icon-btn > .icon { width: 1.375rem; height: 1.375rem; }
   .count-badge {
-    position: absolute; inset-block-start: 0.125rem; inset-inline-end: 0.125rem;
-    min-width: 1.125rem; height: 1.125rem; padding-inline: 0.25rem; border-radius: 999px;
-    background: var(--merqa-btn); color: var(--merqa-btn-fg); font-size: 0.6875rem; font-weight: 600; line-height: 1.125rem; text-align: center;
+    /* Within the icon's own box, so a count never touches the screen edge. */
+    position: absolute; inset-block-start: 0.1875rem; inset-inline-end: 0.125rem;
+    min-width: 1rem; height: 1rem; padding-inline: 0.25rem; border-radius: 999px;
+    background: var(--merqa-btn); color: var(--merqa-btn-fg); font-size: 0.625rem; font-weight: 500; line-height: 1rem; text-align: center; font-variant-numeric: tabular-nums;
   }
-
-  .site-header-bar .count-badge {
-    inset-block-start: -0.125rem; inset-inline-end: 0.125rem; translate: 50% 0;
-    box-shadow: 0 0 0 1.5px var(--merqa-canvas);
-  }
-  [dir="rtl"] .site-header-bar .count-badge { translate: -50% 0; }
 
   /* ---------- forms ---------- */
   .field { display: flex; flex-direction: column; gap: 0.375rem; }
@@ -413,7 +412,7 @@
   .sort-trigger {
     display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.25rem;
     padding: 0.3125rem 0.625rem; border-radius: var(--merqa-radius);
-    font-size: 0.875rem; font-weight: 500; color: var(--merqa-ink);
+    font-size: 0.875rem; color: var(--merqa-ink);
     transition: background-color var(--merqa-duration);
   }
   .sort-trigger:hover { background-color: var(--merqa-surface); }
@@ -437,8 +436,8 @@
   .form-status[data-state="success"] { color: var(--merqa-success); }
 
   .qty {
-    display: inline-flex; align-items: stretch; height: 2.875rem;
-    border: var(--merqa-input-border-width, 1px) solid var(--merqa-input-border, var(--merqa-input-line)); border-radius: var(--merqa-radius); overflow: hidden;
+    display: inline-flex; align-items: stretch; height: 3rem;
+    border: var(--merqa-input-border-width, 1px) solid var(--merqa-input-border, var(--merqa-input-line)); border-radius: var(--merqa-radius-button, var(--merqa-radius)); overflow: hidden;
   }
   .qty button { width: 2.5rem; border: 0; background: transparent; color: inherit; cursor: pointer; display: grid; place-items: center; }
   .qty button:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
@@ -456,6 +455,7 @@
 
   /* option pills and swatches */
   .pills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .pills:has(> .pill-swatch) { gap: 0.875rem; padding: 0.25rem; }
   .pill { position: relative; }
   .pill input { position: absolute; opacity: 0; inset: 0; cursor: pointer; margin: 0; }
   .pill > span {
@@ -487,7 +487,7 @@
   }
   .swatch::before, .pill-swatch > span::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--swatch, none) center / cover no-repeat; transform: scale(1.12); }
   .pills[data-swatch-shape="square"] .pill-swatch > span { border-radius: var(--merqa-radius); }
-  .pill-swatch > span { outline: 1px solid transparent; outline-offset: 2px; }
+  .pill-swatch > span { outline: 1px solid transparent; outline-offset: 3px; }
   .pill-swatch input:hover + span, a.pill-swatch:hover > span { outline-color: color-mix(in srgb, var(--merqa-ink) 35%, transparent); }
   .pill-swatch input:checked + span, .pill-swatch[aria-current="true"] > span { outline-color: var(--merqa-ink); box-shadow: none; border-color: color-mix(in srgb, var(--merqa-ink) var(--merqa-swatch-border-opacity, 24%), transparent); background: var(--swatch-color, var(--merqa-surface)); }
   .pill-swatch input:focus-visible + span { outline: 2px solid var(--merqa-ink); outline-offset: 3px; }
@@ -495,7 +495,7 @@
   .pill-swatch[data-unavailable] > span { background-color: color-mix(in srgb, var(--swatch-color, var(--merqa-surface)) 50%, var(--merqa-canvas)); }
   .pill-swatch[data-unavailable] > span::after { content: ""; position: absolute; inset: 50% -2px auto; border-top: 1.5px solid var(--merqa-ink); transform: rotate(-45deg); }
   .swatches { display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; }
-  .swatches .swatch { --swatch-size: 1.25rem; }
+  .swatches .swatch { --swatch-size: 0.875rem; }
   /* The card's own color (sibling products): an ink edge with a gap inside it, drawn within the dot so a
      scrolling row (carousels) never clips it. */
   .swatches .swatch[data-current] { border-color: var(--merqa-ink); }
@@ -508,23 +508,24 @@
   .divider { border: 0; border-top: var(--divider-thickness, 1px) solid var(--divider-color, var(--merqa-line)); width: var(--divider-width, 100%); margin-inline: auto; }
   .badge {
     display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.1875rem 0.5rem; border-radius: var(--merqa-radius-badge, var(--merqa-radius-pill));
-    font-family: var(--merqa-badge-font, inherit); text-transform: var(--merqa-badge-case, none); letter-spacing: var(--merqa-badge-tracking, normal);
-    background: var(--merqa-canvas); color: var(--merqa-ink); font-size: 0.75rem; font-weight: var(--merqa-badge-weight, 500); line-height: 1.35; white-space: nowrap;
-    border: 1px solid var(--merqa-line);
+    font-family: var(--merqa-badge-font, inherit); text-transform: var(--merqa-badge-case, none);
+    background: var(--merqa-canvas); color: var(--merqa-ink); font-size: 0.6875rem; font-weight: var(--merqa-badge-weight, 450); letter-spacing: var(--merqa-badge-tracking, 0.02em); line-height: 1.35; white-space: nowrap;
+    border: 1px solid transparent;
   }
   .badge-sale { background: var(--merqa-sale); color: var(--merqa-on-sale, var(--merqa-on-media)); border-color: transparent; }
   .badge-tag { background: var(--merqa-badge, var(--merqa-ink)); color: var(--merqa-on-media); border-color: transparent; }
-  .pcard-badges .badge { padding: 0.1875rem 0.625rem; }
+  .pcard-badges .badge { padding: 0.1875rem 0.5rem; }
   /* Sold out (Badges): the theme's colors, else the scheme's text and background swapped. */
   .badge-solid { background: var(--merqa-sold-out-bg, var(--merqa-ink)); color: var(--merqa-sold-out-fg, var(--merqa-canvas)); border-color: transparent; }
   .badge-muted { background: var(--merqa-surface); color: var(--merqa-muted); border-color: transparent; }
-  .notice, .order-received__error { --tone: var(--merqa-ink); display: flex; gap: 0.625rem; align-items: flex-start; padding: 0.75rem 1rem; border: 1px solid color-mix(in srgb, var(--tone) 22%, transparent); border-radius: var(--merqa-radius); background: color-mix(in srgb, var(--tone) 6%, var(--merqa-canvas)); color: var(--merqa-ink); font-size: 0.875rem; }
-  .notice[data-tone="error"], .order-received__error { --tone: var(--merqa-error); }
+  .notice { --tone: var(--merqa-ink); display: flex; gap: 0.625rem; align-items: flex-start; padding: 0.75rem 1rem; border: 1px solid color-mix(in srgb, var(--tone) 22%, transparent); border-radius: var(--merqa-radius); background: color-mix(in srgb, var(--tone) 6%, var(--merqa-canvas)); color: var(--merqa-ink); font-size: 0.875rem; }
+  .notice[data-tone="error"] { --tone: var(--merqa-error); }
   .notice[data-tone="success"] { --tone: var(--merqa-success); }
   .notice[data-tone="warning"] { --tone: var(--merqa-warning); }
   /* A save the shopper started that failed (wishlist): visible, fixed at the bottom, above the content. */
-  .floating-notice { position: fixed; inset-inline: 1rem; inset-block-end: 1rem; z-index: 60; max-width: 28rem; margin-inline: auto; box-shadow: 0 6px 24px rgb(0 0 0 / 0.12); }
-  .preview-label { display: inline-block; padding: 0.125rem 0.5rem; border-radius: var(--merqa-radius-pill); background: var(--merqa-warning); color: #1a1a1a; font-size: 0.75rem; font-weight: 600; }
+  .floating-notice { position: fixed; inset-inline: 1rem; inset-block-end: 1rem; z-index: 60; width: fit-content; max-width: min(28rem, 100% - 2rem); margin-inline: auto; background: var(--merqa-canvas); box-shadow: 0 6px 24px rgb(0 0 0 / 0.12); }
+  body:has(.sticky-buy.is-visible) .floating-notice { inset-block-end: 6rem; }
+  .floating-notice > a { margin-inline-start: 0.75rem; white-space: nowrap; }
 
   /* ---------- media ---------- */
   .media { position: relative; overflow: hidden; background: var(--merqa-surface); aspect-ratio: var(--ratio, auto); border-radius: var(--media-radius, 0); }
@@ -534,6 +535,7 @@
   /* Named line illustrations (placeholder_svg_tag) fill the slot; strokes take the text colour, softened. */
   .placeholder { display: grid; place-items: center; background: color-mix(in srgb, var(--merqa-ink) 4%, var(--merqa-surface)); color: color-mix(in srgb, var(--merqa-ink) 38%, var(--merqa-surface)); }
   .placeholder svg { width: 100%; height: 100%; }
+  .placeholder-missing svg { width: 28%; height: auto; }
   .cover-text { display: grid; place-items: center; padding: 1.5rem; background: var(--merqa-surface); color: var(--merqa-muted); text-align: center; }
   .media > .cover-text { position: absolute; inset: 0; }
   .cover-text span { font-family: var(--merqa-font-heading); font-weight: var(--merqa-heading-weight, 700); letter-spacing: var(--merqa-heading-tracking, 0); font-size: var(--merqa-text-h3); line-height: 1.15; max-width: 16ch; }
@@ -558,7 +560,6 @@
   .price-current { font-weight: 500; }
   .price--sale .price-current { color: var(--merqa-sale-text, var(--merqa-ink)); }
   .price-compare { color: var(--merqa-muted); text-decoration: line-through; font-size: 0.875em; }
-  .price-unit { color: var(--merqa-muted); font-size: 0.875rem; }
   .rating { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.875rem; color: var(--merqa-muted); }
   .stars { --pct: calc(var(--rating, 0) / 5 * 100%); display: inline-block; font-size: 0.875rem; letter-spacing: 0.1em; line-height: 1; background: linear-gradient(90deg, var(--merqa-ink) var(--pct), color-mix(in srgb, var(--merqa-ink) 22%, transparent) var(--pct)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   [dir="rtl"] .stars { background: linear-gradient(-90deg, var(--merqa-ink) var(--pct), color-mix(in srgb, var(--merqa-ink) 22%, transparent) var(--pct)); -webkit-background-clip: text; background-clip: text; }
@@ -568,25 +569,37 @@
      outlined card styles controlled by card_style. Composable child blocks
      stack inside .pcard / .pcard-stack; the title link stretches across the
      card while interactive controls (quick add, wishlist) stack above it. */
-  .pcard { position: relative; display: flex; flex-direction: column; gap: 0.5rem; height: 100%; text-align: var(--card-align, start); align-items: var(--card-items, stretch); isolation: isolate; color: var(--merqa-ink); }
-  .pcard-media { position: relative; --ratio: var(--card-ratio, 4 / 5); border-radius: var(--merqa-radius-card); background: var(--merqa-surface); width: 100%; }
+  .pcard { position: relative; display: flex; flex-direction: column; gap: 0.25rem; height: 100%; text-align: var(--card-align, start); align-items: var(--card-items, stretch); isolation: isolate; color: var(--merqa-ink); }
+  .pcard-media { position: relative; --ratio: var(--card-ratio, 4 / 5); border-radius: var(--merqa-radius-card); background: var(--merqa-surface); width: 100%; margin-block-end: 0.5rem; }
   .pcard-media img { transition: opacity var(--merqa-duration-panel) var(--merqa-ease), transform var(--merqa-duration-slow) var(--merqa-ease); }
   .pcard-media .pcard-alt { opacity: 0; }
-  .pcard-badges { position: absolute; inset-block-start: 0.625rem; inset-inline-start: 0.625rem; display: flex; flex-wrap: wrap; gap: 0.375rem; z-index: 1; pointer-events: none; }
-  /* Badges › Position on cards; top right moves below a wishlist button. */
-  body[data-badge-position="top-right"] .pcard-badges { inset-inline: auto 0.625rem; justify-content: flex-end; }
-  body[data-badge-position="top-right"] .pcard-media:has(.pcard-wish) .pcard-badges { inset-block-start: 3.25rem; }
-  body[data-badge-position="bottom-left"] .pcard-badges { inset-block: auto 0.625rem; }
+  .pcard-badges { position: absolute; inset-block-start: 0.75rem; inset-inline-start: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.375rem; z-index: 1; pointer-events: none; }
+  /* Badges › Position on cards. */
+  body[data-badge-position="top-right"] .pcard-badges { inset-inline: auto 0.75rem; justify-content: flex-end; }
+  body[data-badge-position="bottom-left"] .pcard-badges { inset-block: auto 0.75rem; }
   .pcard-badges-inline { display: flex; flex-wrap: wrap; gap: 0.375rem; }
-  .pcard-actions { position: absolute; inset-inline-end: 0.625rem; inset-block-end: 0.625rem; display: flex; gap: 0.5rem; z-index: 2; }
-  .pcard-quick { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.375rem; padding: 0 1rem; border: 1px solid var(--merqa-line); border-radius: var(--merqa-radius-pill); background: var(--merqa-quick-bg, var(--merqa-canvas)); color: var(--merqa-quick-fg, var(--merqa-ink)); font: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); transition: opacity var(--merqa-duration), transform var(--merqa-duration) var(--merqa-ease), background-color var(--merqa-duration), color var(--merqa-duration), border-color var(--merqa-duration); }
-  .pcard-quick:hover { background: var(--merqa-btn); color: var(--merqa-btn-fg); border-color: var(--merqa-btn); }
+  /* Quick add never floats on the photo: a bar along its lower edge with a mouse, a corner cut out of the photo
+     on touch screens. */
+  /* The quick button slides in on focus: the page must not scroll after it (scroll anchoring). */
+  .pcard-media { overflow-anchor: none; }
+  .pcard-actions { position: absolute; inset-inline: 0; inset-block-end: 0; display: flex; justify-content: flex-end; z-index: 2; }
+  .pcard-quick { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 0.375rem; min-height: 2.75rem; padding: 0 1rem; border: 0; background: var(--merqa-quick-bg, var(--merqa-canvas)); color: var(--merqa-quick-fg, var(--merqa-ink)); font: inherit; font-size: 0.8125rem; cursor: pointer; transition: opacity var(--merqa-duration), transform var(--merqa-duration) var(--merqa-ease), background-color var(--merqa-duration), color var(--merqa-duration); }
+  .pcard-quick:hover { background: var(--merqa-btn); color: var(--merqa-btn-fg); }
   .pcard-quick-inline { position: relative; z-index: 2; width: 100%; margin-block-start: 0.25rem; }
   /* Product cards › Mobile quick add off: touch screens show no quick add on cards. */
   @media (hover: none) { body:not([data-mobile-quick-add]) :is(.pcard-actions .pcard-quick, .pcard-quick-inline) { display: none; } }
-  @media (hover: none) { .pcard-actions .pcard-quick { min-height: 2.25rem; width: 2.25rem; padding: 0; justify-content: center; border-radius: var(--merqa-radius-round, 999px); border-color: transparent; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.06); } .pcard-actions .pcard-quick > span { display: none; } }
-  .pcard-wish { position: absolute; inset-block-start: 0.5rem; inset-inline-end: 0.5rem; z-index: 2; }
-  .pcard-wish .wishlist-button { background: color-mix(in srgb, var(--merqa-canvas) 88%, transparent); border-radius: 999px; }
+  @media (hover: none) { .pcard-actions .pcard-quick { flex: none; width: 2.5rem; min-height: 2.5rem; padding: 0; } .pcard-actions .pcard-quick > span { display: none; } }
+  /* Product name with the wishlist heart at the end of its row (cards, product page, featured product). */
+  .title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; width: 100%; }
+  .title-row > :first-child { flex: 1; min-width: 0; }
+  /* Center the visible capitals beside the heart without changing the line pitch. */
+  @supports (text-box: trim-both cap alphabetic) {
+    .title-row > :is(h1, h2, h3) { text-box: trim-both cap alphabetic; padding-block: calc((1lh - 1cap) / 2); }
+  }
+  .title-row .wishlist-button { flex: none; margin-inline-end: -0.625rem; margin-block: calc((1lh - 2.5rem) / 2); }
+  .pcard .wishlist-button { position: relative; z-index: 2; min-width: 2rem; min-height: 2rem; margin-inline-end: -0.4375rem; margin-block: calc((1lh - 2rem) / 2); padding: 0; color: var(--merqa-muted); }
+  .pcard .wishlist-button .icon { width: 1.125rem; height: 1.125rem; }
+  .pcard:has([data-no-wish]) .wishlist-button { display: none; }
   @media (hover: hover) {
     .pcard:hover .pcard-media:has(.pcard-alt) img:first-child { opacity: 0; }
     .pcard:hover .pcard-alt { opacity: 1; }
@@ -595,27 +608,28 @@
     body[data-card-hover="lift"] :is(.pcard, .tile):hover { translate: 0 -0.25rem; }
     body[data-card-hover="scale"] :is(.pcard, .tile):hover { scale: 1.02; }
     body:is([data-card-hover="lift"], [data-card-hover="scale"]) :is(.pcard, .tile) { transition: translate var(--merqa-duration-panel) var(--merqa-ease), scale var(--merqa-duration-panel) var(--merqa-ease); }
-    .pcard-actions .pcard-quick, .pcard .pcard-wish { opacity: 0; transform: translateY(4px); }
-    .pcard:hover .pcard-actions .pcard-quick, .pcard:has(:focus-visible) .pcard-actions .pcard-quick, .pcard:hover .pcard-wish, .pcard:has(:focus-visible) .pcard-wish, .pcard-wish:has([aria-pressed="true"]) { opacity: 1; transform: none; }
+    .pcard-actions .pcard-quick { opacity: 0; transform: translateY(100%); }
+    .pcard:hover .pcard-actions .pcard-quick, .pcard:has(:focus-visible) .pcard-actions .pcard-quick { opacity: 1; transform: none; }
   }
   .pcard-body { display: flex; flex-direction: column; gap: 0.25rem; align-items: var(--card-items, flex-start); padding-block: 0.25rem 0; }
-  .pcard-vendor { font-size: 0.75rem; color: var(--merqa-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+  .pcard-vendor { font-size: 0.75rem; color: var(--merqa-muted); }
   .pcard-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: var(--card-items, space-between); gap: 0.25rem 0.75rem; width: 100%; }
   .pcard-head .pcard-title { flex: 1 1 10rem; }
   .rating-compact { flex: none; gap: 0.25rem; color: var(--merqa-muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
   .rating-star { color: var(--merqa-star, var(--merqa-ink)); }
-  .pcard-swatches { margin-block-start: 0.25rem; position: relative; z-index: 1; }
+  .pcard-swatches { margin: 0 0 -0.25rem -0.3125rem; gap: 0; position: relative; z-index: 1; }
   .pcard-swatches li { display: flex; }
   .pcard-swatches a { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; min-height: 1.5rem; text-decoration: none; border-radius: var(--merqa-swatch-radius, 999px); }
   .pcard-swatches a:hover .swatch { border-color: currentColor; }
   .swatch-name { font-size: 0.75rem; color: var(--merqa-muted); padding: 0.125rem 0.375rem; border: 1px solid var(--merqa-line); border-radius: var(--merqa-radius); }
-  .pcard-title { font-size: clamp(0.875rem, 0.8rem + 0.2vw, 1rem); font-weight: 500; line-height: 1.45; text-decoration: none; }
+  .pcard-title { font-size: 0.875rem; line-height: 1.45; text-decoration: none; }
+  :is(.t-h3, .t-h4) > .pcard-title { font-size: inherit; line-height: inherit; }
   .pcard-title::after { content: ""; position: absolute; inset: 0; z-index: 0; }
   .pcard-title:hover { text-decoration: underline; text-underline-offset: 0.2em; }
   .pcard .price-main { column-gap: 0.25rem; }
   .pcard .price { font-size: 0.875rem; color: var(--merqa-muted); }
   .pcard .price-line { font-size: 0.75rem; }
-  .pcard .price-current { color: var(--merqa-ink); font-weight: 400; }
+  .pcard .price-current { font-weight: 400; }
   .pcard .price--sale .price-current { color: var(--merqa-sale); }
   body[data-card-style="card"] .pcard { border-radius: var(--merqa-radius-card); background: var(--merqa-surface); overflow: hidden; padding: 0.75rem; --merqa-ink: var(--merqa-card-ink, currentColor); --merqa-muted: color-mix(in srgb, var(--merqa-ink) 70%, var(--merqa-surface)); }
   body[data-card-style="outline"] .pcard { border-radius: var(--merqa-radius-card); border: 1px solid var(--merqa-line); overflow: hidden; padding: 0.75rem; }
@@ -635,7 +649,7 @@
   .tile-card { gap: 0; border-radius: var(--merqa-radius-card); background: var(--tile-bg, var(--merqa-surface)); color: var(--tile-text, var(--merqa-ink)); overflow: hidden; height: 100%; isolation: isolate; }
   .tile-card .media { border-radius: 0; background: var(--tile-bg, var(--merqa-surface)); }
   .tile-card .tile-caption { flex-wrap: nowrap; padding: 0.875rem clamp(1rem, 0.75rem + 0.5vw, 1.25rem); }
-  .tile-card .tile-title { min-width: 0; font-weight: 500; font-size: 1em; }
+  .tile-card .tile-title { min-width: 0; font-size: 1em; }
   .tile-arrow { display: grid; flex: none; margin-inline-start: auto; transition: translate var(--merqa-duration) var(--merqa-ease); }
   .tile-card:hover .tile-arrow { translate: 0.25rem 0; }
   [dir="rtl"] .tile-card:hover .tile-arrow { translate: -0.25rem 0; }
@@ -647,9 +661,11 @@
     .grid-auto[data-cols="6"]:has(> li > .tile-card) { grid-auto-columns: 36%; }
     .grid-auto:has(> li > .tile-circle) > li, .grid-auto:has(> li > .tile-card) > li { scroll-snap-align: start; }
   }
+  /* Phones show collections two by two; an odd last one takes the whole row instead of leaving a hole. */
+  @media (width < 48rem) { .section-collection-list .grid-auto > :last-child:nth-child(odd) .tile:not(.tile-circle) > .media { aspect-ratio: 8 / 5; } .section-collection-list .grid-auto > :last-child:nth-child(odd):not(:has(.tile-circle)) { grid-column: 1 / -1; } }
   .tile img { transition: transform var(--merqa-duration-slow) var(--merqa-ease); }
   body[data-card-hover="subtle-zoom"] .tile:hover img { transform: scale(1.05); }
-  .tile-title { font-weight: 500; }
+  .tile-title { font-size: 0.9375rem; }
   .tile-overlay { color: var(--merqa-on-media); }
   .tile-overlay .tile-caption { position: absolute; inset-inline: 1rem; inset-block-end: 1rem; z-index: 1; }
   .tile-overlay[data-align="center"] .tile-caption { inset: 0; display: grid; place-content: center; justify-items: center; padding: 2rem; text-align: center; }
@@ -681,25 +697,27 @@
   .section-header:has(.site-header.is-hidden) { transform: translateY(-100%); }
   merqa-header { display: block; }
   .site-header { position: relative; border-block-end: 1px solid var(--merqa-line); transition: background-color var(--merqa-duration), color var(--merqa-duration), border-color var(--merqa-duration); }
-  .site-header-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; min-height: var(--merqa-header-bar); }
-  @media (width >= 64rem) { :root { --merqa-header-bar: 4rem; } }
-  .site-header-bar[data-logo="start"] { grid-template-columns: auto 1fr auto; }
-  /* Phones and tablets: menu and search at the start, logo centered, cart at the end. */
+  /* The outer columns share what the middle leaves, but never shrink below their icons or menu: a centred name
+     stays on the page's centre while it fits and then takes the room between the tools. */
+  .site-header-bar { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; gap: 0.75rem; min-height: var(--merqa-header-bar); }
+  @media (width >= 64rem) { :root { --merqa-header-bar: 4.5rem; } .site-header-bar { gap: 1.5rem; } }
+  .site-header-bar[data-logo="start"] { grid-template-columns: minmax(0, auto) 1fr auto; }
+  /* Icons line up with the page margin by their drawing, not their tap area. */
+  .site-header-start > .icon-btn:first-child { margin-inline-start: -0.625rem; }
+  .site-header-end { margin-inline-end: -0.5625rem; }
+  /* Phones and tablets: menu and name at the start (or the name in the middle), search and cart at the end. */
   @media (width < 64rem) {
-    .site-header-bar { position: relative; }
-    /* A long text logo shrinks and never wraps under the icons. */
-    .site-header-bar .site-logo { position: absolute; inset-inline-start: 50%; translate: -50% 0; max-width: calc(100% - 10.5rem); font-size: clamp(1.25rem, 1rem + 1.6vw, 1.5rem); }
-    .site-header-bar .site-logo:not(:has(img)) { display: block; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-    [dir="rtl"] .site-header-bar .site-logo { translate: 50% 0; }
-    .site-header-bar .site-logo img { height: var(--merqa-logo-height-mobile, 28px); max-width: 8.5rem; }
+    .site-header-bar[data-logo="start"] { grid-template-columns: minmax(0, 1fr) 0 auto; gap: 0.25rem; }
+    .site-header-bar .site-logo img { height: var(--merqa-logo-height-mobile, 28px); max-width: min(8.5rem, 100%); }
+    /* A long name turns smaller and takes two lines before it is cut. */
+    .site-logo.site-logo-long { font-size: 1.1875rem; white-space: normal; }
   }
-  .site-header-start { display: flex; align-items: center; gap: 0.25rem; }
+  .site-header-start { min-width: 0; display: flex; align-items: center; gap: 0.25rem; }
   .site-header-end { display: flex; align-items: center; justify-content: flex-end; gap: 0.125rem; }
   .site-header-end .locale-menu > summary { min-height: 2.25rem; padding-inline: 0.5rem; margin-inline-end: 0.25rem; }
-  .site-logo { display: inline-flex; align-items: center; min-width: 0; white-space: nowrap; text-decoration: none; font-family: var(--merqa-font-heading); font-weight: var(--merqa-heading-weight, 500); font-size: 1.5rem; letter-spacing: max(-0.02em, var(--merqa-heading-tracking, 0em)); }
-  @media (width >= 64rem) {
-    .site-logo:not(:has(img)) { display: block; max-width: min(20vw, 18rem); overflow: hidden; text-overflow: ellipsis; }
-  }
+  .site-logo { display: inline-flex; align-items: center; min-width: 0; white-space: nowrap; text-decoration: none; font-family: var(--merqa-font-heading); font-weight: var(--merqa-heading-weight, 500); font-size: 1.75rem; line-height: 1.1; letter-spacing: var(--merqa-heading-tracking, 0em); }
+  .site-logo > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-block: 0.1em; text-wrap: balance; }
+  @media (width >= 64rem) { .site-logo > span { max-width: 18rem; } .site-logo-long { font-size: 1.375rem; } }
   /* Logo and favicon › Desktop and mobile height. */
   .site-logo img { width: auto; height: var(--merqa-logo-height, 36px); max-width: 16rem; object-fit: contain; object-position: left; }
   /* Transparent header: only when the page's first section allows it. */
@@ -713,7 +731,7 @@
   .nav { display: flex; align-items: center; gap: clamp(1rem, 2vw, 2rem); }
   .nav-link {
     display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.5rem; padding: 0; border: 0; background: none; color: inherit;
-    font: inherit; font-size: 0.875rem; font-weight: 500; text-decoration: none; cursor: pointer; transition: opacity var(--merqa-duration);
+    font: inherit; font-size: 0.875rem; text-decoration: none; white-space: nowrap; cursor: pointer; transition: opacity var(--merqa-duration);
   }
   .nav-link:hover, .nav-link[aria-expanded="true"] { opacity: 0.65; }
   .nav-link:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: var(--merqa-radius); }
@@ -833,7 +851,7 @@
   /* Phones: every drawer is a bottom sheet. */
   @media (width < 48rem) {
     dialog.drawer, dialog.drawer[data-side="start"], dialog.modal {
-      inset: auto 0 0 0; width: 100vw; height: auto; max-height: 88dvh; margin: 0;
+      inset: auto 0 var(--merqa-keyboard, 0px); width: 100vw; height: auto; max-height: min(88dvh, 100dvh - var(--merqa-keyboard, 0px) - 0.5rem); margin: 0;
       border-start-start-radius: var(--merqa-radius-popover, var(--merqa-radius-card)); border-start-end-radius: var(--merqa-radius-popover, var(--merqa-radius-card)); border-end-start-radius: 0; border-end-end-radius: 0;
       transform: translateY(100%);
     }
@@ -841,9 +859,9 @@
     dialog.drawer[open], dialog.modal[open] { transform: none; opacity: 1; }
     @starting-style { dialog.drawer[open], dialog.modal[open] { transform: translateY(100%); opacity: 1; } }
   }
-  .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0.75rem 0.75rem 1.5rem; border-bottom: 1px solid var(--merqa-line); min-height: 4rem; }
+  .dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0.75rem 0.75rem 1.5rem; min-height: 3.75rem; }
   .dialog-head > .icon-btn > .icon, .zoom-close > .icon { width: 1.125rem; height: 1.125rem; }
-  .dialog-title { display: inline-flex; align-items: center; min-width: 0; font-size: 1.125rem; line-height: 1.3; font-weight: 500; letter-spacing: var(--merqa-heading-tracking, 0); font-family: var(--merqa-font-heading); }
+  .dialog-title { display: inline-flex; align-items: center; min-width: 0; font-size: 1.375rem; line-height: 1.2; font-weight: var(--merqa-heading-weight, 500); letter-spacing: var(--merqa-heading-tracking, 0); font-family: var(--merqa-font-heading); }
   .dialog-body { flex: 1; overflow-y: auto; padding: 1.25rem 1.5rem; }
   .dialog-foot { padding: 1rem 1.5rem calc(1rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--merqa-line); background: var(--merqa-surface); }
   @media (width < 48rem) {
@@ -858,8 +876,8 @@
   [dir="rtl"] .menu-level[data-sub] { transform: translateX(-100%); }
   /* Visible at once when it opens (so focus can move into it), hidden only after it has slid away. */
   .menu-level[data-sub].is-open { transform: none; visibility: visible; transition: transform var(--merqa-duration-panel) var(--merqa-ease), visibility 0s; }
-  /* Menu rows read like the search panel's quick links: heading font, bold. */
-  .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; min-height: 3rem; padding: 0.625rem 1.5rem; border: 0; background: none; color: inherit; font: inherit; font-family: var(--merqa-font-heading); font-size: 1.125rem; font-weight: var(--merqa-heading-weight, 700); letter-spacing: var(--merqa-heading-tracking, 0); text-align: start; text-decoration: none; cursor: pointer; }
+  /* Menu rows read like the search panel's quick links, in the heading font. */
+  .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; min-height: 3.25rem; padding: 0.625rem 1.5rem; border: 0; background: none; color: inherit; font: inherit; font-family: var(--merqa-font-heading); font-size: 1.5rem; line-height: 1.2; font-weight: var(--merqa-heading-weight, 700); letter-spacing: var(--merqa-heading-tracking, 0); text-align: start; text-decoration: none; cursor: pointer; }
   .menu-row:hover { background: var(--merqa-surface); }
   .menu-back { justify-content: flex-start; gap: 0.5rem; color: var(--merqa-muted); font-family: var(--merqa-font-body); font-size: 0.875rem; font-weight: 500; letter-spacing: 0; }
   .menu-back:hover { background: none; color: var(--merqa-ink); }
@@ -881,17 +899,17 @@
   .search-panel__clear:hover { color: var(--merqa-ink); }
   .search-panel__form:has(.search-panel__input:placeholder-shown) .search-panel__clear { visibility: hidden; }
   .search-panel__body { flex: 1; overflow-y: auto; padding: 1.5rem 2rem 2rem; display: flex; flex-direction: column; gap: 1rem; }
-  .search-panel__label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--merqa-muted); }
+  .search-panel__label, .cart-upsell__title { font-size: 0.875rem; color: var(--merqa-muted); }
   .search-panel__quick { display: flex; flex-direction: column; gap: 0.75rem; }
   .search-panel__quick-list { display: flex; flex-direction: column; gap: 0.5rem; }
-  .search-panel__quick-list a { font-family: var(--merqa-font-heading); font-size: 1.25rem; font-weight: var(--merqa-heading-weight, 600); letter-spacing: var(--merqa-heading-tracking, 0); text-decoration: none; }
+  .search-panel__quick-list a { font-family: var(--merqa-font-heading); font-size: 1.375rem; font-weight: var(--merqa-heading-weight, 600); letter-spacing: var(--merqa-heading-tracking, 0); text-decoration: none; }
   .search-panel__quick-list a:hover { text-decoration: underline; text-underline-offset: 0.15em; }
   @media (width < 48rem) {
     .search-panel__bar { margin: 1.25rem 1.25rem 0; }
     .search-panel__body { padding: 1.25rem; }
   }
   .search-panel__links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .search-panel__links a { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0.25rem 1rem; border: 1px solid var(--merqa-line); border-radius: var(--merqa-radius-pill); font-size: 0.875rem; font-weight: 600; text-decoration: none; }
+  .search-panel__links a { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0.25rem 1rem; border: 1px solid var(--merqa-line); border-radius: var(--merqa-radius-pill); font-size: 0.875rem; text-decoration: none; }
   .search-panel__links a:hover { border-color: var(--merqa-ink); }
   .search-panel__skeleton { display: grid; gap: 1.5rem; }
   .search-panel__skeleton > span { display: block; height: 5rem; animation: merqa-pulse 1.2s ease-in-out infinite alternate; background: linear-gradient(var(--merqa-line), var(--merqa-line)) 0 0 / 5rem 5rem no-repeat, linear-gradient(var(--merqa-line), var(--merqa-line)) 6.5rem 1.25rem / 55% 0.875rem no-repeat, linear-gradient(var(--merqa-line), var(--merqa-line)) 6.5rem 3rem / 25% 0.875rem no-repeat; }
@@ -914,11 +932,11 @@
     .search-panel__bar { margin: 1.5rem 1.5rem 0; }
     .search-panel__body { padding: 1.25rem 1.5rem 1.5rem; }
     .search-panel__foot { padding: 1rem 1.5rem calc(1.25rem + env(safe-area-inset-bottom)); }
-    .search-panel__quick-list a { font-size: 1.25rem; }
   }
-  .search-hero { padding-block: clamp(3rem, 2rem + 3vw, 4.5rem); background: var(--merqa-surface); }
+  .search-hero { padding-block: clamp(2rem, 1.25rem + 3vw, 4rem) 1.5rem; }
   .search-hero__form { width: min(100%, 32rem); display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
   .search-hero__bar { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding-block-end: 0.5rem; border-block-end: 1px solid var(--merqa-ink); }
+  .search-hero__bar .search-panel__input { font-size: var(--merqa-text-h3); }
   .search-hero__bar .icon-btn { margin-inline-end: -0.5rem; }
   .search-hero__suggestions { width: 100%; text-align: start; }
   /* An empty status line keeps its live region but takes no room under the field. */
@@ -960,8 +978,6 @@
   @media (width >= 64rem) { .carousel-track { grid-auto-columns: var(--slide-lg, calc((100% - (var(--cols, 4) - 1) * var(--carousel-gap, 1.5rem)) / var(--cols, 4))); } }
   .carousel-nav { display: flex; gap: 0.5rem; }
   #main { overflow-x: clip; }
-  .carousel-frame { position: relative; container-type: inline-size; }
-  .carousel-bleed { --bleed: max(var(--merqa-gutter), (100vw - var(--merqa-page-width)) / 2); margin-inline: calc(-1 * var(--bleed)); padding-inline: var(--bleed); scroll-padding-inline: var(--bleed); }
   .carousel-nav-overlay > button { position: absolute; z-index: 2; inset-block-start: calc((100cqi - (var(--cols, 4) - 1) * var(--carousel-gap, 1.5rem)) / var(--cols, 4) / 2); translate: 0 -50%; background: var(--merqa-canvas); border-color: transparent; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 14px rgb(0 0 0 / 0.08); }
   /* Nothing to scroll (every item fits): the arrows go rather than sit there disabled. */
   .section-head > .carousel-nav:has(> [data-carousel-prev]:disabled):has(> [data-carousel-next]:disabled) { visibility: hidden; }
@@ -1026,8 +1042,7 @@
   @media (width < 48rem) { .hero-media > picture > img { object-position: center; } }
   .slide .hero-copy > :is(.btn, .link-arrow) { align-self: var(--hero-x, flex-start); }
   .slideshow-frame > .slide:only-child[data-position="bottom"] .hero-content { padding-block-end: clamp(2rem, 4vw, 4rem); }
-  .slide .hero-copy .link-arrow { min-height: 2.75rem; text-decoration: underline; text-underline-offset: 0.45em; text-decoration-thickness: 1px; }
-  .slide .hero-copy .link-arrow:hover { text-decoration-thickness: 2px; }
+  .slide .hero-copy .link-arrow { --rule: 70%; min-height: 2.75rem; font-size: 0.9375rem; }
   .hero[data-media]:not([data-tone="dark"]) .hero-copy { text-shadow: 0 2px 24px rgb(0 0 0 / 0.24); }
   .hero-content .button-group { justify-content: var(--hero-x, flex-start); margin-block-start: 0.375rem; }
   /* Phones: hero buttons share the row, or each takes a full row once they wrap, never two ragged widths. */
@@ -1048,12 +1063,6 @@
   }
   .t-banner { font-family: var(--merqa-font-heading); font-weight: var(--merqa-heading-weight, 600); font-size: clamp(2rem, 1.2rem + 2.6vw, 3.25rem); line-height: 1.06; letter-spacing: var(--merqa-heading-tracking, -0.03em); }
   .banner-text { max-width: 38rem; }
-  .banner-product { position: absolute; z-index: 2; inset-inline-end: var(--merqa-gutter); inset-block-end: var(--merqa-gutter); display: none; width: 18.125rem; color: #fff; }
-  @media (width >= 64rem) { .banner-product { display: block; inset-inline-end: max(var(--merqa-gutter), (100% - var(--merqa-page-width)) / 2); inset-block-end: 3rem; } }
-  .banner-product-label { display: table; margin-inline-start: auto; padding: 0.375rem 1rem; border-radius: var(--merqa-radius-card) var(--merqa-radius-card) 0 0; background: rgb(0 0 0 / 0.25); font-size: 0.75rem; font-weight: 600; backdrop-filter: blur(12px); }
-  .banner-product-card { display: flex; align-items: center; gap: 1.25rem; padding: 1.25rem; border-radius: var(--merqa-radius-card) 0 var(--merqa-radius-card) var(--merqa-radius-card); background: rgb(0 0 0 / 0.25); text-decoration: none; backdrop-filter: blur(12px); }
-  .banner-product-card img { width: 4.5rem; height: 4.5rem; object-fit: contain; flex-shrink: 0; }
-  .banner-product-title { font-size: 0.875rem; font-weight: 500; line-height: 1.4; }
   .hero[data-height="text"] { --hero-height: 0px; }
   .hero[data-height="text"] .hero-content { padding-block: clamp(4rem, 2.5rem + 6vw, 8rem); }
   @media (width < 48rem) {
@@ -1106,10 +1115,10 @@
   }
   .slideshow-controls { position: absolute; z-index: 2; inset-inline: 0; inset-block-end: clamp(1.5rem, 3.5vw, 3.25rem); pointer-events: none; }
   .slideshow-controls-inner { display: flex; justify-content: flex-end; }
-  .slideshow-dock { pointer-events: auto; display: inline-flex; align-items: center; gap: 0.875rem; padding: 0.375rem 0.375rem 0.375rem 0.875rem; border-radius: var(--merqa-radius-pill); background: rgb(18 18 18 / 0.42); border: 1px solid rgb(255 255 255 / 0.16); color: #ffffff; backdrop-filter: blur(14px); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+  .slideshow-dock { pointer-events: auto; display: inline-flex; align-items: center; gap: 0.875rem; padding: 0.375rem 0.375rem 0.375rem 0.875rem; border-radius: 999px; background: rgb(18 18 18 / 0.42); border: 1px solid rgb(255 255 255 / 0.16); color: #ffffff; backdrop-filter: blur(14px); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
   .slideshow-frame:has(> .slide.is-active:not([data-media]):not([data-scheme="scheme-3"]):not([data-scheme="scheme-4"])) .slideshow-dock,
   .slideshow-frame:has(> .slide:first-child:not([aria-hidden="true"]):not([data-media]):not([data-scheme="scheme-3"]):not([data-scheme="scheme-4"])) .slideshow-dock { background: color-mix(in srgb, var(--merqa-canvas) 88%, transparent); border-color: var(--merqa-line); color: var(--merqa-ink); box-shadow: 0 4px 16px rgb(0 0 0 / 0.06); }
-  .slideshow-counter { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; opacity: 0.9; }
+  .slideshow-counter { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.9; }
   @media (width >= 48rem) {
     .slideshow-dock:not(:has(.slideshow-bar:nth-child(4))) .slideshow-counter { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
@@ -1137,21 +1146,15 @@
   .slide[data-tone="dark"] .hero-media::after { background: none; }
   .btn-on-media:hover { --btn-bg: #111; --btn-fg: #fff; --btn-border: #111; }
   @media (width < 48rem) {
-    .slideshow-controls { inset-block-end: 1.125rem; }
-    .slideshow-controls-inner { justify-content: flex-start; }
     .slideshow-arrows { display: none; }
-    .slideshow-dock { padding-inline-end: 0.875rem; }
-    /* Two manual slides can use the entire indicator as a touch target. */
-    .slideshow-frame:not([data-autoplay]):has(.slideshow-bar:nth-child(2):last-child) {
-      & .slideshow-controls { inset-block-end: 0.375rem; }
-      & .slideshow-controls-inner { justify-content: center; }
-      & .slideshow-dock { padding: 0; border: 0; background: none; backdrop-filter: none; box-shadow: none; }
-      & .slideshow-counter { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-      & .slideshow-bars { gap: 0; }
-      & .slideshow-bar { justify-content: center; width: 2.75rem; height: 2.75rem; }
-      & .slideshow-bar-track { width: 2.375rem; background: color-mix(in srgb, currentColor 38%, transparent); box-shadow: 0 1px 3px rgb(0 0 0 / 0.32); }
-      & > .slide[data-position="bottom"] .hero-content { padding-block-end: 4rem; }
-    }
+    /* The capsule shares the last row with the slide's action. */
+    .slideshow-controls { inset-block-end: 1.25rem; }
+    .slideshow-controls-inner { justify-content: flex-end; }
+    .slideshow-dock { gap: 0.5rem; min-height: 2.125rem; padding: 0 0.875rem; }
+    .slideshow-dock:not(:has(.slideshow-bar:nth-child(5))) .slideshow-counter { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .slideshow-bar-track { height: 2px; }
+    .slideshow-frame > .slide[data-position="bottom"] .hero-content { padding-block-end: 1rem; }
+    .slideshow-frame:has(.slideshow-dock) > .slide[data-position="bottom"] .hero-copy > :last-child { margin-inline-end: 6rem; }
     .slideshow-boxed .slide[data-height="large"] { --hero-height: min(72svh, 36rem); }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -1306,9 +1309,6 @@
   .faq[data-boxed="true"] .faq-list .accordion:last-child { border-block-end: 0; }
   .faq .accordion > summary { padding-block: 1.25rem; font-weight: 500; }
   .faq .accordion > summary::after { display: none; }
-  .faq .accordion > summary .circle-chevron { transition: transform var(--merqa-duration) var(--merqa-ease), background-color var(--merqa-duration), color var(--merqa-duration); }
-  .faq .accordion[open] > summary .circle-chevron { transform: rotate(180deg); }
-  .faq .accordion > summary:hover .circle-chevron { background: color-mix(in srgb, var(--merqa-ink) 14%, transparent); }
   .faq-support { margin-block-start: 1rem; }
   .faq-team img { height: 2.5rem; width: auto; max-width: 10rem; object-fit: contain; }
 
@@ -1447,7 +1447,6 @@
   /* ---------- featured product: a boxed buy box ---------- */
   .featured-product { background: var(--merqa-surface); border-radius: var(--merqa-radius-card); padding: var(--merqa-pad-box); box-shadow: var(--merqa-shadow-raised); }
   @media (width < 48rem) { .featured-product { margin-inline: calc(-1 * var(--merqa-gutter)); border-radius: 0; box-shadow: none; padding-inline: var(--merqa-gutter); } }
-  .featured-highlight { background: var(--merqa-canvas); }
   /* While a sibling product loads, the box dims instead of jumping. */
   .featured-product :is(.featured-gallery, .featured-info) { transition: opacity var(--merqa-duration) var(--merqa-ease); }
   .featured-product[aria-busy="true"] :is(.featured-gallery, .featured-info) { opacity: 0.55; pointer-events: none; }
@@ -1472,12 +1471,12 @@
   .icon-block img { width: var(--icon-size, 1.5rem); height: auto; }
   .accordion { border-block-end: 1px solid var(--merqa-line); }
   .accordion:first-of-type { border-block-start: 1px solid var(--merqa-line); }
-  .accordion > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1rem; cursor: pointer; list-style: none; font-weight: 500; }
+  .product-info > .accordion + .accordion { margin-block-start: calc(-1 * var(--info-gap)); border-block-start: 0; }
+  .accordion > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1rem; cursor: pointer; list-style: none; }
   .accordion > summary::-webkit-details-marker { display: none; }
   .accordion > summary::after { content: ""; width: 0.625rem; height: 0.625rem; border-inline-end: 1.5px solid currentColor; border-block-end: 1.5px solid currentColor; transform: translateY(-25%) rotate(45deg); transition: transform var(--merqa-duration) var(--merqa-ease); flex-shrink: 0; margin-inline-end: 0.25rem; }
   .accordion > summary:has(.circle-chevron)::after { display: none; }
-  .accordion[open] > summary .circle-chevron { transform: rotate(180deg); }
-  .accordion > summary:hover .circle-chevron { background: color-mix(in srgb, var(--merqa-ink) 14%, transparent); }
+  .accordion[open] > summary .circle-chevron { transform: rotate(45deg); }
   .accordion[open] > summary::after { transform: translateY(25%) rotate(-135deg); }
   /* Disclosures (accordions, FAQ, filters, discount code) open and close with a height animation; the
      global reduced-motion rule turns it off. Browsers without ::details-content simply toggle. */
@@ -1530,7 +1529,6 @@
   .logos a:hover img, .logos img:hover { opacity: 1; filter: none; }
   .column { display: flex; flex-direction: column; gap: 0.75rem; align-items: var(--col-items, flex-start); text-align: var(--col-align, start); }
   .column .media { border-radius: var(--merqa-radius-card); width: 100%; }
-  .column-icon { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: var(--merqa-radius); background: var(--merqa-surface); }
 
   /* trust bar / newsletter / footer */
   .trust { display: grid; gap: 1.5rem; grid-template-columns: repeat(var(--cols-mobile, 1), minmax(0, 1fr)); }
@@ -1539,8 +1537,7 @@
   .newsletter-form .input { flex: 1; min-width: 0; }
   @media (width < 30rem) { .newsletter-form { flex-direction: column; } }
 
-  .site-footer { border-block-start: 1px solid var(--merqa-line); }
-  .footer-grid { display: grid; gap: 2.5rem 2rem; grid-template-columns: minmax(0, 1fr); padding-block: var(--section-padding-start, clamp(3rem, 2rem + 2vw, 4rem)) var(--section-padding-end, clamp(2rem, 1.5rem + 1vw, 2.5rem)); }
+    .footer-grid { display: grid; gap: 2.5rem 2rem; grid-template-columns: minmax(0, 1fr); padding-block: var(--section-padding-start, clamp(3rem, 2rem + 2vw, 4rem)) var(--section-padding-end, clamp(2rem, 1.5rem + 1vw, 2.5rem)); }
   @media (width >= 48rem) { .footer-grid { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } }
   @media (width >= 64rem) { .footer-grid { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 3rem; } }
   .footer-main { display: grid; gap: 3rem; padding-block: clamp(3rem, 2rem + 2.2vw, 4rem) clamp(1.5rem, 1rem + 1.5vw, 2.5rem); }
@@ -1553,10 +1550,9 @@
   .footer-newsletter { grid-column: 1 / -1; }
   @media (width >= 48rem) { .footer-newsletter { grid-column: span 2; } }
   /* Footer column titles (menu, signup, heading blocks) share one size, line box and 0.75rem gap so every column starts on the same line. */
-  .footer-title { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; text-transform: none; line-height: 1.4; color: var(--merqa-ink); margin-block-end: 0.75rem; }
+  .footer-title, .footer-grid .t-h4 { font-family: var(--merqa-font-body); font-size: 0.875rem; font-weight: 500; letter-spacing: 0; text-transform: none; line-height: 1.4; color: var(--merqa-ink); margin-block-end: 0.875rem; }
   .stack > .footer-title { margin-block-end: 0; }
   .footer-grid .rte { line-height: 1.5; }
-  .footer-grid .t-h4 { font-family: var(--merqa-font-body); font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; text-transform: none; line-height: 1.4; }
   .section-head .section-head { margin-block-end: 0; }
   .footer-links { display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.875rem; line-height: 1.5; }
   .footer-links a { color: var(--merqa-muted); text-decoration: none; transition: color var(--merqa-duration); }
@@ -1571,6 +1567,7 @@
   .footer-title a { text-decoration: none; }
   .newsletter-form--compact { position: relative; display: block; max-width: 25rem; }
   .newsletter-form--compact .input { padding-inline-end: 2.75rem; }
+  .site-footer { border-block-start: 1px solid var(--merqa-line); }
   .site-footer .input { background: var(--merqa-surface); }
   .site-footer .newsletter-form--compact .input { padding-inline-start: 0; background: transparent; border-width: 0 0 1px; border-radius: 0; }
   .site-footer .check { font-size: 0.8125rem; line-height: 1.55; }
@@ -1614,8 +1611,8 @@
   /* ---------- catalog ---------- */
   .catalog-bar {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem;
-    padding-block: 0.875rem; margin-block-end: 1.75rem;
-    border-block: 1px solid var(--merqa-line); font-size: 0.875rem;
+    padding-block: 0.5rem; margin-block-end: 1.5rem;
+    border-block-end: 1px solid var(--merqa-line); font-size: 0.875rem;
     /* catalog.js scrolls a new page back to the toolbar, below the sticky header. */
     scroll-margin-block-start: calc(var(--merqa-header-offset, 0px) + 1rem);
   }
@@ -1629,12 +1626,10 @@
     .catalog-bar .toolbar-sort__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
   .catalog-filter-trigger {
-    display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; padding: 0.375rem 0.875rem;
-    border: 1px solid var(--merqa-line-strong); border-radius: var(--merqa-radius-pill);
-    background: var(--merqa-canvas); color: var(--merqa-ink); font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer;
-    transition: border-color var(--merqa-duration), background-color var(--merqa-duration);
+    display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; padding: 0;
+    border: 0; background: none; color: var(--merqa-ink); font: inherit; font-size: 0.875rem; cursor: pointer;
   }
-  .catalog-filter-trigger:hover { border-color: var(--merqa-ink); background: var(--merqa-surface); }
+  .catalog-filter-trigger:hover { text-decoration: underline; text-underline-offset: 0.35em; }
   .catalog { display: grid; gap: 2rem; transition: opacity var(--merqa-duration) var(--merqa-ease); }
   [data-catalog][aria-busy="true"] .catalog { opacity: 0.55; pointer-events: none; }
   @media (width >= 64rem) { .catalog[data-filters="sidebar"] { grid-template-columns: 15.5rem minmax(0, 1fr); gap: 3rem; align-items: start; } }
@@ -1645,7 +1640,7 @@
   .chip:hover { border-color: var(--merqa-ink); background: var(--merqa-canvas); }
   .facet-form { display: flex; flex-direction: column; }
   .facet { border-block-end: 1px solid var(--merqa-line); }
-  .facet > summary { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding-block: 0.9375rem; cursor: pointer; list-style: none; font-size: 0.875rem; font-weight: 600; color: var(--merqa-ink); }
+  .facet > summary { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding-block: 0.9375rem; cursor: pointer; list-style: none; font-size: 0.875rem; font-weight: 500; color: var(--merqa-ink); }
   .facet > summary::-webkit-details-marker { display: none; }
   .facet-label { display: inline-flex; align-items: center; gap: 0.5rem; }
   .facet-badge { display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding-inline: 0.3125rem; border-radius: 999px; background: var(--merqa-ink); color: var(--merqa-canvas); font-size: 0.6875rem; font-weight: 600; line-height: 1; }
@@ -1657,7 +1652,7 @@
   .facet-check input { width: 1rem; height: 1rem; margin-block-start: 0; border-radius: var(--merqa-radius); }
   .facet-check.is-disabled { opacity: 0.42; cursor: not-allowed; }
   .facet-toggle { display: flex; align-items: center; gap: 0.75rem; padding-block: 0.8125rem; cursor: pointer; }
-  .facet-toggle__label { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; font-weight: 600; }
+  .facet-toggle__label { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; font-weight: 500; }
   .facet-toggle.is-disabled { opacity: 0.42; cursor: not-allowed; }
   .facet-count { font-size: 0.8125rem; color: var(--merqa-muted); }
   .facet-price-wrap { display: flex; flex-direction: column; gap: 0.875rem; padding: 0.25rem 0 1.25rem; }
@@ -1692,7 +1687,9 @@
     .catalog[data-filters="drawer"] .catalog-aside { width: 100%; max-width: 28rem; }
     button.catalog-filter-trigger, .price-slider { display: none !important; }
   }
-  .catalog-drawer-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .catalog-drawer-foot { display: flex; align-items: center; gap: 1.5rem; }
+  .catalog-drawer-foot > .btn { flex: 1; min-height: 2.75rem; }
+  .catalog-drawer-foot > span { display: none; }
   .pagination { display: flex; justify-content: center; align-items: center; gap: 0.25rem; margin-block-start: 3rem; }
   .pagination a, .pagination span { display: grid; place-items: center; min-width: 2.5rem; height: 2.5rem; padding-inline: 0.5rem; border-radius: var(--merqa-radius); text-decoration: none; }
   .pagination a:hover { background: var(--merqa-surface); }
@@ -1704,11 +1701,17 @@
 
   /* ---------- product page ---------- */
   .product { display: grid; gap: 2rem; }
+  /* Phones: the photo runs to the screen edges straight under the header. */
+  @media (width < 48rem) {
+    .section-tight[data-product-main] { padding-block-start: 0; }
+    .product:not(.product-boxed) > .gallery { margin-inline: calc(-1 * var(--merqa-gutter)); --merqa-radius-card: 0px; }
+  }
   @media (width >= 48rem) { .product { grid-template-columns: minmax(0, var(--media-share, 1.15fr)) minmax(0, 1fr); gap: clamp(2rem, 1rem + 3vw, 4.5rem); align-items: start; } }
   .product-info { --info-gap: 1.25rem; display: flex; flex-direction: column; gap: var(--info-gap); }
   /* Vendor, title and price read as one group: tight steps inside it, the column gap after it. */
   .product-info > [data-merqa-block-type="_product-vendor"]:has(+ [data-merqa-block-type="_product-title"]) { margin-block-end: calc(0.375rem - var(--info-gap, 1.25rem)); }
-  .product-info > [data-merqa-block-type="_product-title"]:has(+ [data-merqa-block-type="_product-price"]) { margin-block-end: calc(0.75rem - var(--info-gap, 1.25rem)); }
+  .product-info > [data-merqa-block-type="_product-title"]:has(+ [data-merqa-block-type="_product-price"]) { margin-block-end: calc(0.5rem - var(--info-gap, 1.25rem)); }
+  .product-info > [data-product-price] .price { font-size: 1.125rem; }
   .product-info > [data-merqa-block-type="_product-price"]:has(+ [data-merqa-block-type="_product-rating"]) { margin-block-end: calc(0.5rem - var(--info-gap, 1.25rem)); }
   @media (width >= 48rem) { .product-info { position: sticky; top: calc(var(--merqa-header-offset, 0px) + 1.5rem); } }
   /* Gallery: a swipeable single-image carousel on phones; a grid or a main image with thumbnails on larger screens. */
@@ -1750,7 +1753,6 @@
     .gallery[data-layout="thumbs"]:has(.gallery-thumbs) { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
     .gallery[data-layout="thumbs"] .gallery-thumbs { flex-direction: column; order: -1; margin: 0; overflow: visible; }
   }
-  .price-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block-end: 1.25rem; border-block-end: 1px solid var(--merqa-line); }
   /* Purchase options: two quiet cards. The radio, title and price share one row; the chosen card takes an ink
      hairline. Recurring details sit under its title, frequencies are the variant pills, figures align at the end. */
   .purchase-options { display: grid; gap: 0.5rem; min-width: 0; }
@@ -1797,18 +1799,21 @@
   .buy-pair { display: grid; gap: 0.75rem; }
   @media (width >= 48rem) { .buy-pair { grid-template-columns: 1fr 1fr; } }
   .buy-buttons[data-layout="paired"] .buy-qty-label { margin-block-end: -0.25rem; }
-  .buy-buttons[data-layout="paired"] .buy-row { justify-content: space-between; align-items: center; }
-  /* Shared by the product page and the featured product: the cart button may take its own colors; Buy now pairs with it in the text color. */
+  /* Shared by the product page and the featured product: the cart button may take its own colors and is the one filled button; Buy now stays an outline. */
   .product-cart-btn { --btn-bg: var(--cart-btn-bg, var(--merqa-btn)); --btn-fg: var(--cart-btn-fg, var(--merqa-btn-fg)); --btn-border: var(--cart-btn-bg, var(--merqa-btn)); }
-  .buy-pair [data-buy-now] { --btn-bg: var(--merqa-ink); --btn-fg: var(--merqa-canvas); --btn-border: var(--merqa-ink); }
-  .featured-highlight { display: grid; justify-items: center; gap: 0.25rem; padding: 1.25rem 1.5rem; border-radius: var(--merqa-radius-card); background: var(--highlight-bg, var(--merqa-canvas)); color: var(--highlight-text, inherit); text-align: center; }
-  dialog.zoom { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; background: var(--merqa-canvas); }
+  /* What this press adds, after the label. An attribute, so scripts that rewrite the label leave it alone. */
+  /* A long label and a long price stack instead of breaking the label; the stepper gives way first. */
+  .product-cart-btn[data-btn-price] { flex-wrap: wrap; gap: 0 0.5rem; padding-inline: 1rem; }
+  .buy-row > .qty { height: auto; }
+  @media (width < 30rem) { .buy-row > .qty :is(button, input) { width: 2.125rem; } }
+  .product-cart-btn:is([data-btn-price]):not(:disabled, [data-btn-price=""])::before { content: "\00b7\2002" attr(data-btn-price); order: 1; opacity: 0.72; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    dialog.zoom { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; background: var(--merqa-canvas); }
   dialog.zoom[open] { display: block; }
   .zoom-close { position: fixed; inset-block-start: 1rem; inset-inline-end: 1rem; z-index: 2; background: var(--merqa-canvas); }
   .zoom-nav { position: fixed; inset-inline: 0; inset-block-end: calc(1.25rem + env(safe-area-inset-bottom)); z-index: 2; display: flex; align-items: center; justify-content: center; gap: 1rem; pointer-events: none; }
   .zoom-nav > * { pointer-events: auto; }
   .zoom-nav .circle-btn { width: 2.75rem; height: 2.75rem; }
-  .zoom-count { min-width: 3.5rem; padding: 0.25rem 0.5rem; border-radius: var(--merqa-radius-pill); background: color-mix(in srgb, var(--merqa-canvas) 88%, transparent); font-size: 0.8125rem; font-weight: 500; letter-spacing: 0.04em; text-align: center; font-variant-numeric: tabular-nums; }
+  .zoom-count { min-width: 3.5rem; padding: 0.25rem 0.5rem; border-radius: var(--merqa-radius-pill); background: color-mix(in srgb, var(--merqa-canvas) 88%, transparent); font-size: 0.8125rem; font-weight: 500; text-align: center; font-variant-numeric: tabular-nums; }
   .zoom-track { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .zoom-track:focus-visible { outline-offset: -4px; }
   .zoom-slide { margin: 0; display: grid; place-items: center; scroll-snap-align: start; overflow: auto; padding: 1rem; }
@@ -1838,6 +1843,7 @@
      Links give way first (down to "…"), so the current page keeps its width and only ends in an
      ellipsis when nothing else can shrink (V-CAT round 2: it was squeezed to 0px at 390px). */
   .breadcrumb { display: flex; align-items: center; gap: 0.375rem; min-width: 0; max-width: 100%; margin-block-end: 1.25rem; font-size: 0.8125rem; color: var(--merqa-muted); white-space: nowrap; }
+  .breadcrumb-end { margin-block: 2.5rem 0; }
   .breadcrumb > *, .breadcrumb-ancestors > *, .breadcrumb-gap > * { flex: none; }
   .breadcrumb-ancestors { display: contents; }
   .breadcrumb-gap { display: none; }
@@ -1868,8 +1874,10 @@
   .line { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; grid-template-rows: auto 1fr; grid-template-areas: "media info total" "media actions actions"; gap: 0.875rem 1rem; align-items: start; }
   /* Cart › Product media: corner radius and an optional border in the text color. */
   .line > .media { grid-area: media; --ratio: 1 / 1; border-radius: var(--merqa-radius-cart-media, var(--merqa-radius)); background: var(--merqa-surface); border: var(--merqa-cart-media-border-width, 0px) solid color-mix(in srgb, var(--merqa-ink) var(--merqa-cart-media-border-opacity, 50%), transparent); }
-  .line > .media:empty { background: var(--merqa-surface); }
-  .line > .media img { object-fit: contain; }
+  /* No picture, or one that does not load: the title's first letter. */
+  .line > .media:empty { display: grid; place-items: center; color: var(--merqa-muted); font-family: var(--merqa-font-heading); font-size: 1.5rem; text-decoration: none; }
+  .line > .media:empty::after { content: attr(data-initial); }
+  .line > .media img { object-fit: cover; }
   .line > .line-info { grid-area: info; }
   .line > .line-actions { grid-area: actions; align-self: end; margin: 0; }
   .line > .line-total { grid-area: total; display: flex; flex-direction: column; align-items: flex-end; min-inline-size: 4.5rem; font-family: var(--merqa-cart-price-font, inherit); font-size: 0.9375rem; font-weight: var(--merqa-cart-price-weight, 500); line-height: 1.4; text-align: end; }
@@ -1905,9 +1913,16 @@
   .icon-tag { width: 0.875rem; height: 0.875rem; flex: none; }
   /* Removing: the row fades, then cart.js closes its height; nothing else in the list jumps. */
   .line { transition: opacity var(--merqa-duration) var(--merqa-ease); }
+  .line[data-added] { animation: merqa-added 2s var(--merqa-ease); }
+  @keyframes merqa-added { 0%, 50% { background: var(--merqa-surface); box-shadow: 0 0 0 0.5rem var(--merqa-surface); } }
   .line[data-removing] { opacity: 0; pointer-events: none; overflow: clip; }
   @media (width < 48rem) {
     .line { grid-template-columns: 4.75rem minmax(0, 1fr) auto; column-gap: 0.875rem; }
+    .line-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+    /* Fingers: 44px steps and Remove. */
+    .line-actions .qty { height: 2.75rem; }
+    .line-actions .qty button, .line-remove { width: 2.75rem; }
+    .line-remove { height: 2.75rem; }
   }
 
   /* First answer pending: line-shaped placeholders (snippets/cart-skeleton.liquid), only while nothing else shows. */
@@ -1936,7 +1951,7 @@
   .cart-summary__discounts:empty { display: none; }
   .cart-summary__discount { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.875rem; }
   .cart-summary__discount-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; color: var(--merqa-muted); }
-  .cart-summary__total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; font-family: var(--merqa-font-heading); font-size: var(--merqa-text-h4); font-weight: var(--merqa-heading-weight, 700); letter-spacing: var(--merqa-heading-tracking, 0); line-height: 1.3; }
+  .cart-summary__total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; font-size: 1.0625rem; font-weight: 500; line-height: 1.3; }
   .cart-summary__note { margin-block-start: -0.5rem; color: var(--merqa-muted); font-size: 0.875rem; }
   /* Discount code and order note: one disclosure row each (icon, label, what is set, chevron), its panel
      opening right under it; rows are split by hairlines. */
@@ -1959,7 +1974,7 @@
   .cart-field:hover { border-color: color-mix(in srgb, var(--merqa-ink) 35%, var(--merqa-line)); }
   .cart-field:focus-within { border-color: var(--merqa-ink); }
   .cart-field:has([aria-invalid="true"]) { border-color: var(--merqa-error); }
-  .cart-field__input { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.625rem 0.875rem; border: 0; border-radius: inherit; background: none; color: var(--merqa-ink); font: inherit; font-size: max(1rem, 16px); line-height: 1.4; }
+  .cart-field__input { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.625rem 0.875rem; border: 0; border-radius: inherit; background: none; color: var(--merqa-ink); font: inherit; font-size: max(1rem, 16px); line-height: 1.4; scroll-margin-block: 0.75rem; }
   .cart-field__input:focus, .cart-field__input:focus-visible { outline: none; }
   .cart-field__input::placeholder { color: var(--merqa-muted); opacity: 1; }
   textarea.cart-field__input { field-sizing: content; min-height: calc(2lh + 1.25rem); max-height: 10rem; resize: none; }
@@ -1969,13 +1984,11 @@
   .cart-field__action:disabled { opacity: 0.6; cursor: default; }
   .cart-field__action[aria-busy="true"] { position: relative; opacity: 1; color: transparent; cursor: progress; }
   .cart-field__action[aria-busy="true"]::after { content: ""; position: absolute; inset: 0; margin: auto; width: 1rem; height: 1rem; border: 2px solid var(--merqa-btn-fg); border-inline-end-color: transparent; border-radius: 999px; animation: merqa-spin 700ms linear infinite; }
-  .totals-row[hidden] { display: none; }
 
   /* Drawer: crisp header with divider, scrolling lines + recommendations, warm surface footer anchored at bottom. */
   .cart-drawer__inner { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; }
-  /* A compact bar (3.5rem, like the leading cart drawers): the title and close, no count (the header's cart
-     icon carries it) and no divider; the lines start right under it. */
-  .cart-drawer__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; padding: 0.5rem 0.75rem 0.5rem 1.5rem; border-block-end: 1px solid transparent; }
+  /* A compact bar: the title with the number of items, what was just added, close. */
+  .cart-drawer__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.75rem; padding: 0.5rem 0.75rem 0.5rem 1.5rem; border-block-end: 1px solid transparent; }
   /* A hairline under the bar appears only once the lines scroll beneath it (scroll-driven; none where unsupported). */
   @supports (animation-timeline: --a) {
     .cart-drawer__inner { timeline-scope: --cart-lines; }
@@ -1983,21 +1996,25 @@
     .cart-drawer__head { animation: merqa-cart-scrolled linear both; animation-timeline: --cart-lines; animation-range: 0 1rem; }
     @keyframes merqa-cart-scrolled { to { border-block-end-color: var(--merqa-line); } }
   }
-  .cart-drawer__title { font-family: var(--merqa-font-heading); font-size: 1.0625rem; font-weight: var(--merqa-heading-weight, 600); letter-spacing: var(--merqa-heading-tracking, 0); }
+  .cart-drawer__title { font-family: var(--merqa-font-heading); font-size: 1.375rem; font-weight: var(--merqa-heading-weight, 600); letter-spacing: var(--merqa-heading-tracking, 0); }
+  .cart-drawer__added { display: flex; align-items: center; gap: 0.375rem; margin-inline-start: auto; color: var(--merqa-success); font-size: 0.8125rem; line-height: 1.3; }
+  .cart-drawer__added[hidden] { display: none; }
   .cart-drawer__status { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.25rem 1.5rem 0.5rem; }
   .cart-drawer__status:not(:has(> :not([hidden]))) { display: none; }
   .cart-drawer__empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 1.25rem; padding: 2.5rem; text-align: center; }
   .cart-drawer__content { display: flex; flex: 1; flex-direction: column; min-height: 0; }
   .cart-drawer__scroll { display: flex; flex: 1; flex-direction: column; gap: 1.5rem; min-height: 0; padding: 0 1.5rem 1.5rem; overflow-y: auto; overscroll-behavior: contain; }
   .cart-drawer__scroll .free-shipping__text { font-size: 0.9375rem; }
-  .cart-drawer__foot { flex: none; max-height: 60%; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem 1.5rem calc(1.5rem + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--merqa-line); background: var(--merqa-canvas); }
-  .cart-drawer__foot .cart-field { background: var(--merqa-canvas); }
+  .cart-drawer__foot { flex: none; padding: 1.25rem 1.5rem calc(1.5rem + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--merqa-line); background: var(--merqa-canvas); }
+  .cart-drawer .cart-extras { margin-block-start: -1.5rem; border-block-start: 1px solid var(--merqa-line); }
+  .cart-drawer .cart-summary { gap: 0.75rem; }
   @media (width < 48rem) {
     .cart-drawer__head { padding: 0.5rem 0.5rem 0.5rem 1.25rem; }
     .cart-drawer__status, .cart-drawer__scroll { padding-inline: 1.25rem; }
-    .cart-drawer__scroll { gap: 1.25rem; padding-block: 0 1.5rem; }
+    .cart-drawer__scroll { gap: 1.25rem; padding-block-end: 1rem; }
+    .cart-drawer .cart-extras { margin-block-start: -1.25rem; }
     .cart-drawer__scroll .free-shipping__text { font-size: 0.875rem; }
-    .cart-drawer__foot { padding: 1rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); }
+    .cart-drawer__foot { padding: 0.875rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); }
   }
 
   /* Updating: nothing dims, greys out or moves. Only the cart's own numbers (total, subtotal, discounts) fade
@@ -2011,7 +2028,6 @@
   /* "Complete with" suggestions */
   .cart-upsell { display: flex; flex-direction: column; gap: 0.875rem; margin-block-start: auto; padding-block-start: 1.5rem; border-block-start: 1px solid var(--merqa-line); }
   .cart-upsell__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-  .cart-upsell__title { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--merqa-muted); }
   .cart-upsell .carousel-nav > button { width: 2rem; height: 2rem; }
   .cart-upsell .carousel-nav svg { width: 0.875rem; height: 0.875rem; }
   .cart-upsell__track { --slide: 86%; --slide-md: 86%; --slide-lg: 86%; --carousel-gap: 0.75rem; }
@@ -2023,6 +2039,13 @@
 
   /* Cart page: product | quantity | total columns and a summary card beside them. */
   .cart-page__head { display: flex; flex-direction: column; align-items: flex-start; gap: 1.25rem; text-align: start; margin-block-end: clamp(2rem, 1.5rem + 2vw, 3rem); }
+  .cart-page .dialog-count { vertical-align: middle; }
+  /* Follows the page, so a refusal is seen from any line. */
+  .cart-page__status { position: sticky; inset-block-start: calc(var(--merqa-header-offset, 0px) + 0.5rem); z-index: 3; display: grid; gap: 0.5rem; justify-items: start; }
+  .cart-page__status > .notice { width: 100%; }
+  .cart-page__status > .btn { background: var(--merqa-canvas); }
+  .cart-page__status:has(> :not([hidden])) { margin-block-end: 1rem; }
+  html:has([data-cart-bar].is-visible) { scroll-padding-block-end: 6rem; }
   .cart-page__head .free-shipping { width: min(100%, 28rem); }
   .cart-lines__head { display: none; }
   .cart-page .cart-lines-list { padding-block: 0 1.5rem; border-block-end: 1px solid var(--merqa-line); }
@@ -2059,17 +2082,29 @@
   @media (width >= 48rem) { .quick { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start; } }
   .quick-media { --ratio: 4 / 5; border-radius: var(--merqa-radius-card); }
   .quick .product-info { position: static; }
+  .quick[data-no-media] { grid-template-columns: minmax(0, 1fr); }
+  .quick[data-no-media] .quick-media { display: none; }
+  .quick-view .dialog-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .quick-buy { display: grid; gap: 0.75rem; }
+  .quick-buy .qty { flex: none; }
+  /* Phones: a thumbnail beside the price, then the options; the quantity and button stay at the sheet's end. */
+  @media (width < 48rem) {
+    .quick-view .dialog-body { padding-block: 0.25rem 1.25rem; }
+    .quick { position: relative; }
+    .quick-media { --ratio: 1 / 1; position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 5.5rem; }
+    .quick-media + .product-info { --info-gap: 1rem; }
+    .quick:not([data-no-media]) .product-info > :first-child { min-height: 5.5rem !important; margin-inline-start: 6.5rem; align-content: center; }
+    .quick-buy { position: sticky; inset-block-end: -1.25rem; z-index: 1; padding-block: 0.75rem calc(0.75rem + env(safe-area-inset-bottom)); background: var(--merqa-canvas); }
+    .quick-buy .buy-row > .qty button { width: 2.75rem; }
+  }
   .quick[data-quick-product] { animation: merqa-fade-in var(--merqa-duration) var(--merqa-ease); }
   .sk-line { display: block; width: var(--w, 100%); max-width: 100%; height: var(--h, 1rem); }
   .skeleton.sk-pill { border-radius: var(--merqa-radius-pill); }
   .skeleton.sk-dot { display: block; width: 2.75rem; height: 2.75rem; border-radius: 999px; }
-  .totals-row { display: flex; justify-content: space-between; gap: 1rem; }
-  .totals-row[data-total] { font-weight: 600; font-size: 1.125rem; padding-block-start: 0.75rem; border-top: 1px solid var(--merqa-line); }
 
   /* ---------- wishlist and order pages ----------
      (The account center is the platform's; customer-account-pages.md.) */
   .account { display: flex; flex-direction: column; gap: 1.5rem; }
-  .account h1 { font-size: var(--merqa-text-h1); line-height: 1.1; }
   .account h2 { font-size: var(--merqa-text-h3); line-height: 1.2; }
   /* Side-by-side panels (sign in | create account) carry equal headings. */
   .account h3 { font-size: 1.125rem; }
@@ -2084,18 +2119,6 @@
   .account form > .btn, .account form > button { align-self: flex-start; margin-block-start: 0.5rem; }
   /* A lone sign-in or recovery form is a narrow centred column, not a card. */
   .account__header { display: flex; flex-direction: column; gap: 1rem; }
-  .order-received__layout { display: grid; gap: 2rem; }
-  @media (width >= 64rem) { .order-received__layout { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
-  .order-received__eyebrow { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--merqa-muted); }
-  .order-received__items { display: flex; flex-direction: column; }
-  .order-received__items > li { display: flex; justify-content: space-between; gap: 1rem; padding-block: 0.875rem; border-block-end: 1px solid var(--merqa-line); }
-  .order-received__option, .order-received__quantity { font-size: 0.875rem; color: var(--merqa-muted); }
-  .order-received__totals { display: flex; flex-direction: column; gap: 0.5rem; }
-  .order-received__totals > div { display: flex; justify-content: space-between; gap: 1rem; }
-  .order-received__total { font-weight: 600; padding-block-start: 0.75rem; border-block-start: 1px solid var(--merqa-line); }
-  .order-received__details { display: grid; gap: 1.5rem; padding: 1.25rem; border-radius: var(--merqa-radius-card); background: var(--merqa-surface); }
-  .order-received__verify-row { display: flex; gap: 0.5rem; }
-  .order-received__instructions { padding: 1rem; border: 1px solid var(--merqa-line); border-radius: var(--merqa-radius-card); }
 
   /* ---------- account ---------- */
   .account-nav { display: flex; flex-wrap: wrap; gap: 0.25rem; border-block-end: 1px solid var(--merqa-line); }

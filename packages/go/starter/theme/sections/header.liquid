@@ -11,12 +11,13 @@
   assign logo_position = section.settings.logo_position | default: 'start'
   assign sticky = section.settings.sticky_behavior | default: 'scroll-up'
   assign site_logo = settings.logo | default: shop.brand.logo
+  assign name_length = shop.name | size
   capture logo_size
     echo '--merqa-logo-height: ' | append: section.settings.logo_height | append: 'px; --merqa-logo-height-mobile: ' | append: section.settings.logo_height_mobile | append: 'px'
   endcapture
 -%}
 {%- capture logo -%}
-  <a class="site-logo" href="{{ routes.root_url }}">
+  <a class="site-logo{% if site_logo == blank and name_length > 16 %} site-logo-long{% endif %}" href="{{ routes.root_url }}">
     {%- if site_logo -%}
       {{ site_logo | image_url: width: 600 | image_tag: class: 'logo-default', alt: shop.name, preload: true, widths: '200, 400, 600', sizes: '(min-width: 768px) 240px, 160px' }}
       {%- if settings.logo_inverse -%}
@@ -148,7 +149,6 @@
       <div class="site-header-bar" data-logo="{{ logo_position }}">
         <div class="site-header-start">
           {{ menu_button }}
-          <a class="icon-btn lg:hidden" href="{{ routes.search_url }}" aria-label="{{ 'sections.header.search' | t }}" data-dialog-open="search-drawer-{{ section.id }}" aria-haspopup="dialog" aria-expanded="false">{% render 'icon', name: 'search' %}</a>
           {%- if logo_position == 'start' -%}{{ logo }}{%- else -%}{{ nav }}{%- endif -%}
         </div>
         <div class="flex justify-center min-w-0">
@@ -156,9 +156,9 @@
         </div>
         <div class="site-header-end">
           {%- if section.settings.show_localization -%}<div class="hidden lg:flex">{% render 'localization', compact: true %}</div>{%- endif -%}
-          <a class="icon-btn hidden lg:inline-flex" href="{{ routes.search_url }}" aria-label="{{ 'sections.header.search' | t }}" data-dialog-open="search-drawer-{{ section.id }}" aria-haspopup="dialog" aria-expanded="false">{% render 'icon', name: 'search' %}</a>
+          <a class="icon-btn" href="{{ routes.search_url }}" aria-label="{{ 'sections.header.search' | t }}" data-dialog-open="search-drawer-{{ section.id }}" aria-haspopup="dialog" aria-expanded="false">{% render 'icon', name: 'search' %}</a>
           <a class="icon-btn hidden md:inline-flex" href="{{ routes.account_url }}" aria-label="{{ 'sections.header.account' | t }}">{% render 'icon', name: 'account' %}</a>
-          {%- if section.settings.show_wishlist -%}<a class="icon-btn hidden md:inline-flex" href="{{ routes.account_wishlist_url }}" data-wishlist-link aria-label="{{ 'sections.header.wishlist' | t }}">{% render 'icon', name: 'heart' %}<span class="count-badge" data-wishlist-count hidden></span></a>{%- endif -%}
+          {%- if section.settings.show_wishlist -%}<a class="icon-btn hidden md:inline-flex" href="{{ routes.account_wishlist_url }}" data-wishlist-link>{% render 'icon', name: 'heart' %}<span class="visually-hidden">{{ 'sections.header.wishlist' | t }}</span> <span class="count-badge" data-wishlist-count hidden></span></a>{%- endif -%}
           <a class="icon-btn" href="{{ routes.cart_url }}" data-cart-open aria-label="{{ 'sections.header.cart' | t }}">{% render 'icon', name: section.settings.cart_icon | default: 'bag' %}<span class="count-badge" data-cart-count hidden></span></a>
         </div>
       </div>
@@ -340,7 +340,7 @@
     { "type": "select", "id": "menu_display", "label": "t:labels.desktop_menu", "default": "inline", "options": [{ "value": "inline", "label": "t:options.in_the_header" }, { "value": "drawer", "label": "t:options.in_a_drawer" }] },
     { "type": "link_list", "id": "search_menu", "label": "t:labels.search_quick_links", "info": "t:info.shown_before_typing_empty_main_menu" },
     { "type": "header", "content": "t:content.utilities" },
-    { "type": "checkbox", "id": "show_wishlist", "label": "t:labels.show_wishlist_icon", "default": false },
+    { "type": "checkbox", "id": "show_wishlist", "label": "t:labels.show_wishlist_icon", "default": true },
     { "type": "select", "id": "cart_icon", "label": "t:labels.cart_icon", "default": "bag", "options": [{ "value": "bag", "label": "t:options.bag" }, { "value": "cart", "label": "t:options.cart" }] },
     { "type": "checkbox", "id": "show_localization", "label": "t:labels.show_country_and_language_selectors", "default": true, "info": "t:info.with_more_than_one_market_or_language" },
     { "type": "header", "content": "t:content.section_layout" },

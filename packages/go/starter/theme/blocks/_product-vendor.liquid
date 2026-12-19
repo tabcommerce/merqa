@@ -1,6 +1,6 @@
 {%- assign item = closest.product -%}
 {%- if item and item.vendor != blank -%}
-  <p class="merqa-block t-small t-muted" data-swap="vendor" {{ block.editor_attributes }}>{{ item.vendor | escape }}</p>
+  <p class="merqa-block t-eyebrow" data-swap="vendor" {{ block.editor_attributes }}>{{ item.vendor | escape }}</p>
 {%- endif -%}
 {% schema %}
 {

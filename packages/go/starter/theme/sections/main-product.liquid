@@ -24,7 +24,7 @@
 {{ product | structured_data }}
 <section class="section-tight" data-product-root data-product-main data-scheme="{{ section.settings.color_scheme | escape }}" style="{% render 'section-spacing', values: section.settings %}">
   <div class="shell" data-width="{{ section.settings.section_width | escape }}">
-    {% render 'breadcrumb', product: product %}
+    {% render 'breadcrumb', product: product, class: 'hidden md:flex' %}
     <div class="product{% if section.settings.boxed %} product-boxed{% endif %}" style="--media-share: {{ media_share }}">
       {% render 'product-gallery', product: product, variant: current_variant, ratio: ratio, layout: section.settings.gallery_layout, zoom_id: zoom_id, preload: true %}
       <div class="product-info" data-product>
@@ -32,6 +32,8 @@
       </div>
       <script type="application/json" data-product-json data-customization-fields="{{ product.customization_fields | json | escape }}" data-currency="{{ shop.currency }}" data-currency-decimals="{{ shop.currency_decimals }}">{{ product.variants | json }}</script>
     </div>
+    {%- comment -%} Phones: the photo opens the page under the header, so the trail follows the product. {%- endcomment -%}
+    {% render 'breadcrumb', product: product, class: 'breadcrumb-end md:hidden', visual_only: true %}
   </div>
 
   {%- if section.settings.sticky_bar -%}

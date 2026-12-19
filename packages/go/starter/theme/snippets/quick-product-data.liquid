@@ -1,1 +1,15 @@
-<script type="application/json" data-quick-product-json>{"customization_fields":{{ product.customization_fields | json }},"id":{{ product.id | json }},"title":{{ product.title | json }},"url":{{ product.url | json }},"featured_image":{{ product.featured_image | json }},"images":{{ product.images | json }},"variants":{{ product.variants | json }},"options":{{ product.options_with_values | json }},"selected_variant_id":{{ product.selected_or_first_available_variant.id | json }},"currency":{{ shop.currency | json }},"currency_decimals":{{ shop.currency_decimals | json }}}</script>
+{%- comment -%}
+  The product for quick view and the featured product (shopping.js, theme.js). "tones" holds, per option, the CSS
+  color each value names (snippets/swatch-color), so quick view shows the same color dots as the product page.
+{%- endcomment -%}
+{%- capture tones -%}
+  {%- for option in product.options_with_values -%}
+    {%- unless forloop.first -%},{%- endunless -%}{
+    {%- assign sep = '' -%}
+    {%- for value in option.values -%}
+      {%- capture tone -%}{% render 'swatch-color', name: value.source_name %}{%- endcapture -%}
+      {%- if tone != blank -%}{{ sep }}{{ value.name | default: value | append: '' | json }}:{{ tone | json }}{%- assign sep = ',' -%}{%- endif -%}
+    {%- endfor -%}}
+  {%- endfor -%}
+{%- endcapture -%}
+<script type="application/json" data-quick-product-json>{"customization_fields":{{ product.customization_fields | json }},"id":{{ product.id | json }},"title":{{ product.title | json }},"url":{{ product.url | json }},"featured_image":{{ product.featured_image | json }},"images":{{ product.images | json }},"variants":{{ product.variants | json }},"options":{{ product.options_with_values | json }},"tones":[{{ tones }}],"selected_variant_id":{{ product.selected_or_first_available_variant.id | json }},"currency":{{ shop.currency | json }},"currency_decimals":{{ shop.currency_decimals | json }}}</script>

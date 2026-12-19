@@ -1,8 +1,9 @@
 {%- comment -%}
-  Quantity, Add to cart, Buy it now and the wishlist, shared by the product
-  page and the featured product. layout: paired (quantity above, two buttons
+  Quantity, Add to cart and Buy it now, shared by the product page and the
+  featured product (the wishlist heart ends the product name's row). layout: paired (quantity above, two buttons
   side by side) | inline. Pass product, variant, layout, show_quantity,
-  show_buy_now, button_background, button_text, has_volume_block, attributes;
+  show_buy_now, show_price (what one press adds, after the label; product.js
+  keeps it in step), button_background, button_text, has_volume_block, attributes;
   the Buy buttons block also passes quantity_block, its rendered static
   Quantity block (blank when hidden), in place of the built-in stepper.
 {%- endcomment -%}
@@ -11,13 +12,17 @@
   {%- assign quantity_block = quantity_block | strip -%}
   {%- if quantity_block == blank -%}{%- assign show_quantity = false -%}{%- endif -%}
 {%- endif -%}
+{%- comment -%} Volume prices depend on the whole cart and customizations may add to the price, so neither shows a figure here. {%- endcomment -%}
+{%- assign button_price = '' -%}
+{%- assign tiers = variant.quantity_prices | size -%}{%- assign extras = product.customization_fields | size -%}
+{%- if show_price and variant.price != nil and tiers == 0 and extras == 0 -%}{%- assign button_price = variant.price | money | strip_html -%}{%- endif -%}
 {%- if layout == 'paired' and show_buy_now -%}{%- assign paired = true -%}{%- endif -%}
 <div class="stack buy-buttons" data-layout="{% if paired %}paired{% else %}inline{% endif %}" style="--stack-gap: 0.75rem;{% if button_background != blank %} --cart-btn-bg: {{ button_background }};{% endif %}{% if button_text != blank %} --cart-btn-fg: {{ button_text }};{% endif %}" {{ attributes }}>
   <span data-customization-anchor hidden></span>
   {%- unless has_volume_block -%}{% render 'quantity-prices', variant: variant %}{%- endunless -%}
   {% render 'purchase-options', product: product %}
   {%- if paired and show_quantity -%}<p class="t-small buy-qty-label">{{ 'products.quantity' | t }}:</p>{%- endif -%}
-  <div class="flex gap-2 buy-row">
+  <div class="flex gap-2 buy-row"{% if paired %}{% unless show_quantity %} hidden{% endunless %}{% endif %}>
     {%- if show_quantity and quantity_block != nil -%}
       {{ quantity_block }}
     {%- elsif show_quantity -%}
@@ -29,16 +34,12 @@
     {%- else -%}
       <input type="hidden" name="quantity" value="1" data-quantity>
     {%- endif -%}
-    {%- if paired -%}{% render 'wishlist-button', product: product, class: 'btn btn-secondary btn-icon' %}</div><div class="buy-pair">{%- endif -%}
-    <button type="button" class="btn btn-lg flex-1 product-cart-btn" data-add-to-cart data-variant-id="{{ variant.id }}" data-available="{{ variant.available }}" data-label-available="{{ 'products.add_to_cart' | t }}" data-label-sold-out="{{ 'products.sold_out' | t }}" data-label-unavailable="{{ 'products.unavailable' | t }}"{% unless variant.available %} disabled{% endunless %}>
+    {%- if paired -%}</div><div class="buy-pair">{%- endif -%}
+    <button type="button" class="btn btn-lg flex-1 product-cart-btn" data-add-to-cart{% if show_price %} data-btn-price="{{ button_price | escape }}"{% endif %} data-variant-id="{{ variant.id }}" data-available="{{ variant.available }}" data-label-available="{{ 'products.add_to_cart' | t }}" data-label-sold-out="{{ 'products.sold_out' | t }}" data-label-unavailable="{{ 'products.unavailable' | t }}"{% unless variant.available %} disabled{% endunless %}>
       {%- if variant.available -%}{{ 'products.add_to_cart' | t }}{%- else -%}{{ 'products.sold_out' | t }}{%- endif -%}
     </button>
     <button type="button" class="btn btn-lg flex-1 product-cart-btn" data-plan-checkout hidden>{{ 'products.review_plan' | t }}</button>
-    {%- if paired -%}
-      {% render 'buy-now', variant: variant %}
-    {%- else -%}
-      {% render 'wishlist-button', product: product, class: 'btn btn-secondary btn-icon btn-lg' %}
-    {%- endif -%}
+    {%- if paired -%}{% render 'buy-now', variant: variant %}{%- endif -%}
   </div>
   {%- if show_buy_now and paired == false -%}{% render 'buy-now', variant: variant %}{%- endif -%}
   <p class="notice" data-tone="error" data-cart-error role="alert" hidden></p>

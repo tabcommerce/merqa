@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "Newsletter",
-        "heading": "Seja o primeiro a saber",
+        "heading": "Novidades por e-mail",
         "text_html": "<p>Subscreva para receber novidades, reposições e ofertas para subscritores.</p>"
       },
       "privacy": {
@@ -141,14 +141,14 @@
       },
       "home": {
         "hero_eyebrow": "Nova coleção",
-        "hero_heading": "Essenciais do dia a dia, feitos para durar",
-        "hero_text_html": "<p>Peças cuidadosamente criadas para a vida diária.</p>",
+        "hero_heading": "Compre a nova coleção",
+        "hero_text_html": "<p>Veja as novidades da loja.</p>",
         "shop_all": "Ver tudo",
         "explore": "Explorar coleções",
         "seasonal_eyebrow": "Seleção da estação",
-        "seasonal_heading": "Pensado para cada espaço",
-        "seasonal_text_html": "<p>Linhas simples e materiais duradouros escolhidos para uso diário.</p>",
-        "discover": "Descobrir novidades",
+        "seasonal_heading": "Seleção para a estação",
+        "seasonal_text_html": "<p>Uma seleção de produtos para esta altura do ano.</p>",
+        "discover": "Comprar novidades",
         "featured": "Produtos em destaque",
         "view_all": "Ver todos",
         "collections": "Comprar por coleção",
@@ -157,13 +157,13 @@
         "essentials": "Essenciais",
         "gifts": "Presentes",
         "story_eyebrow": "A nossa história",
-        "story_heading": "Feito com intenção",
-        "story_text_html": "<p>Partilhe o que torna a sua loja especial: os materiais, a origem, a filosofia de design ou as pessoas por trás de cada peça.</p>",
+        "story_heading": "Sobre a nossa loja",
+        "story_text_html": "<p>Diga aos clientes quem é, o que vende e de onde vêm os produtos.</p>",
         "learn_more": "Saber mais",
         "why": "Porquê comprar connosco",
         "delivery_heading": "Opções de entrega",
         "delivery_text_html": "<p>As opções e os custos de envio são apresentados no checkout, antes de pagar.</p>",
-        "returns_heading": "Devoluções claras",
+        "returns_heading": "Devoluções",
         "returns_text_html": "<p>A nossa política de devoluções explica como devolver um artigo.</p>",
         "secure_heading": "Pagamento seguro",
         "secure_text_html": "<p>Os pagamentos são encriptados e processados com segurança.</p>",
@@ -174,6 +174,7 @@
         "browse": "Ver o catálogo"
       },
       "product": {
+        "details_heading": "Detalhes e dimensões",
         "shipping_heading": "Envios e devoluções",
         "shipping_text_html": "<p>As opções e os custos de envio são apresentados no checkout. A nossa política de devoluções explica como funcionam as devoluções.</p>",
         "related": "Também poderá gostar",
@@ -209,6 +210,8 @@
     "view_image": "Ver imagem {{ index }}",
     "placeholder_title": "Nome do produto de exemplo",
     "wishlist": {
+      "saved": "Guardado na sua lista de desejos",
+      "view": "Ver lista de desejos",
       "save": "Guardar {{ title }} na lista de desejos",
       "full": "A sua lista de desejos está cheia. Remova um produto para guardar este.",
       "error": "Não foi possível atualizar a lista de desejos. Tente novamente."

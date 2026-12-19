@@ -158,10 +158,8 @@ window.MerqaVariantRegions = (() => {
 document.addEventListener('merqa:content', (event) => (event.detail?.root || document).querySelectorAll('[data-product]').forEach((product) => window.MerqaProduct(product)));
 
 // Product page: a sibling product (a combined listing's other value, shown as
-// a link) replaces the page content in place, as Shopify's combined listings
-// do: the main content, the title and the address change to the sibling's,
-// without a reload, and focus stays on the chosen value. On any failure the
-// link simply navigates.
+// a link) replaces the page content, title and address in place, and focus
+// stays on the chosen value. On any failure the link simply navigates.
 document.addEventListener('click', async (event) => {
   const link = event.target.closest('[data-product-root][data-product-main] .pills > a.pill[href]');
   if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -331,22 +329,32 @@ document.addEventListener('click', async (event) => {
     return answer;
   };
 
-  // What happened to a save the shopper pressed: read out, and shown when it did not work (or the list is full).
+  // What happened to a save, shown and read out.
   const status = document.createElement('p');
   status.className = 'visually-hidden';
   status.setAttribute('role', 'status');
   document.body.append(status);
   let shownFor = 0;
-  const say = (text) => {
+  const say = (text, link) => {
     status.textContent = text;
+    if (link) status.append(link);
     status.className = text ? 'notice floating-notice' : 'visually-hidden';
-    if (text) status.dataset.tone = 'error'; else delete status.dataset.tone;
+    if (text && !link) status.dataset.tone = 'error'; else delete status.dataset.tone;
     clearTimeout(shownFor);
     if (text) shownFor = setTimeout(() => say(''), 6000);
   };
 
-  // A guest's page shows the products the address names: keep it in step with this browser.
-  const guestPage = () => `${location.pathname}${ids.length ? `?products=${ids.join(',')}` : ''}`;
+  // A guest's page shows the products the address names.
+  const guestPage = () => location.pathname + query();
+  const query = () => (ids.length ? `?products=${ids.join(',')}` : '');
+  const listUrl = (href) => new URL(href, location.href).pathname + (signedIn ? '' : query());
+  const sayStored = (button) => {
+    if (page || !button.dataset.labelSaved) return;
+    const link = document.createElement('a');
+    link.href = listUrl(button.dataset.wishlistUrl);
+    link.textContent = `${button.dataset.labelView} (${ids.length})`;
+    say(button.dataset.labelSaved, link);
+  };
 
   const render = () => {
     const saved = new Set(ids);
@@ -359,8 +367,7 @@ document.addEventListener('click', async (event) => {
       count.hidden = ids.length === 0;
     });
     document.querySelectorAll('[data-wishlist-link]').forEach((link) => {
-      const url = new URL(link.href, location.href);
-      link.href = url.pathname + (!signedIn && ids.length ? `?products=${ids.join(',')}` : '');
+      link.href = listUrl(link.href);
     });
     if (page) {
       page.querySelectorAll('[data-wishlist-item]').forEach((item) => { item.hidden = !saved.has(Number(item.dataset.wishlistItem)); });
@@ -385,8 +392,9 @@ document.addEventListener('click', async (event) => {
       if (answer.ok) {
         ids = answer.data.product_ids;
         remember(true, ids);
-        if (adding && !ids.includes(id) && answer.data.full) say(button.dataset.labelFull);
         render();
+        if (adding && ids.includes(id)) sayStored(button);
+        else if (adding && answer.data.full) say(button.dataset.labelFull);
         return;
       }
       if (answer.status !== 401) { say(button.dataset.labelError); return; }
@@ -399,6 +407,7 @@ document.addEventListener('click', async (event) => {
     ids = adding ? [id, ...ids] : ids.filter((saved) => saved !== id);
     store(ids);
     render();
+    if (adding) sayStored(button);
   };
 
   document.addEventListener('click', (event) => {
@@ -418,8 +427,7 @@ document.addEventListener('click', async (event) => {
       ids = stored();
       const wanted = new URLSearchParams(location.search).get('products') || '';
       if (page && wanted !== ids.join(',')) { location.replace(guestPage()); return; }
-      // The fresh guest page has resolved the list against published products.
-      // Discard unavailable IDs so an empty list cannot still consume all 50 slots.
+      // The fresh guest page holds published products only: drop the other IDs, they would still take slots.
       if (page && page.querySelector('[data-wishlist-guest]')) {
         const available = new Set(Array.from(page.querySelectorAll('[data-wishlist-item]'), (item) => Number(item.dataset.wishlistItem)));
         ids = ids.filter((id) => available.has(id));

@@ -127,7 +127,7 @@
       },
       "popup": {
         "eyebrow": "Newsletter",
-        "heading": "Be the first to know",
+        "heading": "News by email",
         "text_html": "<p>Join for new arrivals, restocks and subscriber offers.</p>"
       },
       "privacy": {
@@ -141,14 +141,14 @@
       },
       "home": {
         "hero_eyebrow": "New collection",
-        "hero_heading": "Everyday essentials, made to last",
-        "hero_text_html": "<p>Thoughtfully crafted pieces designed for daily life.</p>",
+        "hero_heading": "Shop the new collection",
+        "hero_text_html": "<p>See what’s new in the store.</p>",
         "shop_all": "Shop all",
         "explore": "Explore collections",
         "seasonal_eyebrow": "Seasonal edit",
-        "seasonal_heading": "Crafted for every room",
-        "seasonal_text_html": "<p>Clean silhouettes and durable materials chosen for daily use.</p>",
-        "discover": "Discover new arrivals",
+        "seasonal_heading": "Picks for the season",
+        "seasonal_text_html": "<p>A selection of products for this time of year.</p>",
+        "discover": "Shop new arrivals",
         "featured": "Featured products",
         "view_all": "View all",
         "collections": "Shop by collection",
@@ -157,13 +157,13 @@
         "essentials": "Essentials",
         "gifts": "Gifts",
         "story_eyebrow": "Our story",
-        "story_heading": "Crafted with intention",
-        "story_text_html": "<p>Share what sets your store apart — your materials, sourcing, design philosophy or the people behind each piece.</p>",
+        "story_heading": "About our store",
+        "story_text_html": "<p>Tell customers who you are, what you sell and where it comes from.</p>",
         "learn_more": "Learn more",
         "why": "Why shop with us",
         "delivery_heading": "Delivery options",
         "delivery_text_html": "<p>Delivery options and costs are shown at checkout, before you pay.</p>",
-        "returns_heading": "Clear returns",
+        "returns_heading": "Returns",
         "returns_text_html": "<p>Our returns policy explains how to send an item back.</p>",
         "secure_heading": "Secure checkout",
         "secure_text_html": "<p>Payments are encrypted and processed securely.</p>",
@@ -174,6 +174,7 @@
         "browse": "Browse the catalog"
       },
       "product": {
+        "details_heading": "Details and dimensions",
         "shipping_heading": "Shipping and returns",
         "shipping_text_html": "<p>Delivery options and costs are shown at checkout. Our returns policy explains how returns work.</p>",
         "related": "You may also like",
@@ -209,6 +210,8 @@
     "view_image": "View image {{ index }}",
     "placeholder_title": "Example product title",
     "wishlist": {
+      "saved": "Saved to your wishlist",
+      "view": "View wishlist",
       "save": "Save {{ title }} to your wishlist",
       "full": "Your wishlist is full. Remove a product to save this one.",
       "error": "Your wishlist could not be updated. Please try again."
