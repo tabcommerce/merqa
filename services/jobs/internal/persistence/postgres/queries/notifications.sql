@@ -103,3 +103,9 @@ SELECT jsonb_build_object('carrier',f.tracking_company,'tracking_number',f.track
  'partial', coalesce((SELECT sum((i->>'quantity')::int) FROM jsonb_array_elements(f.items) i),0)
  < (SELECT sum(greatest(quantity-coalesce(refunded_qty,0),0)) FROM commerce.order_lines WHERE order_id=f.order_id AND NOT coalesce(virtual,false)))::jsonb AS shipment
 FROM commerce.order_fulfillments f WHERE f.order_id = @order_id AND f.id = @event_id;
+
+-- name: ManagedSender :one
+SELECT s.name, coalesce(t.checkout_settings #>> '{general,contact_email}', '')::text AS contact,
+ coalesce(t.checkout_settings -> 'mail_sender','{}')::jsonb AS profile,
+ coalesce((t.checkout_settings #>> '{mail_sender,revision}')::bigint,0)::bigint AS revision
+FROM stores s LEFT JOIN commerce.store_settings t ON t.singleton WHERE s.singleton;

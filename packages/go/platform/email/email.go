@@ -27,15 +27,16 @@ var ErrConfiguration = errors.New("email configuration is invalid")
 var ErrTemporary = errors.New("email provider is temporarily unavailable before acceptance")
 
 type Config struct {
-	managed  bool
-	Provider string `json:"provider"`
-	From     string `json:"from"`
-	Host     string `json:"host,omitempty"`
-	Port     int    `json:"port,omitempty"`
-	TLS      string `json:"tls,omitempty"`
-	Username string `json:"username,omitempty"`
-	Password string `json:"password,omitempty"`
-	APIKey   string `json:"api_key,omitempty"`
+	managed                           bool
+	customDomain, senderName, replyTo string
+	Provider                          string `json:"provider"`
+	From                              string `json:"from"`
+	Host                              string `json:"host,omitempty"`
+	Port                              int    `json:"port,omitempty"`
+	TLS                               string `json:"tls,omitempty"`
+	Username                          string `json:"username,omitempty"`
+	Password                          string `json:"password,omitempty"`
+	APIKey                            string `json:"api_key,omitempty"`
 }
 
 // Configured reports a usable merchant provider: SMTP or Resend that validates
@@ -66,11 +67,12 @@ func (c Config) Validate() error {
 }
 
 type Message struct {
-	Key     string `json:"key"`
-	From    string `json:"from"`
-	Subject string `json:"subject"`
-	HTML    string `json:"html"`
-	ReplyTo string `json:"reply_to,omitempty"`
+	SenderName string `json:"sender_name,omitempty"`
+	Key        string `json:"key"`
+	From       string `json:"from"`
+	Subject    string `json:"subject"`
+	HTML       string `json:"html"`
+	ReplyTo    string `json:"reply_to,omitempty"`
 	// Text is the plain-text part; Send derives it from HTML when it is empty
 	// (notifications.md "Plain-text part").
 	Text string   `json:"text"`
@@ -172,6 +174,10 @@ func (c *Client) Send(ctx context.Context, cfg Config, m Message) (Result, error
 	case "managed":
 		if m.From != cfg.From {
 			return Result{}, ErrConfiguration
+		}
+		m.SenderName = cfg.senderName
+		if m.ReplyTo == "" {
+			m.ReplyTo = cfg.replyTo
 		}
 		return c.sendManaged(ctx, m)
 	case "resend":

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -55,7 +56,8 @@ func (c *Client) relay(ctx context.Context, method string, body []byte, out any)
 func (c *Client) ManagedConfig(ctx context.Context) (Config, error) {
 	cfg := Config{Provider: "managed", managed: true}
 	var status struct {
-		From *string `json:"from"`
+		CustomDomain string  `json:"custom_domain"`
+		From         *string `json:"from"`
 	}
 	if _, err := c.relay(ctx, "GET", nil, &status); err != nil {
 		return cfg, err
@@ -65,6 +67,13 @@ func (c *Client) ManagedConfig(ctx context.Context) (Config, error) {
 	}
 	if *status.From != "" {
 		cfg.From = *status.From
+		if status.CustomDomain != "" {
+			if !strings.HasSuffix(cfg.From, "@"+status.CustomDomain) {
+				cfg.From = ""
+				return cfg, ErrConfiguration
+			}
+			cfg.customDomain = status.CustomDomain
+		}
 		if cfg.Validate() != nil {
 			cfg.From = ""
 			return cfg, ErrConfiguration

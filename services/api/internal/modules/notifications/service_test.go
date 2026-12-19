@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -689,5 +691,58 @@ func TestManagedTestNeedsActingUser(t *testing.T) {
 	_, err := svc.SendTest(t.Context(), uuid.New(), "", TestInput{EmailTemplate: domain.EmailTemplate{Key: "customer_processing_order", Enabled: true, Subject: "Order {{ order.number }} for {{ customer.first_name }}", HTML: "<p>{{ order.admin_url }}</p>"}, To: "other@shop.test"})
 	if !errors.Is(err, ErrManaged) {
 		t.Fatalf("test recipient not restricted: %v", err)
+	}
+}
+
+func TestManagedSenderSettings(t *testing.T) {
+	db := pgtest.Pool(t)
+	store := pgtest.Store(t, db)
+	ctx := t.Context()
+	db.Exec(ctx, "UPDATE stores SET name='Acme'")
+	if _, err := db.Exec(ctx, `INSERT INTO commerce.store_settings (checkout_settings) VALUES ('{"general":{"contact_email":"help@acme.test"}}') ON CONFLICT(singleton) DO UPDATE SET checkout_settings=excluded.checkout_settings`); err != nil {
+		t.Fatal(err)
+	}
+	status := `{"from":"acme@notify.test"}`
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(status)) }))
+	defer server.Close()
+	t.Setenv("MERQA_HOST_MAIL_URL", server.URL)
+	t.Setenv("MERQA_HOST_EDGE_TOKEN", "store")
+	old := http.DefaultTransport
+	http.DefaultTransport = server.Client().Transport
+	defer func() { http.DefaultTransport = old }()
+	s := New(Deps{DB: db})
+	st, err := s.Settings(ctx, store)
+	if err != nil || st.Sender == nil || st.DefaultName != "Acme" || st.DefaultReplyTo != "help@acme.test" || st.Config.From != "acme@notify.test" {
+		t.Fatal(st, err)
+	}
+	in := NotificationSettingsInput{Config: st.Config, Sender: &email.SenderProfile{Name: "Brand", ReplyTo: "care@acme.test", LocalPart: "other"}}
+	if _, err = s.SaveSettings(ctx, store, in); !errors.Is(err, ErrInvalid) {
+		t.Fatal("prefix on shared domain", err)
+	}
+	in.Sender.LocalPart = ""
+	saved, err := s.SaveSettings(ctx, store, in)
+	if err != nil || saved.Revision != 1 || saved.Sender.Name != "Brand" {
+		t.Fatal(saved, err)
+	}
+	if _, err = s.SaveSettings(ctx, store, in); !errors.Is(err, ErrConflict) {
+		t.Fatal("stale revision", err)
+	}
+	status = `{"from":"hello@acme.test","custom_domain":"acme.test"}`
+	st, err = s.Settings(ctx, store)
+	if err != nil || st.Config.From != "hello@acme.test" || st.Sender.Domain != "acme.test" {
+		t.Fatal(st, err)
+	}
+	in.Config = st.Config
+	in.Revision = 1
+	in.Sender.Domain = "acme.test"
+	in.Sender.LocalPart = "support"
+	saved, err = s.SaveSettings(ctx, store, in)
+	if err != nil || saved.Config.From != "support@acme.test" {
+		t.Fatal(saved, err)
+	}
+	status = `{"from":"acme@notify.test"}`
+	st, err = s.Settings(ctx, store)
+	if err != nil || st.Sender.LocalPart != "" || st.Config.From != "acme@notify.test" || st.Sender.ReplyTo != "care@acme.test" {
+		t.Fatal(st, err)
 	}
 }

@@ -22,7 +22,14 @@ func Provider(ctx context.Context, q *sqlc.Queries, key *sealedbox.PrivateKey, _
 		if !cfg.Configured() {
 			return email.Config{}, err
 		}
-		return cfg, err
+		row, err := q.ManagedSender(ctx)
+		if err != nil {
+			return email.Config{}, err
+		}
+		if _, _, _, err = cfg.ApplySender(row.Profile, row.Name, row.Contact); err != nil {
+			return email.Config{}, err
+		}
+		return cfg, nil
 	}
 	row, err := q.GetNotificationSettings(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {

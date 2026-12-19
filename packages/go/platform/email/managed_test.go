@@ -45,3 +45,36 @@ func TestManagedRelay(t *testing.T) {
 		t.Fatal("missing token accepted")
 	}
 }
+
+func TestManagedIdentityOnWire(t *testing.T) {
+	var actual Message
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&actual); err != nil {
+			t.Error(err)
+		}
+		w.Write([]byte(`{"status":"accepted","id":"receipt"}`))
+	}))
+	defer server.Close()
+	t.Setenv("MERQA_HOST_MAIL_URL", server.URL)
+	t.Setenv("MERQA_HOST_EDGE_TOKEN", "shop-token")
+	c := Client{HTTP: server.Client()}
+	for _, tc := range []struct{ profile, from, name, reply string }{
+		{`{}`, "hello@store.test", "商店", "help@store.test"},
+		{`{"name":"Acme","domain":"store.test","local_part":"care","reply_to":"team@store.test"}`, "care@store.test", "Acme", "team@store.test"},
+		{`{"domain":"previous.test","local_part":"care"}`, "hello@store.test", "商店", "help@store.test"},
+	} {
+		cfg := Config{managed: true, Provider: "managed", From: "hello@store.test", customDomain: "store.test"}
+		if _, _, _, err := cfg.ApplySender([]byte(tc.profile), "商店", "help@store.test"); err != nil {
+			t.Fatal(err)
+		}
+		_, err := c.Send(t.Context(), cfg, Message{Key: "test", From: cfg.From, Subject: "Order", Text: "Thank you", To: []string{"buyer@example.org"}})
+		if err != nil || actual.SenderName != tc.name || actual.From != tc.from || actual.ReplyTo != tc.reply {
+			t.Fatal(err, actual)
+		}
+	}
+	for _, p := range []SenderProfile{{Name: "a\r\nBcc: b"}, {Name: "=?UTF-8?Q?bad?="}, {ReplyTo: "bad@example.org,other@example.org"}, {LocalPart: "other"}, {Domain: "store.test", LocalPart: "other@example.org"}} {
+		if p.Valid() {
+			t.Fatal("accepted unsafe identity", p)
+		}
+	}
+}
