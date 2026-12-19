@@ -27,6 +27,7 @@ var ErrConfiguration = errors.New("email configuration is invalid")
 var ErrTemporary = errors.New("email provider is temporarily unavailable before acceptance")
 
 type Config struct {
+	managed  bool
 	Provider string `json:"provider"`
 	From     string `json:"from"`
 	Host     string `json:"host,omitempty"`
@@ -48,6 +49,10 @@ func (c Config) Validate() error {
 		}
 	}
 	switch c.Provider {
+	case "managed":
+		if c.managed && c.From != "" && Managed() {
+			return nil
+		}
 	case "resend":
 		if c.APIKey != "" && !strings.ContainsAny(c.APIKey, "\r\n") {
 			return nil
@@ -61,18 +66,22 @@ func (c Config) Validate() error {
 }
 
 type Message struct {
-	Key, From, Subject, HTML, ReplyTo string
+	Key     string `json:"key"`
+	From    string `json:"from"`
+	Subject string `json:"subject"`
+	HTML    string `json:"html"`
+	ReplyTo string `json:"reply_to,omitempty"`
 	// Text is the plain-text part; Send derives it from HTML when it is empty
 	// (notifications.md "Plain-text part").
-	Text string
-	To   []string
+	Text string   `json:"text"`
+	To   []string `json:"to"`
 	// Bcc recipients get the message without appearing in it.
-	Bcc []string
+	Bcc []string `json:"bcc,omitempty"`
 	// ListUnsubscribe is an http(s) unsubscribe address, sent as List-Unsubscribe.
-	ListUnsubscribe string
+	ListUnsubscribe string `json:"list_unsubscribe,omitempty"`
 	// ListUnsubscribePost marks ListUnsubscribe as an RFC 8058 one-click URL: the message also
 	// carries List-Unsubscribe-Post (notifications.md "One-click unsubscribe"). It needs https.
-	ListUnsubscribePost bool
+	ListUnsubscribePost bool `json:"list_unsubscribe_post,omitempty"`
 }
 
 // oneClickPost is the only List-Unsubscribe-Post value RFC 8058 defines.
@@ -160,6 +169,11 @@ func (c *Client) Send(ctx context.Context, cfg Config, m Message) (Result, error
 		return Result{}, err
 	}
 	switch cfg.Provider {
+	case "managed":
+		if m.From != cfg.From {
+			return Result{}, ErrConfiguration
+		}
+		return c.sendManaged(ctx, m)
 	case "resend":
 		return c.resend(ctx, cfg, m)
 	case "smtp":

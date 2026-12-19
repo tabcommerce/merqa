@@ -17,6 +17,13 @@ import (
 
 // Provider reads only this store's verified revision.
 func Provider(ctx context.Context, q *sqlc.Queries, key *sealedbox.PrivateKey, _ uuid.UUID) (email.Config, error) {
+	if email.Managed() {
+		cfg, err := (&email.Client{}).ManagedConfig(ctx)
+		if !cfg.Configured() {
+			return email.Config{}, err
+		}
+		return cfg, err
+	}
 	row, err := q.GetNotificationSettings(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return email.Config{}, nil

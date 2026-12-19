@@ -25,6 +25,8 @@ type response[T any] struct{ Body platformhttp.Envelope[T] }
 func result[T any](value T, err error) (*response[T], error) {
 	if err != nil {
 		switch {
+		case errors.Is(err, module.ErrManaged):
+			return nil, platformhttp.NewHumaError(403, "notification_managed", err.Error())
 		case errors.Is(err, module.ErrLanguageKey):
 			return nil, platformhttp.NewHumaError(404, "notification_template_not_found", err.Error())
 		case errors.Is(err, module.ErrConflict):
@@ -95,6 +97,10 @@ func (h *Handler) Register(api huma.API) {
 		Body   module.TestInput
 	}) (*response[module.TestResult], error) {
 		store, err := identity.Store(ctx)
+		if err != nil {
+			return nil, err
+		}
+		in.Body.StaffID, err = identity.User(ctx)
 		if err != nil {
 			return nil, err
 		}

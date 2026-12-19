@@ -45,6 +45,9 @@ type EmailFeedbackWebhookInput struct {
 }
 
 func (s *Service) EmailFeedback(ctx context.Context, _ uuid.UUID, search string) (EmailFeedback, error) {
+	if email.Managed() {
+		return EmailFeedback{Suppressions: []Suppression{}}, nil
+	}
 	q := sqlc.New(s.deps.DB)
 	out := EmailFeedback{WebhookPath: ResendWebhookPath, Suppressions: []Suppression{}}
 	row, err := q.GetEmailFeedbackSettings(ctx)
@@ -70,6 +73,9 @@ func (s *Service) EmailFeedback(ctx context.Context, _ uuid.UUID, search string)
 }
 
 func (s *Service) SaveEmailFeedbackWebhook(ctx context.Context, store uuid.UUID, in EmailFeedbackWebhookInput) (EmailFeedback, error) {
+	if email.Managed() {
+		return EmailFeedback{}, ErrManaged
+	}
 	q := sqlc.New(s.deps.DB)
 	if in.Secret == "" {
 		if err := q.DeleteEmailFeedbackSettings(ctx); err != nil {
@@ -95,6 +101,9 @@ func (s *Service) SaveEmailFeedbackWebhook(ctx context.Context, store uuid.UUID,
 
 // RemoveSuppression lets the store send to the address again, for example after the customer fixed it.
 func (s *Service) RemoveSuppression(ctx context.Context, _ uuid.UUID, address string) error {
+	if email.Managed() {
+		return ErrManaged
+	}
 	key := domain.SuppressionAddress(address)
 	if key == "" {
 		return ErrSuppressionNotFound
@@ -118,6 +127,10 @@ func (s *Service) ResendWebhook(now func() time.Time) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if email.Managed() {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

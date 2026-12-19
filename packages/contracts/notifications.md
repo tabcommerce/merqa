@@ -91,3 +91,7 @@ The store's Resend account reports what happened to a message after it accepted 
 ## Withdrawal acknowledgement and merchant notice
 
 See [Withdrawal from a distance contract](withdrawal.md) for the market setting, request and response fields, storage and delivery rules. These deliveries resolve the withdrawal receipt by its customer or merchant event ID.
+
+## Deployment-managed delivery
+
+With MERQA_HOST_MAIL_URL set, the server reports config.provider = managed, config.from = the deployment's sender (empty until ready), verified = sender ready. Provider and feedback mutations return 403. Test sends are restricted to the authenticated staff email. Readiness is managed_pending while no sender is bound. A managed launch check reads the remote state before the password transaction. Saved credentials remain dormant. Unset restores local settings. Only the engine contacts the HTTPS URL with its MERQA_HOST_EDGE_TOKEN bearer. GET returns {"from":"orders@example.org"} or an empty from when pending. POST carries key, from, to, optional bcc, subject, html, text, optional reply_to, list_unsubscribe and list_unsubscribe_post. The relay enforces sender ownership and suppression at send time. It returns status accepted with id, failed or unknown. HTTP 429 means retry before acceptance. Ambiguous responses do not authorize automatic replay.

@@ -14,6 +14,7 @@ import (
 
 	"tabcommerce.io/api/internal/modules/audit"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
+	"tabcommerce.io/platform/email"
 )
 
 var (
@@ -89,6 +90,10 @@ func (s *Service) SavePassword(ctx context.Context, actor audit.Actor, in Passwo
 		}
 	}
 	opening := !in.Enabled
+	var managedCheck LaunchCheck
+	if opening && email.Managed() {
+		managedCheck = OrderEmailCheck(ctx, sqlc.New(s.deps.DB), s.deps.AdminKey, actor.StoreID)
+	}
 	var out Password
 	err := s.inTx(ctx, func(q *sqlc.Queries) error {
 		current, err := q.LockStorePassword(ctx)
@@ -120,7 +125,10 @@ func (s *Service) SavePassword(ctx context.Context, actor audit.Actor, in Passwo
 			}
 		}
 		if current.PasswordEnabled && !in.Enabled {
-			check := OrderEmailCheck(ctx, q, s.deps.AdminKey, actor.StoreID)
+			check := managedCheck
+			if !email.Managed() {
+				check = OrderEmailCheck(ctx, q, s.deps.AdminKey, actor.StoreID)
+			}
 			if check.Status == "warning" && check.Reason != in.AcknowledgedOrderEmailReason {
 				return ErrOrderEmailAcknowledgement
 			}

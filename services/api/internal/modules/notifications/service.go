@@ -22,6 +22,7 @@ import (
 	"time"
 )
 
+var ErrManaged = errors.New("delivery settings are managed by the deployment")
 var ErrConflict = errors.New("notification settings changed; reload before saving")
 var ErrInvalid = errors.New("invalid notification configuration")
 
@@ -73,6 +74,10 @@ func (s *Service) config(ctx context.Context, store uuid.UUID) (settings, error)
 }
 
 func readSettings(ctx context.Context, q *sqlc.Queries, key *sealedbox.PrivateKey, store uuid.UUID) (settings, error) {
+	if email.Managed() {
+		cfg, err := (&email.Client{}).ManagedConfig(ctx)
+		return settings{cfg: cfg, verified: err == nil && cfg.Configured()}, err
+	}
 	row, err := q.GetNotificationSettings(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return settings{}, nil
@@ -105,9 +110,15 @@ func redact(st settings) NotificationSettings {
 }
 func (s *Service) Settings(ctx context.Context, store uuid.UUID) (NotificationSettings, error) {
 	st, err := s.config(ctx, store)
+	if email.Managed() && err != nil {
+		return redact(st), nil
+	}
 	return redact(st), err
 }
 func (s *Service) SaveSettings(ctx context.Context, store uuid.UUID, in NotificationSettingsInput) (NotificationSettings, error) {
+	if email.Managed() {
+		return NotificationSettings{}, ErrManaged
+	}
 	st, err := s.config(ctx, store)
 	if err != nil {
 		return NotificationSettings{}, err
@@ -263,6 +274,7 @@ func (s *Service) Preview(ctx context.Context, store uuid.UUID, in PreviewInput)
 
 // TestInput is a template as edited, the one address to send it to and, for order emails, the order.
 type TestInput struct {
+	StaffID uuid.UUID `json:"-"`
 	domain.EmailTemplate
 	To      string `json:"to" minLength:"3" maxLength:"254"`
 	OrderID string `json:"order_id,omitempty" maxLength:"20" pattern:"^[0-9]*$" doc:"Order id; renders with that order's context"`
@@ -337,6 +349,15 @@ func (s *Service) testContext(ctx context.Context, store uuid.UUID, template, or
 // Nothing is stored: a test send is not a delivery and is never retried. adminOrigin, when known,
 // points staff links at the Merqa admin.
 func (s *Service) SendTest(ctx context.Context, store uuid.UUID, adminOrigin string, in TestInput) (TestResult, error) {
+	if email.Managed() {
+		if in.StaffID == uuid.Nil {
+			return TestResult{}, ErrManaged
+		}
+		user, err := sqlc.New(s.deps.DB).GetUser(ctx, in.StaffID)
+		if err != nil || !strings.EqualFold(user.Email, in.To) {
+			return TestResult{}, ErrManaged
+		}
+	}
 	to, err := mail.ParseAddress(in.To)
 	if err != nil || strings.ContainsAny(in.To, "\r\n,;") || to.Name != "" {
 		return TestResult{}, ErrInvalid
@@ -390,7 +411,7 @@ func (s *Service) SendTest(ctx context.Context, store uuid.UUID, adminOrigin str
 	if err := finish(result.Status, result.ID); err != nil {
 		return TestResult{}, err
 	}
-	if result.Status == "accepted" {
+	if result.Status == "accepted" && !email.Managed() {
 		// Only the revision that was tested becomes verified; a concurrent save stays unverified.
 		if err := q.VerifyNotificationProvider(ctx, st.revision); err != nil {
 			return TestResult{}, err

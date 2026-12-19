@@ -980,6 +980,11 @@
     "service": "api"
   },
   {
+    "code": "media_managed",
+    "status": 403,
+    "service": "api"
+  },
+  {
     "code": "media_mode_unavailable",
     "status": 422,
     "service": "api"
@@ -1212,6 +1217,11 @@
   {
     "code": "notification_invalid",
     "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "notification_managed",
+    "status": 403,
     "service": "api"
   },
   {

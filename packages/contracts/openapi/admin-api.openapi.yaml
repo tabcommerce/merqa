@@ -13948,6 +13948,8 @@ components:
         cdn_base:
           maxLength: 2048
           type: string
+        cdn_managed:
+          type: boolean
         credentials_set:
           type: boolean
         endpoint:
@@ -13992,6 +13994,8 @@ components:
           type: string
         scheduler_external:
           description: WordPress runs no scheduled tasks (its earliest WP-Cron event is over 15 minutes late), so media does not process; DISABLE_WP_CRON alone does not set it.
+          type: boolean
+        storage_managed:
           type: boolean
         usage_bytes:
           format: int64
@@ -15146,6 +15150,7 @@ components:
           enum:
             - no_provider
             - provider_unverified
+            - managed_pending
             - provider_state_unknown
           type: string
         status:
@@ -15180,6 +15185,7 @@ components:
             - ready
             - no_provider
             - provider_unverified
+            - managed_pending
             - provider_state_unknown
           type: string
       required:

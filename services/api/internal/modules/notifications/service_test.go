@@ -682,3 +682,12 @@ func TestPreviewMoneyReadsInTheStoresMarket(t *testing.T) {
 		t.Fatalf("invoice preview prints the order's money: %v", err)
 	}
 }
+
+func TestManagedTestNeedsActingUser(t *testing.T) {
+	t.Setenv("MERQA_HOST_MAIL_URL", "http://unsafe.invalid")
+	svc := New(Deps{DB: pgtest.Pool(t)})
+	_, err := svc.SendTest(t.Context(), uuid.New(), "", TestInput{EmailTemplate: domain.EmailTemplate{Key: "customer_processing_order", Enabled: true, Subject: "Order {{ order.number }} for {{ customer.first_name }}", HTML: "<p>{{ order.admin_url }}</p>"}, To: "other@shop.test"})
+	if !errors.Is(err, ErrManaged) {
+		t.Fatalf("test recipient not restricted: %v", err)
+	}
+}
