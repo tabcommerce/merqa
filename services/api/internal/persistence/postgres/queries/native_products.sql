@@ -269,10 +269,17 @@ SELECT @product_id,id FROM unnest(@ids::bigint[]) AS t(id) ON CONFLICT DO NOTHIN
 -- name: SelectProductTags :exec
 WITH names AS (
     SELECT DISTINCT ON (lower(trim(name))) trim(name) AS name FROM unnest(@names::text[]) AS t(name) WHERE trim(name)<>''
+), missing AS (
+    SELECT n.name,coalesce(nullif(trim(both '-' FROM regexp_replace(lower(n.name),'[^[:alnum:]]+','-','g')),''),'tag') AS base
+    FROM names n WHERE NOT EXISTS (SELECT FROM commerce.product_tags t WHERE lower(t.name)=lower(n.name))
 ), created AS (
+    -- A previous rename can leave the handle taken. Distinct names in this
+    -- request can also normalize to the same handle.
     INSERT INTO commerce.product_tags(name,slug)
-    SELECT n.name,trim(both '-' FROM regexp_replace(lower(n.name),'[^[:alnum:]]+','-','g')) FROM names n
-    WHERE NOT EXISTS (SELECT FROM commerce.product_tags t WHERE lower(t.name)=lower(n.name)) RETURNING id
+    SELECT m.name,CASE WHEN row_number() OVER (PARTITION BY m.base ORDER BY m.name)>1
+            OR EXISTS (SELECT FROM commerce.product_tags t WHERE t.slug=m.base)
+        THEN left(m.base,163)||'-'||gen_random_uuid()::text ELSE m.base END
+    FROM missing m RETURNING id
 ), chosen AS (
     SELECT t.id FROM commerce.product_tags t JOIN names n ON lower(n.name)=lower(t.name)
     UNION ALL SELECT id FROM created

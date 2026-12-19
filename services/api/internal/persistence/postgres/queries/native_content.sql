@@ -120,12 +120,23 @@ SELECT count(*) FROM commerce.products WHERE id=ANY(@ids::bigint[]);
 -- name: DeleteAdminCollection :execrows
 DELETE FROM commerce.collections WHERE id = @id AND version = @version;
 
+-- name: CatalogTermConflicts :one
+WITH terms AS (
+    SELECT id, name, slug FROM commerce.product_brands WHERE @kind::text='brands'
+    UNION ALL
+    SELECT id, name, slug FROM commerce.product_tags WHERE @kind::text='tags'
+)
+SELECT coalesce(bool_or(lower(trim(name))=lower(@title::text)),false)::boolean AS name_taken,
+       coalesce(bool_or(slug = @slug::text),false)::boolean AS slug_taken
+FROM terms WHERE id <> @entry_id::bigint;
+
 -- name: CreateAdminBrand :one
 INSERT INTO commerce.product_brands(name,slug,description,image)
 VALUES(@title::text,@slug::text,@description::text,@image::jsonb) RETURNING id;
 
 -- name: UpdateAdminBrand :execrows
-UPDATE commerce.product_brands SET name = @title::text,slug = @slug::text,description = @description::text,image = @image::jsonb,
+UPDATE commerce.product_brands SET name = @title::text,slug = @slug::text,description = @description::text,
+    image = CASE WHEN @keep_image::boolean THEN image ELSE @image::jsonb END,
     version=version+1,updated_at=now() WHERE id = @id AND version = @version;
 
 -- name: DeleteAdminBrand :execrows

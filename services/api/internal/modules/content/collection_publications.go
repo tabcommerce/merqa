@@ -162,6 +162,9 @@ func (s *Service) saveTerm(ctx context.Context, a audit.Actor, kind string, id i
 		if in.Title == "" {
 			return termInvalid("Enter a title.")
 		}
+		term := kind == "brands" || kind == "tags"
+		automaticTermSlug := term && create && strings.TrimSpace(in.Slug) == ""
+		keepTermSlug := term && !create && in.Slug == before.Slug
 		autoHandle := create && kind == "collections" && strings.TrimSpace(in.Slug) == ""
 		if autoHandle {
 			// The catalog write lock serializes handle allocation with other admin saves.
@@ -184,7 +187,36 @@ func (s *Service) saveTerm(ctx context.Context, a audit.Actor, kind string, id i
 		} else if in.Slug == "" {
 			in.Slug = in.Title
 		}
-		in.Slug = handle(in.Slug)
+		if keepTermSlug {
+			in.Slug = before.Slug
+		} else {
+			in.Slug = handle(in.Slug)
+		}
+		if term {
+			// The catalog lock also covers inline tag creation by product writes.
+			// A name must resolve to a single choice, even after a rename.
+			if automaticTermSlug && in.Slug == "" {
+				in.Slug = strings.TrimSuffix(kind, "s")
+			}
+			taken, err := q.CatalogTermConflicts(ctx, sqlc.CatalogTermConflictsParams{
+				Kind: kind, EntryID: id, Title: in.Title, Slug: in.Slug,
+			})
+			if err != nil {
+				return err
+			}
+			if taken.NameTaken && (create || !strings.EqualFold(before.Title, in.Title)) {
+				return &adminerr.Error{Status: 422, Message: "This name is already used.", Data: map[string]any{"field": "entry.title"}}
+			}
+			if taken.SlugTaken {
+				if !automaticTermSlug {
+					return termInvalid("This handle is already used.")
+				}
+				// The versioned content API must accept this handle on the next rename.
+				base := []rune(in.Slug)
+				suffix := "-" + uuid.NewString()
+				in.Slug = string(base[:min(len(base), 200-len(suffix))]) + suffix
+			}
+		}
 		if kind == "collections" && (in.Slug == "all" || before.Slug == "all") {
 			return termInvalid("The all-products collection is reserved.")
 		}
@@ -192,12 +224,17 @@ func (s *Service) saveTerm(ctx context.Context, a audit.Actor, kind string, id i
 			return termInvalid("Unsupported term settings.")
 		}
 		var err error
-		in.Content, err = CleanRichHTML(in.Content)
-		if err != nil {
-			return err
+		if !term || create || in.Content != before.Content {
+			in.Content, err = CleanRichHTML(in.Content)
+			if err != nil {
+				return err
+			}
 		}
+		// Imported brand images may have a URL but no media-library ID.
+		// A name-only edit keeps the original image snapshot intact.
+		keepImage := kind == "brands" && !create && in.ImageID == before.ImageID
 		var img []byte
-		if in.ImageID > 0 {
+		if in.ImageID > 0 && !keepImage {
 			if kind == "tags" {
 				return termInvalid("Tags do not have images.")
 			}
@@ -229,7 +266,7 @@ func (s *Service) saveTerm(ctx context.Context, a audit.Actor, kind string, id i
 			if create {
 				id, err = q.CreateAdminBrand(ctx, sqlc.CreateAdminBrandParams{Title: in.Title, Slug: in.Slug, Description: in.Content, Image: img})
 			} else {
-				n, err = q.UpdateAdminBrand(ctx, sqlc.UpdateAdminBrandParams{ID: id, Version: rev, Title: in.Title, Slug: in.Slug, Description: in.Content, Image: img})
+				n, err = q.UpdateAdminBrand(ctx, sqlc.UpdateAdminBrandParams{ID: id, Version: rev, Title: in.Title, Slug: in.Slug, Description: in.Content, KeepImage: keepImage, Image: img})
 			}
 		case "tags":
 			if create {

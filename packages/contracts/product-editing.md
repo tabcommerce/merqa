@@ -9,9 +9,11 @@ A product may have one standard `category` key for option suggestions. Omission 
 Merchant organization uses **brands**, **tags** and **collections**. Brand covers what a product type used to describe.
 
 - Admin edits them inline on the product: brands in a server-searched multi-select where a typed name with no exact match offers to create the brand, which is created at once and selected; tags are searched on the server too, and a new tag name is created when the product is saved.
-- Manage brands and tags from the product editor. Name, description and brand image changes apply across the catalog. Deletion requires confirmation. Old brand and tag links lead to Products, filtered by the term when an ID is present.
+- Manage brands and tags from the product editor. The editor asks only for a name. Renaming applies across the catalog and preserves the existing handle, description and brand image. Names must be unique within each kind, ignoring case. If different names generate the same handle, the new one gets a unique suffix. Deletion requires confirmation. Old brand and tag links lead to Products, filtered by the term when an ID is present.
 - Brands and tags use the versioned content API `/api/v1/content/{brands|tags}`. Creation is idempotent; update and delete carry `expected_version`. A change in a term's product count does not make its version stale.
 - Deleting a term keeps its products. A product may have no category; the engine assigns no implicit default category.
+
+The product editor has one description. Changes to other fields omit legacy `short_description` so imports, themes and feeds can continue to use stored summaries. Search listing descriptions are separate.
 
 Product saves send `brand_ids` and `tags` only when they changed (a new product only when non-empty). Omission preserves the relationships; an empty list clears them.
 

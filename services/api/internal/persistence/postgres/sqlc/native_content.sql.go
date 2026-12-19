@@ -9,6 +9,41 @@ import (
 	"context"
 )
 
+const catalogTermConflicts = `-- name: CatalogTermConflicts :one
+WITH terms AS (
+    SELECT id, name, slug FROM commerce.product_brands WHERE $4::text='brands'
+    UNION ALL
+    SELECT id, name, slug FROM commerce.product_tags WHERE $4::text='tags'
+)
+SELECT coalesce(bool_or(lower(trim(name))=lower($1::text)),false)::boolean AS name_taken,
+       coalesce(bool_or(slug = $2::text),false)::boolean AS slug_taken
+FROM terms WHERE id <> $3::bigint
+`
+
+type CatalogTermConflictsParams struct {
+	Title   string
+	Slug    string
+	EntryID int64
+	Kind    string
+}
+
+type CatalogTermConflictsRow struct {
+	NameTaken bool
+	SlugTaken bool
+}
+
+func (q *Queries) CatalogTermConflicts(ctx context.Context, arg CatalogTermConflictsParams) (CatalogTermConflictsRow, error) {
+	row := q.db.QueryRow(ctx, catalogTermConflicts,
+		arg.Title,
+		arg.Slug,
+		arg.EntryID,
+		arg.Kind,
+	)
+	var i CatalogTermConflictsRow
+	err := row.Scan(&i.NameTaken, &i.SlugTaken)
+	return i, err
+}
+
 const countExistingNativeProducts = `-- name: CountExistingNativeProducts :one
 SELECT count(*) FROM commerce.products WHERE id=ANY($1::bigint[])
 `
@@ -459,14 +494,16 @@ func (q *Queries) SaveBlogSettings(ctx context.Context, arg SaveBlogSettingsPara
 }
 
 const updateAdminBrand = `-- name: UpdateAdminBrand :execrows
-UPDATE commerce.product_brands SET name = $1::text,slug = $2::text,description = $3::text,image = $4::jsonb,
-    version=version+1,updated_at=now() WHERE id = $5 AND version = $6
+UPDATE commerce.product_brands SET name = $1::text,slug = $2::text,description = $3::text,
+    image = CASE WHEN $4::boolean THEN image ELSE $5::jsonb END,
+    version=version+1,updated_at=now() WHERE id = $6 AND version = $7
 `
 
 type UpdateAdminBrandParams struct {
 	Title       string
 	Slug        string
 	Description string
+	KeepImage   bool
 	Image       []byte
 	ID          int64
 	Version     int64
@@ -477,6 +514,7 @@ func (q *Queries) UpdateAdminBrand(ctx context.Context, arg UpdateAdminBrandPara
 		arg.Title,
 		arg.Slug,
 		arg.Description,
+		arg.KeepImage,
 		arg.Image,
 		arg.ID,
 		arg.Version,

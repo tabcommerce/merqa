@@ -26,3 +26,13 @@ func TestBrandAssignmentsRoundTripAndClear(t *testing.T) {
 		t.Fatal(p, err)
 	}
 }
+
+func TestTagNamesWithSameHandle(t *testing.T) {
+	s, a := catalogFixture(t)
+	name := "Bottle"
+	tags := []string{"S/S", "S-S", "蓝色", "绿色"}
+	p, err := s.Create(t.Context(), a, ProductInput{Name: &name, Tags: &tags})
+	if err != nil || len(p.Tags) != len(tags) {
+		t.Fatalf("got %v, %v", p.Tags, err)
+	}
+}

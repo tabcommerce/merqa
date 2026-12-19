@@ -145,3 +145,48 @@ func TestCollectionHandleAllocation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A name is all the product editor asks for. A rename must not rewrite
+// imported media, and a later reuse of the old name needs its own handle.
+func TestCatalogNames(t *testing.T) {
+	db := pgtest.Pool(t)
+	a := audit.Actor{StoreID: pgtest.Store(t, db)}
+	s := New(Deps{DB: db, Audit: audit.New(audit.Deps{DB: db, Logger: slog.Default()})})
+	ctx := t.Context()
+	for _, kind := range []string{"brands", "tags"} {
+		t.Run(kind, func(t *testing.T) {
+			create := func(name, key string) ContentEntry {
+				t.Helper()
+				e, err := s.Save(ctx, a, kind, 0, "", kind+"-term-name-"+key, ContentInput{Title: name, Content: "<p>Legacy</p>", Status: "publish"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return e
+			}
+			old := create("Atlas", "original")
+			if kind == "brands" {
+				if _, err := db.Exec(ctx, `UPDATE commerce.product_brands SET image='{"src":"https://example.com/logo.png"}' WHERE id=$1`, old.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rename := func(e ContentEntry, name string) (ContentEntry, error) {
+				return s.Save(ctx, a, kind, e.ID, e.Version, "", ContentInput{Title: name, Content: e.Content, Slug: e.Slug, ImageID: e.ImageID, Status: "publish"})
+			}
+			next, err := rename(old, "Breeze")
+			if err != nil || next.Slug != old.Slug || next.Content != old.Content {
+				t.Fatalf("%+v %v", next, err)
+			}
+			if kind == "brands" && next.ImageURL != "https://example.com/logo.png" {
+				t.Error("lost imported brand image")
+			}
+			another := create("Atlas", "replacement")
+			if another.Slug == old.Slug {
+				t.Error("reused handle")
+			}
+			var problem *adminerr.Error
+			if _, err = rename(another, "  BREEZE "); !errors.As(err, &problem) || problem.Status != 422 {
+				t.Fatalf("accepted duplicate: %v", err)
+			}
+		})
+	}
+}
