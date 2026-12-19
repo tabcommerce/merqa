@@ -3,8 +3,11 @@ package email
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -38,6 +41,13 @@ func (c *Client) relay(ctx context.Context, method string, body []byte, out any)
 	h.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := h.Do(req)
 	if err != nil {
+		// Only failures known to precede a request are safe to retry. A failed
+		// read after writing, or an unmarked gateway 5xx, may hide an acceptance.
+		var op *net.OpError
+		var cert *tls.CertificateVerificationError
+		if method == "GET" || errors.As(err, &op) && op.Op == "dial" || errors.As(err, &cert) {
+			return 0, ErrTemporary
+		}
 		return 0, ErrUncertain
 	}
 	defer resp.Body.Close()
@@ -90,7 +100,9 @@ func (c *Client) sendManaged(ctx context.Context, m Message) (Result, error) {
 	var out Result
 	code, err := c.relay(ctx, "POST", raw, &out)
 	switch {
-	case code == 429:
+	case errors.Is(err, ErrConfiguration):
+		return Result{}, ErrConfiguration
+	case code == 0 && errors.Is(err, ErrTemporary), code == 401, code == 429:
 		return Result{}, ErrTemporary
 	case code >= 400 && code < 500 && code != 408:
 		return Result{Status: "failed"}, nil
@@ -98,6 +110,8 @@ func (c *Client) sendManaged(ctx context.Context, m Message) (Result, error) {
 		return Result{Status: "unknown"}, nil
 	case out.Status == "accepted" && out.ID != "":
 		return out, nil
+	case out.Status == "suppressed":
+		return Result{Status: "failed"}, ErrSuppressed
 	case out.Status == "failed":
 		return Result{Status: "failed"}, nil
 	default:

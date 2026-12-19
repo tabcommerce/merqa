@@ -746,3 +746,24 @@ func TestManagedSenderSettings(t *testing.T) {
 		t.Fatal(st, err)
 	}
 }
+
+func TestManagedHistoricalSuppression(t *testing.T) {
+	t.Setenv("MERQA_HOST_MAIL_URL", "https://host.example.test")
+	db := pgtest.Pool(t)
+	store := pgtest.Store(t, db)
+	ctx := t.Context()
+	if _, err := db.Exec(ctx, `INSERT INTO email_suppressions(address,reason) VALUES ('gone@example.test','bounced')`); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Deps{DB: db})
+	list, err := s.EmailFeedback(ctx, store, "")
+	if err != nil || list.Total != 1 || list.WebhookPath != "" || list.WebhookConfigured {
+		t.Fatal(list, err)
+	}
+	if err = s.RemoveSuppression(ctx, store, "gone@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.SaveEmailFeedbackWebhook(ctx, store, EmailFeedbackWebhookInput{}); !errors.Is(err, ErrManaged) {
+		t.Fatal("webhook editable", err)
+	}
+}

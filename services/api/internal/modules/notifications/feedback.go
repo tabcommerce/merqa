@@ -45,9 +45,7 @@ type EmailFeedbackWebhookInput struct {
 }
 
 func (s *Service) EmailFeedback(ctx context.Context, _ uuid.UUID, search string) (EmailFeedback, error) {
-	if email.Managed() {
-		return EmailFeedback{Suppressions: []Suppression{}}, nil
-	}
+
 	q := sqlc.New(s.deps.DB)
 	out := EmailFeedback{WebhookPath: ResendWebhookPath, Suppressions: []Suppression{}}
 	row, err := q.GetEmailFeedbackSettings(ctx)
@@ -60,6 +58,12 @@ func (s *Service) EmailFeedback(ctx context.Context, _ uuid.UUID, search string)
 		}
 	case !errors.Is(err, pgx.ErrNoRows):
 		return EmailFeedback{}, err
+	}
+	if email.Managed() {
+		// Keep pre-migration suppressions visible without exposing dormant webhook settings.
+		out.WebhookConfigured = false
+		out.WebhookPath = ""
+		out.LastEventAt = nil
 	}
 	rows, err := q.ListEmailSuppressions(ctx, search)
 	if err != nil {
@@ -101,9 +105,6 @@ func (s *Service) SaveEmailFeedbackWebhook(ctx context.Context, store uuid.UUID,
 
 // RemoveSuppression lets the store send to the address again, for example after the customer fixed it.
 func (s *Service) RemoveSuppression(ctx context.Context, _ uuid.UUID, address string) error {
-	if email.Managed() {
-		return ErrManaged
-	}
 	key := domain.SuppressionAddress(address)
 	if key == "" {
 		return ErrSuppressionNotFound

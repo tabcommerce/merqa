@@ -18,6 +18,7 @@ import (
 	"tabcommerce.io/domain/notifications"
 	"tabcommerce.io/domain/payments"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
+	"tabcommerce.io/platform/email"
 )
 
 type Worker struct {
@@ -228,6 +229,11 @@ func (w *Worker) step(ctx context.Context) (bool, error) {
 	var receipt string
 	if w.Send != nil {
 		receipt, err = w.Send(ctx, msg)
+		// Leave the scheduled cycle under its five-minute lease. The next
+		// sweep still enforces the notice deadline and matching quote.
+		if errors.Is(err, email.ErrTemporary) {
+			return true, nil
+		}
 	}
 	q := sqlc.New(w.DB)
 	y := item.CommercePurchaseCycle

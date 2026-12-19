@@ -78,3 +78,18 @@ func TestManagedIdentityOnWire(t *testing.T) {
 		}
 	}
 }
+
+func TestManagedPreflightFailure(t *testing.T) {
+	s := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Setenv("MERQA_HOST_MAIL_URL", s.URL)
+	t.Setenv("MERQA_HOST_EDGE_TOKEN", "test")
+	c := Client{HTTP: s.Client()}
+	s.Close()
+	if _, e := c.sendManaged(t.Context(), Message{}); e != ErrTemporary {
+		t.Fatal("dial failure", e)
+	}
+	t.Setenv("MERQA_HOST_EDGE_TOKEN", "")
+	if _, e := c.sendManaged(t.Context(), Message{}); e != ErrConfiguration {
+		t.Fatal("missing credentials", e)
+	}
+}

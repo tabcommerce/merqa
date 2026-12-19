@@ -62,7 +62,7 @@ func (w *Worker) deliver(ctx context.Context, q *sqlc.Queries, id int64, cfg ema
 		}
 	}
 	if len(to) > 0 && cfg.Provider != "" {
-		m := email.Message{Key: fmt.Sprintf("form-submission-%d", id), To: to, From: cfg.From, Subject: "New form submission", Text: fmt.Sprintf("Form submission %d is available in your store admin.", id)}
+		m := email.Message{Transactional: true, Key: fmt.Sprintf("form-submission-%d", id), To: to, From: cfg.From, Subject: "New form submission", Text: fmt.Sprintf("Form submission %d is available in your store admin.", id)}
 		result, err := w.Sender.Send(ctx, cfg, m)
 		// The committed claim also covers a crash or unknown result after transmission.
 		if err != nil || result.Status != "accepted" {

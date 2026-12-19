@@ -166,13 +166,8 @@ func TestManagedMailLocksConfiguration(t *testing.T) {
 	for _, tc := range []struct{ path, body string }{
 		{"settings", `{"config":{"provider":"","from":""},"revision":0}`},
 		{"email-feedback/webhook", `{"secret":""}`},
-		{"email-feedback/suppressions/remove", `{"address":"a@b.test"}`},
 	} {
-		method := "PUT"
-		if strings.HasSuffix(tc.path, "remove") {
-			method = "POST"
-		}
-		req := httptest.NewRequest(method, "/api/v1/notifications/"+tc.path, strings.NewReader(tc.body))
+		req := httptest.NewRequest("PUT", "/api/v1/notifications/"+tc.path, strings.NewReader(tc.body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req.WithContext(identity.WithStore(req.Context(), uuid.New(), uuid.New())))

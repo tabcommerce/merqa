@@ -42,6 +42,9 @@ func purchaseWorker(sc *svc.ServiceContext, store uuid.UUID, renewal domain.Rene
 	w.Send = func(ctx context.Context, n replenishment.Notice) (string, error) {
 		cfg, err := notifications.Provider(ctx, sqlc.New(sc.DB), sc.SealingKey, store)
 		if err != nil || !cfg.Configured() {
+			if email.Managed() {
+				return "", email.ErrTemporary
+			}
 			return "", errors.New("purchase mail unavailable")
 		}
 		msg, err := n.Message(cfg.From)
@@ -49,6 +52,14 @@ func purchaseWorker(sc *svc.ServiceContext, store uuid.UUID, renewal domain.Rene
 			return "", err
 		}
 		r, err := sender.Send(ctx, cfg, msg)
+		if email.Managed() {
+			if errors.Is(err, email.ErrTemporary) {
+				return "", email.ErrTemporary
+			}
+			if r.Status == "unknown" {
+				return "", email.ErrUncertain
+			}
+		}
 		if err != nil || r.Status != "accepted" {
 			return "", errors.New("purchase mail unaccepted")
 		}

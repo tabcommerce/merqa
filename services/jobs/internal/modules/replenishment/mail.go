@@ -42,7 +42,7 @@ func (w *Worker) update(ctx context.Context) error {
 			return err
 		}
 		if reason == "" {
-			if _, err = w.Send(ctx, Notice{Key: r.ID, Host: r.Host, To: r.Recipient, Kind: r.Kind, Reason: r.Reason}); err != nil {
+			if _, err = w.Send(ctx, Notice{Key: r.ID, Host: r.Host, To: r.Recipient, Kind: r.Kind, Reason: r.Reason}); err != nil && !errors.Is(err, email.ErrUncertain) {
 				return err
 			}
 		}

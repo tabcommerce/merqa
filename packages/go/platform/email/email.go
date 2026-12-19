@@ -24,6 +24,7 @@ import (
 var ErrUncertain = errors.New("email delivery was not acknowledged")
 
 var ErrConfiguration = errors.New("email configuration is invalid")
+var ErrSuppressed = errors.New("recipient suppressed by mail service")
 var ErrTemporary = errors.New("email provider is temporarily unavailable before acceptance")
 
 type Config struct {
@@ -67,12 +68,13 @@ func (c Config) Validate() error {
 }
 
 type Message struct {
-	SenderName string `json:"sender_name,omitempty"`
-	Key        string `json:"key"`
-	From       string `json:"from"`
-	Subject    string `json:"subject"`
-	HTML       string `json:"html"`
-	ReplyTo    string `json:"reply_to,omitempty"`
+	Transactional bool   `json:"transactional,omitempty"`
+	SenderName    string `json:"sender_name,omitempty"`
+	Key           string `json:"key"`
+	From          string `json:"from"`
+	Subject       string `json:"subject"`
+	HTML          string `json:"html"`
+	ReplyTo       string `json:"reply_to,omitempty"`
 	// Text is the plain-text part; Send derives it from HTML when it is empty
 	// (notifications.md "Plain-text part").
 	Text string   `json:"text"`
