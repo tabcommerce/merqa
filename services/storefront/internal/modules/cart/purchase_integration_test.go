@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"tabcommerce.io/domain/commerce/replenishment"
 	"tabcommerce.io/platform/pgtest/roletest"
 	"tabcommerce.io/storefront/internal/storeapi"
 )
@@ -209,5 +210,76 @@ func TestPurchaseDisplayPricesAndVariant(t *testing.T) {
 	list, err = svc.Purchases(ctx, v)
 	if err != nil || len(list.Contracts) != 1 || list.Contracts[0].VariantTitle != "" {
 		t.Fatalf("exposed unpublished variant: %+v %v", list, err)
+	}
+}
+
+func TestSamplePurchase(t *testing.T) {
+	ctx := t.Context()
+	s := newShop(t)
+	product := s.Product("Coffee", "coffee", "10")
+	s.TrackProduct(product, 10)
+	v := s.visit("")
+	v.Customer = "ada"
+	plan := uuid.New()
+	s.Exec("UPDATE commerce.purchase_settings SET enrolling=true")
+	s.Exec("INSERT INTO commerce.purchase_plans(id,product_id,market_id,currency,enrolling) VALUES($1,$2,'us','USD',true)", plan, product)
+	method := shippingMethod + strconv.FormatInt(s.ID64("SELECT id FROM shipping_options LIMIT 1"), 10)
+	s.Exec("INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms) VALUES($1,1,4,1000,$2,'Sample only')", plan, method)
+	s.Exec("UPDATE stores SET samples_installed=true,password_enabled=true,sample_payment=true")
+	if list, err := s.svc.PurchasePlans(ctx, v, product, 2); err != nil || len(list.Plans) != 1 {
+		t.Fatal("missing sample plan", err)
+	}
+	in := PurchaseInput{PlanID: plan, Quantity: 2, Timezone: "America/New_York"}
+	if _, err := s.svc.QuotePurchase(ctx, v, in); !errors.Is(err, errPurchaseInvalid) {
+		t.Fatal("missing address", err)
+	}
+	in.Address = map[string]string{"first_name": "Sample", "last_name": "Buyer", "address_1": "1 Example St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}
+	quote, err := s.svc.QuotePurchase(ctx, v, in)
+	if err != nil || quote.Shipping != 500 || quote.Total != 2300 {
+		t.Fatal("delivery quote", quote, err)
+	}
+	pay := PurchaseCheckout{PurchaseInput: in, PaymentMethod: "merqa_test:1", QuoteDigest: quote.QuoteDigest, IdempotencyKey: uuid.New(), AcceptRecurring: true}
+	in.Address["city"] = "Dallas"
+	if _, err = s.svc.CheckoutPurchase(ctx, v, pay); !errors.Is(err, errPurchaseChanged) {
+		t.Fatal("changed address", err)
+	}
+	in.Address["city"] = "Austin"
+	for _, tc := range []struct{ method, code string }{{"merqa_test:2", "payment_failed"}, {"merqa_test:3", "checkout_unavailable"}, {"merqa_test:12", "invalid_purchase"}, {"pm_fake", "purchase_unavailable"}} {
+		pay.PaymentMethod = tc.method
+		if _, err = s.svc.CheckoutPurchase(ctx, v, pay); refused(err) != tc.code {
+			t.Fatal(tc, err)
+		}
+	}
+	if s.Count("SELECT count(*) FROM commerce.orders") != 0 || s.Count("SELECT count(*) FROM commerce.purchase_contracts") != 0 {
+		t.Fatal("failed scenario committed")
+	}
+	pay.PaymentMethod = "merqa_test:1"
+	for range 2 {
+		result, err := s.svc.CheckoutPurchase(ctx, v, pay)
+		if err != nil || result.Payment.Status != "success" {
+			t.Fatal(result, err)
+		}
+	}
+	list, err := s.svc.Purchases(ctx, v)
+	if err != nil || len(list.Contracts) != 1 || !list.Contracts[0].FirstPaid || list.Contracts[0].Status != "active" || len(list.Contracts[0].Orders) != 1 || list.Contracts[0].ShippingCap != 500 || s.Count("SELECT count(*) FROM commerce.orders WHERE payment_method='merqa_test' AND funds_state='paid'") != 1 {
+		t.Fatal(list, err)
+	}
+	c := list.Contracts[0]
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, renewErr := Renewal(ctx, tx, c.ID, 2, true)
+	_ = tx.Rollback(ctx)
+	if !errors.Is(renewErr, replenishment.ErrUnavailable) {
+		t.Fatal("sample agreement allowed a provider renewal", renewErr)
+	}
+	if _, err = s.svc.ChangePurchase(ctx, v, c.ID, PurchaseAction{Version: c.Version, Action: "skip"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Exec("UPDATE stores SET password_enabled=false")
+	pay.IdempotencyKey = uuid.New()
+	if _, err = s.svc.CheckoutPurchase(ctx, v, pay); !errors.Is(err, errPurchaseUnavailable) {
+		t.Fatal("accepted after launch", err)
 	}
 }

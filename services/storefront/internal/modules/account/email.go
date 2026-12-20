@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -9,6 +10,9 @@ import (
 )
 
 func (c *Credentials) RequestEmailChange(ctx context.Context, s CustomerScope, token, raw, ip string) error {
+	if strings.HasPrefix(token, samplePrefix) {
+		return ErrSignedOut
+	}
 	if c.UpdateEmail == nil || c.Deliver == nil {
 		return errAuthority
 	}
@@ -35,6 +39,9 @@ func (c *Credentials) RequestEmailChange(ctx context.Context, s CustomerScope, t
 }
 
 func (c *Credentials) ConfirmEmailChange(ctx context.Context, s CustomerScope, token, raw, code, ip string) error {
+	if strings.HasPrefix(token, samplePrefix) {
+		return ErrSignedOut
+	}
 	if c.UpdateEmail == nil {
 		return errAuthority
 	}

@@ -15,7 +15,7 @@ import { translator } from '../strings'
 import type { Checkout, PaymentMethod } from '../types'
 import { Icon } from '../ui/icons'
 import { Legal } from '../ui/legal'
-import { Mounted, PaymentMethods } from '../ui/PaymentMethods'
+import { Mounted, PaymentMethods, paymentWords } from '../ui/PaymentMethods'
 import { paysOnEnter } from './enter'
 
 type Config = { market?: string; locale_code?: string; locale?: string; cart_url?: string; preview?: boolean; form?: { payment_methods?: PaymentMethod[] }; strings?: Record<string, string> }
@@ -230,7 +230,7 @@ if (config && typeof customElements !== 'undefined' && !customElements.get('merq
         <>
           {c ? (
             <PaymentMethods methods={this.methods()} selected={this.chosen.value} mounted={this.mounted} total={c.cart.total} currency={c.cart.currency} country={c.billing_address.country} mollieMethods={c.mollie_methods} locale={cfg.locale || 'en'}
-              preview={Boolean(cfg.preview)} disabled={busy} label={t('payment')} emptyText={t('no_payment')} testNote={{ title: t('test_mode'), text: t('test_notice'), help: t('test_card_help') }} card={{ number: t('card_number'), expiry: t('card_expiry'), cvc: t('card_cvc'), preview: t('card_preview') }}
+              preview={Boolean(cfg.preview)} disabled={busy} {...paymentWords(t)}
               onSelect={(m) => { this.chosen.value = m; this.track('add_payment_info', { payment_type: m }) }}
               onMountError={(message, m) => { if (m === this.chosen.value) this.say(message || t('payment_unavailable')) }} />
           ) : null}

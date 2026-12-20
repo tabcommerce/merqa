@@ -320,6 +320,23 @@ func Register(r chi.Router, svc *account.Service, logger *slog.Logger, secure bo
 	sent := func(c *storeapi.CodeSent) *codeOutput {
 		return &codeOutput{Body: platformhttp.Data(codeData{ResendAfter: c.ResendAfter})}
 	}
+	huma.Register(api, op("accountSampleSession", http.MethodPost, "/sample-session"), func(ctx context.Context, in *struct {
+		Selection
+		Body struct{}
+	}) (*stateOutput, error) {
+		req := from(ctx, in.Selection)
+		signIn, err := svc.SampleSession(ctx, req.visit)
+		if err != nil {
+			if r := codeRefused(err); r != nil {
+				return nil, r
+			}
+			return nil, failure(ctx, req, err)
+		}
+		if signIn.Session != "" {
+			req.signIn(signIn.Session, signIn.Expires, true, "")
+		}
+		return current(ctx, req, &signIn.Customer), nil
+	})
 	huma.Register(api, op("accountSignInCode", http.MethodPost, "/code"), func(ctx context.Context, in *codeInput) (*codeOutput, error) {
 		req := from(ctx, in.Selection)
 		c, err := svc.SendCode(ctx, req.visit, strings.TrimSpace(in.Body.Email))

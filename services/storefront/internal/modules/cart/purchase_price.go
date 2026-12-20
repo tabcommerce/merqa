@@ -197,7 +197,7 @@ func Renewal(ctx context.Context, tx pgx.Tx, contract uuid.UUID, cycle int32, pl
 	if err != nil {
 		return result, err
 	}
-	if cycle < 2 || !r.FirstPaid || r.CommercePurchaseContract.Status != "active" {
+	if r.SampleOrder || cycle < 2 || !r.FirstPaid || r.CommercePurchaseContract.Status != "active" {
 		return result, replenishment.ErrUnavailable
 	}
 	checkout := uuid.New()

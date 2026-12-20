@@ -145,7 +145,17 @@ agreements intact. Turning off charges prevents new renewal admissions.
 ## Test store contracts
 
 These interfaces use a separate purchase agreement, distinct from newsletter
-consent. All four controls start off. Only Stripe test mode is eligible.
+consent. All four controls start off. Only Stripe test mode is eligible for provider payments. Password-protected
+sample stores with the built-in test gateway can also simulate the initial
+purchase. On explicit checkout, POST an empty JSON object to
+`/api/storefront/v1/account/sample-session` to get a temporary customer
+session without supplying an identity. The server assigns a unique invalid
+email address. Sample sessions end on logout, after one hour, or when the
+sample gateway closes. Quote the actual delivery address and confirm the
+quote and consent as usual. Use `merqa_test:1` to approve, `merqa_test:2`
+to decline or `merqa_test:3` for a gateway error. Only approval creates
+an order and agreement. No reusable card is saved and these agreements
+can never submit a renewal to a provider.
 Restoring a store blocks new admission. A pause, cancellation or freeze must
 win against any later admission. Previously admitted funds remain subject to
 reconciliation and ordinary order handling.

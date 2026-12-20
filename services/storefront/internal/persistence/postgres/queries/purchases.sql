@@ -16,6 +16,8 @@ WHERE p.id=$1 AND p.enrolling AND NOT p.frozen AND s.enrolling AND NOT s.quarant
 -- name: PurchaseContext :one
 SELECT sqlc.embed(c), sqlc.embed(p), sqlc.embed(v), sqlc.embed(a),
        i.store_id, coalesce(k.email,'')::text AS email, now()::timestamptz AS db_now,
+       EXISTS(SELECT FROM commerce.purchase_cycles x JOIN commerce.orders o ON o.id=x.order_id
+              WHERE x.contract_id=c.id AND x.cycle=1 AND o.payment_method='merqa_test') AS sample_order,
        EXISTS(SELECT FROM commerce.purchase_cycles initial WHERE initial.contract_id=c.id AND initial.cycle=1 AND initial.status='paid') AS first_paid
 FROM commerce.purchase_contracts c
 JOIN commerce.purchase_plans p ON p.id=c.plan_id
@@ -136,7 +138,8 @@ SELECT EXISTS (
  JOIN commerce.recurring_authorizations a ON (a.contract_id,a.version)=(c.id,c.authorization_version)
  WHERE c.id=$1 AND c.customer_id=$2 AND c.version=$3 AND c.status IN ('active','paused')
  AND a.revoked_at IS NULL
- AND EXISTS (SELECT FROM commerce.purchase_cycles first_cycle WHERE first_cycle.contract_id=c.id AND first_cycle.cycle=1 AND first_cycle.status='paid')
+ AND EXISTS (SELECT FROM commerce.purchase_cycles first_cycle JOIN commerce.orders o ON o.id=first_cycle.order_id
+             WHERE first_cycle.contract_id=c.id AND first_cycle.cycle=1 AND first_cycle.status='paid' AND o.payment_method='merqa_stripe')
  AND NOT EXISTS (SELECT FROM commerce.purchase_cycles x WHERE x.contract_id=c.id AND x.status IN ('pending','admitted','processing'))
 );
 
@@ -165,3 +168,17 @@ WHERE c.id=$1 AND c.customer_id=$2 AND c.version=$3 AND o.number=sqlc.arg(order_
  AND NOT EXISTS (SELECT FROM commerce.purchase_cycles later WHERE later.contract_id=c.id AND later.cycle>x.cycle)
  AND NOT EXISTS (SELECT FROM commerce.orders other WHERE other.customer_id=c.customer_id AND other.number=o.number AND other.id<>o.id)
 FOR UPDATE OF x;
+
+-- name: ActivateSamplePurchase :execrows
+-- Only an initial order already settled by the built-in test gateway can
+-- activate a sample contract. Never simulate a provider confirmation.
+WITH paid AS (
+ UPDATE commerce.purchase_cycles x SET status='paid', updated_at=now()
+ FROM commerce.orders o
+ WHERE x.contract_id=$1 AND x.cycle=1 AND x.status='pending' AND x.order_id=o.id
+   AND o.checkout_id::text=x.checkout_id AND o.payment_method='merqa_test'
+   AND o.funds_state='paid' AND o.paid_at IS NOT NULL AND (SELECT sample_payment FROM stores)
+ RETURNING x.contract_id
+)
+UPDATE commerce.purchase_contracts c SET status='active',version=version+1,updated_at=now()
+FROM paid WHERE c.id=paid.contract_id AND c.status='pending';

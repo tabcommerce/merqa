@@ -743,6 +743,19 @@ paths:
         '200': { $ref: '#/components/responses/Account' }
         '400': { description: 'invalid_code: wrong, used or expired (the message says to ask for a new one when it has ended)' }
         default: { $ref: '#/components/responses/AccountError' }
+  /api/storefront/v1/account/sample-session:
+    parameters:
+      - { $ref: "#/components/parameters/Market" }
+      - { $ref: "#/components/parameters/Locale" }
+    post:
+      operationId: accountSampleSession
+      description: Same-origin JSON. Only available on password-protected sample stores using the built-in test gateway. Keeps an existing session or creates an isolated temporary shopper. Accepts no email or customer identifier.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/AccountError' }
   /api/storefront/v1/account/logout:
     post:
       operationId: accountLogout
@@ -790,7 +803,7 @@ paths:
       - { $ref: "#/components/parameters/Locale" }
     post:
       operationId: checkoutPurchase
-      description: Same-origin JSON. Confirm a fresh quote and consent explicitly to recurring card payments. The first Stripe test payment is immediate. Reuse the same idempotency key only for the same request. The ordinary cart is untouched. After enrollment a 402 payment_failed response identifies the contract in the payment detail's details.contract_id. Check retry_order on that exact account contract before offering replacement payment.
+      description: Same-origin JSON. Confirm a fresh quote and consent explicitly to recurring card payments. Stripe test payments are immediate. Private sample stores can instead use merqa_test with a scenario digit. A simulated decline or gateway error creates no order or contract. Reuse the same idempotency key only for the same request. The ordinary cart is untouched. After enrollment a 402 payment_failed response identifies the contract in the payment detail's details.contract_id. Check retry_order on that exact account contract before offering replacement payment.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseCheckout' } } }
@@ -2553,7 +2566,7 @@ components:
         timezone: { type: string, minLength: 1, maxLength: 100 }
         quote_digest: { type: string, pattern: "^[a-f0-9]{64}$" }
         accept_recurring: { type: boolean, enum: [true] }
-        payment_method: { type: string, pattern: "^pm_[A-Za-z0-9_]+$", maxLength: 255 }
+        payment_method: { type: string, pattern: "^(pm_[A-Za-z0-9_]+|merqa_test:[123])$", maxLength: 255 }
         idempotency_key: { type: string, format: uuid }
     PurchasePlan:
       type: object

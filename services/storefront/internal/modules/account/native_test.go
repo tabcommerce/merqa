@@ -413,3 +413,28 @@ func TestOrderHistoryNamesGoodsInThePagesLanguage(t *testing.T) {
 		t.Error("the order's own words changed")
 	}
 }
+
+func TestSampleSession(t *testing.T) {
+	ctx := t.Context()
+	c := newCenter(t)
+	if _, err := c.svc.SampleSession(ctx, c.visit("")); !errors.Is(err, ErrSignedOut) {
+		t.Fatal("ordinary store", err)
+	}
+	c.Exec("UPDATE stores SET samples_installed=true, password_enabled=true,sample_payment=true")
+	first, err := c.svc.SampleSession(ctx, c.visit(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := c.svc.SampleSession(ctx, c.visit(""))
+	if err != nil || first.Customer.ID == second.Customer.ID || first.Customer.Email == second.Customer.Email || len(c.codes) != 0 {
+		t.Fatal("sample isolation", err)
+	}
+	again, err := c.svc.SampleSession(ctx, c.visit(first.Session))
+	if err != nil || again.Customer.ID != first.Customer.ID {
+		t.Fatal("lost existing account", err)
+	}
+	c.Exec("UPDATE stores SET password_enabled=false")
+	if _, err = c.native.Customer(ctx, c.ID, first.Session); !errors.Is(err, ErrSignedOut) {
+		t.Fatal("sample session outlived sample mode", err)
+	}
+}

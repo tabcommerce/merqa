@@ -19,7 +19,9 @@ import { OUT, bundle, differences, listFiles } from './build.mjs'
 // checkout.js 54K -> 58K (2026-12-18, +3.1K gzip): the subscription checkout's real saving, old-and-new quote review, exact
 // declined-payment exit, sign-in summary and outcome guidance, with their words in English and German (+1.3K of it).
 // checkout.js 58K -> 59K (2026-12-19, +1.5K gzip): the country and state list as a touch sheet, best-match search, and placement that stays in the window.
-const BUDGET = { 'receipt.js': 20 * 1024, 'checkout.js': 59 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 31 * 1024, 'checkout-payment.css': 12 * 1024 }
+// checkout.js 59K -> 60K (2026-12-20, +1K gzip): a sample store's simulated subscription on the shared test fields, with its own
+// session, retryable refusals and words in English and German.
+const BUDGET = { 'receipt.js': 20 * 1024, 'checkout.js': 60 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 31 * 1024, 'checkout-payment.css': 12 * 1024 }
 
 test('bundles are fresh and within budget', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'merqa-checkout-test-'))

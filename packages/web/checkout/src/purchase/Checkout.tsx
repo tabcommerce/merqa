@@ -1,5 +1,5 @@
 // A purchase plan never creates a cart checkout store, even on an invalid link.
-import { useSignal } from '@preact/signals'
+import { useSignal, useSignalEffect } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef } from 'preact/hooks'
 
@@ -7,16 +7,18 @@ import { purchaseApi } from '../api'
 import * as M from '../model'
 import { Fields } from '../page/App'
 import type { PageConfig, Store } from '../page/store'
+import { providers } from '../payment/providers'
 import { translator, type T } from '../strings'
-import type { Address, Api, CheckoutForm } from '../types'
+import type { Address, Api, CheckoutForm, PaymentMethod } from '../types'
 import { FooterSlot } from '../ui/footer'
 import { Icon } from '../ui/icons'
+import { lockPanels, Mounted, PaymentMethods, paymentWords } from '../ui/PaymentMethods'
 import {
-  contracts, finishPayment, planQuery, purchaseMoney, purchaseSelection, purchaseSubtotal, quoteChanges, realSaving, restoredOutcome, savedAddress, subscribed,
+  contracts, finishPayment, planQuery, purchaseMoney, purchaseSelection, purchaseSubtotal, quoteChanges, realSaving, restoredOutcome, sampleMethod, sampleRefusal, savedAddress, subscribed,
   subscriptionHref, zoneName, type Plan, type PaymentOutcome, type Quote, type QuoteChange,
 } from './model'
 import { authenticate, mountCard } from './stripe'
-import { purchaseStrings } from './strings'
+import { purchaseStrings, sampleStrings } from './strings'
 import './purchase.css'
 
 type Card = Awaited<ReturnType<typeof mountCard>>
@@ -25,6 +27,8 @@ type Offer = { input: { plan_id: string; quantity: number; address: Address; tim
 type Props = { config: PageConfig; query: URLSearchParams; root: HTMLElement; skeleton: string }
 // What a paid result repeats from the summary, as it was shown when the customer agreed.
 type Recap = { title: string; detail: string; total: string; next: string }
+// The words of both kinds of subscription checkout: only a sample store's page draws the sample ones.
+const words = { en: { ...purchaseStrings.en, ...sampleStrings.en }, de: { ...purchaseStrings.de, ...sampleStrings.de } }
 type Mark = { icon: Parameters<typeof Icon>[0]['name']; tone?: 'accent' | 'error' }
 
 // Each outcome reads at a glance, in the cart checkout's state-card grammar.
@@ -40,13 +44,15 @@ const chargeTime = (at: string, timeZone: string, locale: string) =>
 
 export function PurchaseCheckout({ config, query, root, skeleton }: Props) {
   const locale = (config.locale || config.locale_code || 'en').replace(/_/g, '-')
-  const t = useMemo(() => translator(config.strings, locale, purchaseStrings), [config])
+  const t = useMemo(() => translator(config.strings, locale, words), [config])
   const api = useMemo(() => purchaseApi(config), [config])
   const selection = useMemo(() => purchaseSelection(query), [query])
   const plan = useSignal<Plan | null>(null)
   const outcome = useSignal<PaymentOutcome | null>(restoredOutcome(history.state))
   const recap = useSignal<Recap | null>(null)
-  const signIn = useSignal(!config.signed_in)
+  // A sample store opens a throwaway account once the visitor continues, so it never asks for one first.
+  const sample = sampleMethod(config.form)
+  const signIn = useSignal(!config.signed_in && !sample)
   const loading = useSignal(Boolean(selection && !outcome.value))
   const offline = useSignal(false)
   const list = (config.prefix || '') + '/account/orders?view=subscriptions'
@@ -88,7 +94,7 @@ export function PurchaseCheckout({ config, query, root, skeleton }: Props) {
     const paid = result.state === 'active' || result.state === 'paid'
     // Only a subscription the store matched exactly is linked directly. Every other way out is the customer's own list.
     const label = result.retry ? 'purchase_retry' : result.contract ? 'purchase_open' : 'purchase_manage'
-    return single(state(stateMarks[result.state], t('purchase_' + result.state + '_title'), t(result.retry ? 'purchase_declined_retry' : 'purchase_' + result.state), <>
+    return single(state(stateMarks[result.state], t('purchase_' + result.state + '_title'), t(result.retry ? 'purchase_declined_retry' : sample && paid ? 'sample_done' : 'purchase_' + result.state), <>
       <a class="merqa-co-button-link" href={subscriptionHref(list, result.contract)}>{t(label)}</a>
       {paid && <a class="merqa-co-ty-secondary" href={config.home_url}>{t('continue')}</a>}
     </>, <>
@@ -98,7 +104,7 @@ export function PurchaseCheckout({ config, query, root, skeleton }: Props) {
         <p class="merqa-co-hint">{recap.value.detail}</p>
         <dl class="merqa-co-totals">
           <dt>{t('total')}</dt><dd>{recap.value.total}</dd>
-          <dt>{t('purchase_next')}</dt><dd>{recap.value.next}</dd>
+          <dt>{t(sample ? 'sample_next' : 'purchase_next')}</dt><dd>{recap.value.next}</dd>
         </dl>
       </div>}
     </>))
@@ -120,7 +126,7 @@ export function PurchaseCheckout({ config, query, root, skeleton }: Props) {
     </div>
   }
   const chosen = selection
-  return <Enrollment api={api} form={M.localizeForm(config.form, t)} t={t} locale={locale} plan={plan.value} selection={chosen} list={list}
+  return <Enrollment api={api} form={M.localizeForm(config.form, t)} t={t} locale={locale} plan={plan.value} selection={chosen} list={list} sample={sample} signedIn={Boolean(config.signed_in)}
     refresh={async () => {
       const found = await offered(chosen)
       if (found !== undefined) plan.value = found
@@ -134,10 +140,10 @@ export function PurchaseCheckout({ config, query, root, skeleton }: Props) {
     }} />
 }
 
-type SummaryProps = { t: T; locale: string; plan: Plan; quantity: number; level: 'h1' | 'h2'; offer?: Offer | null; was?: string }
+type SummaryProps = { t: T; locale: string; plan: Plan; quantity: number; level: 'h1' | 'h2'; offer?: Offer | null; was?: string; sample?: boolean }
 
 // What recurs (item, frequency, a real saving), what is due today, then when and how much it repeats.
-function Summary({ t, locale, plan, quantity, level: Title, offer, was }: SummaryProps) {
+function Summary({ t, locale, plan, quantity, level: Title, offer, was, sample }: SummaryProps) {
   const quote = offer?.quote
   const applied = quote || plan
   const amount = (value: number) => purchaseMoney(value, applied.currency, locale)
@@ -181,10 +187,10 @@ function Summary({ t, locale, plan, quantity, level: Title, offer, was }: Summar
       <div class="merqa-co-purchase__next">
         <Icon name="clock" small />
         <div>
-          <p class="merqa-co-hint">{t('purchase_next')}</p>
+          <p class="merqa-co-hint">{t(sample ? 'sample_next' : 'purchase_next')}</p>
           <time dateTime={quote.next_due_at}>{chargeTime(quote.next_due_at, offer!.input.timezone, locale)}</time>
           {zone && <p class="merqa-co-purchase__zone">{zone}</p>}
-          <p class="merqa-co-purchase__expected">{t('purchase_next_total', { amount: due.text })}</p>
+          {!sample && <p class="merqa-co-purchase__expected">{t('purchase_next_total', { amount: due.text })}</p>}
         </div>
       </div>
     </> : <p class="merqa-co-purchase__preview merqa-co-hint">{t('purchase_preview')}</p>}
@@ -193,10 +199,10 @@ function Summary({ t, locale, plan, quantity, level: Title, offer, was }: Summar
 
 type EnrollmentProps = {
   api: Api; form: CheckoutForm; t: T; locale: string; plan: Plan; selection: Selection
-  list: string; refresh(): Promise<Plan | null>; onLogin(): void; onResult(result: PaymentOutcome, recap: Recap | null): void
+  list: string; sample?: PaymentMethod; signedIn: boolean; refresh(): Promise<Plan | null>; onLogin(): void; onResult(result: PaymentOutcome, recap: Recap | null): void
 }
 
-function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLogin, onResult }: EnrollmentProps) {
+function Enrollment({ api, form, t, locale, plan, selection, list, sample, signedIn, refresh, onLogin, onResult }: EnrollmentProps) {
   const stripe = form.payment_methods.find(m => m.component === 'stripe')?.config
   const paymentError = t('payment_unavailable')
   const busy = useSignal(false)
@@ -228,6 +234,10 @@ function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLo
   const unticked = useSignal(false)
   const card = useSignal<Card | null>(null)
   const cardFailed = useSignal(false)
+  // A sample store takes the other checkouts' own test fields.
+  const mounted = useMemo(() => new Mounted(providers(t)), [])
+  const page = useRef<HTMLFormElement>(null)
+  useSignalEffect(() => lockPanels(page.current, busy.value))
   const existing = useSignal(false)
   const host = useRef<HTMLDivElement>(null)
   const quote = offer.value?.quote
@@ -242,8 +252,9 @@ function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLo
   const frequency = (weeks: number) => t('purchase_frequency', { count: weeks })
 
   // Two quiet reads of the customer's own account: a subscription they already have for this item, and their saved
-  // address. Neither blocks the form, and a typed address is never overwritten.
+  // address. Neither blocks the form, and a typed address is never overwritten. A visitor has no account to read.
   useEffect(() => {
+    if (!signedIn) return
     let live = true
     void api('GET', contracts).then(({ body }) => { if (live) existing.value = subscribed(body?.data?.contracts, plan) }).catch(() => {})
     void api('GET', 'account/addresses').then(({ status, body }) => {
@@ -257,9 +268,10 @@ function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLo
 
   // The card field stays mounted across a new quote for the same address, so a price change never asks for the card again.
   useEffect(() => {
-    if (!reviewing || !host.current) return
+    if (!reviewing) return
     // The card field comes next in the form. The summary announces the new total through its live region.
     payHeading.current?.focus()
+    if (!host.current) return
     let disposed = false
     cardFailed.value = false
     void mountCard(host.current, stripe || {}, locale, paymentError).then(mounted => {
@@ -290,9 +302,16 @@ function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLo
     accepted.value = false
     unticked.value = false
     message.value = ''
+    // The test fields left the page with the quote: the next quote mounts them again.
+    mounted.entries = {}
   }
 
   async function price(input: Offer['input']) {
+    if (sample) {
+      // Opens a throwaway customer, or keeps the session there is. It also replaces one that ran out before paying.
+      const { status } = await api('POST', 'account/sample-session', {})
+      if (status !== 200) return { status: 0, error: t(!status || status === 429 || status >= 500 ? 'network' : 'purchase_unavailable') }
+    }
     const { status, body } = await api('POST', contracts + '/quote', input)
     const q: Quote | undefined = body?.data
     if (status === 200 && q?.quote_digest && q.plan_id === input.plan_id && q.quantity === input.quantity) return { quote: q }
@@ -333,13 +352,14 @@ function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLo
       consent.current?.focus()
       return
     }
-    if (!card.value) {
+    if (!sample && !card.value) {
       message.value = cardFailed.value ? paymentError : t('purchase_card_loading')
       return
     }
     const { input, quote } = current
     const idempotency_key = crypto.randomUUID()
-    const payment_method = await card.value.paymentMethod()
+    // The test fields give one digit, the simulated result. What else was typed in them stays there.
+    const payment_method = sample ? sample.id + ':' + (await mounted.collect(sample.id, {}))[0]!.value : await card.value!.paymentMethod()
     // On reload or a return from the bank, direct the customer to their orders.
     // Neither the address, payment method nor any client secret goes in history.
     history.replaceState({ ...history.state, purchaseSent: true }, '')
@@ -347,9 +367,14 @@ function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLo
       ...input, quote_digest: quote.quote_digest, payment_method, accept_recurring: true, idempotency_key,
     })
     const code = answer.body?.error?.code
-    if (answer.status === 401 || code === 'purchase_changed' || code === 'purchase_unavailable') {
+    const refusal = sample && sampleRefusal(answer)
+    if (refusal || answer.status === 401 || code === 'purchase_changed' || code === 'purchase_unavailable') {
       history.replaceState({ ...history.state, purchaseSent: false }, '')
-      if (answer.status === 401) return onLogin()
+      if (refusal) {
+        message.value = t(refusal)
+        return
+      }
+      if (answer.status === 401 && !sample) return onLogin()
       return requote(current)
     }
     const shown = {
@@ -380,7 +405,7 @@ function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLo
   const wasTotal = before && quote && changes.some(c => c.key === 'total') ? money(before.total, before.currency) : ''
   return <div class="merqa-co-grid merqa-co-purchase">
     <div class="merqa-co-main">
-      <form class="merqa-co-form" onSubmit={event => { event.preventDefault(); void submit() }}>
+      <form ref={page} class="merqa-co-form" onSubmit={event => { event.preventDefault(); void submit() }}>
         {existing.value && <div class="merqa-co-banner merqa-co-banner--info" role="status">
           <Icon name="info" class="merqa-co-banner__icon" />
           <div class="merqa-co-banner__text"><span>{t('purchase_existing')}</span><a class="merqa-co-purchase__link" href={list}>{t('purchase_manage')}</a></div>
@@ -393,12 +418,20 @@ function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLo
           {address ? <div>
             <strong>{address.first_name} {address.last_name}</strong>
             <p class="merqa-co-hint">{[address.company, address.address_1, address.address_2, address.city, address.state, address.postcode, address.country].filter(Boolean).join(', ')}</p>
-          </div> : <Fields store={store} group="shipping_address" fields={fields} kind="shipping" />}
+          </div> : <>
+            {sample && <div class="merqa-co-testnote" role="note"><Icon name="info" small /><p>{t('sample_address')}</p></div>}
+            <Fields store={store} group="shipping_address" fields={fields} kind="shipping" />
+          </>}
         </section>
         {quote && <section class="merqa-co-card">
           <div class="merqa-co-card__head"><h2 ref={payHeading} tabIndex={-1} class="merqa-co-card__title">{t('payment')}</h2></div>
-          <div class="merqa-co-testnote"><Icon name="info" small /><p>{t('purchase_test')}</p></div>
-          <div class="merqa-co-purchase__card" ref={host} />
+          {sample
+            ? <PaymentMethods methods={[sample]} selected={sample.id} onSelect={() => {}} mounted={mounted} total={quote.total} currency={quote.currency} locale={locale} preview={false} disabled={busy.value}
+              {...paymentWords(t)} onMountError={() => { message.value = paymentError }} />
+            : <>
+              <div class="merqa-co-testnote"><Icon name="info" small /><p>{t('purchase_test')}</p></div>
+              <div class="merqa-co-purchase__card" ref={host} />
+            </>}
         </section>}
         {quote && before && <div ref={change} tabIndex={-1} role="status" class="merqa-co-banner merqa-co-banner--info merqa-co-purchase__revised">
           <Icon name="info" class="merqa-co-banner__icon" />
@@ -423,15 +456,15 @@ function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLo
           <label class="merqa-co-check">
             <input ref={consent} type="checkbox" aria-required="true" aria-invalid={unticked.value} aria-describedby={unticked.value ? 'merqa-co-purchase-consent-error' : undefined}
               checked={accepted.value} disabled={busy.value} onChange={e => { accepted.value = e.currentTarget.checked; unticked.value = false }} />
-            <span>{t('purchase_consent', { count: quote.weeks, unit: money(quote.unit), shipping: money(quote.shipping), total: money(quote.total) })}</span>
+            <span>{sample ? t('sample_consent') : t('purchase_consent', { count: quote.weeks, unit: money(quote.unit), shipping: money(quote.shipping), total: money(quote.total) })}</span>
           </label>
-          {unticked.value && <p id="merqa-co-purchase-consent-error" role="alert" class="merqa-co-error merqa-co-purchase__missing">{t('purchase_consent_required')}</p>}
+          {unticked.value && <p id="merqa-co-purchase-consent-error" role="alert" class="merqa-co-error merqa-co-purchase__missing">{t(sample ? 'acknowledgement_required' : 'purchase_consent_required')}</p>}
           <div class="merqa-co-purchase__fine">
             {quote.terms && <div>
               <p class="merqa-co-purchase__terms-title">{t('purchase_terms')}</p>
               <p class="merqa-co-purchase__terms" dir="auto">{quote.terms}</p>
             </div>}
-            <p>{t('purchase_notice')} <a href={list}>{t('purchase_manage')}</a></p>
+            <p>{!sample && t('purchase_notice') + ' '}<a href={list}>{t('purchase_manage')}</a></p>
           </div>
         </section>}
         <div class="merqa-co-pay" ref={submitArea}>
@@ -447,7 +480,7 @@ function Enrollment({ api, form, t, locale, plan, selection, list, refresh, onLo
       <FooterSlot />
     </div>
     <aside class="merqa-co-aside">
-      <Summary t={t} locale={locale} plan={plan} quantity={selection.quantity} level="h1" offer={offer.value} was={wasTotal} />
+      <Summary t={t} locale={locale} plan={plan} quantity={selection.quantity} level="h1" offer={offer.value} was={wasTotal} sample={Boolean(sample)} />
     </aside>
   </div>
 }

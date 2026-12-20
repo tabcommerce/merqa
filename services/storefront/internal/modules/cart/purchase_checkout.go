@@ -7,6 +7,7 @@ import (
 	"errors"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 
 	"tabcommerce.io/domain/commerce/catalogstock"
 	"tabcommerce.io/domain/commerce/replenishment"
+	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/storefront/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/storefront/internal/storeapi"
 )
@@ -58,15 +60,12 @@ func (s *Service) PurchasePlans(ctx context.Context, v Visit, product, quantity 
 	if err != nil {
 		return out, err
 	}
-	if s.deps.Payments == nil {
-		return out, nil
-	}
 	q := sqlc.New(s.deps.DB)
 	rows, err := q.AvailablePurchasePlans(ctx, sqlc.AvailablePurchasePlansParams{MarketID: cmp.Or(who.sel.Market.ID, "default"), ProductID: product})
 	if err != nil || len(rows) == 0 {
 		return out, err
 	}
-	if _, err = testGrant(ctx, q, uuid.Nil); errors.Is(err, errPurchaseUnavailable) {
+	if _, err = s.enrollmentGrant(ctx, q, uuid.Nil); errors.Is(err, errPurchaseUnavailable) {
 		return out, nil
 	} else if err != nil {
 		return out, err
@@ -158,7 +157,23 @@ func purchaseZone(name string) (*time.Location, error) {
 	return loc, nil
 }
 
-func enrollmentQuote(ctx context.Context, q *sqlc.Queries, v visit, in PurchaseInput, checkout uuid.UUID, lock bool) (enrollment, error) {
+// The store, never the browser, selects the payment rail. Only the initial
+// purchase may use the built-in gateway. Renewals require a provider grant.
+func (s *Service) enrollmentGrant(ctx context.Context, q *sqlc.Queries, checkout uuid.UUID) (sessionGrant, error) {
+	settings, err := q.StorePaymentMethods(ctx)
+	if err != nil {
+		return sessionGrant{}, err
+	}
+	if settings.SamplePayment {
+		return sessionGrant{Provider: "merqa_test", Mode: "test"}, nil
+	}
+	if s.deps.Payments == nil {
+		return sessionGrant{}, errPurchaseUnavailable
+	}
+	return testGrant(ctx, q, checkout)
+}
+
+func (s *Service) enrollmentQuote(ctx context.Context, q *sqlc.Queries, v visit, in PurchaseInput, checkout uuid.UUID, lock bool) (enrollment, error) {
 	var e enrollment
 	loc, err := purchaseZone(in.Timezone)
 	if err != nil {
@@ -174,7 +189,7 @@ func enrollmentQuote(ctx context.Context, q *sqlc.Queries, v visit, in PurchaseI
 	if r.CommercePurchasePlan.MarketID != cmp.Or(v.sel.Market.ID, "default") {
 		return e, errPurchaseUnavailable
 	}
-	e.grant, err = testGrant(ctx, q, checkout)
+	e.grant, err = s.enrollmentGrant(ctx, q, checkout)
 	if err != nil {
 		return e, err
 	}
@@ -206,10 +221,7 @@ func (s *Service) QuotePurchase(ctx context.Context, request Visit, in PurchaseI
 	if err != nil {
 		return PurchaseQuote{}, err
 	}
-	if s.deps.Payments == nil {
-		return PurchaseQuote{}, errPurchaseUnavailable
-	}
-	e, err := enrollmentQuote(ctx, sqlc.New(s.deps.DB), v, in, uuid.New(), false)
+	e, err := s.enrollmentQuote(ctx, sqlc.New(s.deps.DB), v, in, uuid.New(), false)
 	return e.answer, err
 }
 
@@ -227,10 +239,12 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 	if err != nil {
 		return nil, err
 	}
-	if !in.AcceptRecurring || in.IdempotencyKey == uuid.Nil || !purchaseCard.MatchString(in.PaymentMethod) || in.QuoteDigest == "" {
+	scenario, sample := strings.CutPrefix(in.PaymentMethod, "merqa_test:")
+	validSample := sample && (scenario == "1" || scenario == "2" || scenario == "3")
+	if !in.AcceptRecurring || in.IdempotencyKey == uuid.Nil || (!validSample && !purchaseCard.MatchString(in.PaymentMethod)) || in.QuoteDigest == "" {
 		return nil, errPurchaseInvalid
 	}
-	if s.deps.Payments == nil {
+	if !sample && s.deps.Payments == nil {
 		return nil, errPurchaseUnavailable
 	}
 	contract := uuid.NewSHA1(v.store, []byte("purchase/"+strconv.FormatInt(v.customer.ID, 10)+"/"+in.IdempotencyKey.String()))
@@ -262,9 +276,17 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		e, err := enrollmentQuote(ctx, q, v, in.PurchaseInput, checkout, true)
+		e, err := s.enrollmentQuote(ctx, q, v, in.PurchaseInput, checkout, true)
 		if err != nil {
 			return err
+		}
+		if sample != (e.grant.Provider == "merqa_test") {
+			return errPurchaseUnavailable
+		}
+		if sample {
+			if err := samplePayment([]storeapi.KeyValue{{Key: "merqa_test_result", Value: scenario}}); err != nil {
+				return err
+			}
 		}
 		a := e.answer
 		if a.QuoteDigest != in.QuoteDigest {
@@ -281,7 +303,20 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 		if err = q.AuthorizePurchase(ctx, sqlc.AuthorizePurchaseParams{ContractID: contract, Version: 1, Terms: a.Terms, Locale: cmp.Or(v.sel.Locale, "en_US"), UnitCap: a.Unit, ShippingCap: a.Shipping, TotalCap: a.Total}); err != nil {
 			return err
 		}
-		order, err := s.placePurchase(ctx, tx, v, checkout, e.priced)
+		var order int64
+		if sample {
+			v.Tracking = nil
+			o, placeErr := s.place(ctx, tx, v, checkout, e.priced, storeapi.PaymentMethod{ID: "merqa_test", Title: offline["merqa_test"]})
+			if placeErr != nil {
+				return placeErr
+			}
+			order = o.id
+			if err = platformevents.Publish(ctx, tx, "order.created", 0, order); err == nil {
+				err = platformevents.Publish(ctx, tx, "order.paid", 0, order)
+			}
+		} else {
+			order, err = s.placePurchase(ctx, tx, v, checkout, e.priced)
+		}
 		if err != nil {
 			return err
 		}
@@ -298,10 +333,30 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 		if err = q.InitialPurchaseCycle(ctx, sqlc.InitialPurchaseCycleParams{ContractID: contract, Quote: snap, OrderID: pgtype.Int8{Int64: order, Valid: true}, CheckoutID: text(checkout.String())}); err != nil {
 			return err
 		}
-		return q.CustomerPurchaseEvent(ctx, sqlc.CustomerPurchaseEventParams{ContractID: contract, Version: 1, Kind: "authorized"})
+		if err := q.CustomerPurchaseEvent(ctx, sqlc.CustomerPurchaseEventParams{ContractID: contract, Version: 1, Kind: "authorized"}); err != nil || !sample {
+			return err
+		}
+		n, err := q.ActivateSamplePurchase(ctx, contract)
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return errPurchaseUnavailable
+		}
+		return q.CustomerPurchaseEvent(ctx, sqlc.CustomerPurchaseEventParams{ContractID: contract, Version: 2, Kind: "activated"})
 	})
 	if err != nil {
 		return nil, err
+	}
+	if sample {
+		order, err := sqlc.New(s.deps.DB).CheckoutPayable(ctx, checkout)
+		if err != nil {
+			return nil, err
+		}
+		if order.PaymentMethod != "merqa_test" || order.FundsState != "paid" {
+			return nil, errPurchaseUnavailable
+		}
+		return paymentResult(order, v.sel.Prefix, "success", nil), nil
 	}
 	enrolled := func(result *storeapi.Result, err error) (*storeapi.Result, error) {
 		if errors.Is(err, errPaymentFailed) {

@@ -11,6 +11,7 @@ import { useEffect, useRef } from 'preact/hooks'
 
 import { paymentData } from '../model'
 import type { Provider, Providers } from '../payment/providers'
+import type { T } from '../strings'
 import type { PaymentMethod } from '../types'
 import { Icon } from './icons'
 
@@ -65,6 +66,18 @@ type Props = {
   testNote?: { title: string; text: string; help: string }
   /** How the card fields are drawn in the editor's preview. */
   card: CardLabels
+}
+
+/** The list's own words, the same on every checkout. */
+export const paymentWords = (t: T): Pick<Props, 'label' | 'emptyText' | 'testNote' | 'card'> => ({
+  label: t('payment'), emptyText: t('no_payment'),
+  testNote: { title: t('test_mode'), text: t('test_notice'), help: t('test_card_help') },
+  card: { number: t('card_number'), expiry: t('card_expiry'), cvc: t('card_cvc'), preview: t('card_preview') },
+})
+
+/** The fields a provider drew are outside the component tree: a page locks them with everything else while it pays. */
+export function lockPanels(root: Element | null, on: boolean) {
+  root?.querySelectorAll<HTMLInputElement>('.merqa-co-payment-panel input').forEach((input) => { input.disabled = on })
 }
 
 /** The card fields as they will look: the editor's preview loads nothing from the provider. */

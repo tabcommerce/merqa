@@ -70,3 +70,26 @@ func TestSampleThemeValidatedBeforeCatalogTransaction(t *testing.T) {
 		t.Fatalf("sample product binding: %v, %v", bound, err)
 	}
 }
+
+func TestSampleThemeRefusesInvalidArchive(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.IsolatedPool(t)
+	id := pgtest.Store(t, db)
+	dir := t.TempDir()
+	t.Setenv("ASSETS_DIR", t.TempDir())
+	t.Setenv("SAMPLE_STORE_DIR", dir)
+	t.Setenv("SAMPLE_THEME_ZIP", filepath.Join(dir, "invalid.zip"))
+	if err := os.WriteFile(filepath.Join(dir, "store.json"), []byte(`{"version":1,"products":[{"name":"Cup","slug":"cup","status":"publish","type":"simple","regular_price":"10"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "invalid.zip"), []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(ctx, db, id); err == nil {
+		t.Fatal("invalid theme silently replaced by the built-in theme")
+	}
+	var n int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM themes").Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}

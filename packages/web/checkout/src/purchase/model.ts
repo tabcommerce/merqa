@@ -1,5 +1,5 @@
 import { money } from '../model'
-import type { Action, Address, Answer, Api } from '../types'
+import type { Action, Address, Answer, Api, CheckoutForm } from '../types'
 
 export const contracts = 'account/purchase-contracts'
 export type Plan = {
@@ -12,6 +12,16 @@ export type Plan = {
 export type Quote = {
   plan_id: string; quantity: number; weeks: number; discount_bps: number; quote_digest: string
   unit: number; shipping: number; tax: number; total: number; currency: string; terms: string; next_due_at: string
+}
+
+/** The built-in test method of a sample store: its subscriptions are simulated and need no account first. */
+export const sampleMethod = (form?: Pick<CheckoutForm, 'payment_methods'>) =>
+  form?.payment_methods?.find(m => m.id === 'merqa_test' && m.component === 'test')
+
+/** The words for a simulated refusal. The store made nothing, so the form stays open. Empty for any other answer. */
+export function sampleRefusal({ status, body }: Answer) {
+  const code = body?.error?.code
+  return status === 402 && code === 'payment_failed' ? 'payment_declined' : status === 422 && code === 'checkout_unavailable' ? 'payment_retry' : ''
 }
 
 export function purchaseSelection(query: URLSearchParams) {

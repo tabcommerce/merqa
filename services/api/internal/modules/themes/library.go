@@ -33,6 +33,40 @@ func (s *Service) EnsureStarter(ctx context.Context, id uuid.UUID) (Theme, error
 	return s.InstallStarter(ctx, id, "")
 }
 
+// EnsureSampleTheme initializes an empty sample store from an operator's
+// local theme ZIP. It is an imported theme, never an update of Base.
+func (s *Service) EnsureSampleTheme(ctx context.Context, store uuid.UUID, archive string) (Theme, error) {
+	if archive == "" {
+		return s.EnsureStarter(ctx, store)
+	}
+	list, err := s.List(ctx, store)
+	if err != nil {
+		return Theme{}, err
+	}
+	if len(list) > 0 {
+		return list[0], nil
+	}
+	f, err := os.Open(archive)
+	if err != nil {
+		return Theme{}, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return Theme{}, err
+	}
+	files, _, err := s.validateCatalogZIP(client.WithTenant(ctx, store.String()), f, info.Size())
+	if err != nil {
+		return Theme{}, err
+	}
+	for path := range files {
+		if err := s.checkMarketFiles(path); err != nil {
+			return Theme{}, err
+		}
+	}
+	return s.install(ctx, store, "Sample theme", "", files)
+}
+
 // InstallStarter adds the starter theme to a store's library. The first
 // theme a store gets becomes its live theme.
 func (s *Service) InstallStarter(ctx context.Context, storeID uuid.UUID, name string) (Theme, error) {
@@ -125,11 +159,15 @@ func (s *Service) installWithRole(ctx context.Context, storeID uuid.UUID, name, 
 				}
 			}
 		}
-		if err := recordRelease(ctx, q, release, version, m); err != nil {
-			return err
+		params := sqlc.CreateThemeParams{Name: name, Role: role}
+		if version != "" {
+			if err := recordRelease(ctx, q, release, version, m); err != nil {
+				return err
+			}
+			params.StarterRelease = release
+			params.StarterVersion = pgtype.Text{String: version, Valid: true}
 		}
-		t, err := q.CreateTheme(ctx, sqlc.CreateThemeParams{Name: name, Role: role,
-			StarterRelease: release, StarterVersion: pgtype.Text{String: version, Valid: true}})
+		t, err := q.CreateTheme(ctx, params)
 		if err != nil {
 			return err
 		}

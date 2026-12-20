@@ -14,7 +14,7 @@ import { FooterSlot } from '../ui/footer'
 import { Block, Blocks } from '../ui/blocks'
 import { Icon } from '../ui/icons'
 import { Legal } from '../ui/legal'
-import { PaymentMethods } from '../ui/PaymentMethods'
+import { lockPanels, PaymentMethods, paymentWords } from '../ui/PaymentMethods'
 import { useQuery } from '../ui/query'
 import { Pickup } from './Pickup'
 import type { Group, Store } from './store'
@@ -227,7 +227,7 @@ function Payment({ store }: { store: Store }) {
     <>
       <div id={id} tabIndex={-1}>
         <PaymentMethods methods={store.methods.value} selected={store.payment.value} mounted={store.mounted} total={c.cart.total} currency={c.cart.currency} country={c.billing_address.country} mollieMethods={c.mollie_methods}
-          locale={store.config.locale || 'en'} preview={Boolean(store.config.preview)} disabled={store.busy.value} label={t('payment')} emptyText={t('no_payment')} testNote={{ title: t('test_mode'), text: t('test_notice'), help: t('test_card_help') }} card={{ number: t('card_number'), expiry: t('card_expiry'), cvc: t('card_cvc'), preview: t('card_preview') }}
+          locale={store.config.locale || 'en'} preview={Boolean(store.config.preview)} disabled={store.busy.value} {...paymentWords(t)}
           onSelect={(m) => { store.payment.value = m; store.track('add_payment_info', { payment_type: m }) }}
           onMountError={(message, m) => { if (m === store.payment.value) store.say(message || t('payment_unavailable')) }} />
       </div>
@@ -640,7 +640,7 @@ function PayOrder({ store }: { store: Store }) {
           <Section id="payment" title={t('payment')} note={t('secure_payment_short')}>
             <div id={M.inputId('payment_method', '')} tabIndex={-1}>
               <PaymentMethods methods={methods} selected={chosen.value} onSelect={(m) => { chosen.value = m }} mounted={store.mounted} total={order.totals.total} currency={order.currency} country={M.payBilling(order).country} mollieMethods={pay.mollie_methods}
-                locale={config.locale || 'en'} preview={false} disabled={busy} label={t('payment')} emptyText={t('no_payment')} testNote={{ title: t('test_mode'), text: t('test_notice'), help: t('test_card_help') }} card={{ number: t('card_number'), expiry: t('card_expiry'), cvc: t('card_cvc'), preview: t('card_preview') }} onMountError={(message) => store.say(message || t('payment_unavailable'))} />
+                locale={config.locale || 'en'} preview={false} disabled={busy} {...paymentWords(t)} onMountError={(message) => store.say(message || t('payment_unavailable'))} />
             </div>
           </Section>
           <button type="submit" class="merqa-co-submit" disabled={busy || !methods.length} aria-busy={busy ? 'true' : 'false'}><span>{busy ? t('pay_submitting') : t('pay_submit')}</span></button>
@@ -682,7 +682,7 @@ export function App({ store, root, skeleton }: { store: Store; root: HTMLElement
   useSignalEffect(() => { root.classList.toggle('is-updating', store.updating.value) })
   useSignalEffect(() => { if (store.view.value !== 'loading') root.removeAttribute('aria-busy') })
   // Hosted fields are outside the component tree: lock them with everything else while paying.
-  useSignalEffect(() => { const on = store.busy.value; for (const input of root.querySelectorAll<HTMLInputElement>('.merqa-co-payment-panel input')) input.disabled = on })
+  useSignalEffect(() => { lockPanels(root, store.busy.value) })
   // A part of the page that fails to draw must not leave the shopper on the skeleton (N-5): say the
   // checkout could not load, with reload and back-to-cart, as when the cart itself fails.
   const [crashed] = useErrorBoundary((error) => { console.error(error); store.view.value = 'failed' })

@@ -122,3 +122,10 @@ Point `MERQA_ARTIFACTS_DIR` at the pinned archives for offline use. Local builds
 can supply `ADMIN_DIST_DIR` and `MERQA_RENDER_BIN`. The API and storefront share
 a renderer pool sized by CPU and memory. Replace the complete distribution if
 the renderer is missing or fails the protocol check.
+
+### Sample storefront theme
+
+For a new sample store, set `SAMPLE_THEME_ZIP` to a trusted local theme
+archive matching the content in `SAMPLE_STORE_DIR`. Initialization validates
+the archive before applying the sample content. An existing theme library
+is preserved. Leave the variable unset to use Base.

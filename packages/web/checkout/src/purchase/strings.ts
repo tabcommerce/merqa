@@ -110,3 +110,19 @@ const de: typeof en = {
 }
 
 export const purchaseStrings = { en, de }
+
+// A sample store's subscription is simulated: these replace every line above that speaks of a real or automatic charge.
+// They are the platform's own, apart from the words a theme ships (locales.test.ts).
+const sampleEn = {
+  sample_address: 'This is a test. Use a made-up name and address. No money will be charged.',
+  sample_next: 'Next date (test only)',
+  sample_consent: 'Start this test subscription. I understand that it is simulated and no money will be charged.',
+  sample_done: 'Your test order is placed. No money was charged. You can try managing the subscription in the account.',
+}
+const sampleDe: typeof sampleEn = {
+  sample_address: 'Dies ist ein Test. Verwenden Sie einen erfundenen Namen und eine erfundene Adresse. Es wird kein Geld abgebucht.',
+  sample_next: 'Nächster Termin (nur Test)',
+  sample_consent: 'Dieses Testabonnement starten. Mir ist bekannt, dass es simuliert ist und kein Geld abgebucht wird.',
+  sample_done: 'Ihre Testbestellung ist aufgegeben. Es wurde kein Geld abgebucht. Sie können die Verwaltung des Abonnements im Konto ausprobieren.',
+}
+export const sampleStrings = { en: sampleEn, de: sampleDe }

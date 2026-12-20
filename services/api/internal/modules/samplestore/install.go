@@ -196,7 +196,7 @@ func (i *importer) prepare(ctx context.Context, db *pgxpool.Pool, root *os.Root,
 		}
 	}
 	i.base = themes.New(themes.Deps{DB: db, Assets: assetstore.Dir{Root: assets}})
-	main, err := i.base.EnsureStarter(ctx, id)
+	main, err := i.base.EnsureSampleTheme(ctx, id, os.Getenv("SAMPLE_THEME_ZIP"))
 	if err != nil {
 		return err
 	}

@@ -194,15 +194,19 @@ func (c *Credentials) Exchange(ctx context.Context, s CustomerScope, raw, code, 
 	if identity.ID <= 0 || identity.Staff || emailKey(identity.Email) != email {
 		return "", ErrInvalidCode
 	}
+	return c.openSession(ctx, s, identity.ID, address, platformSessionPrefix, c.now().Add(14*24*time.Hour))
+}
+
+func (c *Credentials) openSession(ctx context.Context, s CustomerScope, id int64, address []byte, prefix string, expires time.Time) (string, error) {
 	var secret [32]byte
 	rand.Read(secret[:])
-	token := platformSessionPrefix + base64.RawURLEncoding.EncodeToString(secret[:])
-	err = pgx.BeginFunc(ctx, c.DB, func(tx pgx.Tx) error {
+	token := prefix + base64.RawURLEncoding.EncodeToString(secret[:])
+	err := pgx.BeginFunc(ctx, c.DB, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		if e := q.BindCustomerAccount(ctx, sqlc.BindCustomerAccountParams{SourceID: s.Source, CustomerID: identity.ID}); e != nil {
+		if e := q.BindCustomerAccount(ctx, sqlc.BindCustomerAccountParams{SourceID: s.Source, CustomerID: id}); e != nil {
 			return e
 		}
-		return q.CreateCustomerAccountSession(ctx, sqlc.CreateCustomerAccountSessionParams{SourceID: s.Source, CustomerID: identity.ID, SessionHash: c.digest(s, "session", token), AddressHash: address, ExpiresAt: c.now().Add(14 * 24 * time.Hour)})
+		return q.CreateCustomerAccountSession(ctx, sqlc.CreateCustomerAccountSessionParams{SourceID: s.Source, CustomerID: id, SessionHash: c.digest(s, "session", token), AddressHash: address, ExpiresAt: expires})
 	})
 	if err != nil {
 		return "", err
@@ -227,6 +231,11 @@ func (c *Credentials) Resolve(ctx context.Context, s CustomerScope, token string
 	}
 	if err != nil {
 		return NativeIdentity{}, err
+	}
+	if strings.HasPrefix(token, samplePrefix) {
+		if err := c.sampleEnabled(ctx); err != nil {
+			return NativeIdentity{}, err
+		}
 	}
 	identity, err := c.Lookup(ctx, s, "", r.CustomerID)
 	if err != nil {
