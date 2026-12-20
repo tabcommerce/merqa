@@ -207,38 +207,41 @@ func (s *Service) Workspace(ctx context.Context, offset int32) (Workspace, error
 // Apply the storefront's exact market languages. An unchanged translation
 // can survive a language being unpublished, including an emergency freeze.
 func (p Plan) validateTranslations(ctx context.Context, q *sqlc.Queries, previous map[string]string) error {
-	var languages []string
+	var changed []string
 	for locale, text := range p.TermsTranslations {
 		if strings.TrimSpace(text) == "" || !utf8.ValidString(text) || utf8.RuneCountInString(text) > 8192 || strings.ContainsRune(text, 0) {
 			return ErrConflict
 		}
-		if previous[locale] == text {
-			continue
-		}
-		if languages == nil {
-			markets, err := q.GetStoreMarkets(ctx)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrConflict
-			}
-			if err != nil {
-				return err
-			}
-			rows, err := catalogstock.MarketRows(markets.Markets)
-			if err != nil {
-				return err
-			}
-			for _, m := range rows {
-				if m.ID == p.Market && m.Storefront() {
-					languages = m.Languages
-					break
-				}
-			}
-		}
-		if !slices.Contains(languages, locale) {
-			return ErrConflict
+		if previous[locale] != text {
+			changed = append(changed, locale)
 		}
 	}
-	return nil
+	if len(changed) == 0 {
+		return nil
+	}
+	markets, err := q.GetStoreMarkets(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	rows, err := catalogstock.MarketRows(markets.Markets)
+	if err != nil {
+		return err
+	}
+	for _, m := range rows {
+		if m.ID != p.Market || !m.Storefront() {
+			continue
+		}
+		for _, locale := range changed {
+			if !slices.Contains(m.Languages, locale) {
+				return ErrConflict
+			}
+		}
+		return nil
+	}
+	return ErrConflict
 }
 
 func (s *Service) Publish(ctx context.Context, p Plan) (Plan, error) {
