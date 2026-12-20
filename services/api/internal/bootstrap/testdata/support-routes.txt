@@ -395,9 +395,9 @@ deny GET /api/v1/team/roles
 deny POST /api/v1/team/roles
 deny DELETE /api/v1/team/roles/{role_id}
 deny PUT /api/v1/team/roles/{role_id}
-deny GET /api/v1/theme-catalog
-deny GET /api/v1/theme-catalog/{id}
-deny GET /api/v1/theme-catalog/{id}/cover/{sha256}
+view GET /api/v1/theme-catalog
+view GET /api/v1/theme-catalog/{id}
+view GET /api/v1/theme-catalog/{id}/cover/{sha256}
 deny POST /api/v1/theme-catalog/{id}/install
 view GET /api/v1/themes
 deny POST /api/v1/themes
