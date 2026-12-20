@@ -16,6 +16,7 @@ import type { Checkout, PaymentMethod } from '../types'
 import { Icon } from '../ui/icons'
 import { Legal } from '../ui/legal'
 import { Mounted, PaymentMethods } from '../ui/PaymentMethods'
+import { paysOnEnter } from './enter'
 
 type Config = { market?: string; locale_code?: string; locale?: string; cart_url?: string; preview?: boolean; form?: { payment_methods?: PaymentMethod[] }; strings?: Record<string, string> }
 
@@ -87,6 +88,7 @@ if (config && typeof customElements !== 'undefined' && !customElements.get('merq
       this.setAttribute('aria-busy', 'true')
       document.addEventListener('merqa:checkout:changed', this.onChanged)
       phone?.addEventListener?.('change', this.onPhone)
+      this.addEventListener('keydown', (event) => { if (paysOnEnter(event)) { event.preventDefault(); void this.pay() } })
       render(<this.View />, this)
       void this.load().then(() => {
         // Back from a bank page (also in a new tab): checking until the server answers.

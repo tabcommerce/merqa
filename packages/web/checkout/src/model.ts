@@ -84,11 +84,12 @@ export function optionMatch(options: Option[], typed: string): string {
 /**
  * Methods this cart can use that need no inputs, or whose component the page hosts. A store with no
  * method sends none (null or []) in the form or for the cart: the page then says no payment method is
- * available instead of failing (N-5).
+ * available instead of failing (N-5). The test gateway asks for no card when there is nothing to pay.
  */
-export const paymentMethods = (form: Pick<CheckoutForm, 'payment_methods'>, checkout: Pick<Checkout, 'payment_methods'>, hosts: (c: string) => boolean) => {
+export const paymentMethods = (form: Pick<CheckoutForm, 'payment_methods'>, checkout: Pick<Checkout, 'payment_methods' | 'needs_payment'>, hosts: (c: string) => boolean) => {
   const offered = list(checkout.payment_methods)
   return list(form.payment_methods).filter((m) => m && offered.includes(m.id) && (!m.has_fields || (m.component && hosts(m.component))))
+    .map((m) => (m.component === 'test' && checkout.needs_payment === false ? { ...m, has_fields: false, component: undefined } : m))
 }
 
 /** An array the server sent, or [] for null, a missing field or anything else. */

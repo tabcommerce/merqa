@@ -33,45 +33,68 @@ function el(tag: string, props: Record<string, string> = {}, children: (Node | n
   return node
 }
 
+// The built-in test gateway, like a card form that takes no card: one digit picks the result (1 approves, 2 declines,
+// 3 is a gateway error; the Storefront answers). What is typed is checked here and never sent: only the digit leaves.
+/** One digit: 1, 2 or 3, or '' for anything else. */
+const testResult = (value: string) => /^\s*([123])\s*$/.exec(value)?.[1] || ''
+
+/** Compare the validated expiry month with the current UTC month. */
+const unexpired = (value: string) => {
+  const match = /^(0[1-9]|1[0-2])\/(\d\d)$/.exec(value)
+  return match && match[2] + '-' + match[1] >= new Date().toISOString().slice(2, 7)
+}
+
 function testGateway(t: T): Provider {
-  let inputs: Record<string, HTMLInputElement> | null = null
+  // One per field: marks it right or wrong and returns the wrong one's input and message.
+  let checks: (() => { input: HTMLInputElement; message: string } | false)[] = []
+  let number: HTMLInputElement
+  const field = (key: string, ok: (value: string) => unknown, clean?: (value: string) => string) => {
+    const id = 'merqa-test-' + key
+    const label = t('test_card_' + key)
+    const message = t('test_bad_' + key)
+    // No name attribute: a theme's form around the element never submits these. The data attributes ask password managers to stay away.
+    const input = el('input', { id, type: 'text', class: 'merqa-co-input', inputmode: clean ? 'numeric' : 'text', autocomplete: 'off', spellcheck: 'false', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-bwignore': '',
+      placeholder: label, 'aria-required': 'true', 'aria-describedby': id + '-error' + (clean === testResult ? ' merqa-test-note' : '') }) as HTMLInputElement
+    const problem = el('p', { id: id + '-error', class: 'merqa-co-error', 'aria-live': clean === testResult ? 'assertive' : 'off' })
+    const mark = (wrong: boolean) => {
+      problem.textContent = wrong ? message : ''
+      input.setAttribute('aria-invalid', String(wrong))
+      return wrong && { input, message }
+    }
+    checks.push(() => mark(!ok(input.value.trim())))
+    input.addEventListener('input', () => {
+      const typed = input.value
+      if (clean) input.value = clean(typed)
+      // Only the number says so while it is typed: a real card number (typed, pasted or filled in) is refused whole.
+      mark(clean === testResult && !!typed && !input.value)
+    })
+    return el('div', { class: checks.length > 2 ? 'merqa-co-field merqa-co-field--half' : 'merqa-co-field' }, [input, el('label', { for: id, text: label }), problem])
+  }
   return {
     async mount(container) {
-      const fields: Record<string, HTMLInputElement> = {}
-      const field = (key: string, label: string, props: Record<string, string>, half = false) => {
-        const id = 'merqa-test-' + key
-        const input = el('input', { id, type: 'text', class: 'merqa-co-input', autocomplete: 'off', spellcheck: 'false', ...props, placeholder: t(label) }) as HTMLInputElement
-        fields[key] = input
-        return el('div', { class: 'merqa-co-field' + (half ? ' merqa-co-field--half' : '') }, [input, el('label', { for: id, text: t(label) })])
-      }
+      checks = []
+      const first = field('number', testResult, testResult)
+      number = first.firstChild as HTMLInputElement
+      // The number's one digit is replaced by the next one typed.
+      number.addEventListener('focus', () => number.select())
       // The instructions are a note beside the method list (PaymentMethods), not part of the fields.
-      container.replaceChildren(
-        el('div', { class: 'merqa-co-fields' }, [
-          field('card_number', 'test_card_number', { inputmode: 'numeric' }),
-          field('name', 'test_card_name', {}),
-          field('expiry', 'test_card_expiry', { inputmode: 'numeric' }, true),
-          field('cvv', 'test_card_cvv', { inputmode: 'numeric' }, true),
-        ]),
-      )
-      // MM/YY as it is typed, like a provider's own card field.
-      const expiry = fields.expiry!
-      expiry.addEventListener('input', () => { const next = formatExpiry(expiry.value); if (next !== expiry.value) expiry.value = next })
-      inputs = fields
+      container.replaceChildren(el('div', { class: 'merqa-co-fields' }, [
+        first,
+        field('name', Boolean),
+        // MM/YY as it is typed, like a provider's own card field.
+        field('expiry', unexpired, formatExpiry),
+        field('cvv', (value) => /^\d{3}$/.test(value), (value) => value.replace(/\D/g, '').slice(0, 3)),
+      ]))
     },
     update() {},
     async paymentData() {
-      if (!inputs) throw new Error(t('payment_unavailable'))
-      const ins = inputs
-      const data = Object.fromEntries(Object.entries(ins).map(([key, input]) => [key, input.value.trim()])) as Record<string, string>
-      const invalid = (key: string, message: string): never => { ins[key]!.focus(); throw new Error(t(message)) }
-      if (!/^[123]$/.test(data.card_number!)) invalid('card_number', 'test_bad_number')
-      if (!data.name) invalid('name', 'test_bad_name')
-      const expiry = /^(0[1-9]|1[0-2])\/(\d{2}|\d{4})$/.exec(data.expiry!)
-      const now = new Date()
-      const year = expiry ? (expiry[2]!.length === 2 ? 2000 : 0) + Number(expiry[2]) : 0
-      if (!expiry || year < now.getUTCFullYear() || (year === now.getUTCFullYear() && Number(expiry[1]) < now.getUTCMonth() + 1)) invalid('expiry', 'test_bad_expiry')
-      if (!/^[0-9]{3}$/.test(data.cvv!)) invalid('cvv', 'test_bad_cvv')
-      return Object.fromEntries(Object.entries(data).map(([key, value]) => ['merqa_test_' + key, value]))
+      const wrong = checks.map((check) => check()).find(Boolean)
+      if (wrong) {
+        // The page locks the fields while it pays: focus once it has unlocked them.
+        setTimeout(() => { wrong.input.focus({ preventScroll: true }); wrong.input.scrollIntoView({ block: 'center', behavior: 'smooth' }) })
+        throw new Error(wrong.message)
+      }
+      return { merqa_test_result: testResult(number.value) }
     },
   }
 }

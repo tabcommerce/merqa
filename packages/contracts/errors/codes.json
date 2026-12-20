@@ -171,6 +171,11 @@
   },
   {
     "code": "checkout_unavailable",
+    "status": 422,
+    "service": "storefront"
+  },
+  {
+    "code": "checkout_unavailable",
     "status": 503,
     "service": "storefront"
   },
@@ -1317,6 +1322,11 @@
   {
     "code": "payment_failed",
     "status": 402,
+    "service": "storefront"
+  },
+  {
+    "code": "payment_failed",
+    "status": 422,
     "service": "storefront"
   },
   {

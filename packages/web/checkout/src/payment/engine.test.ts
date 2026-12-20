@@ -137,14 +137,14 @@ test('payment element submits the theme details with the shown total', async () 
   }
   let collected = null
   const { api, calls } = fakeAPI([session(3132)])
-  const sent = await P.submitOrder({ api, shown: 3132, details, method: 'merqa_test', collect: async (billing) => { collected = billing; return [{ key: 'merqa_test_card_number', value: '1' }] } })
+  const sent = await P.submitOrder({ api, shown: 3132, details, method: 'merqa_test', collect: async (billing) => { collected = billing; return [{ key: 'merqa_test_result', value: '1' }] } })
   assert.equal(sent.kind, 'sent')
   // The theme's addresses are saved first, so Woo prices the order the shopper sees.
   assert.deepEqual(calls.map((c) => c.method + ' ' + c.path), ['PUT checkout/customer', 'POST checkout'])
   assert.deepEqual(calls[0].body, { billing_address: details.billing_address, shipping_address: details.shipping_address })
   assert.deepEqual(collected, details.billing_address)
   assert.deepEqual(calls[1].body, { billing_address: details.billing_address, shipping_address: details.shipping_address, payment_method: 'merqa_test', expected_total: 3132,
-    payment_data: [{ key: 'merqa_test_card_number', value: '1' }], additional_fields: { 'x/gift': 'wrap' }, customer_note: 'Leave at the door' })
+    payment_data: [{ key: 'merqa_test_result', value: '1' }], additional_fields: { 'x/gift': 'wrap' }, customer_note: 'Leave at the door' })
 
   // Without details the session's saved addresses are the order's.
   const plain = fakeAPI([session(3132)])

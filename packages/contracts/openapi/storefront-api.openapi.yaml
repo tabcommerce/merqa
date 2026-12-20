@@ -2497,7 +2497,7 @@ components:
         payment_data:
           type: array
           maxItems: 20
-          description: Passed to the payment method as Woo's `payment_data`.
+          description: For merqa_test, send only merqa_test_result with value '1' (approve), '2' (decline) or '3' (gateway error). Never send card details.
           items: { type: object, required: [key, value], properties: { key: { type: string, minLength: 1, maxLength: 100 }, value: { type: string, maxLength: 4096 } } }
         accepted_acknowledgements: {type: array, maxItems: 10, uniqueItems: true, items: {type: string, pattern: '^[a-f0-9]{64}$'}}
         expected_total: { type: integer, format: int64, minimum: 0, description: The total the shopper confirmed, minor units }

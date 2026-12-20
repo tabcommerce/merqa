@@ -21,7 +21,7 @@ func TestConsentingCheckoutOverHTTPRecordsOneConversion(t *testing.T) {
 	for name, consent := range map[string]string{"marketing granted": "11", "marketing refused": "10"} {
 		t.Run(name, func(t *testing.T) {
 			a := newAPI(t)
-			a.Gateways("merqa_test")
+			a.Exec("UPDATE stores SET samples_installed=true, password_enabled=true, sample_payment=true")
 			a.Exec(`INSERT INTO meta_conversion_settings(pixel_id, sealed_token, enabled, state) VALUES ('456', '\x00', true, 'active')`)
 			tee := a.Product("Tee", "tee", "10")
 			b := &browser{api: a, agent: "Mozilla/5.0 (X11; Linux x86_64) Shopper/1.0", cookies: []*http.Cookie{
@@ -32,7 +32,7 @@ func TestConsentingCheckoutOverHTTPRecordsOneConversion(t *testing.T) {
 			if got := b.do(t, "PUT", "/api/storefront/v1/checkout/customer", string(addresses)); got.Code != 200 {
 				t.Fatalf("customer: %d %s", got.Code, got.Raw)
 			}
-			body, _ := json.Marshal(map[string]any{"billing_address": home, "shipping_address": home, "payment_method": "merqa_test", "expected_total": 1500})
+			body, _ := json.Marshal(map[string]any{"billing_address": home, "shipping_address": home, "payment_method": "merqa_test", "expected_total": 1500, "payment_data": []map[string]string{{"key": "merqa_test_result", "value": "1"}}})
 			if got := b.do(t, "POST", "/api/storefront/v1/checkout", string(body)); got.Code != 200 {
 				t.Fatalf("submit: %d %s", got.Code, got.Raw)
 			}

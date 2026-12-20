@@ -10,6 +10,9 @@ import { defaults, type T } from '../strings'
 const SAME_AS_DEFAULT = ['mollie_unavailable_order', 'payment_declined', 'payment_not_completed', 'settings_changed']
 const WORDED_APART: Record<string, string> = {
   'The BLIK payment was not approved.': 'blik_failed',
+  // The built-in test gateway (its note above the fields says what 1, 2 and 3 do).
+  'The test card was declined. Try 1 to approve.': 'payment_declined',
+  'Simulated gateway error. Try 1 to approve.': 'payment_retry',
 }
 
 /** Every Storefront payment sentence the checkout words, with its key. */

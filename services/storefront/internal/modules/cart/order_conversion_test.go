@@ -39,7 +39,8 @@ func (s shop) browser(marketing bool) *http.Request {
 func converting(t *testing.T) (shop, int64) {
 	t.Helper()
 	s := newShop(t)
-	s.Gateways("cod", "merqa_test")
+	s.Gateways("cod")
+	s.Exec("UPDATE stores SET samples_installed=true, password_enabled=true, sample_payment=true")
 	s.Exec(`INSERT INTO meta_conversion_settings(pixel_id, sealed_token, enabled, state) VALUES ('456', '\x00', true, 'active')`)
 	return s, s.Product("Tee", "tee", "10")
 }
@@ -50,12 +51,16 @@ func (s shop) buy(t *testing.T, v Visit, tee int64, method string) int64 {
 	_, token := s.add(t, "", tee, 1)
 	v.Token = token
 	total := s.addressed(t, token).Cart.Total
-	out, _, err := s.svc.Submit(t.Context(), v, storeapi.SubmitInput{BillingAddress: home, ShippingAddress: home, PaymentMethod: method, ExpectedTotal: total})
+	in := storeapi.SubmitInput{BillingAddress: home, ShippingAddress: home, PaymentMethod: method, ExpectedTotal: total}
+	if method == "merqa_test" {
+		in.PaymentData = []storeapi.KeyValue{{Key: "merqa_test_result", Value: "1"}}
+	}
+	out, _, err := s.svc.Submit(t.Context(), v, in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A repeated submit answers the same order and records nothing more.
-	again, _, err := s.svc.Submit(t.Context(), v, storeapi.SubmitInput{BillingAddress: home, ShippingAddress: home, PaymentMethod: method, ExpectedTotal: total})
+	again, _, err := s.svc.Submit(t.Context(), v, in)
 	if err != nil || again.Order.ID != out.Order.ID {
 		t.Fatalf("repeated submit: %+v %v", again, err)
 	}

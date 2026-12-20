@@ -76,7 +76,7 @@ func paymentMethods(ctx context.Context, q *sqlc.Queries, store uuid.UUID) ([]st
 	}
 	out := []storeapi.PaymentMethod{}
 	if row.SamplePayment {
-		out = append(out, storeapi.PaymentMethod{ID: "merqa_test", Title: offline["merqa_test"]})
+		out = append(out, storeapi.PaymentMethod{ID: "merqa_test", Title: offline["merqa_test"], HasFields: true, Component: "test", Config: map[string]any{"test_mode": true}})
 	}
 	// A group that is not a flat object of strings enables nothing.
 	var settings map[string]string
@@ -99,7 +99,7 @@ func paymentMethods(ctx context.Context, q *sqlc.Queries, store uuid.UUID) ([]st
 	_ = json.Unmarshal(row.Gateways, &gateways)
 	for _, g := range gateways {
 		title, ok := offline[g.ID]
-		if !ok || !g.Enabled || slices.ContainsFunc(out, func(m storeapi.PaymentMethod) bool { return m.ID == g.ID }) {
+		if !ok || g.ID == "merqa_test" || !g.Enabled || slices.ContainsFunc(out, func(m storeapi.PaymentMethod) bool { return m.ID == g.ID }) {
 			continue
 		}
 		if g.Title != "" {
@@ -428,6 +428,11 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 				return errMethodUnavailable
 			}
 			method = methods[i]
+			if method.ID == "merqa_test" {
+				if err := samplePayment(in.PaymentData); err != nil {
+					return err
+				}
+			}
 			if online[method.ID] != "" {
 				// Refuse a stale page before anything is placed: nothing was charged.
 				if _, generation, err := tenderOf(in.PaymentData); err != nil {
@@ -510,4 +515,20 @@ func (s *Service) Status(ctx context.Context, v Visit) (*Status, error) {
 		return nil, err
 	}
 	return &Status{State: "order", Order: orderStatus(o, resolved.sel.Prefix)}, nil
+}
+
+// A sample checkout never receives a card. Reject extra fields and refuse
+// unsuccessful simulations before placing an order or consuming stock.
+func samplePayment(data []storeapi.KeyValue) error {
+	if len(data) == 1 && data[0].Key == "merqa_test_result" {
+		switch data[0].Value {
+		case "1":
+			return nil
+		case "2":
+			return &storeapi.CheckoutError{Status: 402, Code: "payment_failed", Message: "The test card was declined. Try 1 to approve."}
+		case "3":
+			return &storeapi.CheckoutError{Status: 422, Code: "checkout_unavailable", Message: "Simulated gateway error. Try 1 to approve."}
+		}
+	}
+	return &storeapi.CheckoutError{Status: 422, Code: "payment_failed", Message: "Choose test card 1, 2 or 3."}
 }

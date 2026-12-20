@@ -23,7 +23,7 @@ export class Mounted {
   constructor(readonly components: Providers) {}
   /** Forget mounted fields when the list of methods changes (a recalculation keeps them). */
   sync(methods: PaymentMethod[]) {
-    const key = methods.map(m => m.config?.stripe_generation ? JSON.stringify([m.id, m.config.stripe_generation, m.config.stripe_account]) : m.id).join('|')
+    const key = methods.map(m => m.config?.stripe_generation ? JSON.stringify([m.id, m.config.stripe_generation, m.config.stripe_account]) : m.id + m.has_fields).join('|')
     if (key !== this.key) { this.key = key; this.entries = {} }
     for (const method of methods) if (this.entries[method.id]) this.entries[method.id]!.method = method
   }
@@ -118,7 +118,7 @@ export function PaymentMethods(props: Props) {
     <>
       {/* The built-in test gateway explains itself in a note of its own, above the methods. */}
       {testing && props.testNote ? (
-        <div class="merqa-co-testnote" role="note">
+        <div id="merqa-test-note" class="merqa-co-testnote" role="note">
           <Icon name="info" small />
           <div><p class="merqa-co-testnote__title">{props.testNote.title}</p><p>{props.testNote.text}</p><p>{props.testNote.help}</p></div>
         </div>

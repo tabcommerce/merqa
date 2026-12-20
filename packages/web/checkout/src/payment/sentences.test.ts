@@ -81,20 +81,33 @@ test('the native checkout refuses a payment before anything is charged, each tim
     .toEqual({ kind: 'retry', message: 'This payment method is not available. Choose another one.' })
 })
 
+test("the test gateway's refusals keep the form usable and read in the shopper's language", () => {
+  const refused = (code: string) => refusals().find((r) => r.file === 'checkout.go' && r.code === code && /test card was|Simulated/.test(r.message))!
+  const declined = refused('payment_failed')
+  const failed = refused('checkout_unavailable')
+  expect(outcome(declined.status, { error: declined })).toEqual({ kind: 'retry', message: declined.message, declined: true })
+  expect(outcome(failed.status, { error: failed })).toEqual({ kind: 'retry', message: failed.message })
+  expect(shopperSentence(declined.message, t)).toBe('T:payment_declined')
+  expect(shopperSentence(failed.message, t)).toBe('T:payment_retry')
+})
+
 // The refusal codes whose message the checkout shows as a payment provider's failure (model.ts outcome).
 const PROVIDER_CODES = ['payment_failed', 'payment_code_declined', 'payment_settings_changed']
 
 test("the native checkout's provider refusals read in the shopper's language", () => {
-  // A provider payment goes through the Payments process (checkout_payment.go). What it refuses is said in
+  // The built-in test gateway's refusals (checkout.go) and a provider payment's, which goes through the Payments process (checkout_payment.go). What it refuses is said in
   // fixed sentences, each worded in SENTENCES; no other refusal of the native checkout uses one of them.
   const provider = refusals().filter((r) => PROVIDER_CODES.includes(r.code))
   expect(provider.map((r) => `${r.file} ${r.status} ${r.code}: ${r.message}`).sort()).toEqual([
+    'checkout.go 402 payment_failed: The test card was declined. Try 1 to approve.',
+    'checkout.go 422 payment_failed: Choose test card 1, 2 or 3.',
     'checkout_payment.go 402 payment_failed: The payment did not complete.',
     'checkout_payment.go 409 payment_settings_changed: Payment settings changed — reload checkout.',
   ])
-  for (const { message } of provider) expect(SENTENCES[message], message).toBeDefined()
+  // The checkout only sends 1, 2 or 3 (test-gateway.test.ts), so no shopper reads the refusal of anything else.
+  for (const { message } of provider.filter((r) => r.message !== 'Choose test card 1, 2 or 3.')) expect(SENTENCES[message], message).toBeDefined()
   expect(shopperSentence('The payment did not complete.', t)).toBe('T:payment_not_completed')
   expect(outcome(402, { error: { code: 'payment_failed', message: 'The payment did not complete.' } })).toEqual({ kind: 'retry', message: 'The payment did not complete.', declined: true })
   expect(outcome(409, { error: { code: 'payment_settings_changed', message: 'Payment settings changed — reload checkout.' } }).kind).toBe('reload')
-  expect(refusals().filter((r) => !PROVIDER_CODES.includes(r.code)).map((r) => r.message).filter((message) => SENTENCES[message])).toEqual([])
+  expect(refusals().filter((r) => !PROVIDER_CODES.includes(r.code)).map((r) => r.message).filter((message) => SENTENCES[message])).toEqual(['Simulated gateway error. Try 1 to approve.'])
 })
