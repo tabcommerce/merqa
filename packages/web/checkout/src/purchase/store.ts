@@ -22,11 +22,15 @@ export const variantName = (t: T, plan: Plan) => plan.variant_id > 0 ? plan.vari
 export const chargeTime = (at: string, timeZone: string, locale: string) =>
   new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short', timeZone }).format(new Date(at))
 
-// The test card field, drawn by the page's payment section like any other provider's. Only its test token is collected.
-function testCard(t: T, locale: string, config: NonNullable<PaymentMethod['config']>) {
+// The Stripe card field, drawn by the page's payment section like any other provider's. Only its test token is collected.
+// Stripe saves the card and charges it again, so the method states that itself, under its field: the authorization for the
+// quote on screen and the reminder before each charge. The box the customer ticks agrees to it with the store's terms.
+function stripeCard(t: T, locale: string, config: NonNullable<PaymentMethod['config']>) {
   let card: Awaited<ReturnType<typeof mountCard>> | null = null
   let gone = false
   const unavailable = t('payment_unavailable')
+  const authorization = document.createElement('p')
+  authorization.className = 'merqa-co-purchase__authorization'
   const provider: Provider = {
     async mount(container) {
       const note = document.createElement('p')
@@ -34,7 +38,7 @@ function testCard(t: T, locale: string, config: NonNullable<PaymentMethod['confi
       note.className = 'merqa-co-testnote'
       note.textContent = t('purchase_test')
       field.className = 'merqa-co-purchase__card'
-      container.replaceChildren(note, field)
+      container.replaceChildren(note, field, authorization)
       const mounted = await mountCard(field, config, locale, unavailable)
       if (gone) mounted.destroy()
       else card = mounted
@@ -45,7 +49,7 @@ function testCard(t: T, locale: string, config: NonNullable<PaymentMethod['confi
       return { payment_method: await card.paymentMethod() }
     },
   }
-  return { provider, destroy() { gone = true; card?.destroy(); card = null } }
+  return { provider, authorization, destroy() { gone = true; card?.destroy(); card = null } }
 }
 
 type Options = {
@@ -59,7 +63,7 @@ type Options = {
 export function purchaseStore({ config, t, locale, api, plan: first, quantity, sample, refresh, onLogin, onResult }: Options) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const stripe = config.form.payment_methods?.find(m => m.component === 'stripe')
-  const card = testCard(t, locale, stripe?.config || {})
+  const card = stripeCard(t, locale, stripe?.config || {})
   const method = (sample || stripe)?.id || ''
   const plan = signal(first)
   // The quote on screen. It can be agreed to only while `current` is true: an edited address voids it at once.
@@ -70,8 +74,7 @@ export function purchaseStore({ config, t, locale, api, plan: first, quantity, s
   // The quote the customer last agreed to see, kept when the store answers with a new one.
   const revised = signal<{ changes: QuoteChange[]; before: Quote } | null>(null)
   const existing = signal(false)
-  const strings = sample ? config.strings : { ...config.strings, acknowledgement_required: t('purchase_consent_required') }
-  const page = createStore({ ...config, strings }, { components: { stripe: card.provider }, ready: () => Boolean(offer.value) || refused.value })
+  const page = createStore(config, { components: { stripe: card.provider }, ready: () => Boolean(offer.value) || refused.value })
   const { values, billingSame } = page
   const emailId = M.inputId('billing_address', 'email')
   const money = (amount: number, currency = (offer.value?.quote || plan.value).currency) => purchaseMoney(amount, currency, locale).text
@@ -98,7 +101,7 @@ export function purchaseStore({ config, t, locale, api, plan: first, quantity, s
     const quote = offer.value?.quote
     return purchaseCheckout(plan.value, quantity, method, variantName(t, plan.value), quote, {
       shipping: t('shipping'), button: quote ? t('purchase_pay', { amount: money(quote.total) }) : '',
-      consent: !quote ? '' : sample ? t('sample_consent') : t('purchase_consent', { count: quote.weeks, unit: money(quote.unit), shipping: money(quote.shipping), total: money(quote.total) }),
+      consent: !quote ? '' : `${t('purchase_agree')} ${t('purchase_frequency', { count: quote.weeks })} · ${t('purchase_next_total', { amount: money(quote.total) })} · ${t('subscription_ongoing')}`,
     })
   }
   /** Shows a quote, or the plan alone. The earlier consent is void either way, also when the store repeats a quote. */
@@ -110,6 +113,8 @@ export function purchaseStore({ config, t, locale, api, plan: first, quantity, s
       page.checked.value = []
       page.checkout.value = view()
     })
+    const quote = next?.quote
+    card.authorization.textContent = quote ? t('purchase_consent', { count: quote.weeks, unit: money(quote.unit), shipping: money(quote.shipping), total: money(quote.total) }) + '\n\n' + t('purchase_notice') : ''
   }
 
   // The last quote's complaint goes with the next edit. Any other message stays.
@@ -310,7 +315,7 @@ export function purchaseStore({ config, t, locale, api, plan: first, quantity, s
       page.setField(group, key, value)
     },
   }
-  return { store, plan, offer, revised, existing, dispose() { disposed = true; clearTimeout(timer); asking = null; stop(); card.destroy() } }
+  return { store, money, plan, offer, revised, existing, dispose() { disposed = true; clearTimeout(timer); asking = null; stop(); card.destroy() } }
 }
 
 export type PurchaseStore = ReturnType<typeof purchaseStore>

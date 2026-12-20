@@ -132,8 +132,14 @@ first order uses one. Changing either address requires a fresh quote.
 Display the quoted `shipping_method_name` beside the shipping price.
 Send the required `contact_email` and optional `customer_note` only on
 confirmation. They belong to the first order. The authenticated customer
-retains the agreement and receives renewal notices. Checkout labels and consent text use the theme's `checkout.purchase_*`
-messages. Display the merchant's terms separately in the language supplied.
+retains the agreement and receives any renewal notices.
+
+Use the same order schedule, agreement and confirmation for every gateway.
+Show the merchant's terms in the language supplied, beside the agreement.
+Checkout uses the theme's `checkout.purchase_*` messages, including
+`purchase_agree`, with built-in translations for older themes. Keep card
+storage, charge limits and notice details with the payment method that
+offers them. Identify simulated payments there too.
 The buyer must accept the displayed terms before submitting a card.
 An identical replay after a shopper challenge can finish the original
 submission within its original window. A new card or quote needs fresh

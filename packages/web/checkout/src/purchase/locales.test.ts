@@ -8,17 +8,23 @@ import { translator } from '../strings'
 import { purchaseStrings } from './strings'
 
 const dir = new URL('../../../../go/starter/theme/locales/', import.meta.url)
-// Released themes also contain the former review step. Keep checking those
-// translations without shipping obsolete prompts in the page's fallbacks.
+// Released themes also contain the former review step and outcome words. Keep checking those
+// translations without shipping obsolete prompts in the page's fallbacks. The agreement, which no
+// theme ships yet, uses the page defaults for English and German and the server for other languages.
+const shipped = ({ purchase_agree: _, ...words }: Record<string, string>) => words
 const english: Record<string, string> = {
-  ...purchaseStrings.en,
+  ...shipped(purchaseStrings.en),
+  purchase_consent_required: 'Tick the box to authorize these payments.',
+  purchase_active: 'Your first order is paid. We’ll email you before each future payment.',
   purchase_preview: 'Enter your address to see shipping, tax and the total due today.',
   purchase_review: 'Review delivery and total',
   purchase_edit: 'Edit address',
   purchase_card_loading: 'The card field is still loading. Try again in a moment.',
 }
 const german: Record<string, string> = {
-  ...purchaseStrings.de,
+  ...shipped(purchaseStrings.de),
+  purchase_consent_required: 'Setzen Sie das Häkchen, um diese Zahlungen zu erlauben.',
+  purchase_active: 'Ihre erste Bestellung ist bezahlt. Vor jeder weiteren Zahlung erhalten Sie eine E-Mail.',
   purchase_preview: 'Geben Sie Ihre Adresse ein, um Versandkosten, Steuern und den heute fälligen Gesamtbetrag zu sehen.',
   purchase_review: 'Lieferung und Gesamtbetrag prüfen',
   purchase_edit: 'Adresse ändern',
@@ -126,8 +132,15 @@ test('the page fills {name} only, so double braces would reach the customer', ()
 })
 
 test('a theme without these words reads the platform’s English, and German on a German page', () => {
-  for (const key of Object.keys(purchaseStrings.en)) {
+  for (const key of Object.keys(shipped(purchaseStrings.en))) {
     expect(translator({}, 'fr', purchaseStrings)(key, {}), key).toBe(english[key]!.replace(/\{\w+\}/g, ''))
     expect(translator(undefined, 'de-AT', purchaseStrings)(key, {}), key).toBe(german[key]!.replace(/\{\w+\}/g, ''))
   }
+})
+
+test('theme agreements take precedence over the built-in translations', () => {
+  const theme = { purchase_agree: 'D’accord.' }
+  expect(translator(theme, 'fr-CA', purchaseStrings)('purchase_agree')).toBe(theme.purchase_agree)
+  expect(translator(undefined, 'de-AT', purchaseStrings)('purchase_agree')).toBe(purchaseStrings.de.purchase_agree)
+  expect(translator(undefined, 'ro', purchaseStrings)('purchase_agree')).toBe(purchaseStrings.en.purchase_agree)
 })

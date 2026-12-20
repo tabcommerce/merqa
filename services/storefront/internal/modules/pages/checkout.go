@@ -370,8 +370,38 @@ func (s *Service) checkoutShell(ctx context.Context, req Request, loc located) (
 			page.Strings[name] = value
 		}
 	}
+	fillCheckoutAgreement(page.Strings, page.Locale)
 	if page.Strings["cart"] == "" && translations["cart.title"] != "" {
 		page.Strings["cart"] = translations["cart.title"]
 	}
 	return page, nil
+}
+
+// Older themes lack purchase_agree. Checkout already has English and German
+// defaults. Send just the current language for the other supported locales.
+func fillCheckoutAgreement(words map[string]string, locale string) {
+	if words["purchase_agree"] != "" {
+		return
+	}
+	lang, _, _ := strings.Cut(strings.ToLower(locale), "-")
+	if text := checkoutAgreements[lang]; text != "" {
+		words["purchase_agree"] = text
+	}
+}
+
+var checkoutAgreements = map[string]string{
+	"ar": "أوافق على شروط الدفع والاشتراك أعلاه.",
+	"cs": "Souhlasím s výše uvedenými podmínkami platby a předplatného.",
+	"da": "Jeg accepterer betalings- og abonnementsbetingelserne ovenfor.",
+	"es": "Acepto las condiciones de pago y suscripción anteriores.",
+	"fi": "Hyväksyn yllä olevat maksu- ja tilausehdot.",
+	"fr": "J’accepte les conditions de paiement et d’abonnement ci-dessus.",
+	"it": "Accetto le condizioni di pagamento e abbonamento riportate sopra.",
+	"ja": "上記のお支払いと定期購入の規約に同意します。",
+	"nb": "Jeg godtar betalings- og abonnementsvilkårene ovenfor.",
+	"nl": "Ik ga akkoord met de betalings- en abonnementsvoorwaarden hierboven.",
+	"pl": "Akceptuję powyższe warunki płatności i subskrypcji.",
+	"pt": "Aceito as condições de pagamento e subscrição acima.",
+	"sv": "Jag godkänner betalnings- och prenumerationsvillkoren ovan.",
+	"zh": "我同意上述付款和订阅条款。",
 }

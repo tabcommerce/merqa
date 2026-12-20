@@ -24,10 +24,10 @@ const en = {
   purchase_schedule: 'Delivery frequency',
   purchase_terms: 'Store terms',
   purchase_terms_updated: 'Updated. Read them below.',
-  // Payment and consent
+  // The agreement, the same whatever pays; then what the Stripe card adds about itself (store.ts stripeCard)
+  purchase_agree: 'I agree to the payment and subscription terms above.',
   purchase_test: 'Use a Stripe test card only. No money will be charged.',
   purchase_consent: 'Save my card and charge it every {count} weeks until I cancel. I authorize up to {unit} per item, {shipping} for shipping and {total} in total per delivery, including tax.',
-  purchase_consent_required: 'Tick the box to authorize these payments.',
   purchase_notice: 'We’ll email you at least 72 hours before each automatic payment. You can skip, pause or cancel in your account before a charge starts. Cancelling stops all future charges.',
   purchase_manage: 'Manage subscriptions',
   purchase_open: 'View subscription',
@@ -39,7 +39,6 @@ const en = {
   purchase_unavailable: 'This subscription isn’t available right now. You can still buy the item once.',
   // Results: a title and what to do next
   purchase_active_title: 'Subscription confirmed',
-  purchase_active: 'Your first order is paid. We’ll email you before each future payment.',
   purchase_paid_title: 'Payment received',
   purchase_paid: 'Your order is paid. Open your account to check that future deliveries are scheduled.',
   purchase_verify_title: 'Finish bank verification',
@@ -74,9 +73,9 @@ const de: typeof en = {
   purchase_schedule: 'Lieferintervall',
   purchase_terms: 'Bedingungen des Shops',
   purchase_terms_updated: 'Aktualisiert. Sie finden sie unten.',
+  purchase_agree: 'Ich stimme den Zahlungs- und Abonnementbedingungen oben zu.',
   purchase_test: 'Verwenden Sie nur eine Stripe-Testkarte. Es wird kein Geld abgebucht.',
   purchase_consent: 'Meine Karte speichern und bis zur Kündigung alle {count} Wochen belasten. Ich erlaube bis zu {unit} pro Artikel, {shipping} für den Versand und insgesamt {total} pro Lieferung einschließlich Steuern.',
-  purchase_consent_required: 'Setzen Sie das Häkchen, um diese Zahlungen zu erlauben.',
   purchase_notice: 'Wir senden Ihnen mindestens 72 Stunden vor jeder automatischen Zahlung eine E-Mail. Vor der Abbuchung können Sie die Lieferung im Konto überspringen, pausieren oder kündigen. Mit der Kündigung enden alle künftigen Abbuchungen.',
   purchase_manage: 'Abonnements verwalten',
   purchase_open: 'Abonnement ansehen',
@@ -86,7 +85,6 @@ const de: typeof en = {
   purchase_unavailable_title: 'Abonnement nicht verfügbar',
   purchase_unavailable: 'Dieses Abonnement ist derzeit nicht verfügbar. Sie können den Artikel weiterhin einmalig kaufen.',
   purchase_active_title: 'Abonnement bestätigt',
-  purchase_active: 'Ihre erste Bestellung ist bezahlt. Vor jeder weiteren Zahlung erhalten Sie eine E-Mail.',
   purchase_paid_title: 'Zahlung erhalten',
   purchase_paid: 'Ihre Bestellung ist bezahlt. Prüfen Sie in Ihrem Konto, ob die künftigen Lieferungen eingeplant sind.',
   purchase_verify_title: 'Bankbestätigung abschließen',
@@ -102,17 +100,3 @@ const de: typeof en = {
 }
 
 export const purchaseStrings = { en, de }
-
-// A sample store's subscription is simulated: these replace every line above that speaks of a real or automatic charge.
-// They are the platform's own, apart from the words a theme ships (locales.test.ts).
-const sampleEn = {
-  sample_next: 'Next date (test only)',
-  sample_consent: 'Start this test subscription. I understand that it is simulated and no money will be charged.',
-  sample_done: 'Your test order is placed. No money was charged. You can try managing the subscription in the account.',
-}
-const sampleDe: typeof sampleEn = {
-  sample_next: 'Nächster Termin (nur Test)',
-  sample_consent: 'Dieses Testabonnement starten. Mir ist bekannt, dass es simuliert ist und kein Geld abgebucht wird.',
-  sample_done: 'Ihre Testbestellung ist aufgegeben. Es wurde kein Geld abgebucht. Sie können die Verwaltung des Abonnements im Konto ausprobieren.',
-}
-export const sampleStrings = { en: sampleEn, de: sampleDe }

@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
 // The subscription checkout: the cart checkout's own page, form and test fields, with the store's quote and submit.
-// On a sample store a visitor needs no account first, and only the simulated result leaves the page.
+// Every gateway gets the same page, terms, agreement and results: only the payment method's own area differs. With the
+// built-in test gateway a visitor needs no account first, and only the chosen result leaves the page.
 import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createStore, type PageConfig } from '../page/store'
 import { defaults } from '../strings'
-import { purchaseStrings, sampleStrings } from './strings'
+import { purchaseStrings } from './strings'
 
 const planId = '33e15bae-7acc-401d-b803-acd73d2c9cf0'
 const contract = '7a1c0f3e-92b4-4d5a-8c6e-1f2a3b4c5d6e'
 const query = new URLSearchParams({ purchase_plan: planId, quantity: '2', product_id: '24' })
 const plan = { id: planId, product_id: 24, product_title: 'Coffee', variant_id: 0, unit: 1000, subtotal: 2000, weeks: 4, discount_bps: 0, currency: 'USD' }
-const quote = { plan_id: planId, quantity: 2, weeks: 4, discount_bps: 0, quote_digest: 'digest', unit: 1000, shipping: 500, tax: 0, total: 2500, currency: 'USD', terms: '', next_due_at: '2027-01-17T09:00:00Z' }
+const quote = { plan_id: planId, quantity: 2, weeks: 4, discount_bps: 0, quote_digest: 'digest', unit: 1000, shipping: 500, tax: 0, total: 2500, currency: 'USD', terms: 'Skip, pause or cancel before your next scheduled order.', next_due_at: '2027-01-17T09:00:00Z' }
 const address = { first_name: 'Ada', address_1: '1 Example Road' }
 const email = 'grace@example.com'
 const field = (key: string, index: number) => ({ key, label: key, type: key === 'country' ? 'country' : 'text', required: true, hidden: false, index })
@@ -97,10 +98,8 @@ test('the ordinary test card pays, and only its result is sent', async () => {
   await open(config(testMethod))
   await fillAddress()
   expect($('#merqa-test-note').textContent).toContain('No money will be charged')
-  expect(host.textContent).toContain(sampleStrings.en.sample_consent)
-  // Nothing on the test page promises a real or automatic charge.
-  for (const key of ['purchase_test', 'purchase_notice', 'purchase_next'] as const) expect(host.textContent).not.toContain(purchaseStrings.en[key])
-  expect(host.textContent).not.toMatch(/charge it every|Expected total/)
+  // The test gateway keeps no card, charges nothing and sends no mail: the page never says otherwise.
+  expect(host.textContent).not.toMatch(/save my card|charge it|we’ll email you|72 hours/i)
   card('1'); agree()
   await submit()
   const body = sent(contracts + '/checkout')[0]!.body
@@ -108,8 +107,8 @@ test('the ordinary test card pays, and only its result is sent', async () => {
   expect(JSON.stringify(body)).not.toMatch(/Grace|12\/49|987/)
   expect(JSON.stringify(history.state)).not.toMatch(/Ada|Example Road|merqa_test|Grace|example\.com/)
   expect(history.state.purchaseOutcome).toEqual({ state: 'active', number: '1005', contract })
-  expect(host.textContent).toContain(sampleStrings.en.sample_done)
-  expect(host.textContent).not.toContain(purchaseStrings.en.purchase_active)
+  expect(host.textContent).toContain(defaults.thank_you)
+  expect(host.textContent).not.toMatch(/email you|charge/i)
   expect($<HTMLAnchorElement>('.merqa-co-button-link').getAttribute('href')).toBe('/account/orders?view=subscriptions&subscription=' + contract)
 })
 
@@ -185,11 +184,6 @@ test('a Stripe Test store still asks for an account first and never opens a samp
   expect(host.textContent).toContain(purchaseStrings.en.purchase_test)
   expect(host.textContent).toContain(purchaseStrings.en.purchase_notice)
   expect($('#merqa-test-number')).toBeNull()
-})
-
-test('the sample words exist in English and German and carry no placeholder', () => {
-  expect(Object.keys(sampleStrings.de)).toEqual(Object.keys(sampleStrings.en))
-  for (const words of Object.values(sampleStrings)) for (const text of Object.values(words)) expect(text).not.toMatch(/[{}]/)
 })
 
 test('a delayed price for the previous address cannot replace the current quote or consent', async () => {
@@ -423,10 +417,100 @@ test('a Stripe Test card pays from the shared payment section, and only its test
   expect($('[data-step=payment]').contains(mount.mock.calls[0]![0])).toBe(true)
   await fillAddress()
   await submit()
-  expect(problem('merqa-acknowledgement-purchase')).toBe(purchaseStrings.en.purchase_consent_required)
+  expect(problem('merqa-acknowledgement-purchase')).toBe(defaults.acknowledgement_required)
   agree()
   await submit()
   expect(mount).toHaveBeenCalledOnce()
   expect(sent(contracts + '/checkout')[0]!.body).toMatchObject({ payment_method: 'pm_1', contact_email: email })
   expect(destroy).toHaveBeenCalledOnce()
+})
+
+// ----- One page for every gateway -----
+
+const stripeCard = { ...stripeMethod, config: { publishable_key: 'pk_test_1' } }
+const stubStripe = () => vi.stubGlobal('Stripe', () => ({ elements: () => ({ create: () => ({ mount() {}, destroy() {} }) }), createPaymentMethod: async () => ({ paymentMethod: { id: 'pm_1' } }) }))
+/** The page without the payment method's own area: its note and its fields. */
+const shared = () => {
+  const page = host.cloneNode(true) as HTMLElement
+  page.querySelectorAll('[data-step=payment] .merqa-co-testnote, [data-step=payment] .merqa-co-tiles').forEach(node => node.remove())
+  return page
+}
+const panel = () => $('[data-step=payment] .merqa-co-payment-panel').textContent!
+
+test.each([
+  ['active', 'active', true],
+  ['paid', 'pending', false],
+])('both gateways draw the same page from the first price to the %s result', async (state, status, first_paid) => {
+  const visit = async (method: object) => {
+    const row = { id: contract, orders: ['1005'], status, first_paid, block_reason: '', product_id: 24, variant_id: 0 }
+    replies['GET ' + contracts] = [1, 2, 3].map(() => ({ status: 200, body: { data: { contracts: [row] } } }))
+    replies['POST ' + contracts + '/checkout'] = [refused(409, 'purchase_changed')]
+    replies['POST ' + contracts + '/quote'] = [quote, { ...quote, quote_digest: 'second', shipping: 700, total: 2700, terms: 'New terms.' }].map(data => ({ status: 200, body: { data } }))
+    history.replaceState(null, '')
+    stubStripe()
+    await open(config(method, true))
+    const seen = [shared()]
+    await fillAddress()
+    seen.push(shared())
+    if (method === testMethod) card('1')
+    agree()
+    await submit()
+    seen.push(shared())
+    agree()
+    await submit()
+    expect(history.state.purchaseOutcome.state).toBe(state)
+    seen.push(shared())
+    act(() => render(null, host))
+    return seen
+  }
+  const test = await visit(testMethod)
+  const stripe = await visit(stripeCard)
+  expect(test.map(page => page.innerHTML)).toEqual(stripe.map(page => page.innerHTML))
+  // Outside the payment method nothing calls itself a test, and nothing speaks for the card.
+  for (const page of test) expect(page.textContent).not.toMatch(/\btest|demo|sample|simulat|save my card|72 hours/i)
+  expect(test[1]!.textContent).toContain(quote.terms)
+  expect(test[2]!.textContent).toContain('Was $25.00')
+  expect(test[3]!.querySelector('.merqa-co-purchase__recap')!.textContent).toContain('$27.00')
+})
+
+test.each([['test', testMethod], ['Stripe', stripeCard]])('the %s page shows the store’s terms directly above one clear agreement, without other ways out', async (_, method) => {
+  stubStripe()
+  await open(config(method, true))
+  await fillAddress()
+  const pay = $('.merqa-co-pay')
+  expect(pay.firstElementChild!.textContent).toBe(quote.terms)
+  expect(pay.firstElementChild!.nextElementSibling!.contains($(consent))).toBe(true)
+  expect($(consent).required).toBe(true)
+  expect($('.merqa-co-ack label').textContent).toBe(purchaseStrings.en.purchase_agree + ' Every 4 weeks · Expected total: $25.00 · Term: until you cancel')
+  expect(host.textContent).not.toContain(purchaseStrings.en.purchase_terms)
+  // Managing subscriptions is offered with the warning about a second one, and after the order.
+  expect(host.querySelector('a[href*=subscriptions]')).toBeNull()
+  expect(host.textContent).not.toContain(purchaseStrings.en.purchase_manage)
+})
+
+test('the customer who already has this subscription can still go and manage it', async () => {
+  replies['GET ' + contracts] = [{ status: 200, body: { data: { contracts: [{ id: contract, orders: [], status: 'active', product_id: 24 }] } } }]
+  await open(config(testMethod, true))
+  expect($('.merqa-co-banner--info').textContent).toContain(purchaseStrings.en.purchase_existing)
+  expect($('.merqa-co-banner--info a').getAttribute('href')).toBe('/account/orders?view=subscriptions')
+})
+
+test('the Stripe card states its own authorization and reminder for the current quote', async () => {
+  stubStripe()
+  await open(config(stripeCard, true))
+  expect(panel()).toBe(purchaseStrings.en.purchase_test)
+  await fillAddress()
+  expect(panel()).toContain('Save my card and charge it every 4 weeks until I cancel. I authorize up to $10.00 per item, $5.00 for shipping and $25.00 in total per delivery')
+  expect(panel()).toContain(purchaseStrings.en.purchase_notice)
+  // A new quote is authorized anew, for its own amounts.
+  replies['POST ' + contracts + '/checkout'] = [refused(409, 'purchase_changed')]
+  replies['POST ' + contracts + '/quote'] = [{ status: 200, body: { data: { ...quote, quote_digest: 'second', shipping: 700, total: 2700 } } }]
+  agree()
+  await submit()
+  expect($(consent).checked).toBe(false)
+  expect(panel()).toContain('$7.00 for shipping and $27.00 in total')
+  expect(panel()).not.toContain('$25.00')
+  // Without a price there is nothing to authorize.
+  type(at('shipping', 'address_1'), '')
+  expect(panel()).toBe(purchaseStrings.en.purchase_test)
 })

@@ -254,6 +254,11 @@ func TestSamplePurchase(t *testing.T) {
 	}
 	pay.ContactEmail = "buyer@example.test"
 	s.Customer(pay.ContactEmail)
+	withoutConsent := pay
+	withoutConsent.AcceptRecurring = false
+	if _, err = s.svc.CheckoutPurchase(ctx, v, withoutConsent); !errors.Is(err, errPurchaseInvalid) {
+		t.Fatal("subscription accepted without agreement", err)
+	}
 	pay.CustomerNote = strings.Repeat("a", 2001)
 	if _, err = s.svc.CheckoutPurchase(ctx, v, pay); !errors.Is(err, errPurchaseInvalid) {
 		t.Fatal("oversized note", err)

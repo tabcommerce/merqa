@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 
-import { contractWords, defaults, translator } from './strings'
-import { availableChanges, followPayment, needsConsent, chargeDate, chargeParts, localDay, cardSubmission, scheduleDays, stepNeeds, variantOf, zoneName, type Contract } from './subscriptions'
+import { defaults, translator } from './strings'
+import { availableChanges, followPayment, needsConsent, chargeDate, chargeParts, dateWords, localDay, cardSubmission, scheduleDays, stepNeeds, variantOf, zoneName, type Contract } from './subscriptions'
 
 const active = {
   status: 'active', block_reason: '', first_paid: true, processing: false,
@@ -151,13 +151,22 @@ it('ships the subscription words in every starter language, with the English pla
   expect(polish('subscriptions.weeks', { count: 6 })).toBe('Co 6 tygodni')
 })
 
-it('keeps sample orders free of provider, reminder and automatic payment claims', () => {
-  const t = translator({})
-  const sample = contractWords(t, true, 'en')
-  expect(availableChanges({ ...active, sample_order: true })).not.toContain('card')
-  expect(sample('subscriptions.next')).toContain('test')
-  expect(sample('subscriptions.card_on_file')).not.toContain('Stripe')
-  expect(sample('subscriptions.amount_pending')).toContain('No automatic payments or reminder emails')
-  expect(sample('subscriptions.date_help', { zone: 'UTC' })).toContain('UTC')
-  expect(contractWords(t, false, 'en')('subscriptions.card_on_file')).toBe('Card via Stripe')
+it('never offers a card action to a contract that keeps no card', () => {
+  const simulated = { ...active, sample_order: true }
+  expect(availableChanges(active)).toContain('card')
+  expect(availableChanges(simulated)).toEqual(availableChanges(active).filter((action) => action !== 'card'))
+  const declined = { ...simulated, status: 'paused' as const, block_reason: 'payment_declined', retry_order: '43', retry_total: 4200 }
+  expect(availableChanges(declined)).toEqual(['cancel'])
+  expect(availableChanges({ ...declined, sample_order: false })).toContain('retry')
+})
+
+it('words the next date by what its payment can do, always from the shared translations', () => {
+  const stripe = dateWords({ sample_order: false })
+  expect(stripe).toEqual({ label: 'subscriptions.next', amount: 'subscriptions.amount_pending', help: 'subscriptions.date_help' })
+  expect(dateWords({})).toEqual(stripe)
+  expect(defaults[stripe.amount]).toMatch(/email you the exact amount before each charge/)
+  // Nothing is charged or announced later, so neither is said; the date is still the customer's to plan.
+  const simulated = dateWords({ sample_order: true })
+  expect(simulated).toEqual({ label: 'subscriptions.schedule', amount: 'subscriptions.none', help: '' })
+  for (const key of [simulated.label, simulated.amount]) expect(defaults[key]).toBeTruthy()
 })

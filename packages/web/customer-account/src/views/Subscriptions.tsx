@@ -9,9 +9,8 @@ import { ChallengeSlot } from '../code'
 import { useApp } from '../context'
 import { date, money } from '../format'
 import { href } from '../routes'
-import { contractWords } from '../strings'
 import {
-  availableChanges, cardSubmission, chargeDate, chargeParts, followPayment, localDay, needsConsent, scheduleDays, stepNeeds, variantOf, zoneName,
+  availableChanges, cardSubmission, chargeDate, chargeParts, dateWords, followPayment, keepsCard, localDay, needsConsent, scheduleDays, stepNeeds, variantOf, zoneName,
   type Contract, type Need, type Operation, type Purchases, type Quote, type Schedule,
 } from '../subscriptions'
 import { LoadError, StateLine, useLoad, useTitle } from '../ui'
@@ -97,6 +96,7 @@ function useSummary(c: Contract, catalog: Purchases) {
     /** Which form of the product, where the store names it or two subscriptions would otherwise read alike. */
     variant: !variant ? '' : 'title' in variant ? variant.title : t('subscriptions.variant', { number: variant.number }),
     quantity: t('order.quantity', { count: c.quantity }),
+    words: dateWords(c),
     weeks: t('subscriptions.weeks', { count: c.weeks }),
     /** The charge that comes next: none while the subscription is paused, blocked or ended. */
     next: status === 'active' && c.next_due_at ? c.next_due_at : '',
@@ -130,13 +130,12 @@ function useWhen(c: Contract, value: string) {
 
 /** The next charge in words: the date carries the weight, its time and zone under it. No calendar leaf repeats it. */
 function NextCharge({ contract: c, summary: s, size, children }: { contract: Contract; summary: Summary; size: 'small' | 'large'; children?: ReactNode }) {
-  const { config, t: translate } = useApp()
-  const t = contractWords(translate, c.sample_order, config.locale)
+  const { t } = useApp()
   const when = useWhen(c, s.next)
   return (
     <div className={`merqa-ac-next merqa-ac-next--${size}`}>
       <div className="merqa-ac-next__text">
-        <span className="merqa-ac-next__label">{t('subscriptions.next')}</span>
+        <span className="merqa-ac-next__label">{t(s.words.label)}</span>
         {when ? <>
           <span className="merqa-ac-next__date">{when.date}</span>
           <span className="merqa-ac-next__meta">{when.meta}</span>
@@ -150,12 +149,11 @@ function NextCharge({ contract: c, summary: s, size, children }: { contract: Con
 
 /**
  * What the next charge comes to: the total the store's notice named, or, before a notice, that one will name it and
- * the limit it cannot pass. The limit is never shown as the price.
+ * the limit it cannot pass. The limit is never shown as the price. A contract the store cannot charge says so.
  */
 function ChargeAmount({ contract: c, summary: s }: { contract: Contract; summary: Summary }) {
-  const { config, t: translate } = useApp()
-  const t = contractWords(translate, c.sample_order, config.locale)
-  if (c.notice_total == null) return <span className="merqa-ac-next__amount">{t('subscriptions.amount_pending', { total: s.price(c.total_cap) })}</span>
+  const { t } = useApp()
+  if (c.notice_total == null) return <span className="merqa-ac-next__amount">{t(s.words.amount, { total: s.price(c.total_cap) })}</span>
   const [before, after = ''] = t('subscriptions.noticed', { amount: '\u0000' }).split('\u0000')
   return <span className="merqa-ac-next__amount">{before}<strong className="merqa-ac-num">{s.price(c.notice_total)}</strong>{after}</span>
 }
@@ -197,14 +195,14 @@ type DetailProps = { contract: Contract; catalog: Purchases; notice: string; ref
  * terms and the orders so far sit beside the card.
  */
 function Detail({ contract: c, catalog, notice, refresh }: DetailProps) {
-  const { config, t: translate } = useApp()
-  const t = contractWords(translate, c.sample_order, config.locale)
+  const { config, t } = useApp()
   const s = useSummary(c, catalog)
   const [op, setOp] = useState<Task | null>(null)
   const ids = useId()
   const has = (action: Operation) => s.actions.includes(action)
   const start = (action: Task) => () => setOp(action)
   const [name, ...rest] = addressLines(c.address, [])
+  const first = c.orders.at(-1) // newest first
   const stops = (['pause', 'cancel'] as const).filter(has)
   const title = useRef<HTMLHeadingElement>(null)
   const reloaded = useRef(false)
@@ -256,7 +254,9 @@ function Detail({ contract: c, catalog, notice, refresh }: DetailProps) {
                     {rest.length ? <span>{rest.join(', ')}</span> : null}
                   </address>
                 </Row>
-                <Row id={`${ids}-card`} label={t('order.payment')} actions={change('card', `${ids}-card`)}>{t('subscriptions.card_on_file')}</Row>
+                <Row id={`${ids}-card`} label={t('order.payment')} actions={change('card', `${ids}-card`)}>
+                  {keepsCard(c) ? t('subscriptions.card_on_file') : first && <OrderPayment number={first} />}
+                </Row>
                 {!!stops.length && (
                   <li className="merqa-ac-row merqa-ac-plan__actions">
                     {stops.map((action) => (
@@ -325,6 +325,14 @@ function Row({ id, label, actions, children }: { id: string; label: string; acti
   )
 }
 
+/** The payment method of an order, as the order's own page names it. */
+function OrderPayment({ number }: { number: string }) {
+  const { api } = useApp()
+  const load = useLoad(() => api.order(number), [number])
+  if (load.data) return load.data.payment_method_title
+  return load.loading ? <Skeleton width={160} height={14} /> : <LoadError error={load.error} onRetry={load.reload} />
+}
+
 /** Terms longer than a short paragraph start folded on the page. */
 const LONG_TERMS = 280
 
@@ -382,8 +390,7 @@ type StepProps = {
  * what is still missing; it sends nothing until the date, the consent and the payment confirmation are all there.
  */
 function Step({ op, contract: c, catalog, summary: s, onSwitch, onClose, onDone }: StepProps) {
-  const { api, config, t: translate } = useApp()
-  const t = contractWords(translate, c.sample_order, config.locale)
+  const { api, config, t } = useApp()
   const toast = useToast()
   const { locale, preview } = config
   // The store has no action for the date alone: it is a frequency change that keeps the weeks.
@@ -546,10 +553,10 @@ function Step({ op, contract: c, catalog, summary: s, onSwitch, onClose, onDone 
                 {withAddress && (shipping.error ? <LoadError error={shipping.error} onRetry={shipping.reload} /> :
                   shipping.data ? <AddressFields kind="shipping" draft={address} setDraft={setAddress} countries={shipping.data} /> : <SkeletonText lines={3} />)}
                 <div className="merqa-ac-need" data-need={need('date') ? '' : undefined}>
-                  <DateField label={t('subscriptions.next')} placeholder={t('subscriptions.choose_date')} value={day}
+                  <DateField label={t(s.words.label)} placeholder={t('subscriptions.choose_date')} value={day}
                     onChange={(value) => { setDay(value); met('date') }}
                     min={days.min || undefined} max="2100-12-31" today={days.today || undefined} locale={locale}
-                    helpText={t('subscriptions.date_help', { zone })} />
+                    helpText={s.words.help ? t(s.words.help, { zone }) : zone} />
                   {need('date') ? <p className="merqa-ac-error" role="alert">{t('subscriptions.choose_date')}</p> : null}
                 </div>
                 {op === 'authorize' && frequency}
@@ -565,7 +572,7 @@ function Step({ op, contract: c, catalog, summary: s, onSwitch, onClose, onDone 
                 {s.next && <StepDate contract={c} value={s.next} label={t('subscriptions.skipping')} />}
               </>}
               {op === 'pause' && <>
-                {s.next && <StepDate contract={c} value={s.next} label={t('subscriptions.next')} />}
+                {s.next && <StepDate contract={c} value={s.next} label={t(s.words.label)} />}
                 <p className="merqa-ac-step__lead">{t('subscriptions.pause_help')}</p>
               </>}
               {op === 'cancel' && <>
@@ -619,8 +626,7 @@ function StepDate({ contract: c, value, label }: { contract: Contract; value: st
  * differs shows the limit that stands today, and the ones that rise are marked.
  */
 function Review({ quote: q, contract: c, schedule, renew }: { quote: Quote; contract: Contract; schedule: Schedule; renew: boolean }) {
-  const { config, t: translate } = useApp()
-  const t = contractWords(translate, c.sample_order, config.locale)
+  const { config, t } = useApp()
   const when = useWhen(c, q.next_due_at)
   const price = (n: number) => money(n, q.currency, 2, config.locale)
   const limit = (cap: number, value: number) => (renew && value !== cap ? t('subscriptions.limit_now', { amount: price(cap) }) : '')
@@ -636,7 +642,7 @@ function Review({ quote: q, contract: c, schedule, renew }: { quote: Quote; cont
     <>
       <dl className="merqa-ac-facts merqa-ac-review">
         <div className="merqa-ac-facts__item">
-          <dt>{t('subscriptions.next')}</dt>
+          <dt>{t(dateWords(c).label)}</dt>
           <dd><span>{when?.date}</span><span className="merqa-ac-meta">{when?.meta}</span></dd>
         </div>
         <div className="merqa-ac-facts__item">

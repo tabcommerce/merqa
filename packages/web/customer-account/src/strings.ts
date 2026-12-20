@@ -346,28 +346,3 @@ export function translator(theme: Record<string, string>, locale?: string): T {
     return text
   }
 }
-
-// Use the original order, even if the store later switches payment providers.
-const testContract = {
-  'subscriptions.next': 'Next date (test only)',
-  'subscriptions.none': 'No test date scheduled',
-  'subscriptions.amount_pending': 'Test subscription. No automatic payments or reminder emails.',
-  'subscriptions.date_help': 'Choose a date more than 72 hours away. Dates use {{ zone }}.',
-  'subscriptions.card_on_file': 'Test payment · No card saved',
-  'subscriptions.accept': 'I agree to the new limits for this test subscription.',
-}
-const testContractDe: typeof testContract = {
-  'subscriptions.next': 'Nächster Termin (Test)',
-  'subscriptions.none': 'Kein Testtermin geplant',
-  'subscriptions.amount_pending': 'Testabo ohne automatische Zahlungen oder Erinnerungsmails.',
-  'subscriptions.date_help': 'Wähle einen Termin in mehr als 72 Stunden. Zeitzone {{ zone }}.',
-  'subscriptions.card_on_file': 'Testzahlung · Keine Karte gespeichert',
-  'subscriptions.accept': 'Ich stimme den neuen Limits für dieses Testabo zu.',
-}
-
-export function contractWords(t: T, sample: boolean | undefined, locale: string): T {
-  if (!sample) return t
-  const words = /^de($|[-_])/i.test(locale) ? testContractDe : testContract
-  const test = translator(words, locale)
-  return (key, vars) => Object.hasOwn(words, key) ? test(key, vars) : t(key, vars)
-}

@@ -32,12 +32,24 @@ type State = Pick<Contract, 'sample_order' | 'status' | 'first_paid' | 'processi
 const reschedulable = new Set(['', 'notice_failed', 'notice_late', 'notice_suppressed', 'unavailable', 'missed_window',
   'charging_stopped', 'stock_available', 'shortage', 'payment_failed', 'choose_new_date'])
 
+/**
+ * keepsCard is whether the store holds a card it can charge for the next orders. The built-in gateway of a sample
+ * store keeps none: the store never charges such a contract again, nor sends a notice. It goes by the contract's first
+ * order, even if the store later switches payment providers.
+ */
+export const keepsCard = (c: Pick<Contract, 'sample_order'>) => !c.sample_order
+
+/** The shared translations for a contract's next date: its label, what it comes to, and the picker's help (none: the zone alone). */
+export const dateWords = (c: Pick<Contract, 'sample_order'>) => keepsCard(c)
+  ? { label: 'subscriptions.next', amount: 'subscriptions.amount_pending', help: 'subscriptions.date_help' }
+  : { label: 'subscriptions.schedule', amount: 'subscriptions.none', help: '' }
+
 /** Eligibility is determined by the store, never inferred from an order's payment label. */
 export function availableChanges(c: State): Operation[] {
   if (c.status === 'cancelled') return []
   const result: Operation[] = []
   if (c.payment_order) result.push('payment')
-  else if (!c.processing && c.status === 'paused' && c.block_reason === 'payment_declined' && c.retry_order && c.retry_total > 0) result.push('retry')
+  else if (keepsCard(c) && !c.processing && c.status === 'paused' && c.block_reason === 'payment_declined' && c.retry_order && c.retry_total > 0) result.push('retry')
   if (!c.processing && c.first_paid && !c.payment_order && c.status !== 'pending') {
     if (c.block_reason === 'cap_exceeded' || c.block_reason === 'quote_changed') result.push('authorize')
     if (reschedulable.has(c.block_reason)) {
@@ -45,7 +57,7 @@ export function availableChanges(c: State): Operation[] {
       else if (c.next_due_at) result.push('skip')
       result.push('frequency', 'address')
     }
-    if (!c.sample_order) result.push('card')
+    if (keepsCard(c)) result.push('card')
   }
   if (c.status === 'active') result.push('pause')
   result.push('cancel')
