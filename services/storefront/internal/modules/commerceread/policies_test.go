@@ -1,7 +1,9 @@
 package commerceread
 
 import (
+	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"tabcommerce.io/domain/storefront/data"
@@ -37,6 +39,9 @@ func TestStorePolicyLinks(t *testing.T) {
 		{Type: "privacy", Title: "Privacy", URL: "/pages/privacy"},
 		{Type: "terms", Title: "Terms", URL: "/pages/terms"},
 	}
+	for i := range want {
+		want[i].ContentHTML = "<p>Policy</p>"
+	}
 	if got := read(us); !slices.Equal(got, want) {
 		t.Fatalf("published policies: %v", got)
 	}
@@ -47,8 +52,39 @@ func TestStorePolicyLinks(t *testing.T) {
 	SELECT $1,'page',e.id,'','fr_FR',x.field,x.value,repeat('a',64),gen_random_uuid()
 	FROM commerce.content_entries e CROSS JOIN (VALUES ('slug','confidentialite'),('title','Confidentialité')) x(field,value)
 	WHERE e.slug='privacy'`, s.ID)
-	want = []data.Policy{{Type: "privacy", Title: "Confidentialité", URL: "/fr/pages/confidentialite"}}
+	want = []data.Policy{{Type: "privacy", Title: "Confidentialité", URL: "/fr/pages/confidentialite", ContentHTML: "<p>Policy</p>"}}
 	if got := read(data.Context{Market: "fr", Locale: "fr_FR"}); !slices.Equal(got, want) {
 		t.Fatalf("localized published policies: %v", got)
+	}
+}
+
+func TestCheckoutPolicyContent(t *testing.T) {
+	db := pgtest.Pool(t)
+	s := nativefixture.New(t, db)
+	s.Exec(`INSERT INTO store_markets(markets) VALUES ($1::jsonb)`, twoMarkets)
+	s.Exec(`INSERT INTO commerce.content_entries(kind,title,slug,status,body_html) VALUES
+	 ('page','Contact','contact','publish','<p>Contact us</p>'),
+	 ('page','Legal notice','legal','publish','<p>Legal notice</p>'),
+	 ('page','Cancellations','cancellation','publish','<p>Cancel online</p>')`)
+	s.Exec(`UPDATE commerce.store_settings SET checkout_settings=jsonb_build_object('policies',
+		(SELECT jsonb_object_agg(slug || '_page', id::text) FROM commerce.content_entries WHERE kind='page'))`)
+	s.Exec(`INSERT INTO commerce.translation_fields(source_id,object_type,object_id,market_id,locale,field,value,source_digest,revision)
+	SELECT $1,'page',e.id,'','fr_FR',x.field,x.value,repeat('a',64),gen_random_uuid()
+	FROM commerce.content_entries e CROSS JOIN (VALUES ('title','Annulation'),('content','<p>Annuler en ligne</p>')) x(field,value)
+	WHERE e.slug='cancellation'`, s.ID)
+	page, err := (Reader{DB: db}).Page(t.Context(), s.ID, data.Context{Market: "fr", Locale: "fr_FR"}, data.PageDataRequest{Route: data.Route{Kind: "index"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := page.Shop.Policies
+	if len(got) != 3 || got[0].Type != "contact" || got[1].Type != "legal" || got[2].Type != "cancellation" || got[2].Title != "Annulation" {
+		t.Fatalf("policy order and title: %+v", got)
+	}
+	if got[0].ContentHTML != "<p>Contact us</p>" || got[2].ContentHTML != "<p>Annuler en ligne</p>" {
+		t.Fatalf("fallback or localized text: %+v", got)
+	}
+	raw, err := json.Marshal(got)
+	if err != nil || strings.Contains(string(raw), "Annuler en ligne") {
+		t.Fatalf("public link projection: %s, %v", raw, err)
 	}
 }

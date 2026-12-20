@@ -25,6 +25,21 @@ const checkoutHTMLDepth = 16
 // closed in order. The shells trust this output (they draw it as HTML), so
 // it is the only way stored rich text reaches a page.
 func SanitizeCheckoutHTML(in string) string {
+	return sanitizeCheckoutHTML(in, false)
+}
+
+// SanitizeCheckoutPolicyHTML additionally preserves document headings and
+// tables. Policy links open separately to keep the checkout form in place.
+func SanitizeCheckoutPolicyHTML(in string) string {
+	return sanitizeCheckoutHTML(in, true)
+}
+
+var policyTags = map[string]bool{
+	"h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,
+	"table": true, "caption": true, "thead": true, "tbody": true, "tfoot": true, "tr": true, "th": true, "td": true,
+}
+
+func sanitizeCheckoutHTML(in string, policy bool) string {
 	var out strings.Builder
 	var open []string
 	i := 0
@@ -86,7 +101,7 @@ func SanitizeCheckoutHTML(in string) string {
 			} else {
 				i = len(in)
 			}
-		case !checkoutHTMLTags[tag.name]:
+		case !checkoutHTMLTags[tag.name] && !(policy && policyTags[tag.name]):
 		case tag.name == "br":
 			out.WriteString("<br>")
 		case len(open) >= checkoutHTMLDepth:
@@ -95,7 +110,11 @@ func SanitizeCheckoutHTML(in string) string {
 			if slices.Contains(open, "a") || !safeContentURL(href) {
 				continue
 			}
-			out.WriteString(`<a href="` + html.EscapeString(href) + `">`)
+			out.WriteString("<a")
+			if policy {
+				out.WriteString(` target="_blank" rel="noopener noreferrer"`)
+			}
+			out.WriteString(` href="` + html.EscapeString(href) + `">`)
 			open = append(open, "a")
 		default:
 			if tag.selfClosing {

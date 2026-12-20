@@ -120,3 +120,31 @@ func TestCommerceOptionCodes(t *testing.T) {
 	}
 	t.Fatal("weight unit missing")
 }
+
+func TestWrittenPolicyAssignments(t *testing.T) {
+	db := pgtest.Pool(t)
+	store := pgtest.Store(t, db)
+	s := New(Deps{DB: db, Record: func(context.Context, audit.Actor, audit.Write, error) {}})
+	ctx := t.Context()
+	var id string
+	if err := db.QueryRow(ctx, `INSERT INTO commerce.content_entries(kind,title,slug,status,body_html) VALUES ('page','Cancellations','cancellations','publish','<p>Cancel online.</p>') RETURNING id::text`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := s.Get(ctx, store, "policies")
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]string{"contact_page": id, "legal_page": id, "cancellation_page": id}
+	saved, err := s.Save(ctx, audit.Actor{StoreID: store}, "policies", Mutation{Key: uuid.NewString(), Version: snapshot.Version, Values: values})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range saved.Fields {
+		if value, ok := values[f.ID]; ok && f.Value == value {
+			delete(values, f.ID)
+		}
+	}
+	if len(values) != 0 {
+		t.Fatalf("missing assignments: %v", values)
+	}
+}

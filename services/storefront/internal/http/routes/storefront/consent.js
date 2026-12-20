@@ -123,6 +123,11 @@
   doc.addEventListener('DOMContentLoaded',()=>{
     const host=doc.querySelector('[data-merqa-consent-controls]')
     if (!host) return
+    // The checkout pages take the panel only, without a button.
+    if (host.dataset.merqaConsentControls!=='panel') addButton(host)
+    if (mode==='required' && !get().decided) loadControls()
+  },{once:true})
+  function addButton(host) {
     const button=doc.createElement('button')
     button.type='button'
     // The theme's consent.settings as the shell passes it, else the default theme's in its languages (consent.test.mjs keeps them equal).
@@ -130,16 +135,11 @@
     let own=''
     try { own=JSON.parse(host.dataset.words||'{}')?.settings || '' } catch (_) { own='' }
     button.textContent=(typeof own==='string' && own.trim()) || label[String(doc.documentElement.lang||'').slice(0,2).toLowerCase().replace(/^n[no]$/,'nb')]||'Privacy settings'
+    Object.assign(button.style,{background:'none',border:'0',padding:'12px 16px',color:'inherit',font:'inherit',fontSize:'13px',textDecoration:'underline',cursor:'pointer'})
+    host.style.textAlign='center'
     button.addEventListener('click',()=>open())
-    // The checkout pages place the button in their footer's policy row and style it there; the panel stays in the host.
-    const entry=doc.querySelector('[data-merqa-consent-entry]')
-    if (!entry) {
-      Object.assign(button.style,{background:'none',border:'0',padding:'12px 16px',color:'inherit',font:'inherit',fontSize:'13px',textDecoration:'underline',cursor:'pointer'})
-      host.style.textAlign='center'
-    }
-    ;(entry||host).appendChild(button)
-    if (mode==='required' && !get().decided) loadControls()
-  },{once:true})
+    host.appendChild(button)
+  }
   doc.addEventListener('merqa:consent-open',loadControls)
   const open = () => doc.dispatchEvent(new CustomEvent('merqa:consent-open'))
   w.MerqaConsent = Object.freeze({get,set,open,shown:()=>count('shown')})

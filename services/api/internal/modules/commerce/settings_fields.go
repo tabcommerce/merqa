@@ -83,7 +83,7 @@ func fieldDefinitions(group string) []Field {
 		return out
 	case "policies":
 		out := []Field{toggle("returns_enabled", "Allow return requests", "no"), field("return_days", "Return window (days after completion)", "number", "30"), toggle("cancellations_enabled", "Allow cancellation requests", "no")}
-		for _, key := range strings.Fields("terms privacy returns shipping") {
+		for _, key := range strings.Fields("returns privacy terms shipping contact legal cancellation") {
 			out = append(out, field(key+"_page", key+" policy page", "choice", "0", "0"))
 		}
 		return out

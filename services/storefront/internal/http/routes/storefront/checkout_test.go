@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -393,46 +394,84 @@ func TestReceiptShellLoadsInItsOwnShape(t *testing.T) {
 	}
 }
 
-// The checkout, pay, receipt and recovery pages close with one row of links: the store's policies, then the privacy
-// choices. The panel itself stays outside the footer, which moves with every view of the page.
-func TestCheckoutFooterEndsItsPolicyRowWithThePrivacyChoices(t *testing.T) {
-	const entry = `<li data-merqa-consent-entry></li>`
+// The checkout, pay, receipt and recovery pages close with one quiet entry, Terms and policies. It opens a modal dialog
+// that shows the chosen policy's text in place; the withdrawal link a market requires stays in sight. The privacy choices
+// have no entry here, whatever the market.
+func TestCheckoutFooterKeepsPoliciesBehindOneEntry(t *testing.T) {
 	const head = `<meta name="merqa-consent" content="required">`
-	policies := []data.Policy{{Type: "refund", Title: "Refund policy", URL: "/policies/refund-policy"}, {Type: "shipping", Title: "Shipping policy", URL: "/policies/shipping-policy"},
-		{Type: "privacy", Title: "Privacy policy", URL: "/policies/privacy-policy"}, {Type: "terms", Title: "Terms of service", URL: "/policies/terms-of-service"}, {Title: "Withdraw from contract", URL: "/withdrawal"}}
+	link := func(p data.Policy) string {
+		return `<a href="` + p.URL + `" target="_blank" rel="noopener">` + p.Title + `</a>`
+	}
+	policies := []data.Policy{{Type: "returns", Title: "Refund policy", URL: "/refunds", ContentHTML: "<p>Final sale.</p>"}, {Type: "shipping", Title: "Shipping policy", URL: "/shipping", ContentHTML: "<p>Two days.</p>"},
+		{Type: "privacy", Title: "Privacy policy", URL: "/privacy"}, {Type: "terms", Title: "Terms of service", URL: "/terms", ContentHTML: "<h2>Scope</h2>"}}
+	withdrawal := data.Policy{Title: "Withdraw from contract", URL: "/withdrawal"}
+	wordless := regexp.MustCompile(`<(button|h2|label|option)[^>]*></|aria-label=""`)
+	noscript := regexp.MustCompile(`(?s)<noscript>.*?</noscript>`)
 	for name, view := range map[string]pages.CheckoutPage{"checkout": {}, "pay": {Pay: &pages.PayPage{}}, "receipt": {ReceiptKey: true}, "recovery": {RecoveryID: "9"}} {
-		render := func(policies []data.Policy, head string) (footer, body string) {
+		// The footer, the dialog after it (outside, so a footer that moves with the page's views never closes it) and the whole page.
+		render := func(head string, policies ...data.Policy) (footer, dialog, body string) {
 			page := view
 			page.ShopName, page.Locale, page.Dir, page.Form, page.Policies, page.ConsentHead = "Demo", "en", "ltr", &storeapi.CheckoutForm{}, policies, head
 			w := httptest.NewRecorder()
 			if err := writeCheckout(w, &page, nil, true, false, false); err != nil {
 				t.Fatal(err)
 			}
-			_, rest, _ := strings.Cut(w.Body.String(), "<footer")
-			footer, _, _ = strings.Cut(rest, "</footer>")
-			return footer, w.Body.String()
+			body = w.Body.String()
+			_, rest, _ := strings.Cut(body, "<footer")
+			footer, rest, _ = strings.Cut(rest, "</footer>")
+			if _, rest, open := strings.Cut(rest, "<dialog"); open {
+				dialog, _, _ = strings.Cut(rest, "</dialog>")
+			}
+			return footer, dialog, body
 		}
-		footer, body := render(policies, head)
-		at := 0
-		for _, p := range policies {
-			link := `<li><a href="` + p.URL + `" target="_blank" rel="noopener">` + p.Title + `</a></li>`
-			if i := strings.Index(footer, link); i < at {
-				t.Errorf("%s: %s missing or out of order in %s", name, p.Title, footer)
-			} else {
-				at = i
+		footer, dialog, body := render(head, append(slices.Clone(policies), withdrawal)...)
+		row := noscript.ReplaceAllString(footer, "")
+		if strings.Count(row, "<li>") != 2 || strings.Count(row, "<button") != 1 || !strings.Contains(row, `aria-haspopup="dialog"`) || !strings.Contains(row, link(withdrawal)) || strings.Contains(footer, "<dialog") {
+			t.Errorf("%s: more than the entry and the withdrawal link in sight: %s", name, row)
+		}
+		// One option and one text for each policy, in the same order: checkout.css pairs them by position.
+		options := regexp.MustCompile(`<option>([^<]*)</option>`).FindAllStringSubmatch(dialog, -1)
+		texts := regexp.MustCompile(`(?s)<section tabindex="0" aria-label="([^"]*)">(.*?)</section>`).FindAllStringSubmatch(dialog, -1)
+		if len(options) != len(policies) || len(texts) != len(policies) {
+			t.Fatalf("%s: %d options, %d texts: %s", name, len(options), len(texts), dialog)
+		}
+		for i, p := range policies {
+			want := p.ContentHTML
+			if want == "" {
+				want = link(p) // an old page without its text
+			}
+			if options[i][1] != p.Title || texts[i][1] != p.Title || texts[i][2] != want {
+				t.Errorf("%s: %s is %v %v", name, p.Title, options[i], texts[i])
+			}
+			// Without a script the same policies are links.
+			if !strings.Contains(noscript.FindString(footer), link(p)) {
+				t.Errorf("%s: no link to %s without a script", name, p.Title)
 			}
 		}
-		if !strings.Contains(footer, entry+"</ul>") || strings.Contains(footer, "data-merqa-consent-controls") || !strings.Contains(body, "data-merqa-consent-controls") {
-			t.Errorf("%s: the choices do not close the row, or the panel moves with it: %s", name, footer)
+		for _, want := range []string{` id="merqa-policies"`, ` aria-labelledby="merqa-policies-title"`, `<h2 id="merqa-policies-title"`, `<form method="dialog">`, `<select id="merqa-policy"`, `<label for="merqa-policy">`} {
+			if !strings.Contains(dialog, want) {
+				t.Errorf("%s: dialog without %s", name, want)
+			}
 		}
-		// A store without policies or a notice still lets a shopper reach the choices, and the loading page keeps their place.
-		if footer, body = render(nil, head); !strings.Contains(footer, entry) || !strings.Contains(body, "merqa-co-sk-footer") {
-			t.Errorf("%s: no way to the privacy choices without policies: %s", name, footer)
+		if wordless.MatchString(footer + dialog) {
+			t.Errorf("%s: a control or title without its words: %s %s", name, footer, dialog)
 		}
-		if footer, _ = render(policies, ""); strings.Contains(footer, "consent") || !strings.Contains(footer, "Terms of service") {
-			t.Errorf("%s: an entry without the consent runtime: %s", name, footer)
+		if strings.Contains(dialog, "/withdrawal") || strings.Contains(footer+dialog, "consent") || strings.Contains(body, "Cookie preferences") || strings.Contains(body, "Privacy settings") {
+			t.Errorf("%s: withdrawal or privacy choices among the policies: %s %s", name, footer, dialog)
 		}
-		if _, body = render(nil, ""); strings.Contains(body, "<footer") {
+		// The panel still asks where the market does; the page has no button of its own for it.
+		if !strings.Contains(body, `data-merqa-consent-controls="panel"`) {
+			t.Errorf("%s: the consent panel lost its place", name)
+		}
+		// One policy opens the same dialog.
+		if footer, dialog, _ = render("", policies[0], withdrawal); strings.Count(dialog, "<option>") != 1 || !strings.Contains(dialog, policies[0].ContentHTML) || !strings.Contains(footer, link(withdrawal)) {
+			t.Errorf("%s: one policy: %s %s", name, footer, dialog)
+		}
+		if footer, dialog, _ = render(head, withdrawal); dialog != "" || strings.Contains(footer, "<button") || !strings.Contains(footer, link(withdrawal)) {
+			t.Errorf("%s: no policies: %s %s", name, footer, dialog)
+		}
+		// Nothing to say: no footer, and no place kept for one while the page loads.
+		if _, dialog, body = render(head); dialog != "" || strings.Contains(body, "<footer") || strings.Contains(body, "merqa-co-sk-footer") {
 			t.Errorf("%s: an empty footer", name)
 		}
 	}

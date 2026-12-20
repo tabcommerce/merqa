@@ -48,9 +48,11 @@ type Context struct {
 }
 
 type Policy struct {
-	Type  string `json:"type"`
-	Title string `json:"title"`
-	URL   string `json:"url"`
+	// The checkout shell reads the localized document in process. Public theme data includes links only.
+	ContentHTML string `json:"-"`
+	Type        string `json:"type"`
+	Title       string `json:"title"`
+	URL         string `json:"url"`
 }
 
 type Shop struct {

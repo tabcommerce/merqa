@@ -2,6 +2,7 @@ package storefront
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -225,8 +226,12 @@ func writeCheckout(w http.ResponseWriter, page *pages.CheckoutPage, preview *che
 	if page.RecoveryID != "" {
 		title = label("recovery_title", "Restore your cart")
 	}
+	words := checkoutFooterWords(cmp.Or(page.Locale, page.LocaleCode))
 	err = checkoutTemplate.Execute(&body, map[string]any{
-		"Policies": page.Policies, "PrivacyNotice": page.PrivacyNotice,
+		"PoliciesLabel": label("policies_label", words.policies),
+		"PoliciesClose": label("policies_close", words.close),
+		"PolicySelect":  label("policy_select", words.selectLabel),
+		"Policies":      checkoutDocuments(page.Policies), "PrivacyNotice": page.PrivacyNotice,
 		"ConsentHead": template.HTML(page.ConsentHead), "ConsentWords": page.ConsentWords, "Lang": page.Locale, "Dir": page.Dir, "Title": title + " · " + page.ShopName, "ShopName": page.ShopName,
 		"HomeURL": page.Prefix + "/", "CartURL": page.Prefix + "/cart", "Preview": preview != nil, "BrandCSS": page.Brand.CSS(), "Nonce": nonce,
 		"Receipt": page.ReceiptKey || page.RecoveryID != "", "Config": string(config), "ScriptURL": scriptURL, "StyleURL": "/__merqa/checkout.css?v=" + checkoutStyleVersion,

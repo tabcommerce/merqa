@@ -24,7 +24,7 @@ func (s *snapshot) loadPolicies(shop *data.Shop) error {
 	}
 	var ids []int64
 	var kinds []string
-	for _, kind := range []string{"returns", "shipping", "privacy", "terms"} {
+	for _, kind := range []string{"returns", "shipping", "privacy", "terms", "contact", "legal", "cancellation"} {
 		id, err := strconv.ParseInt(settings.Policies[kind+"_page"], 10, 64)
 		if err == nil && id > 0 {
 			ids = append(ids, id)
@@ -45,7 +45,7 @@ func (s *snapshot) loadPolicies(shop *data.Shop) error {
 			}
 			page := s.page(row, texts[id])
 			if page.Slug != "" && page.Title != "" {
-				shop.Policies = append(shop.Policies, data.Policy{Type: kinds[i], Title: page.Title, URL: page.URL})
+				shop.Policies = append(shop.Policies, data.Policy{Type: kinds[i], Title: page.Title, URL: page.URL, ContentHTML: page.ContentHTML})
 			}
 		}
 	}

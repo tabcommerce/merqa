@@ -25,12 +25,28 @@ describe('checkout.css surfaces', () => {
     }
   })
 
-  it('draws the footer links and the privacy button alike, wrapping on a narrow screen', () => {
-    const rule = (selector: string) => css.split('\n' + selector + ' {')[1]?.split('}')[0] ?? ''
+  const rule = (selector: string) => css.split('\n' + selector + ' {')[1]?.split('}')[0] ?? ''
+
+  it('draws the footer row alike, wrapping on a narrow screen', () => {
     expect(rule('.merqa-co-footer__links')).toMatch(/flex-wrap: wrap/)
     const item = rule('.merqa-co-footer__links :is(a, button)')
     for (const look of [/font: inherit/, /color: var\(--co-ink-2\)/, /text-decoration: underline/, /background: none/, /border: 0/]) expect(item).toMatch(look)
-    // Nothing styles one of the two alone.
-    expect(css).not.toMatch(/merqa-co-footer__links (a|button)\b/)
+    // Without scripts the links stand in the footer (noscript) and the button that would do nothing goes.
+    expect(css).toMatch(/@media \(scripting: none\) \{ \.merqa-co-footer__links button \{ display: none; \} \}/)
+  })
+
+  it('shows the chosen policy alone, each with its own scroll, inside any screen', () => {
+    const box = rule('.merqa-co-policy-dialog')
+    for (const look of [/max-width: calc\(100% - 32px\)/, /max-height: calc\(100% - 32px\)/]) expect(box).toMatch(look)
+    expect(rule('.merqa-co-policy-dialog > section')).toMatch(/overflow: auto[^}]*overflow-wrap: anywhere/)
+    // Nothing behind the dialog scrolls, and a page drawn right to left needs nothing of its own.
+    expect(css).toMatch(/html:has\([^{]*\.merqa-co-policy-dialog\[open\][^{]*\{ overflow: hidden/)
+    expect(css.split('\n').filter(line => line.includes('policy-dialog')).join()).not.toMatch(/\b(left|right)\b/)
+    // The store has seven kinds of policy (settings_fields.go); the native select picks by position. One beyond the list
+    // would leave every text in sight rather than none.
+    const hide = css.split('\n').find(line => /policy-dialog:has\(.*display: none/.test(line))!
+    const places = Number(/nth-child\(-n \+ (\d+)\):checked/.exec(hide)![1])
+    expect(places).toBeGreaterThanOrEqual(7)
+    for (let i = 1; i <= places; i++) expect(css).toContain(`.merqa-co-policy-dialog:has(option:nth-child(${i}):checked) > section:nth-of-type(${i})`)
   })
 })

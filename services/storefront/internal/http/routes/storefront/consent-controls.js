@@ -55,7 +55,7 @@
       node.addEventListener('click',click)
       return node
     }
-    const control=(doc.querySelector('[data-merqa-consent-entry]')||host).querySelector('button')
+    const control=host.querySelector('button')
     const wide = w.matchMedia?.('(min-width: 48rem)').matches
     // Not a wall: a non-modal panel at the bottom. While it is open the page keeps its height at the end
     // (--merqa-consent-space), so the order button can always be scrolled above it, and the phone pay bar sits above

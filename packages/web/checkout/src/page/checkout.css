@@ -518,10 +518,34 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-footer__links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 13px; }
 body.merqa-co-body:has(.merqa-co-grid--single) .merqa-co-footer { text-align: center; }
 body.merqa-co-body:has(.merqa-co-grid--single) .merqa-co-footer__links { justify-content: center; }
-/* The policies and, last, the privacy choices (consent.js puts its button there): one look, each a comfortable target. */
+/* Links and buttons in one look, each a comfortable target. */
 .merqa-co-footer__links :is(a, button) { display: inline-block; padding: 5px 0; border: 0; background: none; color: var(--co-ink-2); font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .merqa-co-footer__links :is(a, button):hover { color: var(--co-ink); }
-.merqa-co-footer__links > li:empty { display: none; }
+@media (scripting: none) { .merqa-co-footer__links button { display: none; } }
+/* Terms and policies: one size whatever the text, which scrolls under the choice. */
+.merqa-co-policy-dialog { width: 450px; height: 560px; max-width: calc(100% - 32px); max-height: calc(100% - 32px); padding: 0; border: 0; border-radius: 14px; background: var(--co-page); color: var(--co-ink); font-size: 14px; line-height: 1.5; }
+.merqa-co-policy-dialog[open] { display: flex; flex-direction: column; }
+.merqa-co-policy-dialog::backdrop { background: rgb(0 0 0 / 0.4); backdrop-filter: blur(6px); }
+.merqa-co-policy-dialog h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+.merqa-co-policy-dialog > .merqa-co-field { flex: none; margin-inline: 20px; }
+.merqa-co-policy-dialog > section { flex: 1; min-height: 0; margin-block-start: 8px; padding: 8px 20px 20px; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.merqa-co-policy-dialog > section:focus-visible { outline: 2px solid var(--co-accent); outline-offset: -2px; }
+.merqa-co-policy-dialog > section > :first-child { margin-block-start: 0; }
+.merqa-co-policy-dialog > section :is(h1, h2, h3, h4, h5, h6) { margin-block: 1.2em 0.4em; font-size: 15px; }
+/* A wide table scrolls sideways instead of breaking its words. */
+.merqa-co-policy-dialog > section table { border-collapse: collapse; overflow-wrap: normal; }
+.merqa-co-policy-dialog > section :is(th, td) { padding: 6px 10px; border: 1px solid var(--co-line); text-align: start; vertical-align: top; }
+.merqa-co-policy-dialog > section a { color: inherit; text-underline-offset: 3px; }
+/* The chosen policy's text alone, paired by position. A choice past the last pair hides nothing. */
+.merqa-co-policy-dialog:has(option:nth-child(-n + 8):checked) > section { display: none; }
+.merqa-co-policy-dialog:has(option:nth-child(1):checked) > section:nth-of-type(1),
+.merqa-co-policy-dialog:has(option:nth-child(2):checked) > section:nth-of-type(2),
+.merqa-co-policy-dialog:has(option:nth-child(3):checked) > section:nth-of-type(3),
+.merqa-co-policy-dialog:has(option:nth-child(4):checked) > section:nth-of-type(4),
+.merqa-co-policy-dialog:has(option:nth-child(5):checked) > section:nth-of-type(5),
+.merqa-co-policy-dialog:has(option:nth-child(6):checked) > section:nth-of-type(6),
+.merqa-co-policy-dialog:has(option:nth-child(7):checked) > section:nth-of-type(7),
+.merqa-co-policy-dialog:has(option:nth-child(8):checked) > section:nth-of-type(8) { display: block; }
 body > .merqa-co-footer { width: 100%; max-width: var(--co-form); margin: 0 auto; padding: 16px var(--merqa-footer-pad, 0px) 32px; }
 /* While the page loads it draws the footer's shape in the main column; the server copy waits
    (without scripts it stays, under the page). */
@@ -616,8 +640,8 @@ body > .merqa-co-footer { width: 100%; max-width: var(--co-form); margin: 0 auto
 .merqa-co-sheet .merqa-co-combo__option .merqa-co-icon { width: 18px; height: 18px; }
 .merqa-co-sheet .merqa-co-combo__empty { padding: 28px 20px; text-align: center; font-size: 15px; }
 .merqa-co-sheet .merqa-co-combo__empty:empty { padding: 0; }
-/* Nothing behind an open sheet scrolls. */
-html:has(.merqa-co-sheet[open]) { overflow: hidden; }
+/* Nothing behind an open sheet or the policies scrolls. */
+html:has(.merqa-co-sheet[open], .merqa-co-policy-dialog[open]) { overflow: hidden; }
 @keyframes merqa-co-sheet-in { from { transform: translateY(100%); } }
 @keyframes merqa-co-sheet-dim { from { opacity: 0; } }
 
