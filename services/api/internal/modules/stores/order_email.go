@@ -28,6 +28,8 @@ func OrderEmailCheck(ctx context.Context, q *sqlc.Queries, key *sealedbox.Privat
 	switch reason {
 	case notifications.Ready:
 		return LaunchCheck{Code: "order_email", Status: "pass", Message: "The order email provider is verified."}
+	case notifications.ManagedPending:
+		check.Message = "Order emails are paused until the host has verified the sending domain."
 	case notifications.NoProvider:
 		check.Message = "Order emails cannot be sent. Configure and test an email provider in Settings > Notifications."
 	case notifications.ProviderUnverified:

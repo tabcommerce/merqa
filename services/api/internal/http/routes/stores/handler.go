@@ -79,7 +79,7 @@ type orderEmailCheck struct {
 	Code    string `json:"code" enum:"order_email"`
 	Status  string `json:"status" enum:"pass,warning"`
 	Message string `json:"message"`
-	Reason  string `json:"reason,omitempty" enum:"no_provider,provider_unverified,provider_state_unknown"`
+	Reason  string `json:"reason,omitempty" enum:"no_provider,provider_unverified,managed_pending,provider_state_unknown"`
 }
 
 func toOrderEmail(c stores.LaunchCheck) orderEmailCheck {

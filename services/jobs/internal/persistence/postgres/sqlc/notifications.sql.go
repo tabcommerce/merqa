@@ -201,6 +201,32 @@ func (q *Queries) InsertNotificationDelivery(ctx context.Context, arg InsertNoti
 	return err
 }
 
+const managedSender = `-- name: ManagedSender :one
+SELECT s.name, coalesce(t.checkout_settings #>> '{general,contact_email}', '')::text AS contact,
+ coalesce(t.checkout_settings -> 'mail_sender','{}')::jsonb AS profile,
+ coalesce((t.checkout_settings #>> '{mail_sender,revision}')::bigint,0)::bigint AS revision
+FROM stores s LEFT JOIN commerce.store_settings t ON t.singleton WHERE s.singleton
+`
+
+type ManagedSenderRow struct {
+	Name     string
+	Contact  string
+	Profile  []byte
+	Revision int64
+}
+
+func (q *Queries) ManagedSender(ctx context.Context) (ManagedSenderRow, error) {
+	row := q.db.QueryRow(ctx, managedSender)
+	var i ManagedSenderRow
+	err := row.Scan(
+		&i.Name,
+		&i.Contact,
+		&i.Profile,
+		&i.Revision,
+	)
+	return i, err
+}
+
 const nativeNotificationOrder = `-- name: NativeNotificationOrder :one
 SELECT coalesce(o.locale,'')::text AS locale, coalesce(o.market_id,'')::text AS market_id, coalesce(o.billing_address->>'email',c.email,'')::text AS email,
  coalesce((SELECT u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.role='owner' AND m.suspended_at IS NULL ORDER BY m.created_at,m.user_id LIMIT 1),'')::text AS owner_email,

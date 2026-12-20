@@ -55,7 +55,7 @@
               {%- if active_filter_count > 0 -%}<span class="facet-badge">{{ active_filter_count }}</span>{%- endif -%}
             </button>
             {%- if collection.has_active_filters -%}
-              <a class="link t-small t-muted hidden lg:inline" href="{{ collection.filters_clear_url | escape }}" data-catalog-link>{{ 'collections.clear' | t }}</a>
+              <a class="link t-small t-muted hidden lg:inline" href="{{ collection.filters_clear_url | escape }}" data-catalog-link data-catalog-clear>{{ 'collections.clear' | t }}</a>
             {%- endif -%}
           {%- elsif section.settings.show_search -%}
             <form class="toolbar-search" action="{{ collection.url | escape }}" method="get" role="search" data-catalog-form>
@@ -109,7 +109,7 @@
         {%- else -%}
           <div class="panel stack items-center text-center" style="--stack-gap: 1rem">
             <p>{{ 'collections.empty' | t }}</p>
-            {%- if collection.has_active_filters -%}<a class="btn btn-secondary" href="{{ collection.filters_clear_url | escape }}" data-catalog-link>{{ 'collections.clear' | t }}</a>{%- endif -%}
+            {%- if collection.has_active_filters -%}<a class="btn btn-secondary" href="{{ collection.filters_clear_url | escape }}" data-catalog-link data-catalog-clear>{{ 'collections.clear' | t }}</a>{%- endif -%}
           </div>
         {%- endif -%}
       </div>
@@ -126,7 +126,7 @@
         {% render 'catalog-filters', catalog: collection, terms: collection.search, prefix: 'drawer', show_search: section.settings.show_search %}
       </div>
       <div class="dialog-foot catalog-drawer-foot" data-catalog-part="drawer-foot">
-        {%- if collection.has_active_filters -%}<a class="link t-small" href="{{ collection.filters_clear_url | escape }}" data-catalog-link>{{ 'collections.clear' | t }}</a>{%- else -%}<span></span>{%- endif -%}
+        {%- if collection.has_active_filters -%}<a class="link t-small" href="{{ collection.filters_clear_url | escape }}" data-catalog-link data-catalog-clear>{{ 'collections.clear' | t }}</a>{%- else -%}<span></span>{%- endif -%}
         <button type="button" class="btn btn-sm" data-dialog-close>{% if collection.results_limited and collection.results_limit == 25000 %}{{ 'collections.product_count_more' | t: count: collection.results_limit }}{% else %}{{ 'collections.product_count' | t: count: collection.products_count }}{% endif %}</button>
       </div>
     </dialog>

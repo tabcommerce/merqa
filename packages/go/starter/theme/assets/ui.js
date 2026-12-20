@@ -9,6 +9,24 @@ const config = (() => {
 if (document.body?.dataset?.productTransition != null) import(config.assets.transition);
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Article and product pages share the same control, with or without a gallery.
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-share]');
+  if (!button) return;
+  const url = new URL(button.dataset.shareUrl || location.pathname, location.origin).href;
+  const status = button.parentElement.querySelector('[data-share-status]');
+  if (navigator.share) {
+    try { await navigator.share({ url, title: button.dataset.shareTitle }); } catch { /* dismissed */ }
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    if (status) status.textContent = button.dataset.labelCopied;
+  } catch {
+    if (status) status.textContent = url;
+  }
+});
+
 // ---------- dialogs: [data-dialog-open="id"] opens <dialog id> ----------
 // Native showModal() supplies focus containment, Escape and an inert page;
 // we add backdrop clicks, focus return and aria-expanded on the opener.

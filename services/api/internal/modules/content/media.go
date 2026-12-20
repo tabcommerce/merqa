@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"errors"
+	"os"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,7 @@ import (
 )
 
 var (
+	ErrMediaManaged              = errors.New("media storage is managed by the deployment")
 	ErrMediaHostingUnavailable   = errors.New("hosted media is unavailable")
 	ErrMediaSubscriptionRequired = errors.New("hosted media requires a paid allowance")
 	// ErrMediaModeUnavailable refuses merchant-owned storage and CDN settings where the
@@ -38,6 +40,8 @@ type MediaConfig struct {
 	CDNBase    string `json:"cdn_base"`
 }
 type MediaSettings struct {
+	StorageManaged bool `json:"storage_managed"`
+	CDNManaged     bool `json:"cdn_managed"`
 	MediaConfig
 	Version           string        `json:"version"`
 	CredentialsSet    bool          `json:"credentials_set"`
@@ -67,7 +71,7 @@ type MediaMutation struct {
 }
 
 func (s *Service) MediaSettings(ctx context.Context, store uuid.UUID) (MediaSettings, error) {
-	out := MediaSettings{MediaConfig: MediaConfig{Mode: "local"}, Backfill: MediaBackfill{State: "idle"}}
+	out := MediaSettings{StorageManaged: os.Getenv("MERQA_MANAGED_MEDIA") == "1", CDNManaged: os.Getenv("MERQA_HOST_PURGE_URL") != "", MediaConfig: MediaConfig{Mode: "local"}, Backfill: MediaBackfill{State: "idle"}}
 	if l := s.deps.Library; l != nil {
 		out.PublicBase = l.PublicBase
 		if l.Objects != nil {
@@ -99,6 +103,9 @@ func (s *Service) MediaSettings(ctx context.Context, store uuid.UUID) (MediaSett
 }
 
 func (s *Service) ChangeMediaSettings(ctx context.Context, a audit.Actor, action string, in MediaMutation) (MediaSettings, error) {
+	if os.Getenv("MERQA_MANAGED_MEDIA") == "1" {
+		return MediaSettings{}, ErrMediaManaged
+	}
 	out, err := s.MediaSettings(ctx, a.StoreID)
 	if err != nil {
 		return MediaSettings{}, err

@@ -19,6 +19,6 @@
         <li><a class="chip" href="{{ filter.url_to_remove | escape }}" data-catalog-link><span class="visually-hidden">{{ 'collections.remove_filter' | t }} </span>{{ filter.label | escape }}: {% if filter.selected_min == blank %}{{ 'collections.any_value' | t }}{% else %}{{ filter.selected_min | escape }}{% endif %} – {% if filter.selected_max == blank %}{{ 'collections.any_value' | t }}{% else %}{{ filter.selected_max | escape }}{% endif %}{% if chip_currency != blank %} {{ chip_currency | escape }}{% endif %}{% render 'icon', name: 'close', class: 'icon-sm' %}</a></li>
       {%- endif -%}
     {%- endfor -%}
-    <li><a class="chip" href="{{ catalog.filters_clear_url | escape }}" data-catalog-link>{{ 'collections.clear' | t }}</a></li>
+    <li><a class="chip" href="{{ catalog.filters_clear_url | escape }}" data-catalog-link data-catalog-clear>{{ 'collections.clear' | t }}</a></li>
   </ul>
 {%- endif -%}

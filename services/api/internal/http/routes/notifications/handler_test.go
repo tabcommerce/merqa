@@ -157,3 +157,22 @@ func TestTemplateLanguageRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestManagedMailLocksConfiguration(t *testing.T) {
+	t.Setenv("MERQA_HOST_MAIL_URL", "http://unsafe.invalid")
+	r := chi.NewRouter()
+	key, _ := sealedbox.GenerateKey()
+	NewHandler(module.New(module.Deps{DB: pgtest.Pool(t), Key: key})).Register(humachi.New(r, huma.DefaultConfig("test", "1")))
+	for _, tc := range []struct{ path, body string }{
+		{"settings", `{"config":{"provider":"","from":""},"revision":0}`},
+		{"email-feedback/webhook", `{"secret":""}`},
+	} {
+		req := httptest.NewRequest("PUT", "/api/v1/notifications/"+tc.path, strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req.WithContext(identity.WithStore(req.Context(), uuid.New(), uuid.New())))
+		if w.Code != 403 {
+			t.Fatal(tc.path, w.Code, w.Body.String())
+		}
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"time"
 )
 
+var ErrManaged = errors.New("delivery settings are managed by the deployment")
 var ErrConflict = errors.New("notification settings changed; reload before saving")
 var ErrInvalid = errors.New("invalid notification configuration")
 
@@ -48,14 +49,18 @@ type Service struct{ deps Deps }
 func New(d Deps) *Service { return &Service{d} }
 
 type NotificationSettingsInput struct {
-	Config   email.Config `json:"config"`
-	Revision int64        `json:"revision" minimum:"0"`
+	Sender   *email.SenderProfile `json:"sender,omitempty"`
+	Config   email.Config         `json:"config"`
+	Revision int64                `json:"revision" minimum:"0"`
 }
 type NotificationSettings struct {
-	Config      email.Config `json:"config"`
-	Revision    int64        `json:"revision"`
-	HasPassword bool         `json:"has_password"`
-	HasAPIKey   bool         `json:"has_api_key"`
+	Sender         *email.SenderProfile `json:"sender,omitempty"`
+	DefaultName    string               `json:"default_name,omitempty"`
+	DefaultReplyTo string               `json:"default_reply_to,omitempty"`
+	Config         email.Config         `json:"config"`
+	Revision       int64                `json:"revision"`
+	HasPassword    bool                 `json:"has_password"`
+	HasAPIKey      bool                 `json:"has_api_key"`
 	// Verified: a test was accepted through this provider at this revision, so the platform
 	// sends the store's platform-owned email (notifications.md "Provider").
 	Verified bool `json:"verified"`
@@ -63,9 +68,11 @@ type NotificationSettings struct {
 
 // settings is the stored provider; a store without one, or with a provider that no longer exists, has none.
 type settings struct {
-	cfg      email.Config
-	revision int64
-	verified bool
+	sender                    *email.SenderProfile
+	defaultName, defaultReply string
+	cfg                       email.Config
+	revision                  int64
+	verified                  bool
 }
 
 func (s *Service) config(ctx context.Context, store uuid.UUID) (settings, error) {
@@ -73,6 +80,22 @@ func (s *Service) config(ctx context.Context, store uuid.UUID) (settings, error)
 }
 
 func readSettings(ctx context.Context, q *sqlc.Queries, key *sealedbox.PrivateKey, store uuid.UUID) (settings, error) {
+	if email.Managed() {
+		cfg, err := (&email.Client{}).ManagedConfig(ctx)
+		st := settings{cfg: cfg}
+		if err != nil || !cfg.Configured() {
+			return st, err
+		}
+		row, err := q.ManagedSender(ctx)
+		if err != nil {
+			return st, err
+		}
+		profile, name, reply, err := cfg.ApplySender(row.Profile, row.Name, row.Contact)
+		if err != nil {
+			return st, err
+		}
+		return settings{cfg: cfg, revision: row.Revision, verified: true, sender: &profile, defaultName: name, defaultReply: reply}, nil
+	}
 	row, err := q.GetNotificationSettings(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return settings{}, nil
@@ -98,16 +121,25 @@ func readSettings(ctx context.Context, q *sqlc.Queries, key *sealedbox.PrivateKe
 }
 func redact(st settings) NotificationSettings {
 	cfg := st.cfg
-	out := NotificationSettings{Config: cfg, Revision: st.revision, HasPassword: cfg.Password != "", HasAPIKey: cfg.APIKey != "", Verified: st.verified}
+	out := NotificationSettings{Sender: st.sender, DefaultName: st.defaultName, DefaultReplyTo: st.defaultReply, Config: cfg, Revision: st.revision, HasPassword: cfg.Password != "", HasAPIKey: cfg.APIKey != "", Verified: st.verified}
 	out.Config.Password = ""
 	out.Config.APIKey = ""
 	return out
 }
 func (s *Service) Settings(ctx context.Context, store uuid.UUID) (NotificationSettings, error) {
 	st, err := s.config(ctx, store)
+	if email.Managed() && err != nil {
+		return redact(st), nil
+	}
 	return redact(st), err
 }
 func (s *Service) SaveSettings(ctx context.Context, store uuid.UUID, in NotificationSettingsInput) (NotificationSettings, error) {
+	if email.Managed() {
+		return s.saveSender(ctx, store, in)
+	}
+	if in.Sender != nil {
+		return NotificationSettings{}, ErrInvalid
+	}
 	st, err := s.config(ctx, store)
 	if err != nil {
 		return NotificationSettings{}, err
@@ -263,6 +295,7 @@ func (s *Service) Preview(ctx context.Context, store uuid.UUID, in PreviewInput)
 
 // TestInput is a template as edited, the one address to send it to and, for order emails, the order.
 type TestInput struct {
+	StaffID uuid.UUID `json:"-"`
 	domain.EmailTemplate
 	To      string `json:"to" minLength:"3" maxLength:"254"`
 	OrderID string `json:"order_id,omitempty" maxLength:"20" pattern:"^[0-9]*$" doc:"Order id; renders with that order's context"`
@@ -337,6 +370,15 @@ func (s *Service) testContext(ctx context.Context, store uuid.UUID, template, or
 // Nothing is stored: a test send is not a delivery and is never retried. adminOrigin, when known,
 // points staff links at the Merqa admin.
 func (s *Service) SendTest(ctx context.Context, store uuid.UUID, adminOrigin string, in TestInput) (TestResult, error) {
+	if email.Managed() {
+		if in.StaffID == uuid.Nil {
+			return TestResult{}, ErrManaged
+		}
+		user, err := sqlc.New(s.deps.DB).GetUser(ctx, in.StaffID)
+		if err != nil || !strings.EqualFold(user.Email, in.To) {
+			return TestResult{}, ErrManaged
+		}
+	}
 	to, err := mail.ParseAddress(in.To)
 	if err != nil || strings.ContainsAny(in.To, "\r\n,;") || to.Name != "" {
 		return TestResult{}, ErrInvalid
@@ -390,7 +432,7 @@ func (s *Service) SendTest(ctx context.Context, store uuid.UUID, adminOrigin str
 	if err := finish(result.Status, result.ID); err != nil {
 		return TestResult{}, err
 	}
-	if result.Status == "accepted" {
+	if result.Status == "accepted" && !email.Managed() {
 		// Only the revision that was tested becomes verified; a concurrent save stays unverified.
 		if err := q.VerifyNotificationProvider(ctx, st.revision); err != nil {
 			return TestResult{}, err
@@ -468,4 +510,35 @@ func (s *Service) Resolve(ctx context.Context, store, event uuid.UUID, state str
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+func (s *Service) saveSender(ctx context.Context, store uuid.UUID, in NotificationSettingsInput) (NotificationSettings, error) {
+	if in.Sender == nil || in.Config.Provider != "managed" || in.Config.APIKey != "" || in.Config.Password != "" || in.Config.Host != "" || in.Config.Port != 0 || in.Config.TLS != "" || in.Config.Username != "" {
+		return NotificationSettings{}, ErrManaged
+	}
+	st, err := s.config(ctx, store)
+	if err != nil {
+		return NotificationSettings{}, err
+	}
+	if !st.verified || st.sender == nil || in.Revision != st.revision || in.Config.From != st.cfg.From || in.Sender.Domain != st.sender.Domain {
+		return NotificationSettings{}, ErrConflict
+	}
+	if !in.Sender.Valid() {
+		return NotificationSettings{}, ErrInvalid
+	}
+	raw, err := json.Marshal(struct {
+		email.SenderProfile
+		Revision int64 `json:"revision"`
+	}{*in.Sender, st.revision + 1})
+	if err != nil {
+		return NotificationSettings{}, err
+	}
+	n, err := sqlc.New(s.deps.DB).SaveManagedSender(ctx, sqlc.SaveManagedSenderParams{Profile: raw, Revision: st.revision})
+	if err != nil {
+		return NotificationSettings{}, err
+	}
+	if n != 1 {
+		return NotificationSettings{}, ErrConflict
+	}
+	return s.Settings(ctx, store)
 }

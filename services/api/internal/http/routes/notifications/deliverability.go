@@ -11,7 +11,7 @@ import (
 
 type orderEmailDeliverability struct {
 	Deliverable     bool       `json:"deliverable"`
-	Reason          string     `json:"reason" enum:"ready,no_provider,provider_unverified,provider_state_unknown"`
+	Reason          string     `json:"reason" enum:"ready,no_provider,provider_unverified,managed_pending,provider_state_unknown"`
 	FailedLast7Days int64      `json:"failed_last_7_days"`
 	AwaitingRetry   int64      `json:"awaiting_retry"`
 	LastDeliveredAt *time.Time `json:"last_delivered_at" nullable:"true" doc:"Last confirmed provider acceptance of an order email, in UTC."`

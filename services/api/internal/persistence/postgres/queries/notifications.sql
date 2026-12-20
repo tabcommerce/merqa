@@ -121,3 +121,17 @@ LEFT JOIN commerce.orders o ON o.id = CASE WHEN @use_latest::boolean
     THEN (SELECT n.id FROM commerce.orders n  ORDER BY n.created_at DESC, n.id DESC LIMIT 1)
     ELSE NULLIF(@order_id::bigint, 0) END
 WHERE s.singleton;
+
+-- name: ManagedSender :one
+SELECT s.name, coalesce(t.checkout_settings #>> '{general,contact_email}', '')::text AS contact,
+ coalesce(t.checkout_settings -> 'mail_sender','{}')::jsonb AS profile,
+ coalesce((t.checkout_settings #>> '{mail_sender,revision}')::bigint,0)::bigint AS revision
+FROM stores s LEFT JOIN commerce.store_settings t ON t.singleton WHERE s.singleton;
+
+-- name: SaveManagedSender :execrows
+INSERT INTO commerce.store_settings AS s (checkout_settings)
+SELECT jsonb_build_object('mail_sender', @profile::jsonb) WHERE @revision::bigint=0 OR EXISTS (SELECT 1 FROM commerce.store_settings)
+ON CONFLICT(singleton) DO UPDATE SET
+ checkout_settings=jsonb_set(coalesce(s.checkout_settings,'{}'),'{mail_sender}',@profile::jsonb),
+ version=s.version+1,updated_at=now()
+WHERE coalesce((s.checkout_settings #>> '{mail_sender,revision}')::bigint,0) = sqlc.arg(revision)::bigint;

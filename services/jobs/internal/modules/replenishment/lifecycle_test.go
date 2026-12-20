@@ -13,6 +13,7 @@ import (
 
 	domain "tabcommerce.io/domain/commerce/replenishment"
 	"tabcommerce.io/domain/payments"
+	"tabcommerce.io/platform/email"
 	"tabcommerce.io/platform/pgtest"
 	"tabcommerce.io/platform/pgtest/roletest"
 )
@@ -212,4 +213,17 @@ func TestNoticeDuringCancellationCannotAuthorize(t *testing.T) {
 	if f.placed.Load() != 0 || f.sent.Load() != 1 {
 		t.Fatal("unexpected order or cancellation count")
 	}
+}
+
+func TestRetryableNoticeDoesNotBlockRenewal(t *testing.T) {
+	f := newFixture(t)
+	send := f.Send
+	f.Send = func(context.Context, Notice) (string, error) { return "", email.ErrTemporary }
+	f.sweep()
+	f.sweep()
+	f.expect("scheduled/")
+	f.Send = send
+	f.exec("UPDATE commerce.purchase_cycles SET lease_until=now()-interval '1 second',next_check_at=now() WHERE cycle=2")
+	f.sweep()
+	f.expect("notified/")
 }

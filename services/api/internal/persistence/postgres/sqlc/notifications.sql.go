@@ -226,6 +226,32 @@ func (q *Queries) LockNotificationMarkets(ctx context.Context) error {
 	return err
 }
 
+const managedSender = `-- name: ManagedSender :one
+SELECT s.name, coalesce(t.checkout_settings #>> '{general,contact_email}', '')::text AS contact,
+ coalesce(t.checkout_settings -> 'mail_sender','{}')::jsonb AS profile,
+ coalesce((t.checkout_settings #>> '{mail_sender,revision}')::bigint,0)::bigint AS revision
+FROM stores s LEFT JOIN commerce.store_settings t ON t.singleton WHERE s.singleton
+`
+
+type ManagedSenderRow struct {
+	Name     string
+	Contact  string
+	Profile  []byte
+	Revision int64
+}
+
+func (q *Queries) ManagedSender(ctx context.Context) (ManagedSenderRow, error) {
+	row := q.db.QueryRow(ctx, managedSender)
+	var i ManagedSenderRow
+	err := row.Scan(
+		&i.Name,
+		&i.Contact,
+		&i.Profile,
+		&i.Revision,
+	)
+	return i, err
+}
+
 const notificationMailContext = `-- name: NotificationMailContext :one
 SELECT (o.id IS NOT NULL)::boolean AS has_order,
        COALESCE(o.market_id, '')::text AS order_market, COALESCE(o.locale, '')::text AS order_locale,
@@ -386,6 +412,28 @@ func (q *Queries) ResolveNotificationDelivery(ctx context.Context, arg ResolveNo
 		&i.Feedback,
 	)
 	return i, err
+}
+
+const saveManagedSender = `-- name: SaveManagedSender :execrows
+INSERT INTO commerce.store_settings AS s (checkout_settings)
+SELECT jsonb_build_object('mail_sender', $1::jsonb) WHERE $2::bigint=0 OR EXISTS (SELECT 1 FROM commerce.store_settings)
+ON CONFLICT(singleton) DO UPDATE SET
+ checkout_settings=jsonb_set(coalesce(s.checkout_settings,'{}'),'{mail_sender}',$1::jsonb),
+ version=s.version+1,updated_at=now()
+WHERE coalesce((s.checkout_settings #>> '{mail_sender,revision}')::bigint,0) = $2::bigint
+`
+
+type SaveManagedSenderParams struct {
+	Profile  []byte
+	Revision int64
+}
+
+func (q *Queries) SaveManagedSender(ctx context.Context, arg SaveManagedSenderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveManagedSender, arg.Profile, arg.Revision)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const saveNotificationLanguageText = `-- name: SaveNotificationLanguageText :exec

@@ -1005,6 +1005,11 @@
     "service": "api"
   },
   {
+    "code": "media_settings_forbidden",
+    "status": 403,
+    "service": "api"
+  },
+  {
     "code": "merqa_bad_cursor",
     "status": 400,
     "service": "storefront"
@@ -1217,6 +1222,11 @@
   {
     "code": "notification_no_order",
     "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "notification_settings_forbidden",
+    "status": 403,
     "service": "api"
   },
   {

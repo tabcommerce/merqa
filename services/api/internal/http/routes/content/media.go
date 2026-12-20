@@ -24,6 +24,8 @@ type MediaConfig struct {
 	CDNBase    string `json:"cdn_base" maxLength:"2048"`
 }
 type MediaSettings struct {
+	StorageManaged bool `json:"storage_managed,omitempty"`
+	CDNManaged     bool `json:"cdn_managed,omitempty"`
 	MediaConfig
 	Version           string               `json:"version"`
 	CredentialsSet    bool                 `json:"credentials_set"`
@@ -51,6 +53,9 @@ type mediaOutput struct {
 
 func mediaResult(out module.MediaSettings, err error) (*mediaOutput, error) {
 	if err != nil {
+		if errors.Is(err, module.ErrMediaManaged) {
+			return nil, platformhttp.NewHumaError(403, "media_settings_forbidden", err.Error())
+		}
 		if errors.Is(err, module.ErrMediaSubscriptionRequired) {
 			return nil, platformhttp.NewHumaError(http.StatusPaymentRequired, "subscription_required", err.Error())
 		}
@@ -79,7 +84,7 @@ func mediaResult(out module.MediaSettings, err error) (*mediaOutput, error) {
 	if out.Backfill.State == "" {
 		out.Backfill.State = "idle"
 	}
-	return &mediaOutput{CacheControl: "private, no-store", Body: platformhttp.Data(MediaSettings{MediaConfig: MediaConfig(out.MediaConfig), Version: out.Version, CredentialsSet: out.CredentialsSet, Pending: out.Pending, Failed: out.Failed, SchedulerExternal: out.SchedulerExternal, PlatformAvailable: out.PlatformAvailable, PlatformOptOut: out.PlatformOptOut, HostingOffered: out.HostingOffered, UsageBytes: out.UsageBytes, QuotaBytes: out.QuotaBytes, Backfill: out.Backfill})}, nil
+	return &mediaOutput{CacheControl: "private, no-store", Body: platformhttp.Data(MediaSettings{StorageManaged: out.StorageManaged, CDNManaged: out.CDNManaged, MediaConfig: MediaConfig(out.MediaConfig), Version: out.Version, CredentialsSet: out.CredentialsSet, Pending: out.Pending, Failed: out.Failed, SchedulerExternal: out.SchedulerExternal, PlatformAvailable: out.PlatformAvailable, PlatformOptOut: out.PlatformOptOut, HostingOffered: out.HostingOffered, UsageBytes: out.UsageBytes, QuotaBytes: out.QuotaBytes, Backfill: out.Backfill})}, nil
 }
 func (h *Handler) registerMedia(api huma.API) {
 	errs := []int{400, 401, 402, 403, 409, 422, 502, 503, 504}

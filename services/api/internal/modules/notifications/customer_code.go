@@ -56,7 +56,7 @@ func (s *Service) CustomerCode(ctx context.Context, l domain.CustomerLetter) err
 	if err != nil {
 		return finish("failed", "customer_code_render", "")
 	}
-	result, err := s.deps.Sender.Send(ctx, st.cfg, email.Message{Key: "customer-code/" + l.Store.String() + "/" + l.Delivery.String(), From: st.cfg.From, To: []string{l.Email}, Subject: mail.Subject, HTML: mail.HTML})
+	result, err := s.deps.Sender.Send(ctx, st.cfg, email.Message{Transactional: true, Key: "customer-code/" + l.Store.String() + "/" + l.Delivery.String(), From: st.cfg.From, To: []string{l.Email}, Subject: mail.Subject, HTML: mail.HTML})
 	if err != nil || result.Status == "failed" {
 		return finish("failed", "customer_code_not_accepted", "")
 	}

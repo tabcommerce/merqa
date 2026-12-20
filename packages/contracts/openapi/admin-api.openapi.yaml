@@ -13958,6 +13958,8 @@ components:
         cdn_base:
           maxLength: 2048
           type: string
+        cdn_managed:
+          type: boolean
         credentials_set:
           type: boolean
         endpoint:
@@ -14002,6 +14004,8 @@ components:
           type: string
         scheduler_external:
           description: WordPress runs no scheduled tasks (its earliest WP-Cron event is over 15 minutes late), so media does not process; DISABLE_WP_CRON alone does not set it.
+          type: boolean
+        storage_managed:
           type: boolean
         usage_bytes:
           format: int64
@@ -14624,6 +14628,10 @@ components:
       properties:
         config:
           $ref: "#/components/schemas/Config"
+        default_name:
+          type: string
+        default_reply_to:
+          type: string
         has_api_key:
           type: boolean
         has_password:
@@ -14631,6 +14639,8 @@ components:
         revision:
           format: int64
           type: integer
+        sender:
+          $ref: "#/components/schemas/SenderProfile"
         verified:
           type: boolean
       required:
@@ -14649,6 +14659,8 @@ components:
           format: int64
           minimum: 0
           type: integer
+        sender:
+          $ref: "#/components/schemas/SenderProfile"
       required:
         - config
         - revision
@@ -15156,6 +15168,7 @@ components:
           enum:
             - no_provider
             - provider_unverified
+            - managed_pending
             - provider_state_unknown
           type: string
         status:
@@ -15190,6 +15203,7 @@ components:
             - ready
             - no_provider
             - provider_unverified
+            - managed_pending
             - provider_state_unknown
           type: string
       required:
@@ -20161,6 +20175,23 @@ components:
           format: int64
           minimum: 1
           type: integer
+      type: object
+    SenderProfile:
+      additionalProperties: false
+      properties:
+        domain:
+          type: string
+        local_part:
+          type: string
+        name:
+          type: string
+        reply_to:
+          type: string
+      required:
+        - name
+        - reply_to
+        - domain
+        - local_part
       type: object
     ServiceRequest:
       additionalProperties: false

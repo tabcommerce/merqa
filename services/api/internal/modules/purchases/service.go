@@ -40,6 +40,13 @@ func (s *Service) Missing(ctx context.Context) []string {
 	} else {
 		missing = append(missing, m...)
 	}
+	if email.Managed() {
+		cfg, err := (&email.Client{}).ManagedConfig(ctx)
+		if err == nil && cfg.Configured() {
+			return missing
+		}
+		return append(missing, "notification_receipt")
+	}
 	row, err := sqlc.New(s.db).GetNotificationSettings(ctx)
 	if err == nil && s.key != nil && row.Revision == row.VerifiedRevision {
 		if raw, err := s.key.Open(row.SealedConfig); err == nil {

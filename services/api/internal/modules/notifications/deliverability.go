@@ -17,16 +17,18 @@ const (
 	Ready                ProviderReason = "ready"
 	NoProvider           ProviderReason = "no_provider"
 	ProviderUnverified   ProviderReason = "provider_unverified"
+	ManagedPending       ProviderReason = "managed_pending"
 	ProviderStateUnknown ProviderReason = "provider_state_unknown"
 )
 
-// OrderEmailReadiness reads only platform settings. q may belong to the
-// transaction that is about to open a storefront.
+// Managed readiness requires a network read before starting a transaction.
 func OrderEmailReadiness(ctx context.Context, q *sqlc.Queries, key *sealedbox.PrivateKey, store uuid.UUID) ProviderReason {
 	st, err := readSettings(ctx, q, key, store)
 	switch {
 	case err != nil:
 		return ProviderStateUnknown
+	case st.cfg.Provider == "managed" && !st.verified:
+		return ManagedPending
 	case !st.cfg.Configured():
 		return NoProvider
 	case !st.verified:

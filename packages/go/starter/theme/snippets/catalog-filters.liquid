@@ -1,8 +1,9 @@
 {%- comment -%}
   Filter form for a collection or search (catalog). Plain GET without
   JavaScript; catalog.js applies checkbox, dual-handle range slider, and
-  debounced price input changes live in place, so the submit button is only
-  shown when JavaScript is unavailable.
+  debounced price input changes live in place, so the "apply" button is only
+  shown when JavaScript is unavailable. The search field has a submit button
+  of its own: beside the price fields Enter sends a form only through one.
   Rendered once per place (prefix: "side" for desktop sidebar, "drawer" for
   mobile/drawer, "plain" for the drawer layout without JavaScript), so inputs carry prefixed ids. They count the filters instead
   of spelling their names: an option's name can be in any script, and handleize
@@ -12,7 +13,11 @@
   {%- if show_search -%}
     <div class="field pb-4">
       <label class="label" for="{{ prefix }}-catalog-search">{{ 'collections.search' | t }}</label>
-      <input class="input" id="{{ prefix }}-catalog-search" type="search" name="q" value="{{ terms | escape }}" maxlength="100" placeholder="{{ 'search.label' | t }}">
+      {%- comment -%} Beside the price fields the form has several text fields: Enter sends it only through a submit button, and the "apply" below is for pages without JavaScript. {%- endcomment -%}
+      <div class="input-group items-center">
+        <input class="input" id="{{ prefix }}-catalog-search" type="search" name="q" value="{{ terms | escape }}" maxlength="100" placeholder="{{ 'search.label' | t }}">
+        <button class="icon-btn" type="submit" aria-label="{{ 'search.submit' | t | escape }}">{% render 'icon', name: 'search' %}</button>
+      </div>
     </div>
   {%- elsif terms != blank -%}
     <input type="hidden" name="q" value="{{ terms | escape }}">

@@ -55,3 +55,27 @@ func TestRuntimeMediaSettingsAndRefusal(t *testing.T) {
 		}
 	}
 }
+
+func TestManagedStorageRejectsProbeAndSave(t *testing.T) {
+	t.Setenv("MERQA_MANAGED_MEDIA", "1")
+	t.Setenv("MERQA_HOST_PURGE_URL", "https://host.example.test/purge")
+	r := chi.NewRouter()
+	NewHandler(module.New(module.Deps{DB: pgtest.Pool(t)})).Register(humachi.New(r, huma.DefaultConfig("test", "1")))
+	for _, action := range []string{"", "/test", "/save"} {
+		method := "POST"
+		if action == "" {
+			method = "GET"
+		}
+		req := httptest.NewRequest(method, "/api/v1/media-settings"+action, strings.NewReader(`{"mode":"s3","endpoint":"","region":"","bucket":"","prefix":"","cdn_base":"","public_base":"","expected_version":"00000000-0000-0000-0000-000000000000"}`))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req.WithContext(identity.WithStore(req.Context(), uuid.New(), uuid.New())))
+		if action == "" {
+			if w.Code != 200 || !strings.Contains(w.Body.String(), `"storage_managed":true`) || !strings.Contains(w.Body.String(), `"cdn_managed":true`) {
+				t.Fatal(w.Code, w.Body.String())
+			}
+		} else if w.Code != 403 {
+			t.Fatal(action, w.Code, w.Body.String())
+		}
+	}
+}

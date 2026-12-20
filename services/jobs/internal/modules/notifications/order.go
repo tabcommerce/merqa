@@ -17,6 +17,23 @@ import (
 
 // Provider reads only this store's verified revision.
 func Provider(ctx context.Context, q *sqlc.Queries, key *sealedbox.PrivateKey, _ uuid.UUID) (email.Config, error) {
+	if email.Managed() {
+		cfg, err := (&email.Client{}).ManagedConfig(ctx)
+		if !cfg.Configured() {
+			if err == nil {
+				err = email.ErrTemporary
+			}
+			return email.Config{}, err
+		}
+		row, err := q.ManagedSender(ctx)
+		if err != nil {
+			return email.Config{}, err
+		}
+		if _, _, _, err = cfg.ApplySender(row.Profile, row.Name, row.Contact); err != nil {
+			return email.Config{}, err
+		}
+		return cfg, nil
+	}
 	row, err := q.GetNotificationSettings(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return email.Config{}, nil
@@ -190,7 +207,7 @@ func (s *Service) deliver(ctx context.Context, job *river.Job[domain.JobArgs], q
 	if err != nil || n == 0 {
 		return err
 	}
-	result, sendErr := s.deps.Sender.Send(ctx, cfg, email.Message{Key: a.EventID.String(), From: cfg.From, To: []string{recipient}, Subject: subject, HTML: html})
+	result, sendErr := s.deps.Sender.Send(ctx, cfg, email.Message{Transactional: true, Key: a.EventID.String(), From: cfg.From, To: []string{recipient}, Subject: subject, HTML: html})
 	switch {
 	case errors.Is(sendErr, email.ErrTemporary):
 		if job.JobRow != nil && job.Attempt >= job.MaxAttempts {
@@ -200,6 +217,8 @@ func (s *Service) deliver(ctx context.Context, job *river.Job[domain.JobArgs], q
 			return err
 		}
 		return email.ErrTemporary
+	case errors.Is(sendErr, email.ErrSuppressed):
+		return finish("sending", "failed", "recipient_suppressed", "")
 	case errors.Is(sendErr, email.ErrConfiguration), result.Status == "failed":
 		return finish("sending", "failed", "provider_rejected", "")
 	case sendErr == nil && result.Status == "accepted":
