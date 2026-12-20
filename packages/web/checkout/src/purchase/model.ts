@@ -22,15 +22,6 @@ export type Quote = {
 export const sampleMethod = (form?: Pick<CheckoutForm, 'payment_methods'>) =>
   form?.payment_methods?.find(m => m.id === 'merqa_test' && m.component === 'test')
 
-/**
- * The store's own form for a subscription order: the email is always asked for, and plugin fields, which its order has
- * no place for, are not.
- */
-export function purchaseForm(form: CheckoutForm): CheckoutForm {
-  const email = form.fields.contact.find(f => f.key === 'email') || { key: 'email', label: 'field_email', type: 'email', index: 0, autocomplete: 'email' }
-  return { ...form, fields: { contact: [{ ...email, required: true, hidden: false }], order: [], address: form.fields.address.filter(f => f.key !== 'email' && !f.key.includes('/')) } }
-}
-
 /** The one box a subscriber ticks. Its proof is the quote it was shown with. */
 export const consentBox = 'purchase'
 

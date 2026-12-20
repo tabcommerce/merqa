@@ -8,8 +8,22 @@ import { translator } from '../strings'
 import { purchaseStrings } from './strings'
 
 const dir = new URL('../../../../go/starter/theme/locales/', import.meta.url)
-const english: Record<string, string> = purchaseStrings.en
-const german: Record<string, string> = purchaseStrings.de
+// Released themes also contain the former review step. Keep checking those
+// translations without shipping obsolete prompts in the page's fallbacks.
+const english: Record<string, string> = {
+  ...purchaseStrings.en,
+  purchase_preview: 'Enter your address to see shipping, tax and the total due today.',
+  purchase_review: 'Review delivery and total',
+  purchase_edit: 'Edit address',
+  purchase_card_loading: 'The card field is still loading. Try again in a moment.',
+}
+const german: Record<string, string> = {
+  ...purchaseStrings.de,
+  purchase_preview: 'Geben Sie Ihre Adresse ein, um Versandkosten, Steuern und den heute fälligen Gesamtbetrag zu sehen.',
+  purchase_review: 'Lieferung und Gesamtbetrag prüfen',
+  purchase_edit: 'Adresse ändern',
+  purchase_card_loading: 'Das Kartenfeld wird noch geladen. Versuchen Sie es gleich noch einmal.',
+}
 const keys = Object.keys(english)
 const files = readdirSync(dir).filter(name => name.endsWith('.json') && !name.includes('schema')).sort()
 const checkout = (file: string): Record<string, string> => JSON.parse(readFileSync(new URL(file, dir), 'utf8')).checkout
@@ -112,7 +126,7 @@ test('the page fills {name} only, so double braces would reach the customer', ()
 })
 
 test('a theme without these words reads the platform’s English, and German on a German page', () => {
-  for (const key of keys) {
+  for (const key of Object.keys(purchaseStrings.en)) {
     expect(translator({}, 'fr', purchaseStrings)(key, {}), key).toBe(english[key]!.replace(/\{\w+\}/g, ''))
     expect(translator(undefined, 'de-AT', purchaseStrings)(key, {}), key).toBe(german[key]!.replace(/\{\w+\}/g, ''))
   }

@@ -140,18 +140,19 @@ function PurchaseForm({ root, skeleton, ...view }: View & Pick<Props, 'root' | '
   return <App store={view.purchase.store} root={root} skeleton={skeleton} slots={slots(view)} />
 }
 
-function slots({ t, purchase, list, ...view }: View): Slots {
+function slots(view: View): Slots {
+  const { t, purchase, list } = view
   const quote = purchase.offer.value?.quote
   return {
     notice: purchase.existing.value && <div class="merqa-co-banner merqa-co-banner--info" role="status">
       <Icon name="info" class="merqa-co-banner__icon" />
       <div class="merqa-co-banner__text"><span>{t('purchase_existing')}</span><a class="merqa-co-purchase__link" href={list}>{t('purchase_manage')}</a></div>
     </div>,
-    line: <Line t={t} purchase={purchase} list={list} {...view} />,
+    line: <Line {...view} />,
     priced: purchaseSubtotal(purchase.plan.value, quote) !== null,
     total: t(quote ? 'purchase_due' : 'total'),
-    due: quote && <Due t={t} purchase={purchase} list={list} {...view} />,
-    agreement: quote && <Agreement t={t} purchase={purchase} list={list} {...view} />,
+    due: quote && <Due {...view} />,
+    agreement: quote && <Agreement {...view} />,
   }
 }
 

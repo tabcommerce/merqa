@@ -8,7 +8,7 @@ import type { Provider } from '../payment/providers'
 import type { T } from '../strings'
 import type { Address, Api, PaymentMethod } from '../types'
 import {
-  consentBox, contracts, finishPayment, purchaseCheckout, purchaseForm, purchaseMoney, purchaseSubtotal, quoteChanges, sampleRefusal, savedAddress, subscribed,
+  consentBox, contracts, finishPayment, purchaseCheckout, purchaseMoney, purchaseSubtotal, quoteChanges, sampleRefusal, savedAddress, subscribed,
   type PaymentOutcome, type Plan, type Quote, type QuoteChange,
 } from './model'
 import { authenticate, mountCard } from './stripe'
@@ -71,7 +71,7 @@ export function purchaseStore({ config, t, locale, api, plan: first, quantity, s
   const revised = signal<{ changes: QuoteChange[]; before: Quote } | null>(null)
   const existing = signal(false)
   const strings = sample ? config.strings : { ...config.strings, acknowledgement_required: t('purchase_consent_required') }
-  const page = createStore({ ...config, strings, form: purchaseForm(config.form) }, { components: { stripe: card.provider }, ready: () => Boolean(offer.value) || refused.value })
+  const page = createStore({ ...config, strings }, { components: { stripe: card.provider }, ready: () => Boolean(offer.value) || refused.value })
   const { values, billingSame } = page
   const emailId = M.inputId('billing_address', 'email')
   const money = (amount: number, currency = (offer.value?.quote || plan.value).currency) => purchaseMoney(amount, currency, locale).text
