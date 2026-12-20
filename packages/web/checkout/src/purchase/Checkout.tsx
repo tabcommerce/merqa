@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from 'preact/hooks'
 
 import { purchaseApi } from '../api'
 import * as M from '../model'
-import { Fields } from '../page/App'
+import { Fields, OrderSummary, useWide } from '../page/App'
 import type { PageConfig, Store } from '../page/store'
 import { providers } from '../payment/providers'
 import { translator, type T } from '../strings'
@@ -50,7 +50,7 @@ export function PurchaseCheckout({ config, query, root, skeleton }: Props) {
   const plan = useSignal<Plan | null>(null)
   const outcome = useSignal<PaymentOutcome | null>(restoredOutcome(history.state))
   const recap = useSignal<Recap | null>(null)
-  // A sample store opens a throwaway account once the visitor continues, so it never asks for one first.
+  // A sample store opens a throwaway account when the delivery address is complete, so it never asks for one first.
   const sample = sampleMethod(config.form)
   const signIn = useSignal(!config.signed_in && !sample)
   const loading = useSignal(Boolean(selection && !outcome.value))
@@ -145,6 +145,7 @@ type SummaryProps = { t: T; locale: string; plan: Plan; quantity: number; level:
 // What recurs (item, frequency, a real saving), what is due today, then when and how much it repeats.
 function Summary({ t, locale, plan, quantity, level: Title, offer, was, sample }: SummaryProps) {
   const quote = offer?.quote
+  const wide = useWide().value
   const applied = quote || plan
   const amount = (value: number) => purchaseMoney(value, applied.currency, locale)
   const subtotal = purchaseSubtotal(plan, quote)
@@ -154,46 +155,48 @@ function Summary({ t, locale, plan, quantity, level: Title, offer, was, sample }
   const due = quote && amount(quote.total)
   const zone = quote && offer ? zoneName(offer.input.timezone, locale, new Date(quote.next_due_at)) : ''
   return <section class="merqa-co-aside__inner" aria-live="polite">
-    <p class="merqa-co-purchase__kicker">{t('purchase_title')}</p>
-    <Title class="merqa-co-ty-hero__title">{plan.product_title}</Title>
-    <div class="merqa-co-ty-hero__eyebrow">
-      {variant && <span>{variant}</span>}
-      <span>{t('quantity', { count: quantity })}</span>
-    </div>
-    <div class="merqa-co-purchase__tags">
-      <span class="merqa-co-purchase__tag">{t('purchase_frequency', { count: applied.weeks })}</span>
-      {saving > 0 && <span class="merqa-co-purchase__tag merqa-co-purchase__tag--saving">
-        {t('purchase_saving', { percent: new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(saving / 100) })}
-      </span>}
-    </div>
-    <dl class="merqa-co-totals">
-      <dt>{t('purchase_unit')}</dt>
-      <dd class="merqa-co-purchase__unit">
-        {once && <><span class="merqa-co-visually-hidden">{t('purchase_once', { amount: once })}</span><s aria-hidden="true">{once}</s></>}
-        <span>{amount(applied.unit).text}</span>
-      </dd>
-      {subtotal !== null && <><dt>{t('subtotal')}</dt><dd>{amount(subtotal).text}</dd></>}
-      {quote && <>
-        <dt>{t('shipping')}</dt><dd>{amount(quote.shipping).text}</dd>
-        <dt>{t('tax')}</dt><dd>{amount(quote.tax).text}</dd>
-      </>}
-    </dl>
-    {quote && due ? <>
-      <div class="merqa-co-grand">
-        <span class="merqa-co-grand__label">{t('purchase_due')}</span>
-        <span class="merqa-co-grand__amount">{due.code && <span class="merqa-co-grand__currency">{due.code}</span>}<span>{due.text}</span></span>
+    <OrderSummary t={t} wide={wide} total={due?.text ?? amount(plan.subtotal).text} detail={t('purchase_frequency', { count: applied.weeks })}>
+      <p class="merqa-co-purchase__kicker">{t('purchase_title')}</p>
+      <Title class="merqa-co-ty-hero__title">{plan.product_title}</Title>
+      <div class="merqa-co-ty-hero__eyebrow">
+        {variant && <span>{variant}</span>}
+        <span>{t('quantity', { count: quantity })}</span>
       </div>
-      {was && <p class="merqa-co-purchase__was merqa-co-purchase__was--total">{t('purchase_was', { value: was })}</p>}
-      <div class="merqa-co-purchase__next">
-        <Icon name="clock" small />
-        <div>
-          <p class="merqa-co-hint">{t(sample ? 'sample_next' : 'purchase_next')}</p>
-          <time dateTime={quote.next_due_at}>{chargeTime(quote.next_due_at, offer!.input.timezone, locale)}</time>
-          {zone && <p class="merqa-co-purchase__zone">{zone}</p>}
-          {!sample && <p class="merqa-co-purchase__expected">{t('purchase_next_total', { amount: due.text })}</p>}
+      <div class="merqa-co-purchase__tags">
+        <span class="merqa-co-purchase__tag">{t('purchase_frequency', { count: applied.weeks })}</span>
+        {saving > 0 && <span class="merqa-co-purchase__tag merqa-co-purchase__tag--saving">
+          {t('purchase_saving', { percent: new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(saving / 100) })}
+        </span>}
+      </div>
+      <dl class="merqa-co-totals">
+        <dt>{t('purchase_unit')}</dt>
+        <dd class="merqa-co-purchase__unit">
+          {once && <><span class="merqa-co-visually-hidden">{t('purchase_once', { amount: once })}</span><s aria-hidden="true">{once}</s></>}
+          <span>{amount(applied.unit).text}</span>
+        </dd>
+        {subtotal !== null && <><dt>{t('subtotal')}</dt><dd>{amount(subtotal).text}</dd></>}
+        {quote && <>
+          <dt>{t('shipping')}</dt><dd>{amount(quote.shipping).text}</dd>
+          <dt>{t('tax')}</dt><dd>{amount(quote.tax).text}</dd>
+        </>}
+      </dl>
+      {quote && due ? <>
+        <div class="merqa-co-grand">
+          <span class="merqa-co-grand__label">{t('purchase_due')}</span>
+          <span class="merqa-co-grand__amount">{due.code && <span class="merqa-co-grand__currency">{due.code}</span>}<span>{due.text}</span></span>
         </div>
-      </div>
-    </> : <p class="merqa-co-purchase__preview merqa-co-hint">{t('purchase_preview')}</p>}
+        {was && <p class="merqa-co-purchase__was merqa-co-purchase__was--total">{t('purchase_was', { value: was })}</p>}
+        <div class="merqa-co-purchase__next">
+          <Icon name="clock" small />
+          <div>
+            <p class="merqa-co-hint">{t(sample ? 'sample_next' : 'purchase_next')}</p>
+            <time dateTime={quote.next_due_at}>{chargeTime(quote.next_due_at, offer!.input.timezone, locale)}</time>
+            {zone && <p class="merqa-co-purchase__zone">{zone}</p>}
+            {!sample && <p class="merqa-co-purchase__expected">{t('purchase_next_total', { amount: due.text })}</p>}
+          </div>
+        </div>
+      </> : <p class="merqa-co-purchase__preview merqa-co-hint">{t('purchase_preview')}</p>}
+    </OrderSummary>
   </section>
 }
 
@@ -218,12 +221,14 @@ function Enrollment({ api, form, t, locale, plan, selection, list, sample, signe
   const store = {
     t, form, errors, values, busy, fieldChanged() {},
     setField(_group: string, key: string, value: unknown) {
+      if (busy.peek()) return
       const current = values.value.shipping_address
+      if (current[key] === value) return
+      invalidate()
       const address = { ...current, [key]: value }
       if (key === 'country') address.state = M.carryState(form, String(value), current.state || '')
       values.value = { ...values.value, shipping_address: address }
       typed.current = true
-      message.value = ''
     },
   }
   const offer = useSignal<Offer | null>(null)
@@ -241,13 +246,12 @@ function Enrollment({ api, form, t, locale, plan, selection, list, sample, signe
   const existing = useSignal(false)
   const host = useRef<HTMLDivElement>(null)
   const quote = offer.value?.quote
-  const reviewing = Boolean(quote)
-  const payHeading = useRef<HTMLHeadingElement>(null)
-  const delivery = useRef<HTMLElement>(null)
-  const submitArea = useRef<HTMLDivElement>(null)
+  const quoting = useSignal(false)
+  const failed = useSignal(false)
+  const session = useRef<Promise<number> | null>(null)
+  const complete = fields.every(f => !f.required || String(shipping[f.key] || '').trim())
   const change = useRef<HTMLDivElement>(null)
   const consent = useRef<HTMLInputElement>(null)
-  const reopened = useRef(false)
   const money = (value: number, currency = quote?.currency || plan.currency) => purchaseMoney(value, currency, locale).text
   const frequency = (weeks: number) => t('purchase_frequency', { count: weeks })
 
@@ -266,11 +270,8 @@ function Enrollment({ api, form, t, locale, plan, selection, list, sample, signe
     return () => { live = false }
   }, [])
 
-  // The card field stays mounted across a new quote for the same address, so a price change never asks for the card again.
+  // Keep card data in its original provider fields throughout delivery edits.
   useEffect(() => {
-    if (!reviewing) return
-    // The card field comes next in the form. The summary announces the new total through its live region.
-    payHeading.current?.focus()
     if (!host.current) return
     let disposed = false
     cardFailed.value = false
@@ -279,38 +280,37 @@ function Enrollment({ api, form, t, locale, plan, selection, list, sample, signe
       else card.value = mounted
     }).catch(() => { if (!disposed) { cardFailed.value = true; message.value = paymentError } })
     return () => { disposed = true; card.peek()?.destroy(); card.value = null }
-  }, [reviewing])
+  }, [])
 
-  // A rejected quote expands the address form above the alert. Keep the message and retry button in view.
+  // Debounce address edits without locking the form or moving keyboard focus.
   useEffect(() => {
-    if (message.value) submitArea.current?.scrollIntoView({ block: 'nearest' })
-  }, [message.value])
+    if (!complete) return
+    const timer = setTimeout(() => { void review() }, 320)
+    return () => clearTimeout(timer)
+  }, [shipping])
 
   // A new quote after a refused payment: read out what changed before the customer agrees again.
   useEffect(() => { if (revised.value) change.current?.focus() }, [revised.value])
 
-  // Edit address removes its own button: put focus on the first address field. Only that click sets the flag, so the first render does not take focus.
-  useEffect(() => {
-    if (quote || !reopened.current) return
-    reopened.current = false
-    delivery.current?.querySelector<HTMLElement>('input, select, textarea')?.focus()
-  }, [quote])
-
-  function edit() {
+  function invalidate() {
+    failed.value = false
+    quoting.value = false
     offer.value = null
     revised.value = null
     accepted.value = false
     unticked.value = false
     message.value = ''
-    // The test fields left the page with the quote: the next quote mounts them again.
-    mounted.entries = {}
   }
 
   async function price(input: Offer['input']) {
     if (sample) {
-      // Opens a throwaway customer, or keeps the session there is. It also replaces one that ran out before paying.
-      const { status } = await api('POST', 'account/sample-session', {})
-      if (status !== 200) return { status: 0, error: t(!status || status === 429 || status >= 500 ? 'network' : 'purchase_unavailable') }
+      // Concurrent edits must not open different accounts or race to set the session cookie.
+      session.current ??= api('POST', 'account/sample-session', {}).then(r => r.status, () => 0)
+      const status = await session.current
+      if (status !== 200) {
+        session.current = null
+        return { status: 0, error: t(!status || status === 429 || status >= 500 ? 'network' : 'purchase_unavailable') }
+      }
     }
     const { status, body } = await api('POST', contracts + '/quote', input)
     const q: Quote | undefined = body?.data
@@ -323,10 +323,29 @@ function Enrollment({ api, form, t, locale, plan, selection, list, sample, signe
     const address: Address = {}
     for (const f of fields) address[f.key] = String(shipping[f.key] || '').trim()
     const input = { address, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, plan_id: selection.plan_id, quantity: selection.quantity }
-    const priced = await price(input)
-    if (priced.status === 401) return onLogin()
-    if (priced.quote) offer.value = { input, quote: priced.quote }
-    else message.value = priced.error
+    if (values.peek().shipping_address !== shipping || quoting.peek()) return
+    quoting.value = true
+    failed.value = false
+    message.value = ''
+    try {
+      let priced = await price(input)
+      if (values.peek().shipping_address !== shipping) return
+      if (priced.status === 401 && sample) {
+        session.current = null
+        priced = await price(input)
+        if (values.peek().shipping_address !== shipping) return
+      }
+      if (priced.status === 401 && !sample) return onLogin()
+      if (priced.quote) offer.value = { input, quote: priced.quote }
+      else message.value = priced.error
+    } catch {
+      if (values.peek().shipping_address === shipping) message.value = t('network')
+    } finally {
+      if (values.peek().shipping_address === shipping) {
+        quoting.value = false
+        failed.value = !offer.peek()
+      }
+    }
   }
 
   // The store refused the agreed quote before taking payment. Ask again for the same address and show the new
@@ -336,7 +355,8 @@ function Enrollment({ api, form, t, locale, plan, selection, list, sample, signe
     const priced = await price(previous.input)
     if (priced.status === 401) return onLogin()
     if (!priced.quote) {
-      edit()
+      invalidate()
+      failed.value = true
       message.value = priced.error
       return
     }
@@ -375,6 +395,7 @@ function Enrollment({ api, form, t, locale, plan, selection, list, sample, signe
         return
       }
       if (answer.status === 401 && !sample) return onLogin()
+      if (answer.status === 401) session.current = null
       return requote(current)
     }
     const shown = {
@@ -385,20 +406,22 @@ function Enrollment({ api, form, t, locale, plan, selection, list, sample, signe
   }
 
   async function submit() {
-    if (busy.value) return
+    if (busy.value || quoting.value) return
+    if (!offer.value) {
+      if (failed.value && complete) await review()
+      return
+    }
     busy.value = true
     message.value = ''
     unticked.value = false
     try {
-      if (offer.value) await pay(offer.value)
-      else await review()
+      await pay(offer.value)
     } catch (error) {
       if (history.state?.purchaseSent) onResult({ state: 'unknown' }, null)
       else message.value = error instanceof Error && offer.value ? error.message : t('load_failed')
     } finally { busy.value = false }
   }
 
-  const address = offer.value?.input.address
   const before = revised.value?.before
   const changes = revised.value?.changes || []
   const labels = { unit: 'purchase_unit', shipping: 'shipping', tax: 'tax', total: 'purchase_due', weeks: 'purchase_schedule', terms: 'purchase_terms' }
@@ -410,29 +433,26 @@ function Enrollment({ api, form, t, locale, plan, selection, list, sample, signe
           <Icon name="info" class="merqa-co-banner__icon" />
           <div class="merqa-co-banner__text"><span>{t('purchase_existing')}</span><a class="merqa-co-purchase__link" href={list}>{t('purchase_manage')}</a></div>
         </div>}
-        <section ref={delivery} class="merqa-co-card">
-          <div class="merqa-co-card__head">
-            <h2 class="merqa-co-card__title">{t('delivery')}</h2>
-            {quote && <button type="button" class="merqa-co-link-button merqa-co-card__link" disabled={busy.value} onClick={() => { reopened.current = true; edit() }}>{t('purchase_edit')}</button>}
-          </div>
-          {address ? <div>
-            <strong>{address.first_name} {address.last_name}</strong>
-            <p class="merqa-co-hint">{[address.company, address.address_1, address.address_2, address.city, address.state, address.postcode, address.country].filter(Boolean).join(', ')}</p>
-          </div> : <>
-            {sample && <div class="merqa-co-testnote" role="note"><Icon name="info" small /><p>{t('sample_address')}</p></div>}
-            <Fields store={store} group="shipping_address" fields={fields} kind="shipping" />
-          </>}
+        <section class="merqa-co-card">
+          <div class="merqa-co-card__head"><h2 class="merqa-co-card__title">{t('delivery')}</h2></div>
+          {sample && <div class="merqa-co-testnote" role="note"><Icon name="info" small /><p>{t('sample_address')}</p></div>}
+          <Fields store={store} group="shipping_address" fields={fields} kind="shipping" />
         </section>
-        {quote && <section class="merqa-co-card">
-          <div class="merqa-co-card__head"><h2 ref={payHeading} tabIndex={-1} class="merqa-co-card__title">{t('payment')}</h2></div>
+        <section class="merqa-co-card" aria-live="polite">
+          <div class="merqa-co-card__head"><h2 class="merqa-co-card__title">{t('shipping')}</h2></div>
+          {quote ? <dl class="merqa-co-totals"><dt>{frequency(quote.weeks)}</dt><dd>{money(quote.shipping)}</dd></dl>
+            : <p class="merqa-co-hint">{!complete ? t('purchase_preview') : failed.value ? t('shipping_pending') : t('updating')}</p>}
+        </section>
+        <section class="merqa-co-card">
+          <div class="merqa-co-card__head"><h2 class="merqa-co-card__title">{t('payment')}</h2></div>
           {sample
-            ? <PaymentMethods methods={[sample]} selected={sample.id} onSelect={() => {}} mounted={mounted} total={quote.total} currency={quote.currency} locale={locale} preview={false} disabled={busy.value}
+            ? <PaymentMethods methods={[sample]} selected={sample.id} onSelect={() => {}} mounted={mounted} total={quote?.total ?? 0} currency={quote?.currency ?? plan.currency} locale={locale} preview={false} disabled={busy.value}
               {...paymentWords(t)} onMountError={() => { message.value = paymentError }} />
             : <>
               <div class="merqa-co-testnote"><Icon name="info" small /><p>{t('purchase_test')}</p></div>
               <div class="merqa-co-purchase__card" ref={host} />
             </>}
-        </section>}
+        </section>
         {quote && before && <div ref={change} tabIndex={-1} role="status" class="merqa-co-banner merqa-co-banner--info merqa-co-purchase__revised">
           <Icon name="info" class="merqa-co-banner__icon" />
           <div class="merqa-co-purchase__revised-body">
@@ -467,13 +487,13 @@ function Enrollment({ api, form, t, locale, plan, selection, list, sample, signe
             <p>{!sample && t('purchase_notice') + ' '}<a href={list}>{t('purchase_manage')}</a></p>
           </div>
         </section>}
-        <div class="merqa-co-pay" ref={submitArea}>
+        <div class="merqa-co-pay">
           {message.value && <div role="alert" class="merqa-co-banner">
             <Icon name="alert" class="merqa-co-banner__icon" />
             <div class="merqa-co-banner__text"><span>{message.value}</span></div>
           </div>}
-          <button type="submit" class="merqa-co-submit" aria-busy={busy.value} disabled={busy.value}>
-            {quote ? t('purchase_pay', { amount: money(quote.total) }) : t('purchase_review')}
+          <button type="submit" class="merqa-co-submit" aria-busy={busy.value || quoting.value} disabled={busy.value || (!quote && !failed.value)}>
+            {quote ? t('purchase_pay', { amount: money(quote.total) }) : failed.value ? t('retry') : complete ? t('updating') : t('pay_short')}
           </button>
         </div>
       </form>

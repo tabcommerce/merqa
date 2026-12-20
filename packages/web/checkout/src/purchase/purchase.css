@@ -54,6 +54,3 @@
 .merqa-co-purchase__recap .merqa-co-hint { margin-block-start: 2px; font-size: 14px; }
 .merqa-co-purchase__recap .merqa-co-totals { margin-block-start: 16px; padding-block-start: 16px; }
 .merqa-co-purchase__recap dd { white-space: normal; }
-@media (max-width: 999px) {
-  .merqa-co-purchase .merqa-co-aside__inner { padding: 24px 16px; }
-}

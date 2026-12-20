@@ -27,7 +27,7 @@ const contracts = 'account/purchase-contracts'
 const placed: Reply = { status: 200, body: { data: { order: { number: '1005' }, payment: { status: 'success' } } } }
 const refused = (status: number, code: string): Reply => ({ status, body: { error: { code, message: 'English from the store' } } })
 let calls: { method: string; path: string; body: any }[]
-let replies: Record<string, Reply[]>
+let replies: Record<string, (Reply | Promise<Reply>)[]>
 let host: HTMLElement
 
 beforeEach(() => {
@@ -48,7 +48,7 @@ beforeEach(() => {
       ['GET ' + contracts]: { status: 200, body: { data: { contracts: [{ id: contract, orders: ['1005'], status: 'active', first_paid: true, block_reason: '' }] } } },
     }
     const queued = replies[method + ' ' + path]
-    const reply = queued?.length ? queued.shift()! : defaults[method + ' ' + path] || { status: 404, body: {} }
+    const reply = queued?.length ? await queued.shift()! : defaults[method + ' ' + path] || { status: 404, body: {} }
     return new Response(JSON.stringify(reply.body ?? {}), { status: reply.status, headers: { 'Content-Type': 'application/json' } })
   }))
   host = document.body.appendChild(document.createElement('div'))
@@ -64,18 +64,22 @@ const open = async (page: PageConfig) => {
 const $ = <E extends HTMLElement = HTMLInputElement>(selector: string) => host.querySelector<E>(selector)!
 const type = (selector: string, value: string) => act(() => { const input = $(selector); input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })) })
 const submit = async () => { act(() => { $('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) }); await settle() }
-const review = async () => { for (const [key, value] of Object.entries(address)) type('[name=' + key + ']', value); await submit() }
+const priced = async () => { await act(async () => { await new Promise(resolve => setTimeout(resolve, 410)) }); await settle() }
+const fillAddress = async () => { for (const [key, value] of Object.entries(address)) type('[name=' + key + ']', value); await priced() }
 const card = (number: string) => { type('#merqa-test-number', number); type('#merqa-test-name', 'Grace Sample'); type('#merqa-test-expiry', '12/49'); type('#merqa-test-cvv', '987') }
 const agree = () => act(() => { const box = $('input[type=checkbox]'); if (!box.checked) box.click() })
 const sent = (path: string) => calls.filter(call => call.path === path)
 const alert = () => $('[role=alert].merqa-co-banner')?.textContent
 
-test('a visitor fills in a blank address at once, and nothing of an account is read or made before they continue', async () => {
+test('a visitor fills in a blank address at once, and gets an automatic quote only after completing it', async () => {
   await open(config(testMethod))
   expect($('[name=first_name]').value).toBe('')
+  expect($('#merqa-test-number')).toBeTruthy()
+  type('[name=first_name]', 'Ada')
+  await priced()
   expect(calls.map(call => call.path)).toEqual(['purchase-plans'])
   expect($('.merqa-co-testnote').textContent).toContain(sampleStrings.en.sample_address)
-  await review()
+  await fillAddress()
   expect(calls.slice(1).map(call => call.method + ' ' + call.path)).toEqual(['POST account/sample-session', 'POST ' + contracts + '/quote'])
   expect(sent('account/sample-session')[0]!.body).toEqual({})
   expect(sent(contracts + '/quote')[0]!.body).toMatchObject({ plan_id: planId, quantity: 2, address: { ...address, country: 'US' } })
@@ -83,7 +87,7 @@ test('a visitor fills in a blank address at once, and nothing of an account is r
 
 test('the ordinary test card pays, and only its result is sent', async () => {
   await open(config(testMethod))
-  await review()
+  await fillAddress()
   expect($('#merqa-test-note').textContent).toContain('No money will be charged')
   expect(host.textContent).toContain(sampleStrings.en.sample_consent)
   // Nothing on the test page promises a real or automatic charge.
@@ -104,7 +108,7 @@ test('the ordinary test card pays, and only its result is sent', async () => {
 test('a simulated refusal stays on the form with its fields, and the next try is a new one', async () => {
   replies['POST ' + contracts + '/checkout'] = [refused(402, 'payment_failed'), refused(422, 'checkout_unavailable')]
   await open(config(testMethod))
-  await review()
+  await fillAddress()
   card('2'); agree()
   await submit()
   expect(alert()).toContain('Your payment was declined.')
@@ -124,23 +128,29 @@ test('a simulated refusal stays on the form with its fields, and the next try is
 
 test('the test fields are checked before anything is sent, and come back after the address is edited', async () => {
   await open(config(testMethod))
-  await review()
+  await fillAddress()
   agree()
   await submit()
   expect(alert()).toContain('Use test card number 1, 2 or 3.')
   expect(sent(contracts + '/checkout')).toHaveLength(0)
-  act(() => $<HTMLButtonElement>('.merqa-co-card__link').click())
+  card('1')
+  type('[name=address_1]', '2 New Road')
   await submit()
-  card('1'); agree()
+  expect(sent(contracts + '/checkout')).toHaveLength(0)
+  await priced()
+  expect($('#merqa-test-name').value).toBe('Grace Sample')
+  expect($('input[type=checkbox]').checked).toBe(false)
+  agree()
   await submit()
   expect(sent(contracts + '/checkout')).toHaveLength(1)
+  expect(sent(contracts + '/checkout')[0]!.body.address.address_1).toBe('2 New Road')
 })
 
 test('a session that cannot start asks for no quote, and an expired one is replaced with a new quote', async () => {
   replies['POST account/sample-session'] = [{ status: 503 }, { status: 404 }]
   replies['POST ' + contracts + '/checkout'] = [{ status: 401 }]
   await open(config(testMethod))
-  await review()
+  await fillAddress()
   expect(alert()).toContain('We could not reach the store.')
   await submit()
   expect(alert()).toContain(purchaseStrings.en.purchase_unavailable)
@@ -162,7 +172,7 @@ test('a Stripe Test store still asks for an account first and never opens a samp
   act(() => render(null, host))
   await open(config(stripeMethod, true))
   expect(calls.map(call => call.path)).toEqual(expect.arrayContaining([contracts, 'account/addresses']))
-  await review()
+  await fillAddress()
   expect(sent('account/sample-session')).toHaveLength(0)
   expect(host.textContent).toContain(purchaseStrings.en.purchase_test)
   expect(host.textContent).toContain(purchaseStrings.en.purchase_notice)
@@ -172,4 +182,21 @@ test('a Stripe Test store still asks for an account first and never opens a samp
 test('the sample words exist in English and German and carry no placeholder', () => {
   expect(Object.keys(sampleStrings.de)).toEqual(Object.keys(sampleStrings.en))
   for (const words of Object.values(sampleStrings)) for (const text of Object.values(words)) expect(text).not.toMatch(/[{}]/)
+})
+
+test('a delayed price for the previous address cannot replace the current quote or consent', async () => {
+  let finish!: (reply: Reply) => void
+  replies['POST ' + contracts + '/quote'] = [new Promise<Reply>(resolve => { finish = resolve })]
+  await open(config(testMethod))
+  card('1')
+  await fillAddress()
+  expect(sent(contracts + '/quote')).toHaveLength(1)
+  type('[name=address_1]', '3 Current Road')
+  await priced()
+  agree()
+  finish({ status: 200, body: { data: { ...quote, quote_digest: 'stale', total: 9900 } } })
+  await settle()
+  await submit()
+  expect(sent(contracts + '/checkout').map(x => x.body.quote_digest)).toEqual(['digest'])
+  expect(sent('account/sample-session')).toHaveLength(1)
 })

@@ -23,7 +23,7 @@ const wideQuery = typeof window !== 'undefined' ? window.matchMedia('(min-width:
 // Phones: the final review before the button is compact, its item details open in place.
 const phoneQuery = typeof window !== 'undefined' ? window.matchMedia('(max-width: 559px)') : null
 
-const useWide = () => useQuery(wideQuery)
+export const useWide = () => useQuery(wideQuery)
 
 function ActionNode({ action }: { action?: Action }) {
   if (!action) return null
@@ -323,87 +323,99 @@ function Summary({ store, wide, detailsRef }: { store: Store; wide: boolean; det
   const c = store.checkout.value!
   const cart = c.cart
   const shown = store.totals.value
+  const count = cart.items.reduce((n, i) => n + i.quantity, 0)
+  const known = shown.ready && M.shippingChosen(c)
+  return (
+    <OrderSummary t={t} wide={wide} detailsRef={detailsRef} total={store.money(shown.total)} detail={t(count === 1 ? 'items_one' : 'items_other', { count })}>
+      <h2 class="merqa-co-visually-hidden">{t('summary')}</h2>
+      {/* Wide screens: the order is led by what the shopper pays, in the store's heading type. */}
+      <div class="merqa-co-summary__lead" aria-hidden="true">
+        <span class="merqa-co-summary__lead-label">{t('total')}</span>
+        <span class="merqa-co-summary__lead-amount"><span>{store.money(shown.total)}</span><span class="merqa-co-summary__lead-currency">{cart.currency}</span></span>
+        <span class="merqa-co-summary__lead-note">{t(count === 1 ? 'items_one' : 'items_other', { count })}{known ? '' : ' · ' + t('shipping_after_address')}</span>
+      </div>
+      <ul class="merqa-co-items">
+        {cart.items.map((item) => {
+          const variant = M.variantText(c, item)
+          const {before, price, discounts} = M.displayLine(item, item.key, cart.discount_display)
+          return (
+            <li key={item.key} class="merqa-co-item">
+              <span class="merqa-co-item__media">
+                {item.image ? <img src={item.image} alt="" loading="lazy" /> : <Icon name="image" class="merqa-co-item__placeholder" />}
+                <span class="merqa-co-item__qty" aria-label={t('quantity', { count: item.quantity })}>{item.quantity}</span>
+              </span>
+              <span class="merqa-co-item__text">
+                <span class="merqa-co-item__title">{item.title}</span>
+                {variant ? <span class="merqa-co-item__variant">{variant}</span> : null}
+                {/* The price lines in the theme's order: unit price, prior price, tax and shipping, delivery time. */}
+                {item.unit_price && <small class="merqa-co-item__meta">{store.money(item.unit_price.amount)} / {item.unit_price.reference}</small>}
+                {item.lowest_prior_price != null ? <small class="merqa-co-item__meta">{t('lowest_prior_price')} {store.money(item.lowest_prior_price)}</small> : null}
+                {item.tax_shipping_notice && <small class="merqa-co-item__meta">{t(`tax_${item.tax_shipping_notice.tax}`)} · {item.tax_shipping_notice.shipping_url
+                  ? <a href={item.tax_shipping_notice.shipping_url}>{(item.tax_shipping_notice.shipping_text || t(`shipping_${item.tax_shipping_notice.shipping}`))}</a>
+                  : (item.tax_shipping_notice.shipping_text || t(`shipping_${item.tax_shipping_notice.shipping}`))}</small>}
+                {item.delivery_time && <small class="merqa-co-item__meta">{item.delivery_time.varies ? t('delivery_varies') : t('delivery_time')+' '+item.delivery_time.text}</small>}
+                {item.is_gift ? <span class="merqa-co-item__gift">{item.gift_title || t('gift')}</span> : null}
+                {discounts.map((d) => <span class="merqa-co-item__saving"><Icon name="tag" small /><span>{M.discountLabel(d,t('discount'))}</span><span>−{store.money(d.amount)}</span></span>)}
+
+              </span>
+              <span class="merqa-co-item__price">
+                {item.is_gift && price === 0 ? <span class="merqa-co-item__now">{t('free')}</span>
+                  : before > price ? <><s class="merqa-co-item__was">{store.money(before)}</s><span class="merqa-co-item__now">{store.money(price)}</span></>
+                    : <span class="merqa-co-item__now">{store.money(price)}</span>}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <Coupon store={store} />
+      <dl class="merqa-co-totals">
+        <dt><span>{t('subtotal')}</span></dt><dd><span>{store.money(cart.discount_display?.subtotal ?? cart.subtotal)}</span></dd>
+        {(cart.discount_display?.discounts ?? cart.discounts).map((d, i) => [
+          <dt key={'dt' + i} class="merqa-co-totals__saving"><span class="merqa-co-pill"><Icon name="tag" small /><span>{M.discountLabel(d, t('discount'))}</span></span></dt>,
+          <dd key={'dd' + i} class="merqa-co-totals__saving"><span>{d.amount ? '−' + store.money(d.amount) : ''}</span></dd>,
+        ])}
+        {c.needs_shipping ? [
+          <dt key="sdt"><span>{t('shipping')}</span></dt>,
+          <dd key="sdd"><span class={known ? undefined : 'merqa-co-totals__pending'}>{!known ? t('shipping_pending') : cart.shipping_total === 0 ? t('free') : store.money(cart.shipping_total)}</span></dd>,
+          // Where a pickup order goes: the point, so the shopper's own address is not taken for it.
+          ...(known ? P.selectedPickups(c).map(({ packageId, rate }) => (
+            <dd key={'pk' + packageId} class="merqa-co-totals__pickup">
+              <Icon name="pin" small /><span><span class="merqa-co-totals__pickup-label">{t('pickup_label')}</span>{' '}
+                {rate.pickup!.point ? [rate.pickup!.point.name + ', ' + P.pointLine(rate.pickup!.point), P.parcelsText(t, rate)].filter(Boolean).join(' · ') : <span class="merqa-co-totals__pending">{t('pickup_not_chosen')}</span>}</span>
+            </dd>
+          )) : []),
+        ] : null}
+        {(c.fees || []).map((fee, i) => [<dt key={'fdt' + i}><span>{fee.name}</span></dt>, <dd key={'fdd' + i}><span>{store.money(fee.total)}</span></dd>])}
+        {shown.tax ? [<dt key="tdt" class={cart.tax_included ? 'merqa-co-totals__included' : undefined}><span>{M.taxLabel(t, cart.tax_included)}</span></dt>, <dd key="tdd" class={cart.tax_included ? 'merqa-co-totals__included' : undefined}><span>{store.money(shown.tax)}</span></dd>] : null}
+      </dl>
+      <div class="merqa-co-grand">
+        <span class="merqa-co-grand__label">{t('total')}</span>
+        <span class="merqa-co-grand__amount"><span class="merqa-co-grand__currency">{cart.currency}</span><span>{store.money(shown.total)}</span></span>
+      </div>
+      <ContentBlocks store={store} target="checkout_order_summary" region="summary" />
+    </OrderSummary>
+  )
+}
+
+/** The same collapsible receipt for one-time and recurring purchases. */
+export function OrderSummary({ t, wide, detailsRef, total, detail, children }: {
+  t: Store['t']; wide: boolean; detailsRef?: { current: HTMLDetailsElement | null }
+  total: string; detail: string; children: ComponentChildren
+}) {
   const always = wide
   const open = useSignal(always)
   useEffect(() => { if (always) open.value = true }, [always])
-  const count = cart.items.reduce((n, i) => n + i.quantity, 0)
-  const known = shown.ready && M.shippingChosen(c)
   return (
     <div class="merqa-co-receipt">
       <details ref={detailsRef} class="merqa-co-summary" open={open.value} onToggle={(e) => { open.value = (e.currentTarget as HTMLDetailsElement).open }}>
         <summary class="merqa-co-summary__bar" aria-label={open.value ? t('hide_summary') : t('show_summary')}>
           <span class="merqa-co-summary__head">
-            <span class="merqa-co-summary__label"><span class="merqa-co-summary__title">{t('summary')}</span><span class="merqa-co-summary__count">{t(count === 1 ? 'items_one' : 'items_other', { count })}</span></span>
+            <span class="merqa-co-summary__label"><span class="merqa-co-summary__title">{t('summary')}</span><span class="merqa-co-summary__count">{detail}</span></span>
           </span>
-          <span class="merqa-co-summary__end"><span class="merqa-co-summary__total">{store.money(shown.total)}</span><span class="merqa-co-summary__chevron"><Icon name="chevron" /></span></span>
+          <span class="merqa-co-summary__end"><span class="merqa-co-summary__total">{total}</span><span class="merqa-co-summary__chevron"><Icon name="chevron" /></span></span>
         </summary>
         <div class="merqa-co-summary__body">
-          <h2 class="merqa-co-visually-hidden">{t('summary')}</h2>
-          {/* Wide screens: the order is led by what the shopper pays, in the store's heading type. */}
-          <div class="merqa-co-summary__lead" aria-hidden="true">
-            <span class="merqa-co-summary__lead-label">{t('total')}</span>
-            <span class="merqa-co-summary__lead-amount"><span>{store.money(shown.total)}</span><span class="merqa-co-summary__lead-currency">{cart.currency}</span></span>
-            <span class="merqa-co-summary__lead-note">{t(count === 1 ? 'items_one' : 'items_other', { count })}{known ? '' : ' · ' + t('shipping_after_address')}</span>
-          </div>
-          <ul class="merqa-co-items">
-            {cart.items.map((item) => {
-              const variant = M.variantText(c, item)
-              const {before, price, discounts} = M.displayLine(item, item.key, cart.discount_display)
-              return (
-                <li key={item.key} class="merqa-co-item">
-                  <span class="merqa-co-item__media">
-                    {item.image ? <img src={item.image} alt="" loading="lazy" /> : <Icon name="image" class="merqa-co-item__placeholder" />}
-                    <span class="merqa-co-item__qty" aria-label={t('quantity', { count: item.quantity })}>{item.quantity}</span>
-                  </span>
-                  <span class="merqa-co-item__text">
-                    <span class="merqa-co-item__title">{item.title}</span>
-                    {variant ? <span class="merqa-co-item__variant">{variant}</span> : null}
-                    {/* The price lines in the theme's order: unit price, prior price, tax and shipping, delivery time. */}
-                    {item.unit_price && <small class="merqa-co-item__meta">{store.money(item.unit_price.amount)} / {item.unit_price.reference}</small>}
-                    {item.lowest_prior_price != null ? <small class="merqa-co-item__meta">{t('lowest_prior_price')} {store.money(item.lowest_prior_price)}</small> : null}
-                    {item.tax_shipping_notice && <small class="merqa-co-item__meta">{t(`tax_${item.tax_shipping_notice.tax}`)} · {item.tax_shipping_notice.shipping_url
-                      ? <a href={item.tax_shipping_notice.shipping_url}>{(item.tax_shipping_notice.shipping_text || t(`shipping_${item.tax_shipping_notice.shipping}`))}</a>
-                      : (item.tax_shipping_notice.shipping_text || t(`shipping_${item.tax_shipping_notice.shipping}`))}</small>}
-                    {item.delivery_time && <small class="merqa-co-item__meta">{item.delivery_time.varies ? t('delivery_varies') : t('delivery_time')+' '+item.delivery_time.text}</small>}
-                    {item.is_gift ? <span class="merqa-co-item__gift">{item.gift_title || t('gift')}</span> : null}
-                    {discounts.map((d) => <span class="merqa-co-item__saving"><Icon name="tag" small /><span>{M.discountLabel(d,t('discount'))}</span><span>−{store.money(d.amount)}</span></span>)}
-
-                  </span>
-                  <span class="merqa-co-item__price">
-                    {item.is_gift && price === 0 ? <span class="merqa-co-item__now">{t('free')}</span>
-                      : before > price ? <><s class="merqa-co-item__was">{store.money(before)}</s><span class="merqa-co-item__now">{store.money(price)}</span></>
-                        : <span class="merqa-co-item__now">{store.money(price)}</span>}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-          <Coupon store={store} />
-          <dl class="merqa-co-totals">
-            <dt><span>{t('subtotal')}</span></dt><dd><span>{store.money(cart.discount_display?.subtotal ?? cart.subtotal)}</span></dd>
-            {(cart.discount_display?.discounts ?? cart.discounts).map((d, i) => [
-              <dt key={'dt' + i} class="merqa-co-totals__saving"><span class="merqa-co-pill"><Icon name="tag" small /><span>{M.discountLabel(d, t('discount'))}</span></span></dt>,
-              <dd key={'dd' + i} class="merqa-co-totals__saving"><span>{d.amount ? '−' + store.money(d.amount) : ''}</span></dd>,
-            ])}
-            {c.needs_shipping ? [
-              <dt key="sdt"><span>{t('shipping')}</span></dt>,
-              <dd key="sdd"><span class={known ? undefined : 'merqa-co-totals__pending'}>{!known ? t('shipping_pending') : cart.shipping_total === 0 ? t('free') : store.money(cart.shipping_total)}</span></dd>,
-              // Where a pickup order goes: the point, so the shopper's own address is not taken for it.
-              ...(known ? P.selectedPickups(c).map(({ packageId, rate }) => (
-                <dd key={'pk' + packageId} class="merqa-co-totals__pickup">
-                  <Icon name="pin" small /><span><span class="merqa-co-totals__pickup-label">{t('pickup_label')}</span>{' '}
-                    {rate.pickup!.point ? [rate.pickup!.point.name + ', ' + P.pointLine(rate.pickup!.point), P.parcelsText(t, rate)].filter(Boolean).join(' · ') : <span class="merqa-co-totals__pending">{t('pickup_not_chosen')}</span>}</span>
-                </dd>
-              )) : []),
-            ] : null}
-            {(c.fees || []).map((fee, i) => [<dt key={'fdt' + i}><span>{fee.name}</span></dt>, <dd key={'fdd' + i}><span>{store.money(fee.total)}</span></dd>])}
-            {shown.tax ? [<dt key="tdt" class={cart.tax_included ? 'merqa-co-totals__included' : undefined}><span>{M.taxLabel(t, cart.tax_included)}</span></dt>, <dd key="tdd" class={cart.tax_included ? 'merqa-co-totals__included' : undefined}><span>{store.money(shown.tax)}</span></dd>] : null}
-          </dl>
-          <div class="merqa-co-grand">
-            <span class="merqa-co-grand__label">{t('total')}</span>
-            <span class="merqa-co-grand__amount"><span class="merqa-co-grand__currency">{cart.currency}</span><span>{store.money(shown.total)}</span></span>
-          </div>
-          <ContentBlocks store={store} target="checkout_order_summary" region="summary" />
+          {children}
         </div>
       </details>
     </div>
