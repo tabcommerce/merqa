@@ -24,3 +24,12 @@ func TestPrivacyNoticeHTML(t *testing.T) {
 		})
 	}
 }
+
+func TestNoticePolicyReferences(t *testing.T) {
+	policies := []Policy{{Type: "privacy", Title: "A & <script>", URL: "/pages/privacy?a=1&b=2"}, {Type: "terms", Title: "Hidden", URL: "javascript:alert(1)"}}
+	got := ResolvePrivacyNotice(`<em>[privacy_policy]</em> &amp; [terms]. <a href="/[privacy_policy]">Link</a>`, policies, "Privacy", "Terms")
+	want := `<em><a href="/pages/privacy?a=1&amp;b=2">A &amp; &lt;script&gt;</a></em> &amp; Terms. <a href="/[privacy_policy]">Link</a>`
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

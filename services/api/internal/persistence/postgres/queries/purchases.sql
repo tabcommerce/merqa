@@ -18,14 +18,14 @@ WITH eligible AS (
  AND (NOT @enrolling::boolean OR @frozen::boolean OR EXISTS (SELECT FROM eligible))
  RETURNING p.id,p.current_version
 )
-INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms)
-SELECT active.id,active.current_version,@weeks::int,@discount::int,@shipping::text,@terms::text
+INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms,terms_translations)
+SELECT active.id,active.current_version,@weeks::int,@discount::int,@shipping::text,@terms::text,@terms_translations::jsonb
 FROM (SELECT * FROM added UNION ALL SELECT * FROM revised) active
 RETURNING version;
 
 -- name: PurchasePlans :many
 SELECT p.id,p.product_id,coalesce(p.variant_id,0)::bigint AS variant,p.market_id,p.currency,p.current_version,
- p.enrolling,p.frozen,v.weeks,v.discount_bps,v.shipping_method,v.terms
+ p.enrolling,p.frozen,v.weeks,v.discount_bps,v.shipping_method,v.terms,v.terms_translations
 FROM commerce.purchase_plans p JOIN commerce.purchase_plan_versions v ON v.plan_id=p.id AND v.version=p.current_version
 ORDER BY p.updated_at DESC,p.id LIMIT 200;
 
@@ -36,8 +36,10 @@ SELECT enrolling,notices,charging,extensions,quarantined FROM commerce.purchase_
 UPDATE commerce.purchase_settings SET enrolling = @enrolling,notices = @notices,charging = @charging,extensions = @extensions,updated_at=now()
  WHERE singleton AND NOT quarantined AND enrolling = @old_enrolling::boolean AND charging = @old_charging::boolean;
 
--- name: PurchasePlanWasFrozen :one
-SELECT frozen FROM commerce.purchase_plans WHERE id=$1 AND current_version=$2 FOR UPDATE;
+-- name: LockPurchasePlanVersion :one
+SELECT p.frozen,v.terms,v.terms_translations
+FROM commerce.purchase_plans p JOIN commerce.purchase_plan_versions v ON (v.plan_id,v.version)=(p.id,p.current_version)
+WHERE p.id=$1 AND p.current_version=$2 FOR UPDATE OF p;
 
 -- name: InvalidatePurchaseCommands :exec
 -- Serialize against admission and leave previously admitted orders alone.

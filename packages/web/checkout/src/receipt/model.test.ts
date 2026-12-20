@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { addressLines, confirmationRecipient, answerView, orderAccountHref, payURL, rows, sameAddress, sampleOrder, shownInstructions, stage, statusName, translator, twoColumns, variant, withdrawalHref } from './model'
+import { addressLines, confirmationRecipient, answerView, heading, orderAccountHref, payURL, rows, sameAddress, sampleOrder, shownInstructions, stage, statusName, translator, twoColumns, variant, withdrawalHref } from './model'
 import type { ReceiptOrder } from './model'
+import { words } from '../test-words'
+
+const t = translator(words(), 'en')
 
 const order = (patch: Partial<ReceiptOrder> = {}): ReceiptOrder => ({
   ...sampleOrder('USD', 2, { first: 'Shirt', second: 'Mug', rate: 'Standard', payment: 'Card' }),
@@ -53,9 +56,7 @@ describe('bank debits', () => {
     expect(shownInstructions(debit({ status: 'on-hold', payment_instructions: processing }))).toBe('')
     expect(shownInstructions(debit({ status: 'on-hold', payment_instructions: disputed }))).toBe('')
     expect(shownInstructions(order({ status: 'on-hold', payment_instructions: 'Pay into our account.' }))).toBe('Pay into our account.')
-    // The shopper's words come from the theme, then English.
-    const t = translator({ receipt_bank_processing_title: 'Deine Bank bearbeitet die Zahlung' })
-    expect([t('bank_processing_title'), translator(undefined)('disputed_text')]).toEqual(['Deine Bank bearbeitet die Zahlung', 'Contact the store about your order.'])
+    expect([t('bank_processing_title'), t('disputed_text')]).toEqual(['Your bank is processing the payment', 'Contact the store about your order.'])
   })
 })
 
@@ -119,7 +120,7 @@ describe('withdrawalHref', () => {
     // A market with the function off sends no link; anything that could leave the store is no link either.
     expect(withdrawalHref(order())).toBe('')
     for (const bad of ['https://evil.test/withdrawal/', '//evil.test/withdrawal/', '/\\evil.test', 'javascript:alert(1)']) expect(withdrawalHref(order({ withdrawal_url: bad }))).toBe('')
-    expect(translator(undefined)('withdraw')).toBe('Withdraw from contract here')
+    expect(t('withdraw')).toBe('Withdraw from contract here')
     expect(translator({ receipt_withdraw: 'Vertrag widerrufen' })('withdraw')).toBe('Vertrag widerrufen')
   })
 })
@@ -168,7 +169,7 @@ describe('rows', () => {
   it('names the tax as included when the order shows amounts with tax', () => {
     const o = order({ tax_included: true, totals: { subtotal: 9282, discount: 2963, shipping: 583, tax: 1102, total: 6902, refunded: 0 }, discount_display: undefined, shipping_methods: ['Standard'] })
     expect(rows(o)).toEqual([{ kind: 'subtotal', amount: 9282 }, { kind: 'discount', amount: -2963 }, { kind: 'shipping', amount: 583 }, { kind: 'tax_included', amount: 1102 }])
-    expect(translator(undefined, 'en')('tax_included')).toBe('VAT included')
+    expect(t('tax_included')).toBe('VAT included')
     expect(translator({ tax_included: 'Inkl. MwSt.' }, 'de')('tax_included')).toBe('Inkl. MwSt.')
   })
   it('falls back to the order discount and leaves shipping out when nothing ships', () => {
@@ -184,26 +185,10 @@ describe('variant', () => {
   })
 })
 
-describe('translator', () => {
-  it('takes the theme receipt string, then the checkout string, then the default', () => {
-    const t = translator({ receipt_thank_you: 'Merci !', summary: 'Récapitulatif', receipt_number: 'Commande {{ number }}' })
-    expect(t('thank_you')).toBe('Merci !')
-    expect(t('summary')).toBe('Récapitulatif')
-    expect(t('total')).toBe('Total')
-    expect(t('number', { number: '#7' })).toBe('Commande #7')
-  })
-  it('fills {name} and {{ name }} placeholders alike', () => {
-    const t = translator({ receipt_confirmation: 'Sent to {{email}}.', receipt_pay: 'Pay {amount}' })
-    expect(t('confirmation', { email: 'a@b.c' })).toBe('Sent to a@b.c.')
-    expect(t('pay', { amount: '$1' })).toBe('Pay $1')
-  })
-  it('keeps a translated heading over an English default it has no translation for', () => {
-    // A theme that translated "Thank you for your order!" but not the greeting by name.
-    const t = translator({ receipt_thank_you: 'Merci pour votre commande !' })
-    expect(t.heading('Alex')).toBe('Merci pour votre commande !')
-    expect(translator({}).heading('Alex')).toBe('Thank you, Alex!')
-    expect(translator({}).heading('')).toBe('Thank you for your order!')
-    expect(translator({ receipt_thank_you_name: 'Merci, {{ name }} !' }).heading('Alex')).toBe('Merci, Alex !')
+describe('heading', () => {
+  it('thanks the shopper by first name when there is one', () => {
+    expect(heading(t, 'Alex')).toBe('Thank you, Alex!')
+    expect(heading(t, '')).toBe('Thank you for your order!')
   })
 })
 
@@ -255,7 +240,6 @@ describe('bank transfer', () => {
     expect(shownAccounts(bacs)).toHaveLength(1)
     expect(transferRows(bacs, money, 'en')).toEqual([])
     // Strings: every label has English words.
-    const t = translator({})
     expect(['transfer_text', 'transfer_amount', 'transfer_reference', 'transfer_holder', 'copy', 'copied'].map((k) => t(k))).toEqual([
       'Transfer the amount below with this reference. Your order ships once the money arrives.', 'Amount', 'Reference', 'Account holder', 'Copy', 'Copied'])
     expect(t('copy_label', { label: 'IBAN' })).toBe('Copy IBAN')
@@ -277,20 +261,12 @@ describe('pickup orders', () => {
     // Any other order reads as before.
     expect(delivery({ shipping_address: home, billing_address: home })).toEqual({ label: 'shipping_address', lines: addressLines(home), collector: '', same: true })
     expect(delivery({ shipping_address: home, billing_address: home, pickup_point: null }).label).toBe('shipping_address')
-    expect(translator(undefined)('pickup_point')).toBe('Pickup point')
-    expect(translator(undefined)('collected_by')).toBe('Collected by')
+    expect(t('pickup_point')).toBe('Pickup point')
+    expect(t('collected_by')).toBe('Collected by')
   })
 })
 
-describe('translator', () => {
-  it('the receipt counts in Polish plural forms', () => {
-    const strings = { receipt_items_one: '{{ count }} produkt', receipt_items_other: '{{ count }} produktu', receipt_items_few: '{{ count }} produkty', receipt_items_many: '{{ count }} produktów' }
-    const pl = translator(strings, 'pl-PL')
-    expect([1, 3, 5, 24].map((count) => pl(count === 1 ? 'items_one' : 'items_other', { count }))).toEqual(['1 produkt', '3 produkty', '5 produktów', '24 produkty'])
-    expect(translator(strings, 'en')('items_other', { count: 3 })).toBe('3 produktu')
-    expect(translator(undefined, 'pl')('items_other', { count: 3 })).toBe('3 items')
-  })
-
+describe('bank transfer', () => {
   it('bank transfer instructions carry the amount and the order reference', async () => {
     const { bankAccountRows } = await import('./model')
     const money = (minor: number) => '€' + (minor / 100).toFixed(2)

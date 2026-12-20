@@ -21,6 +21,10 @@ WITH products AS (
  SELECT id,coalesce(title,'') AS title,''::text AS subtitle,jsonb_build_object('title',title,'description',description,'slug',slug) AS sources
  FROM commerce.collections WHERE $1='merqa_collection' AND ($3=0 OR id = $3)
  AND strpos(lower(coalesce(title,'')),lower($4))>0 ORDER BY id LIMIT $6 OFFSET $5 FOR SHARE
+), pages AS (
+ SELECT id,coalesce(title,'') AS title,''::text AS subtitle,jsonb_build_object('title',title,'content',body_html) AS sources
+ FROM commerce.content_entries WHERE $1='page' AND kind='page' AND status='publish' AND ($3=0 OR id = $3)
+ AND strpos(lower(coalesce(title,'')),lower($4))>0 ORDER BY id LIMIT $6 OFFSET $5 FOR SHARE
 ), posts AS (
  SELECT id,coalesce(title,'') AS title,''::text AS subtitle,jsonb_build_object('title',title,'content',body_html,'excerpt',excerpt,'slug',slug) AS sources
  FROM commerce.content_entries WHERE $1='post' AND kind='article' AND ($3=0 OR id = $3)
@@ -60,7 +64,7 @@ field_names AS (
  AND $1='metafield_value' AND ($3=0 OR commerce.translation_child_id(d.id,x.val) = $3)
  AND strpos(lower(x.val),lower($4))>0 ORDER BY 1 LIMIT $6 OFFSET $5
 ), objects AS (
- SELECT id, title, subtitle, sources FROM field_names UNION ALL SELECT id, title, subtitle, sources FROM option_names UNION ALL SELECT id, title, subtitle, sources FROM field_labels UNION ALL SELECT id, title, subtitle, sources FROM products UNION ALL SELECT id, title, subtitle, sources FROM collections UNION ALL SELECT id, title, subtitle, sources FROM posts
+ SELECT id, title, subtitle, sources FROM field_names UNION ALL SELECT id, title, subtitle, sources FROM option_names UNION ALL SELECT id, title, subtitle, sources FROM field_labels UNION ALL SELECT id, title, subtitle, sources FROM products UNION ALL SELECT id, title, subtitle, sources FROM collections UNION ALL SELECT id, title, subtitle, sources FROM posts UNION ALL SELECT id, title, subtitle, sources FROM pages
  UNION ALL SELECT id, title, subtitle, sources FROM images UNION ALL SELECT id, title, subtitle, sources FROM menu_items UNION ALL SELECT id, title, subtitle, sources FROM terms
 )
 SELECT o.id,o.title::text AS title,o.subtitle::text AS subtitle,f.key::text AS field,coalesce(f.value,'')::text AS source,
@@ -68,7 +72,8 @@ SELECT o.id,o.title::text AS title,o.subtitle::text AS subtitle,f.key::text AS f
 FROM objects o CROSS JOIN LATERAL jsonb_each_text(o.sources) f(key,value)
 LEFT JOIN commerce.translation_fields t ON t.object_type = $1 AND t.object_id=o.id
  AND t.market_id='' AND t.locale = $2 AND t.field=f.key
-ORDER BY o.id,f.key COLLATE "C"
+WHERE $1 <> 'page' OR f.key <> 'content' OR coalesce(f.value,'') <> '' OR t.revision IS NOT NULL
+ORDER BY o.id,CASE WHEN $1='page' AND f.key='title' THEN 0 ELSE 1 END,f.key COLLATE "C"
 `
 
 type CatalogEditorFieldsParams struct {
@@ -92,6 +97,8 @@ type CatalogEditorFieldsRow struct {
 }
 
 // Page objects before expanding their fields. Lock the selected source rows through the edit.
+// Preserve the title-only editor for pages with no body. Retain cleared
+// translation revisions and expose old translations of now-empty bodies.
 func (q *Queries) CatalogEditorFields(ctx context.Context, arg CatalogEditorFieldsParams) ([]CatalogEditorFieldsRow, error) {
 	rows, err := q.db.Query(ctx, catalogEditorFields,
 		arg.Kind,
@@ -345,76 +352,6 @@ func (q *Queries) ImportSlugUsesNativeRoute(ctx context.Context, fieldRows []byt
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
-}
-
-const listPageTitles = `-- name: ListPageTitles :many
-WITH pages AS (
-  SELECT e.id AS entity_id, coalesce(e.title, '')::text AS title
-  FROM commerce.content_entries e
-  WHERE e.kind = 'page' AND e.status = 'publish'
-    AND ($2::text = '' OR strpos(lower(coalesce(e.title, '')),lower($2)) > 0)
-  ORDER BY e.id LIMIT $4::integer OFFSET $3::bigint
-)
-SELECT p.entity_id, p.title, coalesce(t.source_digest, '')::text AS accepted_digest
-FROM pages p LEFT JOIN commerce.translation_fields t
-  ON t.object_type = 'page' AND t.object_id = p.entity_id
-  AND t.market_id = '' AND t.locale = $1 AND t.field = 'title' AND t.value <> ''
-ORDER BY p.entity_id
-`
-
-type ListPageTitlesParams struct {
-	Locale   string
-	Search   string
-	StartAt  int64
-	PageSize int32
-}
-
-type ListPageTitlesRow struct {
-	EntityID       int64
-	Title          string
-	AcceptedDigest string
-}
-
-// Apply filtering and pagination before joining the exact locale-only override. Translations are the
-// store's own: source_id is the store's native source, the rows Storefront projects.
-func (q *Queries) ListPageTitles(ctx context.Context, arg ListPageTitlesParams) ([]ListPageTitlesRow, error) {
-	rows, err := q.db.Query(ctx, listPageTitles,
-		arg.Locale,
-		arg.Search,
-		arg.StartAt,
-		arg.PageSize,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListPageTitlesRow{}
-	for rows.Next() {
-		var i ListPageTitlesRow
-		if err := rows.Scan(&i.EntityID, &i.Title, &i.AcceptedDigest); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const lockPageTranslationContent = `-- name: LockPageTranslationContent :one
-SELECT coalesce(e.title, '')::text AS title FROM commerce.content_entries e
-WHERE e.id = $1 AND e.kind = 'page' AND e.status = 'publish'
-FOR SHARE
-`
-
-// The published page whose title is translated, read from the store's own content and pinned through the
-// write: the title is the translation's source text.
-func (q *Queries) LockPageTranslationContent(ctx context.Context, objectID int64) (string, error) {
-	row := q.db.QueryRow(ctx, lockPageTranslationContent, objectID)
-	var title string
-	err := row.Scan(&title)
-	return title, err
 }
 
 const lockPageTranslationDirectory = `-- name: LockPageTranslationDirectory :one

@@ -38,18 +38,19 @@ func (q *Queries) ActivateSamplePurchase(ctx context.Context, contractID uuid.UU
 
 const authorizePurchase = `-- name: AuthorizePurchase :exec
 INSERT INTO commerce.recurring_authorizations
-(contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap)
-VALUES ($1,$2,$3,$4,$5,$6,$7)
+(contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap,displayed_terms)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text)
 `
 
 type AuthorizePurchaseParams struct {
-	ContractID  uuid.UUID
-	Version     int64
-	Terms       string
-	Locale      string
-	UnitCap     int64
-	ShippingCap int64
-	TotalCap    int64
+	ContractID     uuid.UUID
+	Version        int64
+	Terms          string
+	Locale         string
+	UnitCap        int64
+	ShippingCap    int64
+	TotalCap       int64
+	DisplayedTerms string
 }
 
 func (q *Queries) AuthorizePurchase(ctx context.Context, arg AuthorizePurchaseParams) error {
@@ -61,12 +62,13 @@ func (q *Queries) AuthorizePurchase(ctx context.Context, arg AuthorizePurchasePa
 		arg.UnitCap,
 		arg.ShippingCap,
 		arg.TotalCap,
+		arg.DisplayedTerms,
 	)
 	return err
 }
 
 const availablePurchasePlans = `-- name: AvailablePurchasePlans :many
-SELECT p.id, p.product_id, p.variant_id, p.market_id, p.currency, p.current_version, p.enrolling, p.frozen, p.created_at, p.updated_at, v.plan_id, v.version, v.weeks, v.discount_bps, v.shipping_method, v.terms, v.created_at
+SELECT p.id, p.product_id, p.variant_id, p.market_id, p.currency, p.current_version, p.enrolling, p.frozen, p.created_at, p.updated_at, v.plan_id, v.version, v.weeks, v.discount_bps, v.shipping_method, v.terms, v.created_at, v.terms_translations
 FROM commerce.purchase_plans p
 JOIN commerce.purchase_plan_versions v ON (v.plan_id,v.version)=(p.id,p.current_version)
 CROSS JOIN commerce.purchase_settings s
@@ -111,6 +113,7 @@ func (q *Queries) AvailablePurchasePlans(ctx context.Context, arg AvailablePurch
 			&i.CommercePurchasePlanVersion.ShippingMethod,
 			&i.CommercePurchasePlanVersion.Terms,
 			&i.CommercePurchasePlanVersion.CreatedAt,
+			&i.CommercePurchasePlanVersion.TermsTranslations,
 		); err != nil {
 			return nil, err
 		}
@@ -169,7 +172,7 @@ SELECT c.id, c.customer_id, c.plan_id, c.plan_version, c.quantity, c.address, c.
          THEN last_order.number END,'')::text AS retry_order,
        coalesce(last_cycle.checkout_id,'')::text AS last_checkout,
        coalesce((last_cycle.quote->>'total')::bigint,0)::bigint AS last_total,
-       p.currency, a.unit_cap, a.shipping_cap, a.total_cap, a.terms, a.accepted_at,
+       p.currency, a.unit_cap, a.shipping_cap, a.total_cap, coalesce(a.displayed_terms,a.terms)::text AS terms, a.accepted_at,
        EXISTS(SELECT FROM commerce.purchase_cycles z WHERE z.contract_id=c.id AND z.admitted_at IS NOT NULL AND z.status IN ('admitted','processing')) AS processing,
        ARRAY(SELECT o.number FROM commerce.purchase_cycles y JOIN commerce.orders o ON o.id=y.order_id
              WHERE y.contract_id=c.id AND o.customer_id=c.customer_id AND o.number IS NOT NULL ORDER BY y.cycle DESC)::text[] AS orders
@@ -385,7 +388,7 @@ func (q *Queries) EnrollPurchase(ctx context.Context, arg EnrollPurchaseParams) 
 }
 
 const enrollmentPlan = `-- name: EnrollmentPlan :one
-SELECT p.id, p.product_id, p.variant_id, p.market_id, p.currency, p.current_version, p.enrolling, p.frozen, p.created_at, p.updated_at, v.plan_id, v.version, v.weeks, v.discount_bps, v.shipping_method, v.terms, v.created_at, now()::timestamptz AS db_now
+SELECT p.id, p.product_id, p.variant_id, p.market_id, p.currency, p.current_version, p.enrolling, p.frozen, p.created_at, p.updated_at, v.plan_id, v.version, v.weeks, v.discount_bps, v.shipping_method, v.terms, v.created_at, v.terms_translations, now()::timestamptz AS db_now
 FROM commerce.purchase_plans p
 JOIN commerce.purchase_plan_versions v ON (v.plan_id,v.version)=(p.id,p.current_version)
 CROSS JOIN commerce.purchase_settings s
@@ -419,6 +422,7 @@ func (q *Queries) EnrollmentPlan(ctx context.Context, id uuid.UUID) (EnrollmentP
 		&i.CommercePurchasePlanVersion.ShippingMethod,
 		&i.CommercePurchasePlanVersion.Terms,
 		&i.CommercePurchasePlanVersion.CreatedAt,
+		&i.CommercePurchasePlanVersion.TermsTranslations,
 		&i.DbNow,
 	)
 	return i, err
@@ -557,7 +561,7 @@ func (q *Queries) LockPurchaseEnrollment(ctx context.Context, id uuid.UUID) erro
 }
 
 const purchaseContext = `-- name: PurchaseContext :one
-SELECT c.id, c.customer_id, c.plan_id, c.plan_version, c.quantity, c.address, c.timezone, c.anchor_date, c.local_time, c.weeks, c.next_due_at, c.status, c.version, c.block_reason, c.authorization_version, c.created_at, c.updated_at, p.id, p.product_id, p.variant_id, p.market_id, p.currency, p.current_version, p.enrolling, p.frozen, p.created_at, p.updated_at, v.plan_id, v.version, v.weeks, v.discount_bps, v.shipping_method, v.terms, v.created_at, a.contract_id, a.version, a.terms, a.locale, a.unit_cap, a.shipping_cap, a.total_cap, a.accepted_at, a.revoked_at,
+SELECT c.id, c.customer_id, c.plan_id, c.plan_version, c.quantity, c.address, c.timezone, c.anchor_date, c.local_time, c.weeks, c.next_due_at, c.status, c.version, c.block_reason, c.authorization_version, c.created_at, c.updated_at, p.id, p.product_id, p.variant_id, p.market_id, p.currency, p.current_version, p.enrolling, p.frozen, p.created_at, p.updated_at, v.plan_id, v.version, v.weeks, v.discount_bps, v.shipping_method, v.terms, v.created_at, v.terms_translations, a.contract_id, a.version, a.terms, a.locale, a.unit_cap, a.shipping_cap, a.total_cap, a.accepted_at, a.revoked_at, a.displayed_terms,
        i.store_id, coalesce(k.email,'')::text AS email, now()::timestamptz AS db_now,
        EXISTS(SELECT FROM commerce.purchase_cycles x JOIN commerce.orders o ON o.id=x.order_id
               WHERE x.contract_id=c.id AND x.cycle=1 AND o.payment_method='merqa_test') AS sample_order,
@@ -621,6 +625,7 @@ func (q *Queries) PurchaseContext(ctx context.Context, id uuid.UUID) (PurchaseCo
 		&i.CommercePurchasePlanVersion.ShippingMethod,
 		&i.CommercePurchasePlanVersion.Terms,
 		&i.CommercePurchasePlanVersion.CreatedAt,
+		&i.CommercePurchasePlanVersion.TermsTranslations,
 		&i.CommerceRecurringAuthorization.ContractID,
 		&i.CommerceRecurringAuthorization.Version,
 		&i.CommerceRecurringAuthorization.Terms,
@@ -630,6 +635,7 @@ func (q *Queries) PurchaseContext(ctx context.Context, id uuid.UUID) (PurchaseCo
 		&i.CommerceRecurringAuthorization.TotalCap,
 		&i.CommerceRecurringAuthorization.AcceptedAt,
 		&i.CommerceRecurringAuthorization.RevokedAt,
+		&i.CommerceRecurringAuthorization.DisplayedTerms,
 		&i.StoreID,
 		&i.Email,
 		&i.DbNow,

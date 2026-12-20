@@ -69,45 +69,70 @@ func (q *Queries) InvalidatePurchaseCommands(ctx context.Context, arg Invalidate
 	return err
 }
 
+const lockPurchasePlanVersion = `-- name: LockPurchasePlanVersion :one
+SELECT p.frozen,v.terms,v.terms_translations
+FROM commerce.purchase_plans p JOIN commerce.purchase_plan_versions v ON (v.plan_id,v.version)=(p.id,p.current_version)
+WHERE p.id=$1 AND p.current_version=$2 FOR UPDATE OF p
+`
+
+type LockPurchasePlanVersionParams struct {
+	ID             uuid.UUID
+	CurrentVersion int64
+}
+
+type LockPurchasePlanVersionRow struct {
+	Frozen            bool
+	Terms             string
+	TermsTranslations []byte
+}
+
+func (q *Queries) LockPurchasePlanVersion(ctx context.Context, arg LockPurchasePlanVersionParams) (LockPurchasePlanVersionRow, error) {
+	row := q.db.QueryRow(ctx, lockPurchasePlanVersion, arg.ID, arg.CurrentVersion)
+	var i LockPurchasePlanVersionRow
+	err := row.Scan(&i.Frozen, &i.Terms, &i.TermsTranslations)
+	return i, err
+}
+
 const publishPurchasePlan = `-- name: PublishPurchasePlan :one
 WITH eligible AS (
  SELECT p.id FROM commerce.products p LEFT JOIN commerce.product_variants v
- ON v.product_id=p.id AND v.id = $5::bigint
- WHERE p.id = $6::bigint AND p.status='active' AND coalesce(p.online_store,true)
+ ON v.product_id=p.id AND v.id = $6::bigint
+ WHERE p.id = $7::bigint AND p.status='active' AND coalesce(p.online_store,true)
  AND NOT coalesce(p.virtual,false) AND NOT coalesce(p.downloadable,false)
- AND CASE WHEN $5::bigint=0 THEN p.product_kind='simple' AND p.manage_stock AND p.regular_price>0
+ AND CASE WHEN $6::bigint=0 THEN p.product_kind='simple' AND p.manage_stock AND p.regular_price>0
  ELSE v.status='publish' AND v.manage_stock AND NOT coalesce(v.virtual,false) AND v.regular_price>0 END
 ), added AS (
  INSERT INTO commerce.purchase_plans(id,product_id,variant_id,market_id,currency,enrolling,frozen)
- SELECT $7::uuid,eligible.id,nullif($5::bigint,0),$8::text,$9::text,$10::boolean,$11::boolean
- FROM eligible WHERE $12::bigint=0
+ SELECT $8::uuid,eligible.id,nullif($6::bigint,0),$9::text,$10::text,$11::boolean,$12::boolean
+ FROM eligible WHERE $13::bigint=0
  RETURNING id,current_version
 ), revised AS (
- UPDATE commerce.purchase_plans p SET current_version=p.current_version+1,enrolling = $10::boolean,frozen = $11::boolean,updated_at=now()
- WHERE p.id = $7::uuid AND p.current_version = $12::bigint AND p.product_id = $6::bigint
- AND coalesce(p.variant_id,0) = $5::bigint AND p.market_id = $8::text AND p.currency = $9::text
- AND (NOT $10::boolean OR $11::boolean OR EXISTS (SELECT FROM eligible))
+ UPDATE commerce.purchase_plans p SET current_version=p.current_version+1,enrolling = $11::boolean,frozen = $12::boolean,updated_at=now()
+ WHERE p.id = $8::uuid AND p.current_version = $13::bigint AND p.product_id = $7::bigint
+ AND coalesce(p.variant_id,0) = $6::bigint AND p.market_id = $9::text AND p.currency = $10::text
+ AND (NOT $11::boolean OR $12::boolean OR EXISTS (SELECT FROM eligible))
  RETURNING p.id,p.current_version
 )
-INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms)
-SELECT active.id,active.current_version,$1::int,$2::int,$3::text,$4::text
+INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms,terms_translations)
+SELECT active.id,active.current_version,$1::int,$2::int,$3::text,$4::text,$5::jsonb
 FROM (SELECT id, current_version FROM added UNION ALL SELECT id, current_version FROM revised) active
 RETURNING version
 `
 
 type PublishPurchasePlanParams struct {
-	Weeks     int32
-	Discount  int32
-	Shipping  string
-	Terms     string
-	Variant   int64
-	Product   int64
-	ID        uuid.UUID
-	Market    string
-	Currency  string
-	Enrolling bool
-	Frozen    bool
-	Expected  int64
+	Weeks             int32
+	Discount          int32
+	Shipping          string
+	Terms             string
+	TermsTranslations []byte
+	Variant           int64
+	Product           int64
+	ID                uuid.UUID
+	Market            string
+	Currency          string
+	Enrolling         bool
+	Frozen            bool
+	Expected          int64
 }
 
 func (q *Queries) PublishPurchasePlan(ctx context.Context, arg PublishPurchasePlanParams) (int64, error) {
@@ -116,6 +141,7 @@ func (q *Queries) PublishPurchasePlan(ctx context.Context, arg PublishPurchasePl
 		arg.Discount,
 		arg.Shipping,
 		arg.Terms,
+		arg.TermsTranslations,
 		arg.Variant,
 		arg.Product,
 		arg.ID,
@@ -301,42 +327,27 @@ func (q *Queries) PurchaseForecast(ctx context.Context) ([]PurchaseForecastRow, 
 	return items, nil
 }
 
-const purchasePlanWasFrozen = `-- name: PurchasePlanWasFrozen :one
-SELECT frozen FROM commerce.purchase_plans WHERE id=$1 AND current_version=$2 FOR UPDATE
-`
-
-type PurchasePlanWasFrozenParams struct {
-	ID             uuid.UUID
-	CurrentVersion int64
-}
-
-func (q *Queries) PurchasePlanWasFrozen(ctx context.Context, arg PurchasePlanWasFrozenParams) (bool, error) {
-	row := q.db.QueryRow(ctx, purchasePlanWasFrozen, arg.ID, arg.CurrentVersion)
-	var frozen bool
-	err := row.Scan(&frozen)
-	return frozen, err
-}
-
 const purchasePlans = `-- name: PurchasePlans :many
 SELECT p.id,p.product_id,coalesce(p.variant_id,0)::bigint AS variant,p.market_id,p.currency,p.current_version,
- p.enrolling,p.frozen,v.weeks,v.discount_bps,v.shipping_method,v.terms
+ p.enrolling,p.frozen,v.weeks,v.discount_bps,v.shipping_method,v.terms,v.terms_translations
 FROM commerce.purchase_plans p JOIN commerce.purchase_plan_versions v ON v.plan_id=p.id AND v.version=p.current_version
 ORDER BY p.updated_at DESC,p.id LIMIT 200
 `
 
 type PurchasePlansRow struct {
-	ID             uuid.UUID
-	ProductID      int64
-	Variant        int64
-	MarketID       string
-	Currency       string
-	CurrentVersion int64
-	Enrolling      bool
-	Frozen         bool
-	Weeks          int32
-	DiscountBps    int32
-	ShippingMethod string
-	Terms          string
+	ID                uuid.UUID
+	ProductID         int64
+	Variant           int64
+	MarketID          string
+	Currency          string
+	CurrentVersion    int64
+	Enrolling         bool
+	Frozen            bool
+	Weeks             int32
+	DiscountBps       int32
+	ShippingMethod    string
+	Terms             string
+	TermsTranslations []byte
 }
 
 func (q *Queries) PurchasePlans(ctx context.Context) ([]PurchasePlansRow, error) {
@@ -361,6 +372,7 @@ func (q *Queries) PurchasePlans(ctx context.Context) ([]PurchasePlansRow, error)
 			&i.DiscountBps,
 			&i.ShippingMethod,
 			&i.Terms,
+			&i.TermsTranslations,
 		); err != nil {
 			return nil, err
 		}

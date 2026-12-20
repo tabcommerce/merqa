@@ -51,3 +51,11 @@ SELECT DISTINCT ON (c.owner_id,c.option_name,c.child_key) c.owner_id,c.option_na
 FROM children c CROSS JOIN chain JOIN commerce.translation_fields t ON t.object_id=c.id AND t.object_type = @kind
  AND t.field=CASE WHEN @kind='menu_item' THEN 'title' ELSE 'name' END AND t.market_id IN ('',@market_id) AND t.locale=ANY(chain.locales) AND t.value<>''
 ORDER BY c.owner_id,c.option_name,c.child_key,array_position(chain.locales,t.locale),(t.market_id<>'') DESC;
+
+-- name: CheckoutWording :many
+-- Both layers are required separately: the active language's platform
+-- defaults must outrank store edits in the source language.
+SELECT locale,field,value
+FROM commerce.translation_fields
+WHERE object_type='checkout' AND object_id=1 AND market_id=''
+  AND locale=ANY(@locales::text[]) AND value<>'';

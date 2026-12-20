@@ -23,16 +23,20 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 	_, token := s.add(t, "", another, 1)
 	v := s.visit(token)
 	v.Customer = "ada"
+	s.Exec(`UPDATE store_markets SET markets=jsonb_set(markets,'{0,languages}','["en_US","fr_FR"]')`)
+	v.Locale = "fr_FR"
 	v.Shopper = storeapi.Shopper{IP: "198.51.100.20"}
 	plan := uuid.New()
 	s.Exec("UPDATE commerce.purchase_settings SET enrolling=true")
 	s.Exec("INSERT INTO commerce.purchase_plans(id,product_id,market_id,currency,enrolling) VALUES($1,$2,'us','USD',true)", plan, product)
 	method := shippingMethod + strconv.FormatInt(s.ID64("SELECT id FROM shipping_options LIMIT 1"), 10)
-	s.Exec("INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms) VALUES($1,1,4,1000,$2,'Reorder every four weeks')", plan, method)
+	const translated = "Livraison toutes les quatre semaines"
+	s.Exec(`INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms,terms_translations)
+VALUES($1,1,4,1000,$2,'Reorder every four weeks',jsonb_build_object('fr_FR',$3::text))`, plan, method, translated)
 	in := PurchaseInput{PlanID: plan, Quantity: 2, Timezone: "America/New_York", Address: map[string]string{"first_name": "Ada", "last_name": "Lovelace", "address_1": "1 Main St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}}
 	s.Exec(`UPDATE commerce.products SET images='[{"src":"/media/coffee.png"}]' WHERE id=$1`, product)
 	plans, err := svc.PurchasePlans(ctx, v, product, 2)
-	if err != nil || len(plans.Plans) != 1 || plans.Plans[0].Image != "/media/coffee.png" || plans.Plans[0].ProductTitle == "" || plans.Plans[0].Subtotal != 1800 || plans.Plans[0].Unit != 900 {
+	if err != nil || len(plans.Plans) != 1 || plans.Plans[0].Terms != translated || plans.Plans[0].Image != "/media/coffee.png" || plans.Plans[0].ProductTitle == "" || plans.Plans[0].Subtotal != 1800 || plans.Plans[0].Unit != 900 {
 		t.Fatalf("plans: %+v %v", plans, err)
 	}
 	tooMany := in
@@ -41,7 +45,7 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 		t.Fatal("clamped stock", err)
 	}
 	quote, err := svc.QuotePurchase(ctx, v, in)
-	if err != nil || quote.Total != 2300 || quote.Unit != 900 || quote.Shipping != 500 {
+	if err != nil || quote.Terms != translated || quote.Total != 2300 || quote.Unit != 900 || quote.Shipping != 500 {
 		t.Fatalf("quote: %+v %v", quote, err)
 	}
 	pay := PurchaseCheckout{PurchaseInput: in, ContactEmail: "ada@example.test", PaymentMethod: "pm_test", QuoteDigest: quote.QuoteDigest, IdempotencyKey: uuid.New()}
@@ -54,6 +58,15 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 		t.Fatalf("changed: %v", err)
 	}
 	pay.Quantity = 2
+	english := v
+	english.Locale = "en_US"
+	original, err := svc.QuotePurchase(ctx, english, in)
+	if err != nil || original.Terms != "Reorder every four weeks" {
+		t.Fatal("wrong original offer", err)
+	}
+	if _, err := svc.CheckoutPurchase(ctx, english, pay); !errors.Is(err, errPurchaseChanged) {
+		t.Fatal("accepted terms in another language", err)
+	}
 	// The native test provider has no reusable card API. The pending order
 	// and consent evidence must still be durable before it is contacted.
 	interrupted := v
@@ -64,7 +77,12 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 		}
 	}
 	_, err = svc.CheckoutPurchase(ctx, v, pay)
-	list, e := svc.Purchases(ctx, v)
+	// A new translation is a new plan version. It cannot change the
+	// agreement visible in the account or stop the original renewal.
+	s.Exec(`INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms,terms_translations)
+VALUES($1,2,4,1000,$2,'Reorder every four weeks','{"fr_FR":"Autre traduction"}')`, plan, method)
+	s.Exec("UPDATE commerce.purchase_plans SET current_version=2")
+	list, e := svc.Purchases(ctx, english)
 	if e != nil || len(list.Contracts) != 1 || len(list.Contracts[0].Orders) != 1 {
 		t.Fatalf("enrollment: %+v %v %v", list, e, err)
 	}
@@ -105,6 +123,12 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
+	// An intact translated snapshot cannot authorize a different source.
+	s.Exec("UPDATE commerce.recurring_authorizations SET terms='wrong plan terms' WHERE contract_id=$1", id)
+	if _, err := Renewal(ctx, tx, id, 2, false); !errors.Is(err, replenishment.ErrUnavailable) {
+		t.Fatalf("renewed a mismatched agreement: %v", err)
+	}
+	s.Exec("UPDATE commerce.recurring_authorizations SET terms='Reorder every four weeks' WHERE contract_id=$1", id)
 	result, err := Renewal(ctx, tx, id, 2, true)
 	if err != nil || result.Quote != quote.Quote || result.Order <= 0 || result.Intent.Mode != "test" {
 		t.Fatalf("renewal: %+v %v", result.Quote, err)
@@ -155,8 +179,8 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 	}
 	s.Exec("INSERT INTO commerce.recurring_bindings(contract_id,authorization_version,source,merchant,mode,connection_generation,customer_ref,method_ref) VALUES ($1,1,'native','merchant','test',2,'cus_fixture','pm_fixture') ON CONFLICT DO NOTHING", id)
 	fresh, err := svc.QuotePurchaseChange(ctx, v, id, PurchaseDate{Version: 5, Date: date})
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || fresh.Terms != translated {
+		t.Fatal("renewed against different terms", err)
 	}
 	change := PurchaseAction{Action: "authorize", Date: date, Version: 5, QuoteDigest: fresh.QuoteDigest}
 	if _, err = svc.ChangePurchase(ctx, v, id, change); !errors.Is(err, errPurchaseInvalid) {
@@ -165,6 +189,9 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 	change.AcceptRecurring = true
 	if _, err = svc.ChangePurchase(ctx, v, id, change); err != nil {
 		t.Fatal("reauthorize", err)
+	}
+	if s.Count(`SELECT count(*) FROM commerce.recurring_authorizations WHERE locale='fr_FR' AND terms='Reorder every four weeks' AND displayed_terms='Livraison toutes les quatre semaines'`) != 2 {
+		t.Fatal("both authorizations must preserve the original and displayed terms")
 	}
 	s.Exec("INSERT INTO commerce.purchase_cycles(contract_id,cycle,due_at,contract_version,authorization_version,status,admitted_at) SELECT id,4,next_due_at,6,2,'admitted',now() FROM commerce.purchase_contracts")
 	if list, err = svc.ChangePurchase(ctx, v, id, PurchaseAction{Action: "cancel", Version: 6}); err != nil {

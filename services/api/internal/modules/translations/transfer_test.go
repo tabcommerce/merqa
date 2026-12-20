@@ -213,7 +213,7 @@ func TestNativeCSVAllTypes(t *testing.T) {
 	c := newCSVFixture(t)
 	for _, kind := range strings.Split(Types, ",") {
 		t.Run(kind, func(t *testing.T) {
-			field := map[string]string{"product_option": "name", "product_option_value": "name", "metafield_definition": "name", "metafield_value": "label", "image": "alt"}[kind]
+			field := map[string]string{"product_option": "name", "product_option_value": "name", "metafield_definition": "name", "metafield_value": "label", "image": "alt", "checkout": "checkout.contact"}[kind]
 			if field == "" {
 				field = "title"
 			}
@@ -222,7 +222,11 @@ func TestNativeCSVAllTypes(t *testing.T) {
 			r := before
 			r.Translation = "=Texte-" + kind
 			preview := c.transfer(t, "overwrite", false, "ready", r)[0]
-			if len(preview.Changes) != 1 || export() != before || (kind == "image" && preview.Title != "") || (kind != "image" && preview.Title != r.Source) {
+			wantTitle := ""
+			if kind != "image" && kind != "checkout" {
+				wantTitle = r.Source
+			}
+			if len(preview.Changes) != 1 || export() != before || preview.Title != wantTitle {
 				t.Fatalf("preview: %+v", preview)
 			}
 			c.transfer(t, "overwrite", true, "applied", r)

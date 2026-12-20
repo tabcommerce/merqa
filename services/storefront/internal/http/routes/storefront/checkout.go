@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"tabcommerce.io/domain/storefront/checkout"
+	"tabcommerce.io/domain/storefront/checkout/wording"
 	"tabcommerce.io/domain/storefront/runtime"
 	"tabcommerce.io/storefront/internal/modules/pages"
 	"tabcommerce.io/storefront/internal/storeapi"
@@ -200,46 +201,49 @@ func writeCheckout(w http.ResponseWriter, page *pages.CheckoutPage, preview *che
 	if err != nil {
 		return err
 	}
-	label := func(key, fallback string) string {
+	label := func(key string) string {
 		if v := page.Strings[key]; v != "" {
 			return v
 		}
-		return fallback
+		locale := cmp.Or(page.Locale, page.LocaleCode)
+		if name, ok := strings.CutPrefix(key, "receipt_"); ok {
+			return wording.Default(locale, "order_received."+name)
+		}
+		return wording.Default(locale, "checkout."+key)
 	}
 	var body bytes.Buffer
-	title := label("page_title", "Checkout")
+	title := label("page_title")
 	if page.Pay != nil {
 		// The order's number; before the email check there is none to show (and never the internal id).
 		number := ""
 		if page.Pay.Order != nil {
 			number = page.Pay.Order.Number
 		}
-		title = strings.TrimSpace(strings.ReplaceAll(label("pay_title", "Pay for order {number}"), "{number}", number))
+		title = wording.PayTitle(label("pay_title"), number)
 	}
 	scriptURL := "/__merqa/checkout.js?v=" + checkoutScriptVersion
-	loading := label("loading", "Loading checkout…")
+	loading := label("loading")
 	if page.ReceiptKey || page.RecoveryID != "" {
-		title = label("receipt_title", "Order confirmation")
+		title = label("receipt_title")
 		scriptURL = "/__merqa/receipt.js?v=" + checkout.ReceiptVersion
-		loading = label("receipt_loading", "Loading your order…")
+		loading = label("receipt_loading")
 	}
 	if page.RecoveryID != "" {
-		title = label("recovery_title", "Restore your cart")
+		title = label("recovery_title")
 	}
-	words := checkoutFooterWords(cmp.Or(page.Locale, page.LocaleCode))
 	err = checkoutTemplate.Execute(&body, map[string]any{
-		"PoliciesLabel": label("policies_label", words.policies),
-		"PoliciesClose": label("policies_close", words.close),
-		"PolicySelect":  label("policy_select", words.selectLabel),
-		"Policies":      checkoutDocuments(page.Policies), "PrivacyNotice": page.PrivacyNotice,
+		"PoliciesLabel": label("policies_label"),
+		"PoliciesClose": label("policies_close"),
+		"PolicySelect":  label("policy_select"),
+		"Policies":      checkoutDocuments(page), "PrivacyNotice": page.PrivacyNotice,
 		"ConsentHead": template.HTML(page.ConsentHead), "ConsentWords": page.ConsentWords, "Lang": page.Locale, "Dir": page.Dir, "Title": title + " · " + page.ShopName, "ShopName": page.ShopName,
 		"HomeURL": page.Prefix + "/", "CartURL": page.Prefix + "/cart", "Preview": preview != nil, "BrandCSS": page.Brand.CSS(), "Nonce": nonce,
 		"Receipt": page.ReceiptKey || page.RecoveryID != "", "Config": string(config), "ScriptURL": scriptURL, "StyleURL": "/__merqa/checkout.css?v=" + checkoutStyleVersion,
 		"GoogleTagEnabled": preview == nil && page.GoogleTagFrameURL != "", "ReceiptTagURL": receiptTagURL, "Analytics": analytics, "AnalyticsURL": liveAnalyticsURL(metaEnabled && preview == nil),
 		"Proof": proof && preview == nil && !page.ReceiptKey && page.RecoveryID == "",
-		"Logo":  page.Logo, "LogoCenter": page.LogoCenter, "LogoRight": page.LogoRight, "CartLabel": label("cart", "Cart"), "LoadingLabel": loading,
+		"Logo":  page.Logo, "LogoCenter": page.LogoCenter, "LogoRight": page.LogoRight, "CartLabel": label("cart"), "LoadingLabel": loading,
 		// The thank-you page loads in its own shape (receipt.js draws the same until the order answers).
-		"ReceiptSkeleton": page.ReceiptKey && page.RecoveryID == "", "NoScriptLabel": label("no_script", "This checkout needs JavaScript."),
+		"ReceiptSkeleton": page.ReceiptKey && page.RecoveryID == "", "NoScriptLabel": label("no_script"),
 		"PreviewHead": previewHead(preview, map[bool]string{true: "thank-you", false: "checkout"}[page.ReceiptKey]),
 	})
 	if err != nil {
@@ -338,6 +342,10 @@ func checkoutKind(page *pages.CheckoutPage) string {
 }
 
 func (h *Handler) checkout(w http.ResponseWriter, r *http.Request, page *pages.CheckoutPage, preview *checkoutPreview, metaEnabled bool) {
+	if page.PolicyRequest {
+		writeCheckoutPolicy(w, r, page)
+		return
+	}
 	var err error
 	if checkoutKind(page) == "takeover" {
 		err = writeCheckoutTakeover(w, page, preview, h.deps.Secure, h.deps.AssetsOrigin)

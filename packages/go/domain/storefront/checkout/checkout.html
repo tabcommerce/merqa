@@ -34,7 +34,7 @@
 <p class="merqa-co-visually-hidden" role="status">{{.LoadingLabel}}</p>
 </main>
 <noscript><p class="merqa-co-noscript">{{.NoScriptLabel}} <a href="{{.CartURL}}">{{.CartLabel}}</a></p></noscript>
-{{/* One entry for the policies, opening a modal (footer.tsx). The withdrawal link, which has no type, stays in sight. The
+{{/* One entry for the policies, opening a modal (policies.ts), which fetches a long policy's text (data-src) when it is shown. The withdrawal link, which has no type, stays in sight. The
 dialog is outside the footer, which moves with the page's views: moving an open modal would close it. checkout.css pairs
 the options and the texts by position. Without a script the policies are links. */ -}}
 {{$documents := false}}{{range .Policies}}{{if .Type}}{{$documents = true}}{{end}}{{end -}}
@@ -48,7 +48,7 @@ the options and the texts by position. Without a script the policies are links. 
 {{if $documents}}<dialog class="merqa-co-policy-dialog" id="merqa-policies" closedby="any" aria-labelledby="merqa-policies-title">
 <div class="merqa-co-sheet__head"><h2 id="merqa-policies-title">{{.PoliciesLabel}}</h2><form method="dialog"><button class="merqa-co-sheet__close" aria-label="{{.PoliciesClose}}"><svg class="merqa-co-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form></div>
 <div class="merqa-co-field"><select id="merqa-policy" class="merqa-co-select">{{range .Policies}}{{if .Type}}<option>{{.Title}}</option>{{end}}{{end}}</select><svg class="merqa-co-icon merqa-co-select__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg><label for="merqa-policy">{{.PolicySelect}}</label></div>
-{{range .Policies}}{{if .Type}}<section tabindex="0" aria-label="{{.Title}}">{{if .Body}}{{.Body}}{{else}}<a href="{{.URL}}" target="_blank" rel="noopener">{{.Title}}</a>{{end}}</section>
+{{range .Policies}}{{if .Type}}<section tabindex="0" aria-label="{{.Title}}"{{if .FetchURL}} data-src="{{.FetchURL}}"{{end}}>{{if and .Body (not .FetchURL)}}{{.Body}}{{else}}<a href="{{.URL}}" target="_blank" rel="noopener">{{.Title}}</a>{{end}}</section>
 {{end}}{{end}}</dialog>{{end}}
 {{if .Proof}}<script src="/__merqa/challenge/client.js" data-action="payment" defer></script>{{end}}
 <script src="{{.ScriptURL}}" defer></script>

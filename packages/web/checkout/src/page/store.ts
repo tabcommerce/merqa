@@ -8,7 +8,7 @@ import * as P from '../pickup'
 import { flow as makeFlow, pendingMarker, type Action, type Surface } from '../payment/engine'
 import { hosts as hostsOf, providers, type Providers } from '../payment/providers'
 import { CHECKOUT_SHELL as SHELL, startLiveRefresh } from '../preview-refresh'
-import { pickupDefaults, pickupGerman, translator } from '../strings'
+import { translator } from '../strings'
 import type { Address, BlockTarget, Checkout, CheckoutForm, ContentBlock, Field, Order, PaymentMethod } from '../types'
 import { Mounted } from '../ui/PaymentMethods'
 
@@ -80,7 +80,7 @@ export type Own = {
 }
 
 export function createStore(config: PageConfig, own?: Own) {
-  const t = translator(config.strings, config.locale_code || config.locale, { en: pickupDefaults, de: pickupGerman })
+  const t = translator(config.strings, config.locale_code || config.locale)
   const form = M.localizeForm(config.form, t)
   const api = pageApi(config)
   const components = { ...providers(t), ...own?.components } as Providers

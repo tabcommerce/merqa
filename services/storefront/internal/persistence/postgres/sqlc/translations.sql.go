@@ -67,6 +67,41 @@ func (q *Queries) CatalogAlternateSlugs(ctx context.Context, arg CatalogAlternat
 	return items, nil
 }
 
+const checkoutWording = `-- name: CheckoutWording :many
+SELECT locale,field,value
+FROM commerce.translation_fields
+WHERE object_type='checkout' AND object_id=1 AND market_id=''
+  AND locale=ANY($1::text[]) AND value<>''
+`
+
+type CheckoutWordingRow struct {
+	Locale string
+	Field  string
+	Value  string
+}
+
+// Both layers are required separately: the active language's platform
+// defaults must outrank store edits in the source language.
+func (q *Queries) CheckoutWording(ctx context.Context, locales []string) ([]CheckoutWordingRow, error) {
+	rows, err := q.db.Query(ctx, checkoutWording, locales)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CheckoutWordingRow{}
+	for rows.Next() {
+		var i CheckoutWordingRow
+		if err := rows.Scan(&i.Locale, &i.Field, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findTranslatedSlug = `-- name: FindTranslatedSlug :one
 WITH chain AS MATERIALIZED (SELECT commerce.translation_locales($3::text,$4::text) AS locales)
 SELECT t.object_id FROM commerce.translation_fields t CROSS JOIN chain

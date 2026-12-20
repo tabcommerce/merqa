@@ -1,7 +1,5 @@
 import { expect, test, vi } from 'vitest'
 import { purchaseSelection, finishPayment, planQuery, purchaseSubtotal, realSaving, quoteChanges, purchaseMoney, zoneName, subscribed, savedAddress, subscriptionHref, restoredOutcome, type Quote } from './model'
-import { translator } from '../strings'
-import { purchaseStrings } from './strings'
 import type { Answer, Api } from '../types'
 
 const plan = '33e15bae-7acc-401d-b803-acd73d2c9cf0'
@@ -220,21 +218,6 @@ test('the account address fills only the fields this form asks for, in a country
   expect(savedAddress(saved, ['DE'], ['country', 'city'])).toBeNull()
   expect(savedAddress({ country: 'US' }, ['US'], ['country', 'city'])).toBeNull()
   expect(savedAddress(null, ['US'], ['country'])).toBeNull()
-})
-
-test('every string exists in English and German, with the same placeholders', () => {
-  const marks = (text: string) => (text.match(/\{\w+\}/g) || []).sort().join()
-  const { en, de } = purchaseStrings
-  expect(Object.keys(de)).toEqual(Object.keys(en))
-  for (const key of Object.keys(en) as (keyof typeof en)[]) {
-    expect(marks(de[key]), key).toBe(marks(en[key]))
-    expect(de[key], key).not.toBe(en[key])
-  }
-  const german = translator({}, 'de-DE', purchaseStrings)
-  expect(german('purchase_frequency', { count: 4 })).toBe('Alle 4 Wochen')
-  // A theme's plural forms win where the language has them (Polish: 4 tygodnie, 6 tygodni).
-  const polish = translator({ purchase_frequency: 'Co {count} tygodni', purchase_frequency_few: 'Co {count} tygodnie' }, 'pl', purchaseStrings)
-  expect([4, 6].map(count => polish('purchase_frequency', { count }))).toEqual(['Co 4 tygodnie', 'Co 6 tygodni'])
 })
 
 test('a reload shows the outcome the customer already saw, and nothing the page did not write itself', () => {

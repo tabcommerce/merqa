@@ -136,6 +136,13 @@ retains the agreement and receives any renewal notices.
 
 Use the same order schedule, agreement and confirmation for every gateway.
 Show the merchant's terms in the language supplied, beside the agreement.
+Product offers and quotes return the plan version's translation for the
+exact storefront locale, falling back to the merchant's original terms.
+The quote binds the selected language, displayed text and plan version.
+Keep the original terms and the accepted text with the authorization.
+The customer's account shows the accepted text even when viewed in another
+language. Renewal checks the original terms against the contract's pinned
+plan version. A later plan publication cannot change that evidence.
 Checkout uses the theme's `checkout.purchase_*` messages, including
 `purchase_agree`, with built-in translations for older themes. Keep card
 storage, charge limits and notice details with the payment method that
@@ -174,6 +181,11 @@ reconciliation and ordinary order handling.
 * Owners configure the independent controls with PUT /api/v1/purchases/settings
   and publish an immutable plan version with POST /api/v1/purchases/plans.
   Use the current version to edit a plan. Enrolment and freezing are separate.
+  Optional `terms_translations` maps market language codes such as `fr_FR`
+  to manually reviewed plain text (up to 8192 characters per language).
+  The supplied map replaces all translations. An empty object clears them.
+  Omitting the map preserves translations only if the source terms have
+  not changed. Publish a new version to change even one translation.
 * Order readers use GET /api/v1/purchases for plan versions, contract attention
   and stock requirements for the next 7 and 28 days. Projections reserve nothing.
 * Order writers may pause or cancel with POST /api/v1/purchases/contracts/{id}.

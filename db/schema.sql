@@ -568,6 +568,7 @@ CASE object_type
     WHEN 'metafield_value'::text THEN (field = 'label'::text)
     WHEN 'metafield_definition'::text THEN (field = 'name'::text)
     WHEN 'image'::text THEN (field = 'alt'::text)
+    WHEN 'checkout'::text THEN ((object_id = 1) AND (market_id = ''::text) AND (locale <> ''::text) AND ((field ~ '^(checkout|order_received)[.][a-zA-Z0-9_.]+$'::text) OR (field = 'privacy.checkout_notice'::text)))
     ELSE false
 END),
     CONSTRAINT translation_fields_check2 CHECK (((field <> 'slug'::text) OR ((octet_length(value) <= 200) AND (NOT ((object_type = 'merqa_collection'::text) AND (value = 'all'::text)))))),
@@ -4530,9 +4531,11 @@ CREATE TABLE commerce.purchase_plan_versions (
     shipping_method text NOT NULL,
     terms text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    terms_translations jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT purchase_plan_versions_discount_bps_check CHECK (((discount_bps >= 0) AND (discount_bps <= 9999))),
     CONSTRAINT purchase_plan_versions_shipping_method_check CHECK ((shipping_method <> ''::text)),
     CONSTRAINT purchase_plan_versions_terms_check CHECK ((btrim(terms) <> ''::text)),
+    CONSTRAINT purchase_plan_versions_terms_translations_check CHECK ((jsonb_typeof(terms_translations) = 'object'::text)),
     CONSTRAINT purchase_plan_versions_version_check CHECK ((version > 0)),
     CONSTRAINT purchase_plan_versions_weeks_check CHECK ((weeks = ANY (ARRAY[4, 6, 8])))
 );
@@ -4586,6 +4589,8 @@ CREATE TABLE commerce.recurring_authorizations (
     total_cap bigint NOT NULL,
     accepted_at timestamp with time zone DEFAULT now() NOT NULL,
     revoked_at timestamp with time zone,
+    displayed_terms text,
+    CONSTRAINT recurring_authorizations_displayed_terms_check CHECK ((btrim(displayed_terms) <> ''::text)),
     CONSTRAINT recurring_authorizations_locale_check CHECK ((locale <> ''::text)),
     CONSTRAINT recurring_authorizations_shipping_cap_check CHECK ((shipping_cap >= 0)),
     CONSTRAINT recurring_authorizations_terms_check CHECK ((btrim(terms) <> ''::text)),

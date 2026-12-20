@@ -172,7 +172,7 @@ export function shipmentLines(t: T, rate: Rate, money: (amount: number) => strin
     const count = s.items.reduce((n, item) => n + item.quantity, 0)
     return {
       label: t('shipment', { number: i + 1 }),
-      detail: [t(count === 1 ? 'items_one' : 'items_other', { count }), transitText(t, s.transit_time)].filter(Boolean).join(' · '),
+      detail: [t('items', { count }), transitText(t, s.transit_time)].filter(Boolean).join(' · '),
       price: s.included ? t('included') : s.price === 0 ? t('free') : money(s.price),
     }
   })
@@ -619,14 +619,14 @@ export function variantText(checkout: Pick<Checkout, 'shipping_packages'>, item:
 const OFFLINE_METHODS = new Set(['bacs', 'cheque', 'cod', 'manual'])
 export const isOfflineMethod = (methodId: string | undefined) => OFFLINE_METHODS.has(String(methodId || '').toLowerCase())
 
-/** Primary submit copy: PayPal redirect, offline order completion, free order completion, or payment. */
+/** Primary submit copy: PayPal redirect, offline order completion, free order completion, or payment (the checkout page's own word, or the payment element's sentence). */
 export function submitLabel(
   t: T,
-  opts: { method?: Pick<PaymentMethod, 'component'>; methodId?: string; needsPayment?: boolean; amount: string; customSubmit?: boolean },
+  opts: { method?: Pick<PaymentMethod, 'component'>; methodId?: string; needsPayment?: boolean; amount: string; page?: boolean },
 ): string {
   if (opts.method?.component === 'paypal') return t('paypal_submit')
   if (opts.needsPayment === false || isOfflineMethod(opts.methodId)) return t('complete_order_amount', { amount: opts.amount })
-  if (opts.customSubmit) return t('submit') + ' · ' + opts.amount
+  if (opts.page) return t('submit') + ' · ' + opts.amount
   return t('pay_amount', { amount: opts.amount })
 }
 

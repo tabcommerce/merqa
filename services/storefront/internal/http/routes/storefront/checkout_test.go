@@ -403,7 +403,7 @@ func TestCheckoutFooterKeepsPoliciesBehindOneEntry(t *testing.T) {
 		return `<a href="` + p.URL + `" target="_blank" rel="noopener">` + p.Title + `</a>`
 	}
 	policies := []data.Policy{{Type: "returns", Title: "Refund policy", URL: "/refunds", ContentHTML: "<p>Final sale.</p>"}, {Type: "shipping", Title: "Shipping policy", URL: "/shipping", ContentHTML: "<p>Two days.</p>"},
-		{Type: "privacy", Title: "Privacy policy", URL: "/privacy"}, {Type: "terms", Title: "Terms of service", URL: "/terms", ContentHTML: "<h2>Scope</h2>"}}
+		{Type: "privacy", Title: "Privacy policy", URL: "/privacy", ContentHTML: "<p>Privacy details.</p>"}, {Type: "terms", Title: "Terms of service", URL: "/terms", ContentHTML: "<h2>Scope</h2>"}}
 	withdrawal := data.Policy{Title: "Withdraw from contract", URL: "/withdrawal"}
 	wordless := regexp.MustCompile(`<(button|h2|label|option)[^>]*></|aria-label=""`)
 	noscript := regexp.MustCompile(`(?s)<noscript>.*?</noscript>`)
@@ -436,11 +436,7 @@ func TestCheckoutFooterKeepsPoliciesBehindOneEntry(t *testing.T) {
 			t.Fatalf("%s: %d options, %d texts: %s", name, len(options), len(texts), dialog)
 		}
 		for i, p := range policies {
-			want := p.ContentHTML
-			if want == "" {
-				want = link(p) // an old page without its text
-			}
-			if options[i][1] != p.Title || texts[i][1] != p.Title || texts[i][2] != want {
+			if options[i][1] != p.Title || texts[i][1] != p.Title || texts[i][2] != p.ContentHTML {
 				t.Errorf("%s: %s is %v %v", name, p.Title, options[i], texts[i])
 			}
 			// Without a script the same policies are links.
@@ -471,6 +467,9 @@ func TestCheckoutFooterKeepsPoliciesBehindOneEntry(t *testing.T) {
 			t.Errorf("%s: no policies: %s %s", name, footer, dialog)
 		}
 		// Nothing to say: no footer, and no place kept for one while the page loads.
+		if _, dialog, body = render(head, data.Policy{Type: "privacy", Title: "Empty", URL: "/privacy", ContentHTML: "<p><br></p>"}); dialog != "" || strings.Contains(body, "<footer") || strings.Contains(body, "merqa-co-sk-footer") {
+			t.Errorf("%s: unreadable policy still offered", name)
+		}
 		if _, dialog, body = render(head); dialog != "" || strings.Contains(body, "<footer") || strings.Contains(body, "merqa-co-sk-footer") {
 			t.Errorf("%s: an empty footer", name)
 		}

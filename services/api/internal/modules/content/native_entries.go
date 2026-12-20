@@ -38,6 +38,15 @@ func entryRevision(ctx context.Context, q *sqlc.Queries, store uuid.UUID, kind s
 	}
 	return rev, nil
 }
+
+func validateEntry(in *ContentInput) error {
+	in.Title = strings.TrimSpace(in.Title)
+	if in.Title == "" || !slices.Contains([]string{"draft", "publish", "private", "pending"}, in.Status) {
+		return &adminerr.Error{Status: 422, Message: "Enter a title and a valid publication status."}
+	}
+	return nil
+}
+
 func (s *Service) saveEntry(ctx context.Context, a audit.Actor, kind string, id int64, version, key string, in ContentInput) (ContentEntry, error) {
 	var out ContentEntry
 	create := id == 0
@@ -61,9 +70,8 @@ func (s *Service) saveEntry(ctx context.Context, a audit.Actor, kind string, id 
 				return err
 			}
 		}
-		in.Title = strings.TrimSpace(in.Title)
-		if in.Title == "" || !slices.Contains([]string{"draft", "publish", "private", "pending"}, in.Status) {
-			return &adminerr.Error{Status: 422, Message: "Enter a title and a valid publication status."}
+		if err := validateEntry(&in); err != nil {
+			return err
 		}
 		if in.Slug == "" {
 			in.Slug = in.Title

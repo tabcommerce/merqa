@@ -28,6 +28,22 @@ var noticeText = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 // CanonicalPrivacyNotice serializes allowed inline markup with text-node newlines,
 // before a theme chooses its visual line breaks. Quotes are literal in text nodes.
 func CanonicalPrivacyNotice(fragment string) string {
+	return renderNotice(fragment, nil)
+}
+
+// ResolvePrivacyNotice expands policy references in text nodes only. A
+// missing policy retains its label without advertising an unpublished URL.
+func ResolvePrivacyNotice(fragment string, policies []Policy, privacyLabel, termsLabel string) string {
+	links := map[string]string{"privacy": html.EscapeString(privacyLabel), "terms": html.EscapeString(termsLabel)}
+	for _, p := range policies {
+		if _, known := links[p.Type]; known && validNoticeHref(p.URL) {
+			links[p.Type] = `<a href="` + html.EscapeString(p.URL) + `">` + html.EscapeString(p.Title) + `</a>`
+		}
+	}
+	return renderNotice(fragment, strings.NewReplacer("[privacy_policy]", links["privacy"], "[terms]", links["terms"]))
+}
+
+func renderNotice(fragment string, policies *strings.Replacer) string {
 	if fragment == "" {
 		return ""
 	}
@@ -51,7 +67,17 @@ func CanonicalPrivacyNotice(fragment string) string {
 			if paragraphBreak && strings.Trim(n.Data, " \t\r\n") == "" {
 				return
 			}
-			writeInline(noticeText.Replace(n.Data))
+			text := noticeText.Replace(n.Data)
+			if policies != nil {
+				for parent := n.Parent; parent != nil; parent = parent.Parent {
+					if parent.DataAtom == atom.A {
+						writeInline(text)
+						return
+					}
+				}
+				text = policies.Replace(text)
+			}
+			writeInline(text)
 			return
 		}
 		if n.Type != nethtml.ElementNode || n.Namespace != "" {

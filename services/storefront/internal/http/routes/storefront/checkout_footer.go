@@ -1,62 +1,67 @@
 package storefront
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"html/template"
+	"net/http"
 	"strings"
 
-	"tabcommerce.io/domain/storefront/data"
+	"tabcommerce.io/storefront/internal/modules/pages"
 	"tabcommerce.io/themeproto/settings"
 )
 
 type policyDocument struct {
-	Type, Title, URL string
-	Body             template.HTML
+	Type, Title, URL, FetchURL string
+	Body                       template.HTML
 }
+
+const inlinePolicyBytes = 8 << 10
 
 // Content and translations can contain arbitrary page markup. Only the
 // checkout rich text allowlist may cross into the trusted payment shell.
-func checkoutDocuments(policies []data.Policy) []policyDocument {
-	docs := make([]policyDocument, 0, len(policies))
-	for _, p := range policies {
+func checkoutDocuments(page *pages.CheckoutPage) []policyDocument {
+	docs := make([]policyDocument, 0, len(page.Policies))
+	for _, p := range page.Policies {
 		body := settings.SanitizeCheckoutPolicyHTML(p.ContentHTML)
-		docs = append(docs, policyDocument{Type: p.Type, Title: p.Title, URL: p.URL, Body: template.HTML(body)})
+		if p.Type != "" && body == "" {
+			continue // An untyped item is the separate withdrawal link.
+		}
+		doc := policyDocument{Type: p.Type, Title: p.Title, URL: p.URL, Body: template.HTML(body)}
+		if p.Type != "" && len(body) > inlinePolicyBytes {
+			version := sha256.Sum256([]byte(strings.Join([]string{page.Market, page.LocaleCode, page.Locale, p.Type, p.Title, p.URL, body}, "\x00")))
+			doc.FetchURL = fmt.Sprintf("%s/checkout?%s=%x", page.Prefix, pages.CheckoutPolicyQuery, version)
+			if !page.PolicyRequest {
+				doc.Body = ""
+			}
+		}
+		docs = append(docs, doc)
 	}
 	return docs
 }
 
-type footerWords struct {
-	policies, close, selectLabel string
-}
-
-// The shell renders before checkout scripts load. Existing themes may not
-// provide the three checkout labels, even when the rest of the page is translated.
-var footerLabels = map[string]footerWords{
-	"ar": {"الشروط والسياسات", "إغلاق", "السياسة"},
-	"cs": {"Podmínky a zásady", "Zavřít", "Zásady"},
-	"da": {"Vilkår og politikker", "Luk", "Politik"},
-	"de": {"Bedingungen und Richtlinien", "Schließen", "Richtlinie"},
-	"en": {"Terms and policies", "Close", "Policy"},
-	"es": {"Términos y políticas", "Cerrar", "Política"},
-	"fi": {"Ehdot ja käytännöt", "Sulje", "Käytäntö"},
-	"fr": {"Conditions et politiques", "Fermer", "Politique"},
-	"it": {"Termini e condizioni", "Chiudi", "Informativa"},
-	"ja": {"利用規約とポリシー", "閉じる", "ポリシー"},
-	"nb": {"Vilkår og retningslinjer", "Lukk", "Retningslinjer"},
-	"nl": {"Voorwaarden en beleid", "Sluiten", "Beleid"},
-	"pl": {"Warunki i zasady", "Zamknij", "Zasady"},
-	"pt": {"Termos e políticas", "Fechar", "Política"},
-	"sv": {"Villkor och policyer", "Stäng", "Policy"},
-	"zh": {"条款与政策", "关闭", "政策"},
-}
-
-func checkoutFooterWords(locale string) footerWords {
-	lang, _, _ := strings.Cut(strings.ToLower(locale), "-")
-	lang, _, _ = strings.Cut(lang, "_")
-	if lang == "no" || lang == "nn" {
-		lang = "nb"
+// A digest is a version, never a way to look up an arbitrary page. Only
+// return a match from the shop's freshly resolved published documents.
+func writeCheckoutPolicy(w http.ResponseWriter, r *http.Request, page *pages.CheckoutPage) {
+	h := w.Header()
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("Content-Type", "application/json; charset=utf-8")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("X-Robots-Tag", "noindex")
+	if r.Method != http.MethodGet {
+		h.Set("Allow", "GET")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
 	}
-	if labels, ok := footerLabels[lang]; ok {
-		return labels
+	for _, doc := range checkoutDocuments(page) {
+		if doc.FetchURL != "" && doc.FetchURL == page.Prefix+"/checkout?"+r.URL.RawQuery {
+			_ = json.NewEncoder(w).Encode(struct {
+				HTML string `json:"html"`
+			}{string(doc.Body)})
+			return
+		}
 	}
-	return footerLabels["en"]
+	w.WriteHeader(http.StatusNotFound)
 }

@@ -4,9 +4,8 @@ import { test } from 'vitest'
 
 import { makeApi, pageApi } from './api'
 import * as P from './pickup'
-import { pickupDefaults, pickupGerman, translator } from './strings'
+import { de, t } from './test-words'
 
-const t = translator(undefined, 'en', { en: pickupDefaults, de: pickupGerman })
 const point = (extra = {}) => ({
   id: '1000001', carrier: 'dhl', carrier_name: 'DHL', name: 'Packstation 105', type: 'locker', street: 'Invalidenstraße', house_number: '1',
   postcode: '10115', city: 'Berlin', country: 'DE', latitude: 52.5, longitude: 13.4, distance_m: 420, post_number: 'none',
@@ -242,6 +241,5 @@ test('an order of several parcels says so at the option', () => {
   assert.equal(P.parcelsText(t, pickupRate({ pickup: { carriers: [], point: null, parcels: 1 } })), '')
   assert.equal(P.parcelsText(t, several), '3 parcels')
   assert.equal(P.optionLine(t, several, 'en'), 'DHL · 3 parcels')
-  const de = translator(undefined, 'de', { en: pickupDefaults, de: pickupGerman })
   assert.equal(P.parcelsText(de, several), '3 Pakete')
 })

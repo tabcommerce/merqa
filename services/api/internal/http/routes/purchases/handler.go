@@ -59,7 +59,10 @@ func (h *Handler) Register(api huma.API) {
 		}
 		return answer(h.s.Workspace(ctx, in.Offset))
 	})
-	huma.Register(api, op("publishPurchasePlan", "POST", "/plans", "Create an immutable purchase plan version"), func(ctx context.Context, in *struct{ Body module.Plan }) (*output[module.Plan], error) {
+	publish := op("publishPurchasePlan", "POST", "/plans", "Create an immutable purchase plan version")
+	// Allow a full set of localized plan terms without raising any other limit.
+	publish.MaxBodyBytes = 1 << 20
+	huma.Register(api, publish, func(ctx context.Context, in *struct{ Body module.Plan }) (*output[module.Plan], error) {
 		if err := identity.Permit(ctx, "settings.manage"); err != nil {
 			return nil, err
 		}

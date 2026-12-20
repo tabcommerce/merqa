@@ -159,29 +159,14 @@ type TransferResults struct {
 	Items []TransferResult `json:"items"`
 }
 
-func csvStorageType(kind string) string {
-	if kind == "page" {
-		return kind
-	}
-	return catalogType(kind)
-}
-
-// Keep the editor's revision (including a cleared override) and source binding
-// while using the CSV format's fixed hexadecimal version.
-func csvPage(ctx context.Context, tx pgx.Tx, key FieldTarget, title string) (Translation, uuid.UUID, error) {
-	f, err := ReadField(ctx, tx, key, SourceField{Text: title})
-	if err != nil {
-		return Translation{}, uuid.Nil, err
-	}
-	return Translation{ObjectType: key.ObjectType, ObjectID: key.ObjectID, Locale: key.Locale, Version: sourceDigest(titleVersion(f)),
-		Fields: []TranslationField{{Field: key.Field, Source: title, Value: f.Value, Outdated: f.Outdated}}}, f.Revision, nil
-}
-
 func (s *Service) Export(ctx context.Context, store uuid.UUID, objectType, locale, query string, page, perPage int) (Export, error) {
 	if s.deps.DB == nil {
 		return Export{}, ErrScopeUnavailable
 	}
-	kind := csvStorageType(objectType)
+	kind := catalogType(objectType)
+	if objectType == "checkout" {
+		kind = objectType
+	}
 	if kind == "" || !localePattern.MatchString(locale) || page < 1 || perPage < 1 || perPage > 50 || int64(page-1) > math.MaxInt64/int64(perPage) {
 		return Export{}, ErrInvalidField
 	}
@@ -202,44 +187,39 @@ func (s *Service) Export(ctx context.Context, store uuid.UUID, objectType, local
 			rows = append(rows, row)
 		}
 	}
-	err := pgx.BeginTxFunc(ctx, s.deps.DB, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		q := sqlc.New(tx)
-		if err := catalogLocale(ctx, q, store, locale); err != nil {
-			return err
+	var err error
+	if kind == "checkout" {
+		v, e := s.Get(ctx, store, kind, 1, locale)
+		if e != nil {
+			return Export{}, e
 		}
-		if kind == "page" {
-			pages, err := q.ListPageTitles(ctx, sqlc.ListPageTitlesParams{Locale: locale, Search: search, PageSize: size, StartAt: start})
+		if start == 0 && strings.Contains("checkout and system", strings.ToLower(search)) {
+			add(v)
+		}
+	} else {
+		err = pgx.BeginTxFunc(ctx, s.deps.DB, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+			q := sqlc.New(tx)
+			if err := catalogLocale(ctx, q, store, locale); err != nil {
+				return err
+			}
+			fields, err := q.CatalogEditorFields(ctx, sqlc.CatalogEditorFieldsParams{Kind: kind, Locale: locale, Search: search, Size: size, StartAt: start})
 			if err != nil {
 				return err
 			}
-			out.HasMore = len(pages) > perPage
-			for _, p := range pages[:min(len(pages), perPage)] {
-				key := FieldTarget{StoreID: store, ObjectType: kind, ObjectID: p.EntityID, Locale: locale, Field: "title"}
-				tr, _, err := csvPage(ctx, tx, key, p.Title)
-				if err != nil {
-					return err
+			// CatalogEditorFields pages before expanding and orders by ID, field.
+			for len(fields) > 0 && out.Resources < perPage {
+				id := fields[0].ID
+				n := 1
+				for n < len(fields) && fields[n].ID == id {
+					n++
 				}
-				add(tr)
+				add(catalogTranslation(objectType, id, locale, fields[:n]))
+				fields = fields[n:]
 			}
+			out.HasMore = len(fields) > 0
 			return nil
-		}
-		fields, err := q.CatalogEditorFields(ctx, sqlc.CatalogEditorFieldsParams{Kind: kind, Locale: locale, Search: search, Size: size, StartAt: start})
-		if err != nil {
-			return err
-		}
-		// CatalogEditorFields pages before expanding and orders by ID, field.
-		for len(fields) > 0 && out.Resources < perPage {
-			id := fields[0].ID
-			n := 1
-			for n < len(fields) && fields[n].ID == id {
-				n++
-			}
-			add(catalogTranslation(objectType, id, locale, fields[:n]))
-			fields = fields[n:]
-		}
-		out.HasMore = len(fields) > 0
-		return nil
-	})
+		})
+	}
 	if err != nil {
 		return Export{}, err
 	}
@@ -284,7 +264,10 @@ func (s *Service) Transfer(ctx context.Context, a audit.Actor, body, objectType,
 	if s.deps.DB == nil {
 		return out, ErrScopeUnavailable
 	}
-	kind := csvStorageType(objectType)
+	kind := catalogType(objectType)
+	if objectType == "checkout" {
+		kind = objectType
+	}
 	if kind == "" || !localePattern.MatchString(locale) {
 		return out, ErrInvalidField
 	}
@@ -341,30 +324,23 @@ func (out TransferResults) importAudit(objectType, locale, mode string) audit.Wr
 	}
 }
 
-func csvCurrent(ctx context.Context, tx pgx.Tx, key FieldTarget, kind string) (Translation, uuid.UUID, error) {
+func csvCurrent(ctx context.Context, tx pgx.Tx, key FieldTarget, kind string) (Translation, error) {
 	q := sqlc.New(tx)
-	if key.ObjectType == "page" {
-		title, err := q.LockPageTranslationContent(ctx, key.ObjectID)
-		if err != nil {
-			return Translation{}, uuid.Nil, err
-		}
-		return csvPage(ctx, tx, key, title)
-	}
 	rows, err := q.CatalogEditorFields(ctx, sqlc.CatalogEditorFieldsParams{Kind: key.ObjectType, ID: key.ObjectID, Locale: key.Locale, Size: 1})
 	if err != nil {
-		return Translation{}, uuid.Nil, err
+		return Translation{}, err
 	}
 	if len(rows) == 0 {
-		return Translation{}, uuid.Nil, pgx.ErrNoRows
+		return Translation{}, pgx.ErrNoRows
 	}
-	return catalogTranslation(kind, key.ObjectID, key.Locale, rows), uuid.Nil, nil
+	return catalogTranslation(kind, key.ObjectID, key.Locale, rows), nil
 }
 
 func (s *Service) transferResource(ctx context.Context, key FieldTarget, rows []CSVRow, mode string, apply bool, plannedSlugs map[string]bool) (TransferResult, error) {
-	result := TransferResult{ObjectType: rows[0].ObjectType, ObjectID: key.ObjectID, Locale: key.Locale, Changes: []TransferChange{}}
-	if key.ObjectType == "page" {
-		key.Field = "title"
+	if key.ObjectType == "checkout" {
+		return s.transferCheckout(ctx, key, rows, mode, apply)
 	}
+	result := TransferResult{ObjectType: rows[0].ObjectType, ObjectID: key.ObjectID, Locale: key.Locale, Changes: []TransferChange{}}
 	err := pgx.BeginFunc(ctx, s.deps.DB, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		if apply {
@@ -372,7 +348,7 @@ func (s *Service) transferResource(ctx context.Context, key FieldTarget, rows []
 				return err
 			}
 		}
-		current, revision, err := csvCurrent(ctx, tx, key, result.ObjectType)
+		current, err := csvCurrent(ctx, tx, key, result.ObjectType)
 		if errors.Is(err, pgx.ErrNoRows) {
 			result.Status, result.Message = "error", "Resource not found."
 			return nil
@@ -401,11 +377,6 @@ func (s *Service) transferResource(ctx context.Context, key FieldTarget, rows []
 			}
 			result.Status = "ready"
 			return nil
-		}
-		if key.ObjectType == "page" {
-			change := result.Changes[0]
-			_, err := WriteField(ctx, tx, key, SourceField{Text: change.Source}, FieldEdit{ExpectedRevision: revision, SourceDigest: edits[0].Digest, Value: change.Value})
-			return err
 		}
 		return (writer{q}).write(ctx, edits)
 	})

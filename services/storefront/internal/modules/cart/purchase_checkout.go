@@ -104,7 +104,7 @@ func (s *Service) PurchasePlans(ctx context.Context, v Visit, product, quantity 
 		return out, err
 	}
 	for i, r := range rows {
-		plan := purchasePlan(r.CommercePurchasePlan, r.CommercePurchasePlanVersion)
+		plan := purchasePlan(r.CommercePurchasePlan, r.CommercePurchasePlanVersion, who.sel.Locale)
 		item, ok := byID[ids[i]]
 		if !ok || item.ProductID != product || item.VariantID != plan.VariantID || item.Status != "active" || !item.OnlineStore || item.NeedsVariant || item.Virtual || market.Money.Currency != plan.Currency || market.Money.Decimals != 2 {
 			continue
@@ -146,11 +146,12 @@ func (s *Service) purchaseVisit(ctx context.Context, request Visit) (visit, erro
 }
 
 type enrollment struct {
-	answer    PurchaseQuote
-	priced    *quote
-	anchor    time.Time
-	secondDue time.Time
-	grant     sessionGrant
+	sourceTerms string
+	answer      PurchaseQuote
+	priced      *quote
+	anchor      time.Time
+	secondDue   time.Time
+	grant       sessionGrant
 }
 
 func purchaseZone(name string) (*time.Location, error) {
@@ -200,7 +201,8 @@ func (s *Service) enrollmentQuote(ctx context.Context, q *sqlc.Queries, v visit,
 	if err != nil {
 		return e, err
 	}
-	plan := purchasePlan(r.CommercePurchasePlan, r.CommercePurchasePlanVersion)
+	e.sourceTerms = r.CommercePurchasePlanVersion.Terms
+	plan := purchasePlan(r.CommercePurchasePlan, r.CommercePurchasePlanVersion, v.sel.Locale)
 	now := r.DbNow.Time
 	e.priced, err = purchasePrice(ctx, q, v, plan, in.Quantity, in.Address, in.BillingAddress, now, checkout, lock)
 	if errors.Is(err, replenishment.ErrStock) {
@@ -215,7 +217,7 @@ func (s *Service) enrollmentQuote(ctx context.Context, q *sqlc.Queries, v visit,
 	due := replenishment.Resolve(e.anchor.AddDate(0, 0, int(plan.Weeks)*7).Add(9*time.Hour), loc)
 	e.answer = PurchaseQuote{Quote: purchaseAmounts(e.priced), PlanID: plan.ID, PlanVersion: plan.Version, Quantity: in.Quantity, ShippingMethod: plan.ShippingMethod, ShippingMethodName: e.priced.delivery.Title, Weeks: plan.Weeks, DiscountBPS: plan.DiscountBPS, Terms: plan.Terms, NextDueAt: due}
 	// Bind consent to the exact offer, account, payment connection and address.
-	raw, err := json.Marshal([]any{v.store, v.customer.ID, v.sel.Locale, in, e.answer, e.grant})
+	raw, err := json.Marshal([]any{v.store, v.customer.ID, v.sel.Locale, in, e.sourceTerms, e.answer, e.grant})
 	if err != nil {
 		return e, err
 	}
@@ -311,7 +313,7 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 		if err = q.EnrollPurchase(ctx, sqlc.EnrollPurchaseParams{ID: contract, CustomerID: v.customer.ID, PlanID: a.PlanID, PlanVersion: a.PlanVersion, Quantity: a.Quantity, Address: addr, Timezone: in.Timezone, AnchorDate: pgtype.Date{Time: e.anchor, Valid: true}, Weeks: a.Weeks, NextDueAt: pgtype.Timestamptz{Time: a.NextDueAt, Valid: true}}); err != nil {
 			return err
 		}
-		if err = q.AuthorizePurchase(ctx, sqlc.AuthorizePurchaseParams{ContractID: contract, Version: 1, Terms: a.Terms, Locale: cmp.Or(v.sel.Locale, "en_US"), UnitCap: a.Unit, ShippingCap: a.Shipping, TotalCap: a.Total}); err != nil {
+		if err = q.AuthorizePurchase(ctx, sqlc.AuthorizePurchaseParams{ContractID: contract, Version: 1, Terms: e.sourceTerms, DisplayedTerms: a.Terms, Locale: cmp.Or(v.sel.Locale, "en_US"), UnitCap: a.Unit, ShippingCap: a.Shipping, TotalCap: a.Total}); err != nil {
 			return err
 		}
 		// Contact details belong to the first order. Only the authenticated

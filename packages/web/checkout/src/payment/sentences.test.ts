@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { isOfflineMethod, outcome, shownMessage, submitLabel } from '../model'
-import { translator } from '../strings'
+import { t as en } from '../test-words'
 import { SENTENCES, shopperSentence } from './sentences'
 
 const t = (key: string) => 'T:' + key
@@ -51,7 +51,6 @@ function offlineMethods(): Record<string, string> {
 test('the native checkout offers the methods the store settles itself, under the titles a shopper reads', () => {
   expect(offlineMethods()).toEqual({ cod: 'Cash on delivery', bacs: 'Direct bank transfer', cheque: 'Check payments', merqa_test: 'Test payment — no charge' })
   // Cash on delivery, bank transfer and cheque take no payment on the page: the button completes the order.
-  const en = translator(undefined, 'en-US')
   for (const id of ['cod', 'bacs', 'cheque']) {
     expect(isOfflineMethod(id), id).toBe(true)
     expect(submitLabel(en, { methodId: id, amount: '$42.00' }), id).toBe('Complete order · $42.00')

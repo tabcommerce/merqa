@@ -27,9 +27,10 @@ type Service struct{ deps Deps }
 func New(d Deps) *Service { return &Service{deps: d} }
 
 // Types are the translatable object types.
-const Types = "product,collection,merqa_collection,page,post,menu_item,product_option,product_option_value,metafield_definition,metafield_value,image"
+const Types = "product,collection,merqa_collection,page,post,menu_item,product_option,product_option_value,metafield_definition,metafield_value,image,checkout"
 
 type TranslationField struct {
+	Fallback string  `json:"fallback,omitempty" doc:"The effective localized wording after clearing this override"`
 	Field    string  `json:"field"`
 	HTML     bool    `json:"html"`
 	Source   string  `json:"source" doc:"The current text in the site language"`
@@ -62,35 +63,42 @@ type TranslationList struct {
 
 // List is one page of objects of a type with their status in locale.
 func (s *Service) List(ctx context.Context, store uuid.UUID, objectType, locale, query string, page, perPage int) (TranslationList, error) {
+	if objectType == "checkout" {
+		return s.checkoutList(ctx, store, locale, query, page, perPage)
+	}
 	if catalogType(objectType) != "" && s.deps.DB != nil {
 		return s.catalogList(ctx, store, objectType, locale, query, page, perPage)
 	}
-	if objectType != "page" {
-		return TranslationList{}, ErrScopeUnavailable
-	}
-	return s.listPageTitles(ctx, store, locale, query, page, perPage)
+	return TranslationList{}, ErrScopeUnavailable
 }
 
 func (s *Service) Get(ctx context.Context, store uuid.UUID, objectType string, id int64, locale string) (Translation, error) {
 	if catalogType(objectType) != "" && s.deps.DB != nil {
 		return s.catalogEdit(ctx, store, objectType, id, locale, "", nil)
+	} else if objectType == "checkout" {
+		return s.checkout(ctx, store, id, locale, false, "", nil)
 	}
-	if objectType != "page" {
-		return Translation{}, ErrScopeUnavailable
-	}
-	return s.pageTitle(ctx, store, id, locale, nil)
+	return Translation{}, ErrScopeUnavailable
 }
 
 func (s *Service) Save(ctx context.Context, a audit.Actor, objectType string, id int64, locale, version string, values map[string]*string) (Translation, error) {
+	return s.save(ctx, a, objectType, id, locale, version, values, false)
+}
+func (s *Service) save(ctx context.Context, a audit.Actor, objectType string, id int64, locale, version string, values map[string]*string, primary bool) (Translation, error) {
 	var out Translation
 	var err error
-	if catalogType(objectType) != "" && s.deps.DB != nil {
+	if objectType == "checkout" {
+		if len(values) == 0 || locale == "" || version == "" {
+			return out, ErrInvalidField
+		}
+		out, err = s.checkout(ctx, a.StoreID, id, locale, primary, version, values)
+	} else if catalogType(objectType) != "" && s.deps.DB != nil {
 		if len(values) == 0 {
 			return out, ErrInvalidField
 		}
 		out, err = s.catalogEdit(ctx, a.StoreID, objectType, id, locale, version, values)
 	} else {
-		out, err = s.savePageTitle(ctx, a.StoreID, objectType, id, locale, version, values)
+		return out, ErrScopeUnavailable
 	}
 	// Audit which fields changed, not the translated text itself.
 	fields := make([]string, 0, len(values))
@@ -98,6 +106,8 @@ func (s *Service) Save(ctx context.Context, a audit.Actor, objectType string, id
 		fields = append(fields, field)
 	}
 	sort.Strings(fields)
-	s.deps.Audit.Record(ctx, a, audit.Write{Action: "translation.update", ResourceType: objectType, ResourceID: strconv.FormatInt(id, 10), Request: map[string]any{"locale": locale, "fields": fields}}, err)
+	if s.deps.Audit != nil {
+		s.deps.Audit.Record(ctx, a, audit.Write{Action: "translation.update", ResourceType: objectType, ResourceID: strconv.FormatInt(id, 10), Request: map[string]any{"locale": locale, "fields": fields}}, err)
+	}
 	return out, err
 }

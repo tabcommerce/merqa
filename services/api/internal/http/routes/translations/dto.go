@@ -3,6 +3,7 @@ package translations
 import module "tabcommerce.io/api/internal/modules/translations"
 
 type TranslationField struct {
+	Fallback string  `json:"fallback,omitempty" doc:"The effective localized wording after clearing this override"`
 	Field    string  `json:"field"`
 	HTML     bool    `json:"html"`
 	Source   string  `json:"source" doc:"The current text in the site language"`

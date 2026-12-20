@@ -21,7 +21,8 @@ import { OUT, bundle, differences, listFiles } from './build.mjs'
 // checkout.js 58K -> 59K (2026-12-19, +1.5K gzip): the country and state list as a touch sheet, best-match search, and placement that stays in the window.
 // checkout.js 59K -> 60K (2026-12-20, +1K gzip): a sample store's subscription on the shared test fields, with its own
 // session and retryable refusals; the one agreement in the theme's 16 languages.
-const BUDGET = { 'receipt.js': 20 * 1024, 'checkout.js': 60 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 31 * 1024, 'checkout-payment.css': 12 * 1024 }
+// checkout.js 60K -> 52K and checkout-payment.js 31K -> 26K (2026-12-20): the words come from the server, in the page's language only.
+const BUDGET = { 'receipt.js': 20 * 1024, 'checkout.js': 52 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 26 * 1024, 'checkout-payment.css': 12 * 1024 }
 
 test('bundles are fresh and within budget', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'merqa-checkout-test-'))

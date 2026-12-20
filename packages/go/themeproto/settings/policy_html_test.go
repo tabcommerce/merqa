@@ -11,3 +11,11 @@ func TestCheckoutPolicyHTML(t *testing.T) {
 		t.Fatalf("changed content blocks: %s", got)
 	}
 }
+
+func TestCheckoutPolicyWithoutVisibleText(t *testing.T) {
+	for _, in := range []string{"<p>&nbsp;<br></p>", "<h2></h2><script>not visible</script>", `<a href="/returns"></a>`, `<img src="/example.png">`} {
+		if got := SanitizeCheckoutPolicyHTML(in); got != "" {
+			t.Fatalf("unreadable policy %q yielded %q", in, got)
+		}
+	}
+}

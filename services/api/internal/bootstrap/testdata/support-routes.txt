@@ -21,6 +21,9 @@ deny GET /api/v1/catalogs/{catalog_id}/prices/export
 deny POST /api/v1/catalogs/{catalog_id}/prices/preview
 view GET /api/v1/checkout-fields
 deny PUT /api/v1/checkout-fields
+view GET /api/v1/checkout/content
+deny PUT /api/v1/checkout/content
+deny PUT /api/v1/commerce/policies/{policy}
 view GET /api/v1/commerce/{group}
 edit PUT /api/v1/commerce/{group}
 view GET /api/v1/content/{kind}

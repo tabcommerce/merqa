@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -15,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
+	"tabcommerce.io/domain/commerce/catalogstock"
 	"tabcommerce.io/platform/email"
 	"tabcommerce.io/platform/sealedbox"
 )
@@ -64,18 +67,19 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 var ErrConflict = errors.New("purchase configuration unavailable or changed")
 
 type Plan struct {
-	ID        uuid.UUID `json:"id,omitempty"`
-	Version   int64     `json:"version,omitempty" minimum:"0"`
-	ProductID int64     `json:"product_id" minimum:"1"`
-	VariantID int64     `json:"variant_id,omitempty" minimum:"0"`
-	Market    string    `json:"market_id" minLength:"1" maxLength:"128"`
-	Currency  string    `json:"currency" enum:"USD"`
-	Weeks     int32     `json:"weeks" enum:"4,6,8"`
-	Discount  int32     `json:"discount_bps" minimum:"0" maximum:"9999"`
-	Shipping  string    `json:"shipping_method" minLength:"1" maxLength:"128"`
-	Terms     string    `json:"terms" minLength:"1" maxLength:"8192"`
-	Enrolling bool      `json:"enrolling"`
-	Frozen    bool      `json:"frozen"`
+	ID                uuid.UUID         `json:"id,omitempty"`
+	Version           int64             `json:"version,omitempty" minimum:"0"`
+	ProductID         int64             `json:"product_id" minimum:"1"`
+	VariantID         int64             `json:"variant_id,omitempty" minimum:"0"`
+	Market            string            `json:"market_id" minLength:"1" maxLength:"128"`
+	Currency          string            `json:"currency" enum:"USD"`
+	Weeks             int32             `json:"weeks" enum:"4,6,8"`
+	Discount          int32             `json:"discount_bps" minimum:"0" maximum:"9999"`
+	Shipping          string            `json:"shipping_method" minLength:"1" maxLength:"128"`
+	Terms             string            `json:"terms" minLength:"1" maxLength:"8192"`
+	TermsTranslations map[string]string `json:"terms_translations,omitempty" doc:"Plan terms by storefront locale. An empty object removes all translations."`
+	Enrolling         bool              `json:"enrolling"`
+	Frozen            bool              `json:"frozen"`
 }
 
 type Switches struct {
@@ -170,7 +174,11 @@ func (s *Service) Workspace(ctx context.Context, offset int32) (Workspace, error
 		return w, err
 	}
 	for _, p := range plans {
-		w.Plans = append(w.Plans, Plan{p.ID, p.CurrentVersion, p.ProductID, p.Variant, p.MarketID, p.Currency, p.Weeks, p.DiscountBps, p.ShippingMethod, p.Terms, p.Enrolling, p.Frozen})
+		var translations map[string]string
+		if err := json.Unmarshal(p.TermsTranslations, &translations); err != nil {
+			return w, err
+		}
+		w.Plans = append(w.Plans, Plan{p.ID, p.CurrentVersion, p.ProductID, p.Variant, p.MarketID, p.Currency, p.Weeks, p.DiscountBps, p.ShippingMethod, p.Terms, translations, p.Enrolling, p.Frozen})
 	}
 	contracts, err := q.PurchaseContracts(ctx, offset)
 	if err != nil {
@@ -196,6 +204,43 @@ func (s *Service) Workspace(ctx context.Context, offset int32) (Workspace, error
 	return w, nil
 }
 
+// Apply the storefront's exact market languages. An unchanged translation
+// can survive a language being unpublished, including an emergency freeze.
+func (p Plan) validateTranslations(ctx context.Context, q *sqlc.Queries, previous map[string]string) error {
+	var languages []string
+	for locale, text := range p.TermsTranslations {
+		if strings.TrimSpace(text) == "" || !utf8.ValidString(text) || utf8.RuneCountInString(text) > 8192 || strings.ContainsRune(text, 0) {
+			return ErrConflict
+		}
+		if previous[locale] == text {
+			continue
+		}
+		if languages == nil {
+			markets, err := q.GetStoreMarkets(ctx)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrConflict
+			}
+			if err != nil {
+				return err
+			}
+			rows, err := catalogstock.MarketRows(markets.Markets)
+			if err != nil {
+				return err
+			}
+			for _, m := range rows {
+				if m.ID == p.Market && m.Storefront() {
+					languages = m.Languages
+					break
+				}
+			}
+		}
+		if !slices.Contains(languages, locale) {
+			return ErrConflict
+		}
+	}
+	return nil
+}
+
 func (s *Service) Publish(ctx context.Context, p Plan) (Plan, error) {
 	if (p.ID == uuid.Nil) != (p.Version == 0) || p.Version < 0 || p.Currency != "USD" || strings.TrimSpace(p.Terms) == "" || strings.TrimSpace(p.Shipping) == "" || strings.TrimSpace(p.Market) == "" || p.Weeks != 4 && p.Weeks != 6 && p.Weeks != 8 || p.Discount < 0 || p.Discount >= 10000 {
 		return Plan{}, ErrConflict
@@ -206,17 +251,36 @@ func (s *Service) Publish(ctx context.Context, p Plan) (Plan, error) {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		var wasFrozen bool
+		var previous map[string]string
 		if p.Version > 0 {
-			old, err := q.PurchasePlanWasFrozen(ctx, sqlc.PurchasePlanWasFrozenParams{ID: p.ID, CurrentVersion: p.Version})
+			old, err := q.LockPurchasePlanVersion(ctx, sqlc.LockPurchasePlanVersionParams{ID: p.ID, CurrentVersion: p.Version})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrConflict
 			}
 			if err != nil {
 				return err
 			}
-			wasFrozen = old
+			wasFrozen = old.Frozen
+			if old.Terms == p.Terms {
+				if err := json.Unmarshal(old.TermsTranslations, &previous); err != nil {
+					return err
+				}
+			}
 		}
-		version, err := q.PublishPurchasePlan(ctx, sqlc.PublishPurchasePlanParams{ID: p.ID, Product: p.ProductID, Variant: p.VariantID, Market: p.Market, Currency: p.Currency, Weeks: p.Weeks, Discount: p.Discount, Shipping: p.Shipping, Terms: p.Terms, Enrolling: p.Enrolling, Frozen: p.Frozen, Expected: p.Version})
+		if p.TermsTranslations == nil {
+			p.TermsTranslations = previous
+		}
+		if p.TermsTranslations == nil {
+			p.TermsTranslations = map[string]string{}
+		}
+		if err := p.validateTranslations(ctx, q, previous); err != nil {
+			return err
+		}
+		translations, err := json.Marshal(p.TermsTranslations)
+		if err != nil {
+			return err
+		}
+		version, err := q.PublishPurchasePlan(ctx, sqlc.PublishPurchasePlanParams{ID: p.ID, Product: p.ProductID, Variant: p.VariantID, Market: p.Market, Currency: p.Currency, Weeks: p.Weeks, Discount: p.Discount, Shipping: p.Shipping, Terms: p.Terms, TermsTranslations: translations, Enrolling: p.Enrolling, Frozen: p.Frozen, Expected: p.Version})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrConflict
 		}

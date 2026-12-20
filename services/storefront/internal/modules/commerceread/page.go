@@ -34,6 +34,11 @@ func (r Reader) Page(ctx context.Context, store uuid.UUID, mc data.Context, in d
 		if err := s.loadPolicies(&out.Shop); err != nil {
 			return err
 		}
+		if in.Checkout {
+			if err := s.checkoutWords(out); err != nil {
+				return err
+			}
+		}
 		policy, err := s.q.CatalogStock().ShippingPolicy(ctx, s.rows)
 		if err != nil {
 			return err

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 
 import { pageApi } from '../api'
 import { shownMessage } from '../model'
+import { translator } from '../strings'
 import { Icon } from '../ui/icons'
 
 type RecoveryConfig = {
@@ -36,7 +37,7 @@ export function RecoverCart({ config, token }: { config: RecoveryConfig; token: 
   const [error, setError] = useState('')
   const [expired, setExpired] = useState(!token)
   const [uncertain, setUncertain] = useState(false)
-  const t = (key: string, fallback: string) => config.strings['recovery_' + key] || fallback
+  const t = translator(config.strings, config.locale_code, 'recovery_')
   async function recover() {
     if (!token || busy || config.preview || expired || uncertain) return
     setBusy(true)
@@ -46,10 +47,10 @@ export function RecoverCart({ config, token }: { config: RecoveryConfig; token: 
     switch (out.kind) {
       case 'restored': return location.replace(config.prefix + '/checkout')
       case 'expired': return setExpired(true)
-      case 'refused': return setError(out.message || t('failed', 'Your cart could not be restored.'))
+      case 'refused': return setError(out.message || t('failed'))
     }
     setUncertain(out.submitted)
-    setError(out.submitted ? t('check_cart', 'Check your cart before trying this link again.') : t('failed', 'Your cart could not be loaded. Please try again.'))
+    setError(t(out.submitted ? 'check_cart' : 'failed'))
   }
   return (
     <div class="merqa-co-grid merqa-co-grid--single merqa-receipt">
@@ -57,13 +58,11 @@ export function RecoverCart({ config, token }: { config: RecoveryConfig; token: 
         <section class="merqa-co-card merqa-co-verify merqa-co-state-card">
           <span class="merqa-co-state-icon"><Icon name={expired ? 'alert' : 'bag'} /></span>
           <h1 class="merqa-co-title">
-            {expired
-              ? t('expired', 'This recovery link is invalid or expired')
-              : t('title', 'Restore your cart')}
+            {t(expired ? 'expired' : 'title')}
           </h1>
           {!expired && (
             <p class="merqa-co-state-muted">
-              {t('description', 'Restore the items from your previous checkout at their current prices.')}
+              {t('description')}
             </p>
           )}
           {error && (
@@ -81,10 +80,10 @@ export function RecoverCart({ config, token }: { config: RecoveryConfig; token: 
                 aria-busy={busy ? 'true' : 'false'}
                 onClick={() => void recover()}
               >
-                <span>{t('action', 'Restore and continue to checkout')}</span>
+                <span>{t('action')}</span>
               </button>
             )}
-            <a class={expired || uncertain ? 'merqa-co-button-link' : 'merqa-co-ty-secondary'} href={config.prefix + '/cart'}>{t('view_cart', 'View current cart')}</a>
+            <a class={expired || uncertain ? 'merqa-co-button-link' : 'merqa-co-ty-secondary'} href={config.prefix + '/cart'}>{t('view_cart')}</a>
           </div>
         </section>
       </div>

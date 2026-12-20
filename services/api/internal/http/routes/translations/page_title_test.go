@@ -169,7 +169,7 @@ func TestAdminPageTitleUsesNativeContentAndStoreScope(t *testing.T) {
 		assertStatus(do("GET", "/api/v1/translations/page/900?locale=fr_FR", "", true), 404)
 		assertStatus(do("GET", "/api/v1/translations/page/4?locale=fr_FR", "", true), 404)
 		assertStatus(do("GET", "/api/v1/translations/page/5?locale=fr_FR", "", true), 404)
-		assertStatus(put(saved.Version, `{"title":"Rejeté","slug":"a-propos"}`), 503)
+		assertStatus(put(saved.Version, `{"title":"Rejeté","slug":"a-propos"}`), 422)
 		assertStatus(put(saved.Version, `{"title":""}`), 422)
 		assertStatus(do("POST", "/api/v1/translations/transfer", `{"csv":"not-applied","object_type":"page","locale":"fr_FR","mode":"overwrite","apply":true}`, true), 422)
 	}

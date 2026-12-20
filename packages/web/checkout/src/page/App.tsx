@@ -272,7 +272,7 @@ function Pay({ store, slots, buttonRef }: { store: Store; slots?: Slots; buttonR
     methodId: store.payment.value,
     needsPayment: c.needs_payment,
     amount,
-    customSubmit: Boolean(store.config.strings?.submit),
+    page: true,
   })
   const busy = store.busy.value
   return (
@@ -342,13 +342,13 @@ export function Summary({ store, wide, slots, detailsRef }: { store: Store; wide
   const priced = slots?.priced !== false
   const total = slots?.total || t('total')
   return (
-    <OrderSummary t={t} wide={wide} detailsRef={detailsRef} total={store.money(shown.total)} detail={t(count === 1 ? 'items_one' : 'items_other', { count })}>
+    <OrderSummary t={t} wide={wide} detailsRef={detailsRef} total={store.money(shown.total)} detail={t('items', { count })}>
       <h2 class="merqa-co-visually-hidden">{t('summary')}</h2>
       {/* Wide screens: the order is led by what the shopper pays, in the store's heading type. */}
       <div class="merqa-co-summary__lead" aria-hidden="true">
         <span class="merqa-co-summary__lead-label">{total}</span>
         <span class="merqa-co-summary__lead-amount"><span>{store.money(shown.total)}</span><span class="merqa-co-summary__lead-currency">{cart.currency}</span></span>
-        <span class="merqa-co-summary__lead-note">{t(count === 1 ? 'items_one' : 'items_other', { count })}{known ? '' : ' · ' + t('shipping_after_address')}</span>
+        <span class="merqa-co-summary__lead-note">{t('items', { count })}{known ? '' : ' · ' + t('shipping_after_address')}</span>
       </div>
       <ul class="merqa-co-items">
         {cart.items.map((item) => {

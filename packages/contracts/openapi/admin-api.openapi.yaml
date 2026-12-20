@@ -16810,6 +16810,11 @@ components:
           maxLength: 8192
           minLength: 1
           type: string
+        terms_translations:
+          additionalProperties:
+            type: string
+          description: Plan terms by storefront locale. An empty object removes all translations.
+          type: object
         variant_id:
           format: int64
           minimum: 0
@@ -16849,6 +16854,33 @@ components:
         - type
         - title
         - url
+      type: object
+    PolicyMutation:
+      additionalProperties: false
+      properties:
+        entry:
+          $ref: "#/components/schemas/ContentInput"
+        expected_version:
+          maxLength: 100
+          minLength: 1
+          type: string
+        idempotency_key:
+          maxLength: 100
+          minLength: 16
+          pattern: ^[A-Za-z0-9_-]+$
+          type: string
+        page_id:
+          format: int64
+          minimum: 1
+          type: integer
+        page_version:
+          maxLength: 64
+          minLength: 1
+          type: string
+      required:
+        - expected_version
+        - idempotency_key
+        - entry
       type: object
     PollInputBody:
       additionalProperties: false
@@ -19708,6 +19740,28 @@ components:
       required:
         - expected_version
         - catalogs
+      type: object
+    SaveCheckoutContent:
+      additionalProperties: false
+      properties:
+        expected_version:
+          maxLength: 64
+          minLength: 64
+          type: string
+        locale:
+          pattern: ^[a-z]{2,3}(_[A-Z]{2})?$
+          type: string
+        values:
+          additionalProperties:
+            type:
+              - string
+              - "null"
+          description: Checkout keys to override. Null restores the localized default.
+          type: object
+      required:
+        - locale
+        - expected_version
+        - values
       type: object
     SaveContentInputBody:
       additionalProperties: false
@@ -22866,6 +22920,7 @@ components:
             - metafield_definition
             - metafield_value
             - image
+            - checkout
           type: string
       required:
         - csv
@@ -22939,6 +22994,9 @@ components:
     TranslationField:
       additionalProperties: false
       properties:
+        fallback:
+          description: The effective localized wording after clearing this override
+          type: string
         field:
           type: string
         html:
@@ -25707,6 +25765,190 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Service Unavailable
       summary: Save the order and visibility of the store's additional checkout fields
+      tags:
+        - commerce
+  /api/v1/checkout/content:
+    get:
+      operationId: getCheckoutContent
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTranslation"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+      summary: Read checkout content in the primary language
+      tags:
+        - commerce
+    put:
+      operationId: saveCheckoutContent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveCheckoutContent"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeTranslation"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+      summary: Edit checkout content in the primary language
+      tags:
+        - commerce
+  /api/v1/commerce/policies/{policy}:
+    put:
+      operationId: savePolicy
+      parameters:
+        - in: path
+          name: policy
+          required: true
+          schema:
+            enum:
+              - returns
+              - privacy
+              - terms
+              - shipping
+              - contact
+              - legal
+              - cancellation
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PolicyMutation"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeContentEntry"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: Save a written policy and assign its page atomically
       tags:
         - commerce
   /api/v1/commerce/{group}:
@@ -52049,6 +52291,7 @@ paths:
               - metafield_definition
               - metafield_value
               - image
+              - checkout
             type: string
         - explode: false
           in: query
@@ -52171,6 +52414,7 @@ paths:
               - metafield_definition
               - metafield_value
               - image
+              - checkout
             type: string
         - explode: false
           in: query
@@ -52263,6 +52507,7 @@ paths:
               - metafield_definition
               - metafield_value
               - image
+              - checkout
             type: string
         - in: path
           name: object_id
@@ -52369,6 +52614,7 @@ paths:
               - metafield_definition
               - metafield_value
               - image
+              - checkout
             type: string
         - in: path
           name: object_id

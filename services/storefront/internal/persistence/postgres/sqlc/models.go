@@ -1327,13 +1327,14 @@ type CommercePurchasePlan struct {
 }
 
 type CommercePurchasePlanVersion struct {
-	PlanID         uuid.UUID
-	Version        int64
-	Weeks          int32
-	DiscountBps    int32
-	ShippingMethod string
-	Terms          string
-	CreatedAt      time.Time
+	PlanID            uuid.UUID
+	Version           int64
+	Weeks             int32
+	DiscountBps       int32
+	ShippingMethod    string
+	Terms             string
+	CreatedAt         time.Time
+	TermsTranslations []byte
 }
 
 type CommercePurchaseSetting struct {
@@ -1371,15 +1372,16 @@ type CommerceRecoverySession struct {
 }
 
 type CommerceRecurringAuthorization struct {
-	ContractID  uuid.UUID
-	Version     int64
-	Terms       string
-	Locale      string
-	UnitCap     int64
-	ShippingCap int64
-	TotalCap    int64
-	AcceptedAt  time.Time
-	RevokedAt   pgtype.Timestamptz
+	ContractID     uuid.UUID
+	Version        int64
+	Terms          string
+	Locale         string
+	UnitCap        int64
+	ShippingCap    int64
+	TotalCap       int64
+	AcceptedAt     time.Time
+	RevokedAt      pgtype.Timestamptz
+	DisplayedTerms pgtype.Text
 }
 
 type CommerceRecurringBinding struct {

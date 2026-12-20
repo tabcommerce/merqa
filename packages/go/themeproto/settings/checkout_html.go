@@ -30,8 +30,13 @@ func SanitizeCheckoutHTML(in string) string {
 
 // SanitizeCheckoutPolicyHTML additionally preserves document headings and
 // tables. Policy links open separately to keep the checkout form in place.
+// A policy without visible text has no checkout document.
 func SanitizeCheckoutPolicyHTML(in string) string {
-	return sanitizeCheckoutHTML(in, true)
+	body := sanitizeCheckoutHTML(in, true)
+	if !checkoutHTMLHasText(body) {
+		return ""
+	}
+	return body
 }
 
 var policyTags = map[string]bool{

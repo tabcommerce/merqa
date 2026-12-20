@@ -310,8 +310,8 @@ insert_purchase_plans AS (
     RETURNING 1
 ),
 insert_purchase_plan_versions AS (
-    INSERT INTO commerce.purchase_plan_versions(plan_id, version, weeks, discount_bps, shipping_method, terms, created_at)
-    SELECT v.plan_id, v.version, v.weeks, v.discount_bps, v.shipping_method, v.terms, v.created_at
+    INSERT INTO commerce.purchase_plan_versions(plan_id, version, weeks, discount_bps, shipping_method, terms, created_at, terms_translations)
+    SELECT v.plan_id, v.version, v.weeks, v.discount_bps, v.shipping_method, v.terms, v.created_at, coalesce(v.terms_translations,'{}'::jsonb)
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.purchase_plan_versions, r.fact) v
     WHERE r.section = 'purchase_plan_versions'
     RETURNING 1
@@ -324,8 +324,8 @@ insert_purchase_contracts AS (
     RETURNING 1
 ),
 insert_recurring_authorizations AS (
-    INSERT INTO commerce.recurring_authorizations(contract_id, version, terms, locale, unit_cap, shipping_cap, total_cap, accepted_at, revoked_at)
-    SELECT v.contract_id, v.version, v.terms, v.locale, v.unit_cap, v.shipping_cap, v.total_cap, v.accepted_at, v.revoked_at
+    INSERT INTO commerce.recurring_authorizations(contract_id, version, terms, locale, unit_cap, shipping_cap, total_cap, accepted_at, revoked_at, displayed_terms)
+    SELECT v.contract_id, v.version, v.terms, v.locale, v.unit_cap, v.shipping_cap, v.total_cap, v.accepted_at, v.revoked_at, v.displayed_terms
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.recurring_authorizations, r.fact) v
     WHERE r.section = 'recurring_authorizations'
     RETURNING 1

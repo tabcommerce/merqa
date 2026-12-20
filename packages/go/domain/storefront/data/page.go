@@ -27,6 +27,7 @@ type Route struct {
 }
 
 type PageDataRequest struct {
+	Checkout           bool                `json:"-"` // Only the trusted shell needs the store's message overrides.
 	FontHandles        map[string][]string `json:"-"` // Per candidate template, from the same preparation as DataPlan.
 	RequestPath        string              `json:"request_path,omitempty"`
 	PreviewGrant       string              `json:"preview_grant,omitempty"`
@@ -415,6 +416,9 @@ type MetaobjectPage struct {
 	SEODescription string `json:"seo_description"`
 }
 type PageData struct {
+	SourceLocale         string               `json:"-"`
+	CheckoutWords        map[string]string    `json:"-"`
+	SourceCheckoutWords  map[string]string    `json:"-"`
 	FontHandles          map[string][]string  `json:"-"` // Per candidate template, from the same preparation as DataPlan.
 	PriceSnapshotExpired bool                 `json:"price_snapshot_expired,omitempty"`
 	PriceValidUntil      int64                `json:"price_valid_until,omitempty"` // Absolute Woo journal boundary of this price snapshot.

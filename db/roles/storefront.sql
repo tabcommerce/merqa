@@ -156,7 +156,7 @@ GRANT SELECT, UPDATE(updated_at) ON commerce.purchase_settings, commerce.purchas
 GRANT SELECT ON commerce.purchase_plan_versions TO :"role";
 GRANT SELECT, INSERT, UPDATE(status,version,block_reason,weeks,next_due_at,address,authorization_version,anchor_date,updated_at)
  ON commerce.purchase_contracts TO :"role";
-GRANT SELECT, INSERT(contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap), UPDATE(revoked_at)
+GRANT SELECT, INSERT(contract_id,version,terms,displayed_terms,locale,unit_cap,shipping_cap,total_cap), UPDATE(revoked_at)
  ON commerce.recurring_authorizations TO :"role";
 GRANT SELECT, INSERT(contract_id,cycle,due_at,contract_version,authorization_version,status,quote,order_id,checkout_id,block_reason),
  UPDATE(status,block_reason,updated_at) ON commerce.purchase_cycles TO :"role";

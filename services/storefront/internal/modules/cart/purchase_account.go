@@ -341,7 +341,7 @@ func (s *Service) ChangePurchase(ctx context.Context, request Visit, id uuid.UUI
 			if err := q.RevokePurchase(ctx, id); err != nil {
 				return err
 			}
-			if err := q.AuthorizePurchase(ctx, sqlc.AuthorizePurchaseParams{ContractID: id, Version: c.AuthorizationVersion, Terms: renewed.Terms, Locale: r.CommerceRecurringAuthorization.Locale, UnitCap: renewed.Unit, ShippingCap: renewed.Shipping, TotalCap: renewed.Total}); err != nil {
+			if err := q.AuthorizePurchase(ctx, sqlc.AuthorizePurchaseParams{ContractID: id, Version: c.AuthorizationVersion, Terms: r.CommercePurchasePlanVersion.Terms, DisplayedTerms: renewed.Terms, Locale: r.CommerceRecurringAuthorization.Locale, UnitCap: renewed.Unit, ShippingCap: renewed.Shipping, TotalCap: renewed.Total}); err != nil {
 				return err
 			}
 			ok, err := q.ReauthorizePurchase(ctx, sqlc.ReauthorizePurchaseParams{ContractID: id, AuthorizationVersion: c.AuthorizationVersion})
@@ -373,8 +373,15 @@ func authorizationQuote(ctx context.Context, q *sqlc.Queries, r sqlc.PurchaseCon
 	if err != nil {
 		return PurchaseQuote{}, errPurchaseUnavailable
 	}
-	a := PurchaseQuote{Quote: purchaseAmounts(qt), PlanID: c.PlanID, PlanVersion: c.PlanVersion, Quantity: c.Quantity, ShippingMethod: p.ShippingMethod, ShippingMethodName: qt.delivery.Title, Weeks: c.Weeks, DiscountBPS: p.DiscountBps, Terms: p.Terms, NextDueAt: c.NextDueAt.Time.UTC()}
-	raw, err := json.Marshal([]any{r.StoreID, c.CustomerID, c.ID, c.Version, c.AuthorizationVersion, c.Address, a})
+	// Reauthorize the original agreement in the language in which it
+	// was accepted, even if the shopper has since switched storefronts.
+	auth := r.CommerceRecurringAuthorization
+	terms := auth.Terms
+	if auth.DisplayedTerms.Valid {
+		terms = auth.DisplayedTerms.String
+	}
+	a := PurchaseQuote{Quote: purchaseAmounts(qt), PlanID: c.PlanID, PlanVersion: c.PlanVersion, Quantity: c.Quantity, ShippingMethod: p.ShippingMethod, ShippingMethodName: qt.delivery.Title, Weeks: c.Weeks, DiscountBPS: p.DiscountBps, Terms: terms, NextDueAt: c.NextDueAt.Time.UTC()}
+	raw, err := json.Marshal([]any{r.StoreID, c.CustomerID, c.ID, c.Version, c.AuthorizationVersion, c.Address, auth.Locale, auth.Terms, a})
 	if err != nil {
 		return PurchaseQuote{}, err
 	}

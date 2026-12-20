@@ -43,7 +43,8 @@ func (h *Handler) BeforeRegister(api huma.API) {
 			platformhttp.WriteEnvelope(ctx, platformhttp.NewHumaError(403, "owner_required", "Only the store owner can authorize an app."))
 			return
 		}
-		if access.Role != "owner" && (!known || !slices.Contains(access.Permissions, permission)) {
+		needsContent := ctx.Operation().OperationID == "savePolicy" && !slices.Contains(access.Permissions, "content.write")
+		if access.Role != "owner" && (!known || needsContent || !slices.Contains(access.Permissions, permission)) {
 			_ = huma.WriteErr(api, ctx, http.StatusForbidden, "This role cannot perform this action")
 			return
 		}

@@ -63,6 +63,9 @@ func CollectionField(ctx context.Context, db sqlc.DBTX, source uuid.UUID, k Fiel
 }
 
 func (k FieldTarget) valid() bool {
+	if k.ObjectType == "checkout" {
+		return k.StoreID != uuid.Nil && k.ObjectID == 1 && k.MarketID == "" && localePattern.MatchString(k.Locale) && checkoutKey(k.Field)
+	}
 	return k.StoreID != uuid.Nil && k.ObjectID > 0 &&
 		slices.Contains(fieldsByType[k.ObjectType], k.Field) && (k.MarketID != "" || k.Locale != "") &&
 		(k.MarketID == "" || marketKey.MatchString(k.MarketID)) && (k.Locale == "" || localePattern.MatchString(k.Locale))

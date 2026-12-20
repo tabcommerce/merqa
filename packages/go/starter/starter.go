@@ -18,6 +18,12 @@ import (
 //go:embed all:theme
 var files embed.FS
 
+// LocaleFiles provides read-only access to the bundled translations without
+// loading unrelated theme assets or relying on the store's installed theme.
+func LocaleFiles() (fs.FS, error) {
+	return fs.Sub(files, "theme/locales")
+}
+
 // Files returns every starter file keyed by theme path ("layout/theme.liquid").
 func Files() (map[string][]byte, error) {
 	root, err := fs.Sub(files, "theme")

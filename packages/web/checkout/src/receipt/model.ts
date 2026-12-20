@@ -3,7 +3,7 @@
 // Data shape: storefront-api "OrderReceipt" (Bridge OrderReceived::summary, the account's order too).
 import { discountLabel } from '../model'
 import { pointLine } from '../pickup'
-import { pluralKey } from '../strings'
+import { translator as translate, type T } from '../strings'
 import type { DiscountDisplay } from '../types'
 
 export type Address = Record<string, string>
@@ -315,57 +315,11 @@ export function date(value: string | undefined, locale: string): string {
 
 // ----- Words -----
 
-/**
- * Every receipt string in English. A theme's order_received.* translations arrive as receipt_*, and its
- * customer.order.status_* as receipt_status_*;
- * words the checkout also uses (summary, totals) fall back to its checkout.* translations
- * (the page data carries those unprefixed).
- */
-export const defaults: Record<string, string> = {
-  title: 'Order confirmation', loading: 'Loading your order…',
-  number: 'Order {{ number }}', placed: 'Placed {{ date }}',
-  thank_you: 'Thank you for your order!', thank_you_name: 'Thank you, {{ name }}!',
-  confirmed_title: 'Your order is confirmed', confirmation: 'We’ve sent a confirmation to {{ email }}.',
-  pending_title: 'Waiting for your payment', pending_text: 'Your order is reserved. It will be confirmed once your payment arrives.',
-  failed_title: 'Your payment didn’t go through', failed_text: 'Your order is saved. Try paying again to complete it.',
-  bank_processing_title: 'Your bank is processing the payment', bank_processing_text: 'Your order is placed. Your bank usually completes the SEPA Direct Debit within a few business days. You don’t need to pay again.', disputed_title: 'This payment is disputed', disputed_text: 'Contact the store about your order.',
-  on_hold_title: 'Your order is on hold', on_hold_text: 'The store will review your order and email you when it is confirmed.',
-  cancelled_title: 'This order was cancelled', refunded_title: 'This order was refunded',
-  status: 'Order status: {{ status }}', pay: 'Pay now', instructions: 'How to pay',
-  transfer_text: 'Transfer the amount below with this reference. Your order ships once the money arrives.', transfer_amount: 'Amount', transfer_reference: 'Reference', transfer_holder: 'Account holder', copy: 'Copy', copied: 'Copied', copy_label: 'Copy {{ label }}',
-  account_name: 'Account name', bank_name: 'Bank', account_number: 'Account number', sort_code: 'Sort code / routing number', iban: 'IBAN', bic: 'BIC / SWIFT',
-  details: 'Order details', contact: 'Contact information', shipping_address: 'Shipping address', pickup_point: 'Pickup point', collected_by: 'Collected by', billing_address: 'Billing address', same_address: 'Same as shipping address',
-  shipping_method: 'Shipping method', payment_method: 'Payment method', note: 'Order note',
-  summary: 'Order summary', subtotal: 'Subtotal', discount: 'Discount', shipping: 'Shipping', tax: 'Tax', tax_included: 'VAT included', total: 'Total', refunded: 'Refunded', free: 'Free',
-  items_one: '{count} item', items_other: '{count} items', quantity: 'Quantity {count}', show_summary: 'Show order summary', hide_summary: 'Hide order summary',
-  continue: 'Continue shopping', view_order: 'View order in account', withdraw: 'Withdraw from contract here', payment: 'Payment', preview_item: 'Sample product', preview_item_2: 'Another product', preview_rate: 'Standard shipping',
-  verify_title: 'Confirm your email address', verify_text: 'To see this order, enter the email address it was placed with.', verify_failed: 'That email address doesn’t match this order.', email: 'Email address', verify: 'Show my order',
-  login_title: 'Sign in to see this order', login_text: 'This order belongs to a customer account. Sign in to that account to see it.', login: 'Sign in',
-  missing: 'Order not found', missing_text: 'Check the link in your order confirmation email.',
-  unavailable: 'Your order could not be loaded', unavailable_text: 'Check your connection and try again.', retry: 'Try again',
-}
+/** The page's words: order_received.* arrive as receipt_*, customer.order.status_* as receipt_status_*, the checkout's as they are. */
+export const translator = (strings: Record<string, string> | undefined, locale?: string): T => translate(strings, locale, 'receipt_')
 
-export type T = ((key: string, vars?: Record<string, string | number>) => string) & {
-  /** The page heading: by the shopper's first name, unless only the plain thank-you is translated. */
-  heading: (name: string) => string
-}
-
-export function translator(strings: Record<string, string> | undefined, locale?: string): T {
-  const s = strings || {}
-  const own = (key: string) => s['receipt_' + key] || ''
-  const fill = (text: string, vars?: Record<string, string | number>) =>
-    text.replace(/\{\{\s*(\w+)\s*\}\}|\{(\w+)\}/g, (_, a: string, b: string) => {
-      const v = vars?.[a || b]
-      return v === undefined ? '' : String(v)
-    })
-  const word = (key: string) => own(key) || s[key]
-  const t = ((key, vars) => {
-    const form = pluralKey(locale, key, vars?.count)
-    return fill((form && word(form)) || word(key) || defaults[key] || key, vars)
-  }) as T
-  t.heading = (name) => (name && (own('thank_you_name') || !own('thank_you')) ? t('thank_you_name', { name }) : t('thank_you'))
-  return t
-}
+/** The page heading, by the shopper's first name when there is one. */
+export const heading = (t: T, name: string) => (name ? t('thank_you_name', { name }) : t('thank_you'))
 
 /** The order's status in the shopper's words (the theme's customer.order.status_*), else the server's English name. */
 export function statusName(o: Pick<ReceiptOrder, 'status' | 'status_name'>, t: T): string {

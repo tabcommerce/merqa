@@ -10,7 +10,7 @@ import { FooterSlot } from '../ui/footer'
 import type { BlockTarget } from '../types'
 import { Blocks } from '../ui/blocks'
 import { Icon } from '../ui/icons'
-import { addressLines, bankAccountRows, date, confirmationRecipient, delivery, orderAccountHref, rows, shownAccounts, shownInstructions, stage, statusName, transferRows, twoColumns, variant, withdrawalHref, type ReceiptOrder, type Stage } from './model'
+import { addressLines, bankAccountRows, date, confirmationRecipient, delivery, heading, orderAccountHref, rows, shownAccounts, shownInstructions, stage, statusName, transferRows, twoColumns, variant, withdrawalHref, type ReceiptOrder, type Stage } from './model'
 import type { Store } from './store'
 
 const wideQuery = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1000px)') : null
@@ -99,7 +99,7 @@ function Hero({ store, order, now }: { store: Store; order: ReceiptOrder; now: S
           <span>{t('number', { number: '#' + order.number })}</span>
           {placed ? <span>{t('placed', { date: placed })}</span> : null}
         </p>
-        <Title class="merqa-co-ty-hero__title">{store.t.heading(order.billing_address?.first_name || order.shipping_address?.first_name || '')}</Title>
+        <Title class="merqa-co-ty-hero__title">{heading(t, order.billing_address?.first_name || order.shipping_address?.first_name || '')}</Title>
       </div>
     </header>
   )
@@ -225,7 +225,7 @@ function Summary({ store, order, wide }: { store: Store; order: ReceiptOrder; wi
   const open = useSignal(always)
   useEffect(() => { if (always) open.value = true }, [always])
   const count = order.line_items.reduce((n, l) => n + l.quantity, 0)
-  const items = t(count === 1 ? 'items_one' : 'items_other', { count })
+  const items = t('items', { count })
   const label = (r: ReturnType<typeof rows>[number]) => (r.kind === 'discount' ? r.label || t('discount') : t(r.kind))
   return (
     <div class="merqa-co-receipt">

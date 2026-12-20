@@ -49,7 +49,7 @@ SELECT sqlc.embed(c), p.product_id, coalesce(p.variant_id,0)::bigint AS variant_
          THEN last_order.number END,'')::text AS retry_order,
        coalesce(last_cycle.checkout_id,'')::text AS last_checkout,
        coalesce((last_cycle.quote->>'total')::bigint,0)::bigint AS last_total,
-       p.currency, a.unit_cap, a.shipping_cap, a.total_cap, a.terms, a.accepted_at,
+       p.currency, a.unit_cap, a.shipping_cap, a.total_cap, coalesce(a.displayed_terms,a.terms)::text AS terms, a.accepted_at,
        EXISTS(SELECT FROM commerce.purchase_cycles z WHERE z.contract_id=c.id AND z.admitted_at IS NOT NULL AND z.status IN ('admitted','processing')) AS processing,
        ARRAY(SELECT o.number FROM commerce.purchase_cycles y JOIN commerce.orders o ON o.id=y.order_id
              WHERE y.contract_id=c.id AND o.customer_id=c.customer_id AND o.number IS NOT NULL ORDER BY y.cycle DESC)::text[] AS orders
@@ -84,8 +84,8 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'09:00',$9,$10);
 
 -- name: AuthorizePurchase :exec
 INSERT INTO commerce.recurring_authorizations
-(contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap)
-VALUES ($1,$2,$3,$4,$5,$6,$7);
+(contract_id,version,terms,locale,unit_cap,shipping_cap,total_cap,displayed_terms)
+VALUES (@contract_id,@version,@terms,@locale,@unit_cap,@shipping_cap,@total_cap,@displayed_terms::text);
 
 -- name: InitialPurchaseCycle :exec
 INSERT INTO commerce.purchase_cycles

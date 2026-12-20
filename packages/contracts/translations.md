@@ -12,7 +12,7 @@ Construct the writer with `translations.NewWriter(tx)`. Pass native IDs to `Upse
 
 ## Admin catalog editor
 
-Product, collection, post, menu item, product option, product option value, metafield definition, metafield value and image list, read and save use the existing translation REST routes. The editor accepts an applied target locale, checks the version of the entire object and saves the submitted fields atomically. A null value clears an override. The saved-themes migration member carries localized theme documents and their revisions. The translation fields member carries all numeric-ID resource types.
+Product, collection, published page, post, menu item, product option, product option value, metafield definition, metafield value and image list, read and save use the existing translation REST routes. The editor accepts an applied target locale, checks the version of the entire object and saves the submitted fields atomically. A null value clears an override. The saved-themes migration member carries localized theme documents and their revisions. The translation fields member carries all numeric-ID resource types.
 
 Use `product_option/name` and `product_option_value/name` with row IDs. The `metafield_value/label` source ID is commerce.translation_child_id(definition ID, source value), shared by all owners using that definition and value. The editor lists distinct values of public product and variant definitions for single-line text (including lists), numbers and booleans, independently of filter activation.
 
@@ -20,6 +20,12 @@ Product and variant definitions use `metafield_definition/name` with the definit
 
 ## Admin translation CSV
 
-`GET /api/v1/translations/export` exports one filtered page of up to 50 catalog objects or published page titles for one applied target locale. Both collection names use the same storage and retain the requested name in the file. An empty page returns only the header. Each field carries its original digest and the resource version, including revisions left by explicit clears. Page CSV versions hash the editor token to lowercase SHA-256 hex.
+`GET /api/v1/translations/export` exports one filtered page of up to 50 catalog objects or published pages for one applied target locale. Both collection names use the same storage and retain the requested name in the file. An empty page returns only the header. Each field carries its original digest and the resource version, including revisions left by explicit clears. Published pages use one version across the title and rich text content, including policy pages. CSV import applies both fields atomically. A changed source marks the corresponding translation for review.
 
 `POST /api/v1/translations/transfer` validates the entire file (up to 1,000 fields, 50 resources and 2 MiB) before processing resources in first-seen order. Preview checks sanitized changes and URL availability without writing. Apply rechecks each resource under the translation lock and commits it independently. Blank sets skip, and only overwrite permits explicit clears or reconfirms outdated values. Changed originals conflict even in fill-missing mode. A retry with no changes skips the version check. Each apply records one audit summary without source or translated text.
+
+## Checkout and system
+
+GET /api/v1/checkout/content returns the primary language for the checkout editor. PUT takes locale, expected_version and a nonempty map of values. Only settings managers can change this language. Read-only support cannot save. Translations and their CSV use the normal translation endpoints with object type checkout and ID 1, restricted to other applied languages. Source text, the target-language fallback, optional override and review state are returned per field. Null removes an override. Stale edits, unknown keys, changed variables and attempts to replace protected instructions fail atomically. The checkout resource belongs to the store and survives theme changes. The primary privacy notice remains in privacy settings.
+
+Each market language uses its shop overrides, then same-language theme and platform words before a source-language fallback. Both the original reference text and the localized fallback inform translation review. An edit never writes theme code or changes the language directory. Settings and translation writes share the translation lock, version check and field storage. A concurrent publication invalidates an old editor snapshot.

@@ -4,7 +4,8 @@ import { expect, test } from 'vitest'
 
 import * as M from './model'
 import type { CheckoutForm } from './types'
-import { translator, defaults, germanDefaults } from './strings'
+import { translator } from './strings'
+import { de as german, t as english, words } from './test-words'
 
 const field = (key, extra = {}) => ({ key, label: key, type: 'text', required: false, hidden: false, index: 0, ...extra })
 const form = {
@@ -334,19 +335,10 @@ test('order savings stay below subtotal and product savings stay on their item',
   assert.equal(M.displayLine({subtotal:16000, total:14400}, 0).price,16000)
 })
 
-test('checkout system translations follow the selected locale and retain merchant overrides', () => {
- const german = translator(undefined, 'de-DE')
- assert.notEqual(german('contact'), defaults.contact)
- assert.notEqual(german('pay_amount', {amount:'€26,99'}), translator(undefined,'en-US')('pay_amount',{amount:'€26,99'}))
- assert.ok(german('pay_amount',{amount:'€26,99'}).includes('€26,99'))
- assert.equal(translator({contact:'Mein Kontakt'},'de_DE')('contact'),'Mein Kontakt')
- assert.deepEqual(Object.keys(germanDefaults).sort(),Object.keys(defaults).sort())
-})
-
 test('a Polish count takes its few or many form', () => {
-  const words = { items_one: '{count} produkt', items_other: '{count} produktu', items_few: '{count} produkty', items_many: '{count} produktów', transit_days: '{count} dnia roboczego', transit_days_few: '{count} dni robocze', transit_days_many: '{count} dni roboczych', transit_range: '{min}–{max} dnia roboczego', transit_range_few: '{min}–{max} dni robocze', transit_range_many: '{min}–{max} dni roboczych', pickup_parcels_few: '{count} paczki', pickup_parcels_many: '{count} paczek' }
-  const pl = translator(words, 'pl_PL')
-  assert.deepEqual([1, 2, 4, 5, 12, 22, 25].map((count) => pl(count === 1 ? 'items_one' : 'items_other', { count })), ['1 produkt', '2 produkty', '4 produkty', '5 produktów', '12 produktów', '22 produkty', '25 produktów'])
+  const own = { items_one: '{count} produkt', items_other: '{count} produktu', items_few: '{count} produkty', items_many: '{count} produktów', transit_days: '{count} dnia roboczego', transit_days_few: '{count} dni robocze', transit_days_many: '{count} dni roboczych', transit_range: '{min}–{max} dnia roboczego', transit_range_few: '{min}–{max} dni robocze', transit_range_many: '{min}–{max} dni roboczych', pickup_parcels_few: '{count} paczki', pickup_parcels_many: '{count} paczek' }
+  const pl = translator(own, 'pl_PL')
+  assert.deepEqual([1, 2, 4, 5, 12, 22, 25].map((count) => pl('items', { count })), ['1 produkt', '2 produkty', '4 produkty', '5 produktów', '12 produktów', '22 produkty', '25 produktów'])
   assert.equal(M.transitText(pl, { minimum: 3, maximum: 3 }), '3 dni robocze')
   assert.equal(M.transitText(pl, { minimum: 5, maximum: 5 }), '5 dni roboczych')
   assert.equal(M.transitText(pl, { minimum: 2, maximum: 4 }), '2–4 dni robocze')
@@ -354,15 +346,14 @@ test('a Polish count takes its few or many form', () => {
   assert.equal(pl('pickup_parcels', { count: 3 }), '3 paczki')
   assert.equal(pl('pickup_parcels', { count: 6 }), '6 paczek')
   // A fraction is "other"; a language without those forms, or a locale code the browser does not know, is unchanged.
-  assert.equal(pl('items_other', { count: 1.5 }), '1.5 produktu')
-  for (const locale of ['en-US', 'de_DE', 'fr', 'not a tag', undefined]) assert.equal(translator(words, locale)('items_other', { count: 5 }), '5 produktu')
-  assert.equal(translator(undefined, 'pl')('items_other', { count: 5 }), '5 items')
+  assert.equal(pl('items', { count: 1.5 }), '1.5 produktu')
+  for (const locale of ['en-US', 'de_DE', 'fr', 'not a tag', undefined]) assert.equal(translator(own, locale)('items', { count: 5 }), '5 produktu')
 })
 
 test('a Czech count takes its few form', () => {
-  const words = { items_one: '{count} položka', items_other: '{count} položek', items_few: '{count} položky', transit_day: '{count} pracovní den', transit_days: '{count} pracovních dní', transit_days_few: '{count} pracovní dny', transit_range: '{min}–{max} pracovních dní', transit_range_few: '{min}–{max} pracovní dny', pickup_parcels: '{count} balíků', pickup_parcels_few: '{count} balíky' }
-  const cs = translator(words, 'cs_CZ')
-  assert.deepEqual([1, 2, 4, 5, 0, 22].map((count) => cs(count === 1 ? 'items_one' : 'items_other', { count })), ['1 položka', '2 položky', '4 položky', '5 položek', '0 položek', '22 položek'])
+  const own = { items_one: '{count} položka', items_other: '{count} položek', items_few: '{count} položky', transit_day: '{count} pracovní den', transit_days: '{count} pracovních dní', transit_days_few: '{count} pracovní dny', transit_range: '{min}–{max} pracovních dní', transit_range_few: '{min}–{max} pracovní dny', pickup_parcels: '{count} balíků', pickup_parcels_few: '{count} balíky' }
+  const cs = translator(own, 'cs_CZ')
+  assert.deepEqual([1, 2, 4, 5, 0, 22].map((count) => cs('items', { count })), ['1 položka', '2 položky', '4 položky', '5 položek', '0 položek', '22 položek'])
   assert.equal(M.transitText(cs, { minimum: 1, maximum: 1 }), '1 pracovní den')
   assert.equal(M.transitText(cs, { minimum: 3, maximum: 3 }), '3 pracovní dny')
   assert.equal(M.transitText(cs, { minimum: 5, maximum: 5 }), '5 pracovních dní')
@@ -421,7 +412,7 @@ test('unconfirmed checkout polls instead of offering a retry', () => {
 })
 
 test('transit time reads as business days', () => {
-  const t = translator(undefined, 'en-US'), de = translator(undefined, 'de-DE')
+  const t = english, de = german
   assert.equal(M.transitText(t, { minimum: 3, maximum: 5 }), '3 to 5 business days')
   assert.equal(M.transitText(t, { minimum: 2, maximum: 2 }), '2 business days')
   assert.equal(M.transitText(t, { minimum: 1, maximum: 1 }), '1 business day')
@@ -434,7 +425,7 @@ test('transit time reads as business days', () => {
 })
 
 test('split shipments list included shipments', () => {
-  const t = translator(undefined, 'en-US')
+  const t = english
   const money = (n: number) => '$' + (n / 100).toFixed(2)
   const rate = { rate_id: 'merqa_shipping:4', name: 'Standard', price: 600, selected: true, transit_time: { minimum: 5, maximum: 7 }, shipments: [
     { items: [{ key: 'a', quantity: 2 }, { key: 'b', quantity: 1 }], price: 600, included: false, transit_time: { minimum: 2, maximum: 4 } },
@@ -465,7 +456,7 @@ const legal = {
 }
 
 test('acknowledgement boxes start unchecked, block on a missing required box and send only current checked proofs', () => {
-  const t = translator(undefined, 'en-US')
+  const t = english
   // Nothing is checked until the shopper checks it: every required box is missing.
   assert.deepEqual(M.missingAcknowledgements(legal.acknowledgements, [], t('acknowledgement_required')), [
     { id: M.acknowledgementId('terms'), message: 'Check this box to continue.' },
@@ -493,7 +484,7 @@ test('acknowledgement boxes start unchecked, block on a missing required box and
 })
 
 test('a changed button or total at the final refresh says what changed', () => {
-  const t = translator(undefined, 'en-US'), de = translator(undefined, 'de-DE')
+  const t = english, de = german
   const money = (n) => '€' + (n / 100).toFixed(2)
   const before = { total: 3132, label: 'Kaufen' }
   const after = (total, label) => ({ cart: { total }, order_button_label: label })
@@ -508,7 +499,7 @@ test('a changed button or total at the final refresh says what changed', () => {
 })
 
 test('the final review lists items with their characteristics, delivery and term, then shipping, fees, tax and total', () => {
-  const t = translator(undefined, 'en-US')
+  const t = english
   const checkout = {
     ...legal, show_final_summary: true, needs_shipping: true,
     fees: [{ name: 'Cash handling', total: 200, tax: 38 }],
@@ -541,10 +532,10 @@ test('the final review lists items with their characteristics, delivery and term
   // Amounts shown with tax name the tax the total already holds: the row is never one more amount to add.
   const included = M.reviewLines(t, { ...checkout, cart: { ...checkout.cart, tax_included: true } }, { ready: true, locale: 'en' })
   assert.deepEqual(included.rows.at(-1), { label: 'VAT included', amount: 950, kind: 'tax_included' })
-  assert.equal(M.taxLabel(translator(undefined, 'de-DE'), true), 'Inkl. MwSt.')
-  assert.equal(M.taxLabel(translator(undefined, 'de-DE'), false), 'Steuern')
+  assert.equal(M.taxLabel(german, true), 'Inkl. MwSt.')
+  assert.equal(M.taxLabel(german, false), 'Steuern')
   // German units come from the browser's own plural rules.
-  assert.equal(M.subscriptionTerm(translator(undefined, 'de-DE'), { billing_period: 'month', billing_interval: 3, subscription_length: 0 }, 'de'), 'Abrechnungszeitraum: 3 Monate · Laufzeit: bis zur Kündigung')
+  assert.equal(M.subscriptionTerm(german, { billing_period: 'month', billing_interval: 3, subscription_length: 0 }, 'de'), 'Abrechnungszeitraum: 3 Monate · Laufzeit: bis zur Kündigung')
 })
 
 test('a market without legal places keeps the checkout as it was', () => {
@@ -554,37 +545,6 @@ test('a market without legal places keeps the checkout as it was', () => {
   for (const field of [{ order_button_label: 'x' }, { show_final_summary: true }, { acknowledgements: legal.acknowledgements }, { policy_links: legal.policy_links }, { policy_introduction: 'x' }]) {
     assert.equal(M.hasLegalPlaces({ ...plain, ...field }), true, JSON.stringify(field))
   }
-})
-
-test('every new checkout and receipt string ships in each theme language', async () => {
-  const { readFileSync } = await import('node:fs')
-  const { checkoutKeys, receiptKeys, pickupDefaults, pickupGerman } = await import('./strings')
-  // The picker's words travel apart from the catalog (only the page carries them); the theme ships them all the same.
-  const defaults_ = { ...defaults, ...pickupDefaults }, germanDefaults_ = { ...germanDefaults, ...pickupGerman }
-  const { defaults: receiptDefaults } = await import('./receipt/model')
-  const dir = new URL('../../../go/starter/theme/locales/', import.meta.url)
-  for (const key of checkoutKeys) {
-    assert.ok(defaults_[key], 'English ' + key)
-    assert.ok(germanDefaults_[key], 'German ' + key)
-  }
-  for (const key of receiptKeys) assert.ok(receiptDefaults[key], 'receipt ' + key)
-  for (const name of ['en.default', 'de', 'es', 'fr', 'zh-CN', 'ja', 'ar', 'nl', 'pl', 'it', 'pt', 'sv', 'da', 'nb', 'fi', 'cs']) {
-    const locale = JSON.parse(readFileSync(new URL(name + '.json', dir), 'utf8'))
-    for (const key of checkoutKeys) assert.ok(locale.checkout?.[key], `${name} checkout.${key}`)
-    for (const key of receiptKeys) assert.ok(locale.order_received?.[key], `${name} order_received.${key}`)
-  }
-  const en = JSON.parse(readFileSync(new URL('en.default.json', dir), 'utf8'))
-  for (const key of checkoutKeys) assert.equal(en.checkout[key], defaults_[key], 'theme English matches the catalog: ' + key)
-  for (const key of receiptKeys) assert.equal(en.order_received[key], receiptDefaults[key], 'theme English matches the receipt: ' + key)
-  const de = JSON.parse(readFileSync(new URL('de.json', dir), 'utf8'))
-  for (const key of checkoutKeys) assert.equal(de.checkout[key], germanDefaults_[key], 'theme German matches the catalog: ' + key)
-})
-
-// D5 (S6 acceptance): the German checkout mixed "Sie" and "du"; the storefront speaks to shoppers as "Sie".
-test('the German checkout speaks to shoppers as Sie', async () => {
-  const { pickupGerman } = await import('./strings')
-  const du = /\b(du|dich|dir|dein|deine|deinen|deinem|deiner|deines|Du|Dein|Deine|Deinen|Deinem|Deiner)\b|\b(Gib|gib|Wähle|wähle|Prüfe|prüfe|Versuche (es|eine|einen|den|die|das)|versuche|Lade|Melde|Kehre|Füge|Warte|warte|Bestätige|Erstelle|Überweise|Entferne|Wende|wende|Lies|lies|Klicke|ändere|Ändere|Setze|setze|Verwende|verwende|Nutze|nutze|Öffne|öffne|Gehe|gehe)\b/
-  for (const [key, text] of Object.entries({ ...germanDefaults, ...pickupGerman })) assert.doesNotMatch(text, du, key)
 })
 
 // D5 (S6 acceptance): a German store's checkout read the storefront API's English labels ("Email address",
@@ -602,7 +562,7 @@ test('the native checkout form reads in the shopper’s language, and Germany ne
     },
     address_locale: { DE: { postcode: { required: true } }, CH: { postcode: { required: true } }, AT: { postcode: { required: false } } },
   } as unknown as CheckoutForm
-  const local = M.localizeForm(nativeForm, translator({}, 'de'))
+  const local = M.localizeForm(nativeForm, german)
   assert.deepEqual(local.fields.contact.map((f) => f.label), ['E-Mail-Adresse'])
   const de = M.addressFields(local, 'DE')
   assert.deepEqual(de.map((f) => f.label), ['Land / Region', 'Vorname', 'Nachname', 'Firma', 'Straße und Hausnummer', 'Wohnung, Etage usw.', 'Your town', 'Bundesland', 'Postleitzahl', 'Telefon'])
@@ -612,16 +572,16 @@ test('the native checkout form reads in the shopper’s language, and Germany ne
   assert.equal(M.addressFields(local, 'AT').find((f) => f.key === 'postcode')!.required, false)
   assert.equal(M.addressFields(local, 'US').find((f) => f.key === 'postcode')!.required, false)
   // English keeps the API's words; labels a store wrote itself stay as they came.
-  assert.equal(M.addressFields(M.localizeForm(nativeForm, translator({}, 'en')), 'US')[1]!.label, 'First name')
-  const woo = M.localizeForm(form, translator({}, 'de')).fields.address
+  assert.equal(M.addressFields(M.localizeForm(nativeForm, english), 'US')[1]!.label, 'First name')
+  const woo = M.localizeForm(form, german).fields.address
   assert.deepEqual(woo.filter((f) => ['state', 'postcode', 'x/vat'].includes(f.key)).map((f) => [f.label, f.optional_label]), [['State', 'State (optional)'], ['ZIP', undefined], ['VAT', undefined]])
 })
 
 // D5 (S6 acceptance): "Spring offer: 1 gift units are unavailable." read in English in a German checkout.
 test('cart problems the checkout knows read in the shopper’s language', () => {
   const problems = { problems: [{ code: 'gift_shortfall', message: 'Spring offer: 1 gift units are unavailable.' }, { code: 'other', message: 'As sent.' }] }
-  assert.equal(M.problemsMessage(problems, translator({}, 'de')), 'Einige Geschenke dieses Angebots sind nicht mehr verfügbar. As sent.')
-  assert.match(M.problemsMessage({problems:[{...problems.problems[0]!, params:{amount_minor:1299,currency:'EUR',currency_decimals:2}}]}, translator({}, 'de'), 'de'), /12,99\s€/)
+  assert.equal(M.problemsMessage(problems, german), 'Einige Geschenke dieses Angebots sind nicht mehr verfügbar. As sent.')
+  assert.match(M.problemsMessage({problems:[{...problems.problems[0]!, params:{amount_minor:1299,currency:'EUR',currency_decimals:2}}]}, german, 'de'), /12,99\s€/)
   assert.equal(M.problemsMessage(problems), 'Spring offer: 1 gift units are unavailable. As sent.')
 })
 
@@ -652,7 +612,7 @@ test('only a refused one-time code is marked as one', async () => {
 test('pay page shows the store words when the order can no longer be paid with its pickup point', () => {
   // No picker on the pay page, nothing to retry: worded by its code in the shopper's language (pickup-points.md "Tax").
   assert.deepEqual(M.outcome(409, { error: { code: 'pickup_order_unpayable', message: 'English from the server' } }), { kind: 'unpayable' })
-  assert.equal(translator(undefined, 'de')('pickup_unpayable'), germanDefaults.pickup_unpayable)
+  assert.equal(german('pickup_unpayable'), words('de').pickup_unpayable)
 })
 
 test('variant text keeps values the title only contains as letters', () => {
@@ -665,7 +625,7 @@ test('variant text keeps values the title only contains as letters', () => {
 })
 
 test('offline methods complete the order instead of paying', () => {
-  const t = translator(undefined, 'en-US')
+  const t = english
   for (const id of ['bacs', 'cheque', 'cod', 'manual']) {
     assert.equal(M.isOfflineMethod(id), true)
     assert.equal(M.submitLabel(t, { methodId: id, amount: '$42.00' }), 'Complete order · $42.00')
@@ -679,7 +639,7 @@ test('offline methods complete the order instead of paying', () => {
 })
 
 test('a refused discount code is worded by the checkout with the code as typed', () => {
-  const t = translator(undefined, 'en-US')
+  const t = english
   assert.equal(M.couponError(t, 400, 'SUMMER99'), '“SUMMER99” can’t be applied.')
   assert.equal(M.couponError(t, 422, 'Save10'), '“Save10” can’t be applied.')
   assert.equal(M.couponError(t, 0, 'Save10'), t('network'))
@@ -689,8 +649,8 @@ test('a refused discount code is worded by the checkout with the code as typed',
 })
 
 test('a missing field names itself', () => {
-  const t = translator(undefined, 'en-US')
-  const de = translator(undefined, 'de-DE')
+  const t = english
+  const de = german
   assert.equal(M.requiredFieldError(t, { key: 'city', type: 'text', label: 'City' }, 'en'), 'Enter your city.')
   assert.equal(M.requiredFieldError(t, { key: 'postcode', type: 'text', label: 'ZIP code' }, 'en'), 'Enter your ZIP code.')
   assert.equal(M.requiredFieldError(t, { key: 'state', type: 'select', label: 'State' }, 'en'), 'Select your state.')
@@ -699,7 +659,7 @@ test('a missing field names itself', () => {
 })
 
 test('a market without shipping stops the checkout early', () => {
-  const t = translator(undefined, 'en-US')
+  const t = english
   const countries = [{ code: 'DE', name: 'Germany', states: [] }]
   assert.equal(M.marketShippingProblem(t, { countries, shipping_countries: [] }, { needs_shipping: true }), t('market_no_shipping'))
   assert.equal(M.marketShippingProblem(t, { countries, shipping_countries: [] }, { needs_shipping: false }), '')
@@ -707,7 +667,7 @@ test('a market without shipping stops the checkout early', () => {
 })
 
 test('a saved address outside the shipping countries keeps its country', () => {
-  const t = translator(undefined, 'en-US')
+  const t = english
   const shippingForm = {
     countries: [
       { code: 'DE', name: 'Germany', states: [] },

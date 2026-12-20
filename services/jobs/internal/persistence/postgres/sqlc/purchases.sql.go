@@ -35,7 +35,7 @@ func (q *Queries) AdvancePaidRenewal(ctx context.Context, arg AdvancePaidRenewal
 }
 
 const claimRenewal = `-- name: ClaimRenewal :one
-SELECT c.id, c.customer_id, c.plan_id, c.plan_version, c.quantity, c.address, c.timezone, c.anchor_date, c.local_time, c.weeks, c.next_due_at, c.status, c.version, c.block_reason, c.authorization_version, c.created_at, c.updated_at,y.contract_id, y.cycle, y.due_at, y.contract_version, y.authorization_version, y.status, y.notice_quote, y.notice_at, y.notice_receipt, y.notice_deadline, y.quote, y.intent, y.order_id, y.checkout_id, y.block_reason, y.lease_id, y.lease_until, y.admitted_at, y.next_check_at, y.created_at, y.updated_at,a.contract_id, a.version, a.terms, a.locale, a.unit_cap, a.shipping_cap, a.total_cap, a.accepted_at, a.revoked_at,s.charging,s.notices,p.frozen,
+SELECT c.id, c.customer_id, c.plan_id, c.plan_version, c.quantity, c.address, c.timezone, c.anchor_date, c.local_time, c.weeks, c.next_due_at, c.status, c.version, c.block_reason, c.authorization_version, c.created_at, c.updated_at,y.contract_id, y.cycle, y.due_at, y.contract_version, y.authorization_version, y.status, y.notice_quote, y.notice_at, y.notice_receipt, y.notice_deadline, y.quote, y.intent, y.order_id, y.checkout_id, y.block_reason, y.lease_id, y.lease_until, y.admitted_at, y.next_check_at, y.created_at, y.updated_at,a.contract_id, a.version, a.terms, a.locale, a.unit_cap, a.shipping_cap, a.total_cap, a.accepted_at, a.revoked_at, a.displayed_terms,s.charging,s.notices,p.frozen,
  coalesce((SELECT title FROM commerce.products WHERE id=p.product_id),'')::text AS item,
  concat_ws(', ',nullif(c.address->>'city',''),nullif(c.address->>'country',''))::text AS destination,
  coalesce(k.email,'')::text AS recipient, coalesce((SELECT host FROM domains WHERE is_primary),'')::text AS host,
@@ -119,6 +119,7 @@ func (q *Queries) ClaimRenewal(ctx context.Context) (ClaimRenewalRow, error) {
 		&i.CommerceRecurringAuthorization.TotalCap,
 		&i.CommerceRecurringAuthorization.AcceptedAt,
 		&i.CommerceRecurringAuthorization.RevokedAt,
+		&i.CommerceRecurringAuthorization.DisplayedTerms,
 		&i.Charging,
 		&i.Notices,
 		&i.Frozen,

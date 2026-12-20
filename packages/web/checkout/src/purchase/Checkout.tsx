@@ -14,7 +14,6 @@ import { FooterSlot } from '../ui/footer'
 import { Icon } from '../ui/icons'
 import { planQuery, purchaseSelection, purchaseSubtotal, realSaving, restoredOutcome, sampleMethod, subscriptionHref, zoneName, type Plan, type PaymentOutcome } from './model'
 import { chargeTime, purchaseStore, type PurchaseStore, type Recap } from './store'
-import { purchaseStrings } from './strings'
 import './purchase.css'
 
 type Selection = NonNullable<ReturnType<typeof purchaseSelection>>
@@ -30,7 +29,7 @@ const stateMarks: Record<PaymentOutcome['state'] | 'login' | 'unavailable', Mark
 
 export function PurchaseCheckout({ config, query, root, skeleton }: Props) {
   const locale = (config.locale || config.locale_code || 'en').replace(/_/g, '-')
-  const t = useMemo(() => translator(config.strings, locale, purchaseStrings), [config])
+  const t = useMemo(() => translator(config.strings, locale), [config])
   const api = useMemo(() => purchaseApi(config), [config])
   const selection = useMemo(() => purchaseSelection(query), [query])
   const plan = useSignal<Plan | null>(null)

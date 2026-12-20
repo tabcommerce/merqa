@@ -12,7 +12,6 @@ import type { T } from '../strings'
 import type { Option } from '../types'
 import { Icon } from './icons'
 import { useQuery } from './query'
-import { closeWord, searchWord } from './words'
 
 type Props = {
   id: string
@@ -240,13 +239,13 @@ export function Combobox({ id, label, options, value, onChange, t, autocomplete,
           <div class={'merqa-co-sheet__panel' + (options.length < SEARCH_FROM ? ' merqa-co-sheet__panel--short' : '')}>
             <div class="merqa-co-sheet__head">
               <h2 id={id + '-title'} class="merqa-co-card__title">{label}</h2>
-              <button type="button" class="merqa-co-sheet__close" aria-label={closeWord(t, document.documentElement.lang)} onClick={hide}><SheetIcon d="M18 6 6 18M6 6l12 12" /></button>
+              <button type="button" class="merqa-co-sheet__close" aria-label={t('close')} onClick={hide}><SheetIcon d="M18 6 6 18M6 6l12 12" /></button>
             </div>
             {options.length < SEARCH_FROM ? null : (
               <div class="merqa-co-sheet__search">
                 <SheetIcon d="m21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" />
                 <input ref={search} class="merqa-co-input" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listId}
-                  aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined} aria-label={searchWord(t)} placeholder={searchWord(t)}
+                  aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined} aria-label={t('pickup_search')} placeholder={t('pickup_search')}
                   autocomplete="off" autocapitalize="off" spellcheck={false} enterkeyhint="done" value={query}
                   onInput={(event) => show(event.currentTarget.value)} onKeyDown={listKeys} />
               </div>

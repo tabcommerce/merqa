@@ -3,34 +3,11 @@
 -- contexts, and pristine restore. It does not lock stores/connection rows.
 SELECT pg_advisory_xact_lock(hashtextextended(CAST((SELECT store_id FROM public.store_identity)::uuid AS text), 1967));
 
--- name: LockPageTranslationContent :one
--- The published page whose title is translated, read from the store's own content and pinned through the
--- write: the title is the translation's source text.
-SELECT coalesce(e.title, '')::text AS title FROM commerce.content_entries e
-WHERE e.id = @object_id AND e.kind = 'page' AND e.status = 'publish'
-FOR SHARE;
-
 -- name: LockPageTranslationDirectory :one
 -- The already-applied directory supplies only allowed target languages here,
 -- never field values, market overrides, or product/collection visibility.
 SELECT directory FROM store_runtime WHERE directory_revision > 0 AND directory IS NOT NULL
 FOR SHARE;
-
--- name: ListPageTitles :many
--- Apply filtering and pagination before joining the exact locale-only override. Translations are the
--- store's own: source_id is the store's native source, the rows Storefront projects.
-WITH pages AS (
-  SELECT e.id AS entity_id, coalesce(e.title, '')::text AS title
-  FROM commerce.content_entries e
-  WHERE e.kind = 'page' AND e.status = 'publish'
-    AND (@search::text = '' OR strpos(lower(coalesce(e.title, '')),lower(@search)) > 0)
-  ORDER BY e.id LIMIT @page_size::integer OFFSET @start_at::bigint
-)
-SELECT p.entity_id, p.title, coalesce(t.source_digest, '')::text AS accepted_digest
-FROM pages p LEFT JOIN commerce.translation_fields t
-  ON t.object_type = 'page' AND t.object_id = p.entity_id
-  AND t.market_id = '' AND t.locale = @locale AND t.field = 'title' AND t.value <> ''
-ORDER BY p.entity_id;
 
 -- name: GetTranslationField :one
 SELECT value, source_digest, revision FROM commerce.translation_fields
@@ -119,6 +96,10 @@ WITH products AS (
  SELECT id,coalesce(title,'') AS title,''::text AS subtitle,jsonb_build_object('title',title,'description',description,'slug',slug) AS sources
  FROM commerce.collections WHERE @kind='merqa_collection' AND (@id=0 OR id = @id)
  AND strpos(lower(coalesce(title,'')),lower(@search))>0 ORDER BY id LIMIT @size OFFSET @start_at FOR SHARE
+), pages AS (
+ SELECT id,coalesce(title,'') AS title,''::text AS subtitle,jsonb_build_object('title',title,'content',body_html) AS sources
+ FROM commerce.content_entries WHERE @kind='page' AND kind='page' AND status='publish' AND (@id=0 OR id = @id)
+ AND strpos(lower(coalesce(title,'')),lower(@search))>0 ORDER BY id LIMIT @size OFFSET @start_at FOR SHARE
 ), posts AS (
  SELECT id,coalesce(title,'') AS title,''::text AS subtitle,jsonb_build_object('title',title,'content',body_html,'excerpt',excerpt,'slug',slug) AS sources
  FROM commerce.content_entries WHERE @kind='post' AND kind='article' AND (@id=0 OR id = @id)
@@ -158,7 +139,7 @@ field_names AS (
  AND @kind='metafield_value' AND (@id=0 OR commerce.translation_child_id(d.id,x.val) = @id)
  AND strpos(lower(x.val),lower(@search))>0 ORDER BY 1 LIMIT @size OFFSET @start_at
 ), objects AS (
- SELECT * FROM field_names UNION ALL SELECT * FROM option_names UNION ALL SELECT * FROM field_labels UNION ALL SELECT * FROM products UNION ALL SELECT * FROM collections UNION ALL SELECT * FROM posts
+ SELECT * FROM field_names UNION ALL SELECT * FROM option_names UNION ALL SELECT * FROM field_labels UNION ALL SELECT * FROM products UNION ALL SELECT * FROM collections UNION ALL SELECT * FROM posts UNION ALL SELECT * FROM pages
  UNION ALL SELECT * FROM images UNION ALL SELECT * FROM menu_items UNION ALL SELECT * FROM terms
 )
 SELECT o.id,o.title::text AS title,o.subtitle::text AS subtitle,f.key::text AS field,coalesce(f.value,'')::text AS source,
@@ -166,7 +147,10 @@ SELECT o.id,o.title::text AS title,o.subtitle::text AS subtitle,f.key::text AS f
 FROM objects o CROSS JOIN LATERAL jsonb_each_text(o.sources) f(key,value)
 LEFT JOIN commerce.translation_fields t ON t.object_type = @kind AND t.object_id=o.id
  AND t.market_id='' AND t.locale = @locale AND t.field=f.key
-ORDER BY o.id,f.key COLLATE "C";
+-- Preserve the title-only editor for pages with no body. Retain cleared
+-- translation revisions and expose old translations of now-empty bodies.
+WHERE @kind <> 'page' OR f.key <> 'content' OR coalesce(f.value,'') <> '' OR t.revision IS NOT NULL
+ORDER BY o.id,CASE WHEN @kind='page' AND f.key='title' THEN 0 ELSE 1 END,f.key COLLATE "C";
 
 -- name: ImportSlugUsesNativeRoute :one
 WITH slugs AS (

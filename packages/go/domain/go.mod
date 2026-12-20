@@ -11,6 +11,7 @@ require (
 	golang.org/x/sync v0.24.0
 	golang.org/x/text v0.43.0
 	tabcommerce.io/platform v0.0.0
+	tabcommerce.io/starter v0.0.0
 )
 
 require (
@@ -47,3 +48,5 @@ require (
 replace tabcommerce.io/platform => ../platform
 
 replace tabcommerce.io/themeproto => ../themeproto
+
+replace tabcommerce.io/starter => ../starter

@@ -60,3 +60,28 @@ func TestCheckoutAndAccountSettingsNeedNoWorker(t *testing.T) {
 		}
 	}
 }
+
+func TestStoreWordingAcrossCheckoutSurfaces(t *testing.T) {
+	s := newShopPages(t)
+	s.ctx = t.Context()
+	s.Exec(`INSERT INTO commerce.translation_fields(source_id,object_type,object_id,market_id,locale,field,value,source_digest,revision)
+ SELECT $1,'checkout',1,'','en_US',x.field,x.value,repeat('a',64),gen_random_uuid()
+ FROM (VALUES ('checkout.contact','Contact email'),('order_received.title','Your order details')) x(field,value)`, s.ID)
+	s.theme = themeproto.OverlayReader{Base: themeproto.NoopReader{}, Files: map[string][]byte{
+		"locales/en.default.json": []byte(`{"checkout":{"contact":"Try to override","purchase_agree":"Unauthorized","test_notice":"Unauthorized"}}`),
+	}}
+	for _, path := range []string{"/checkout", "/checkout?purchase_plan=1", "/checkouts/thank-you?key=order_abc"} {
+		co := s.page(t, path).Checkout
+		if co == nil {
+			t.Fatalf("no checkout: %s", path)
+		}
+		if co.Strings["contact"] != "Contact email" || co.Strings["receipt_title"] != "Your order details" {
+			t.Fatalf("%s: wrong contact or receipt: %s, %s", path, co.Strings["contact"], co.Strings["receipt_title"])
+		}
+		for _, key := range []string{"test_notice", "purchase_agree", "policies_label", "close"} {
+			if co.Strings[key] == "Unauthorized" || co.Strings[key] == "" {
+				t.Fatalf("%s: %s = %q", path, key, co.Strings[key])
+			}
+		}
+	}
+}

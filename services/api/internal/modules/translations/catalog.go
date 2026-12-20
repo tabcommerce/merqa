@@ -12,7 +12,7 @@ import (
 
 func catalogType(kind string) string {
 	switch kind {
-	case "product", "image", "menu_item", "product_option", "product_option_value", "metafield_definition", "metafield_value", "post":
+	case "page", "product", "image", "menu_item", "product_option", "product_option_value", "metafield_definition", "metafield_value", "post":
 		return kind
 	case "merqa_collection", "collection":
 		return "merqa_collection"

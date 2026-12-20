@@ -46,8 +46,15 @@ type PurchasePlan struct {
 	Terms          string    `json:"terms"`
 }
 
-func purchasePlan(p sqlc.CommercePurchasePlan, v sqlc.CommercePurchasePlanVersion) PurchasePlan {
-	return PurchasePlan{ID: p.ID, Version: v.Version, ProductID: p.ProductID, VariantID: p.VariantID.Int64, Currency: p.Currency, Weeks: v.Weeks, DiscountBPS: v.DiscountBps, ShippingMethod: v.ShippingMethod, Terms: v.Terms}
+func purchasePlan(p sqlc.CommercePurchasePlan, v sqlc.CommercePurchasePlanVersion, locale string) PurchasePlan {
+	// An exact language match is required for merchant-entered terms. A
+	// contract never uses another region's translation of this agreement.
+	terms := v.Terms
+	var translations map[string]string
+	if locale != "" && json.Unmarshal(v.TermsTranslations, &translations) == nil && strings.TrimSpace(translations[locale]) != "" {
+		terms = translations[locale]
+	}
+	return PurchasePlan{ID: p.ID, Version: v.Version, ProductID: p.ProductID, VariantID: p.VariantID.Int64, Currency: p.Currency, Weeks: v.Weeks, DiscountBPS: v.DiscountBps, ShippingMethod: v.ShippingMethod, Terms: terms}
 }
 
 // Take the better public or contracted price. Promotions, gifts and coupons
@@ -188,7 +195,7 @@ func contractPrice(ctx context.Context, q *sqlc.Queries, r sqlc.PurchaseContextR
 	if json.Unmarshal(c.Address, &addr) != nil {
 		return out, nil, replenishment.ErrUnavailable
 	}
-	qt, err := purchasePrice(ctx, q, out, purchasePlan(p, r.CommercePurchasePlanVersion), c.Quantity, addr, nil, r.DbNow.Time, checkout, lock)
+	qt, err := purchasePrice(ctx, q, out, purchasePlan(p, r.CommercePurchasePlanVersion, a.Locale), c.Quantity, addr, nil, r.DbNow.Time, checkout, lock)
 	if errors.Is(err, errPurchaseUnavailable) || errors.Is(err, errPurchaseInvalid) || errors.Is(err, ErrMarket) {
 		err = replenishment.ErrUnavailable
 	}

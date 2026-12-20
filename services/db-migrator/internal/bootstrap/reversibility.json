@@ -40,5 +40,7 @@
   "39": {"down":true,"down_loses":["The sample import receipt and test payment availability. Imported content remains."]},
   "40": {"down": false, "note": "The previous schema requires a stored ZIP for every release. Restore the backup if a database-only release exists."},
   "41": {"down": true, "down_loses": ["Unreferenced purchase plans, versions and store controls. Downgrade refuses existing contracts, scopes and deliveries."]},
-  "42": {"down": true, "down_loses": ["Links between product option values and metaobject entries."]}
+  "42": {"down": true, "down_loses": ["Links between product option values and metaobject entries."]},
+  "43": {"down": true, "note": "Downgrade refuses stored checkout wording."},
+  "44": {"down": true, "note": "Downgrade refuses published or accepted translations."}
 }

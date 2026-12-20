@@ -3,6 +3,8 @@
 import { render } from 'preact'
 
 import { RecoverCart } from '../page/RecoverCart'
+import { translator } from '../strings'
+import { policies } from '../ui/policies'
 import { App } from './App'
 import { createStore, type ReceiptConfig } from './store'
 
@@ -12,6 +14,7 @@ if (root) {
   // The server's skeleton stays on screen until the order answers (App draws the same markup).
   const skeleton = root.querySelector('.merqa-co-skeleton')?.outerHTML || ''
   root.replaceChildren()
+  policies(translator(config.strings))
   if (config.recovery_id) {
     const token = new URLSearchParams(window.location.hash.slice(1)).get('token') || ''
     history.replaceState(null, '', window.location.pathname + window.location.search)

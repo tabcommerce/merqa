@@ -12,6 +12,7 @@ import (
 
 	"tabcommerce.io/domain/storefront/account"
 	"tabcommerce.io/domain/storefront/checkout"
+	"tabcommerce.io/domain/storefront/checkout/wording"
 	"tabcommerce.io/domain/storefront/data"
 	"tabcommerce.io/storefront/internal/storeapi"
 	"tabcommerce.io/themeproto"
@@ -29,6 +30,7 @@ type CheckoutPage struct {
 	// ConsentWords is the theme's consent.* words for the platform consent controls (account.ConsentWords).
 	ConsentWords  string
 	Policies      []data.Policy
+	PolicyRequest bool // read a single long document, without preparing a payment page
 	PrivacyNotice template.HTML
 	ShopName      string
 	// Prefix is the market URL prefix ("" for the primary market's default
@@ -39,7 +41,7 @@ type CheckoutPage struct {
 	Form        *storeapi.CheckoutForm
 	Layout      settings.CheckoutLayout
 	Brand       Brand
-	// Strings are the theme's checkout.* translations, keys without the prefix.
+	// Strings contains the effective checkout and receipt messages in this language.
 	Strings map[string]string
 	// Pay, when set, makes the page the pay page of an existing order.
 	Pay *PayPage
@@ -68,6 +70,9 @@ type CheckoutPage struct {
 
 // CheckoutTemplate is the template a theme ships to take the checkout page over.
 const CheckoutTemplate = "checkout"
+
+// CheckoutPolicyQuery addresses a version of one published policy at /checkout.
+const CheckoutPolicyQuery = "checkout_policy"
 
 // Logo is an image for the checkout header and its display box in pixels
 // (checkout.Logo, sized by checkout.FitLogo, shared with merqa theme dev).
@@ -228,6 +233,24 @@ func checkoutLogo(header *data.Ref, width int, data *data.PageData) *Logo {
 
 // checkout selects the platform or theme page around the same Storefront API.
 func (s *Service) checkout(ctx context.Context, req Request, loc located) (Result, error) {
+	if req.Query.Has(CheckoutPolicyQuery) {
+		// Resolve the shop again under the same market and language. Only its
+		// current published policies are eligible, even on takeover themes.
+		snap, err := s.deps.CatalogReader.Page(ctx, req.StoreID, loc.sel.Context(), data.PageDataRequest{Route: data.Route{Kind: "index", Page: 1}})
+		if err != nil {
+			return Result{}, fmt.Errorf("%w: checkout policy: %w", ErrUpstream, err)
+		}
+		code := loc.sel.Locale
+		if code == "" {
+			code = snap.Shop.Locale
+		}
+		page := &CheckoutPage{
+			PolicyRequest: true, Policies: snap.Shop.Policies,
+			Prefix: loc.sel.Prefix, Market: loc.sel.Market.ID, LocaleCode: loc.sel.Locale,
+			Locale: strings.ReplaceAll(code, "_", "-"),
+		}
+		return Result{Status: 200, Private: true, Dynamic: true, Checkout: page}, nil
+	}
 	// The signed recurring consent flow only exists in the trusted platform shell.
 	takeover := !req.Query.Has("purchase_plan") && hasTemplate(ctx, req.Theme, CheckoutTemplate)
 	var group errgroup.Group
@@ -335,6 +358,7 @@ func (s *Service) checkoutShell(ctx context.Context, req Request, loc located) (
 	if logo != nil {
 		refs = append(refs, *logo)
 	}
+	req.checkoutWords = true
 	data, err := s.fetch(ctx, req, loc.sel.Context(), "", Route{Kind: "index", Page: 1}, true, nil, refs)
 	if err != nil {
 		return nil, err
@@ -358,50 +382,24 @@ func (s *Service) checkoutShell(ctx context.Context, req Request, loc located) (
 	if dir, ok := languageDrop(code, nil)["dir"].(string); ok {
 		page.Dir = dir
 	}
-	for key, value := range translations {
+	words, err := wording.Resolve(ctx, req.Theme, code, data.SourceLocale, data.CheckoutWords, data.SourceCheckoutWords)
+	if err != nil {
+		// A broken locale file must not take down the payment page.
+		if s.deps.Logger != nil {
+			s.deps.Logger.WarnContext(ctx, "checkout locale unreadable; using platform wording", "error", err)
+		}
+		words, err = wording.Resolve(ctx, nil, code, data.SourceLocale, data.CheckoutWords, data.SourceCheckoutWords)
+		if err != nil {
+			return nil, err
+		}
+	}
+	for key, value := range words {
 		if name, ok := strings.CutPrefix(key, "order_received."); ok {
 			page.Strings["receipt_"+name] = value
-		}
-		// The order page says a status with the words the customer's account uses for it.
-		if name, ok := strings.CutPrefix(key, "customer.order.status_"); ok {
-			page.Strings["receipt_status_"+name] = value
 		}
 		if name, ok := strings.CutPrefix(key, "checkout."); ok {
 			page.Strings[name] = value
 		}
 	}
-	fillCheckoutAgreement(page.Strings, page.Locale)
-	if page.Strings["cart"] == "" && translations["cart.title"] != "" {
-		page.Strings["cart"] = translations["cart.title"]
-	}
 	return page, nil
-}
-
-// Older themes lack purchase_agree. Checkout already has English and German
-// defaults. Send just the current language for the other supported locales.
-func fillCheckoutAgreement(words map[string]string, locale string) {
-	if words["purchase_agree"] != "" {
-		return
-	}
-	lang, _, _ := strings.Cut(strings.ToLower(locale), "-")
-	if text := checkoutAgreements[lang]; text != "" {
-		words["purchase_agree"] = text
-	}
-}
-
-var checkoutAgreements = map[string]string{
-	"ar": "أوافق على شروط الدفع والاشتراك أعلاه.",
-	"cs": "Souhlasím s výše uvedenými podmínkami platby a předplatného.",
-	"da": "Jeg accepterer betalings- og abonnementsbetingelserne ovenfor.",
-	"es": "Acepto las condiciones de pago y suscripción anteriores.",
-	"fi": "Hyväksyn yllä olevat maksu- ja tilausehdot.",
-	"fr": "J’accepte les conditions de paiement et d’abonnement ci-dessus.",
-	"it": "Accetto le condizioni di pagamento e abbonamento riportate sopra.",
-	"ja": "上記のお支払いと定期購入の規約に同意します。",
-	"nb": "Jeg godtar betalings- og abonnementsvilkårene ovenfor.",
-	"nl": "Ik ga akkoord met de betalings- en abonnementsvoorwaarden hierboven.",
-	"pl": "Akceptuję powyższe warunki płatności i subskrypcji.",
-	"pt": "Aceito as condições de pagamento e subscrição acima.",
-	"sv": "Jag godkänner betalnings- och prenumerationsvillkoren ovan.",
-	"zh": "我同意上述付款和订阅条款。",
 }

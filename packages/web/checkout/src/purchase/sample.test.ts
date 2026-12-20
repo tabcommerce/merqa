@@ -6,9 +6,9 @@ import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createStore, type PageConfig } from '../page/store'
-import { defaults } from '../strings'
-import { purchaseStrings } from './strings'
+import { words } from '../test-words'
 
+const en = words()
 const planId = '33e15bae-7acc-401d-b803-acd73d2c9cf0'
 const contract = '7a1c0f3e-92b4-4d5a-8c6e-1f2a3b4c5d6e'
 const query = new URLSearchParams({ purchase_plan: planId, quantity: '2', product_id: '24' })
@@ -20,7 +20,7 @@ const field = (key: string, index: number) => ({ key, label: key, type: key === 
 const testMethod = { id: 'merqa_test', title: 'Test payment', description: '', has_fields: true, component: 'test', config: { test_mode: true } }
 const stripeMethod = { id: 'merqa_stripe', title: 'Card', description: '', has_fields: true, component: 'stripe', config: { publishable_key: '' } }
 const config = (method: object, signed_in = false) => ({
-  home_url: '/', cart_url: '/cart', locale: 'en', signed_in,
+  home_url: '/', cart_url: '/cart', locale: 'en', signed_in, strings: en,
   form: { countries: [{ code: 'US', name: 'United States', states: [] }], shipping_countries: ['US'], payment_methods: [method], address_locale: {},
     fields: { contact: [{ ...field('email', 1), type: 'email', autocomplete: 'email' }], order: [], address: [field('country', 1), field('first_name', 2), field('address_1', 3)] } },
 }) as unknown as PageConfig
@@ -107,7 +107,7 @@ test('the ordinary test card pays, and only its result is sent', async () => {
   expect(JSON.stringify(body)).not.toMatch(/Grace|12\/49|987/)
   expect(JSON.stringify(history.state)).not.toMatch(/Ada|Example Road|merqa_test|Grace|example\.com/)
   expect(history.state.purchaseOutcome).toEqual({ state: 'active', number: '1005', contract })
-  expect(host.textContent).toContain(defaults.thank_you)
+  expect(host.textContent).toContain(en.thank_you)
   expect(host.textContent).not.toMatch(/email you|charge/i)
   expect($<HTMLAnchorElement>('.merqa-co-button-link').getAttribute('href')).toBe('/account/orders?view=subscriptions&subscription=' + contract)
 })
@@ -160,13 +160,13 @@ test('a session that cannot start asks for no quote, and an expired one is repla
   await fillAddress()
   expect(alert()).toContain('We could not reach the store.')
   await submit()
-  expect(alert()).toContain(purchaseStrings.en.purchase_unavailable)
+  expect(alert()).toContain(en.purchase_unavailable)
   expect(sent(contracts + '/quote')).toHaveLength(0)
   await submit()
   card('1'); agree()
   await submit()
   expect(sent('account/sample-session')).toHaveLength(4)
-  expect(host.textContent).toContain(purchaseStrings.en.purchase_refreshed)
+  expect(host.textContent).toContain(en.purchase_refreshed)
   agree()
   await submit()
   expect(history.state.purchaseOutcome.state).toBe('active')
@@ -174,15 +174,15 @@ test('a session that cannot start asks for no quote, and an expired one is repla
 
 test('a Stripe Test store still asks for an account first and never opens a sample session', async () => {
   await open(config(stripeMethod))
-  expect(host.textContent).toContain(purchaseStrings.en.purchase_login)
+  expect(host.textContent).toContain(en.purchase_login)
   expect($('form')).toBeNull()
   act(() => render(null, host))
   await open(config(stripeMethod, true))
   expect(calls.map(call => call.path)).toEqual(expect.arrayContaining([contracts, 'account/addresses']))
   await fillAddress()
   expect(sent('account/sample-session')).toHaveLength(0)
-  expect(host.textContent).toContain(purchaseStrings.en.purchase_test)
-  expect(host.textContent).toContain(purchaseStrings.en.purchase_notice)
+  expect(host.textContent).toContain(en.purchase_test)
+  expect(host.textContent).toContain(en.purchase_notice)
   expect($('#merqa-test-number')).toBeNull()
 })
 
@@ -232,7 +232,7 @@ test('a missing or wrong email stops at its field, and nothing is sent', async (
   await open(config(testMethod))
   await fillAddress()
   card('1'); agree()
-  for (const [typed, message] of [['', defaults.enter_field!.replace('{field}', 'email')], ['grace@', defaults.bad_email!]] as const) {
+  for (const [typed, message] of [['', en.enter_field!.replace('{field}', 'email')], ['grace@', en.bad_email!]] as const) {
     type('[name=email]', typed)
     await submit()
     expect(problem('merqa-billing_address-email')).toBe(message)
@@ -276,7 +276,7 @@ test('another billing address is priced and sent with the order, and changes the
   // Nothing to price until the billing address is complete, and nothing to pay either.
   expect(sent(contracts + '/quote')).toHaveLength(1)
   await submit()
-  expect(problem('merqa-billing_address-first_name')).toBe(defaults.enter_field!.replace('{field}', 'first_name'))
+  expect(problem('merqa-billing_address-first_name')).toBe(en.enter_field!.replace('{field}', 'first_name'))
   expect(sent(contracts + '/checkout')).toHaveLength(0)
   type(at('billing', 'first_name'), 'Lin')
   type(at('billing', 'address_1'), '9 Invoice Street')
@@ -294,12 +294,12 @@ test('another billing address is priced and sent with the order, and changes the
 test('the delivery option carries the store’s name for it, or the page’s own word', async () => {
   replies['POST ' + contracts + '/quote'] = [{ status: 200, body: { data: { ...quote, shipping_method_name: 'Tracked parcel' } } }]
   await open(config(testMethod))
-  expect($('#merqa-co-shipping').textContent).toBe(defaults.no_shipping)
+  expect($('#merqa-co-shipping').textContent).toBe(en.no_shipping)
   await fillAddress()
   expect($('#merqa-co-shipping').textContent).toContain('Tracked parcel')
   type(at('shipping', 'address_1'), '2 New Road')
   await priced()
-  expect($('#merqa-co-shipping .merqa-co-tile__title').textContent).toBe(defaults.shipping)
+  expect($('#merqa-co-shipping .merqa-co-tile__title').textContent).toBe(en.shipping)
 })
 
 test.each([
@@ -312,8 +312,8 @@ test.each([
   await fillAddress()
   card('1'); agree()
   await submit()
-  if (atEmail) expect(problem('merqa-billing_address-email')).toBe(defaults.bad_email)
-  else expect(alert()).toBe(defaults.fix_fields)
+  if (atEmail) expect(problem('merqa-billing_address-email')).toBe(en.bad_email)
+  else expect(alert()).toBe(en.fix_fields)
   expect(history.state?.purchaseSent).toBeFalsy()
   expect($(consent).checked).toBe(true)
   await submit()
@@ -326,7 +326,7 @@ test('an email longer than the store takes is refused on the page', async () => 
   card('1'); agree()
   type('[name=email]', 'a'.repeat(250) + '@example.com')
   await submit()
-  expect(problem('merqa-billing_address-email')).toBe(defaults.bad_email)
+  expect(problem('merqa-billing_address-email')).toBe(en.bad_email)
   expect(sent(contracts + '/checkout')).toHaveLength(0)
 })
 
@@ -354,7 +354,7 @@ test('a price that moved since the page opened is read again, so the line agrees
   type(at('shipping', 'address_1'), '2 New Road')
   await priced()
   expect($('.merqa-co-item__price').textContent).toBe('')
-  expect($('.merqa-co-aside').textContent).not.toContain(defaults.subtotal)
+  expect($('.merqa-co-aside').textContent).not.toContain(en.subtotal)
   expect($('.merqa-co-grand__amount').textContent).toBe('USD$35.00')
 })
 
@@ -362,7 +362,7 @@ test('a quote that failed on the way is asked for again from its own message', a
   replies['POST ' + contracts + '/quote'] = [{ status: 503 }]
   await open(config(testMethod))
   await fillAddress()
-  expect(alert()).toContain(defaults.network)
+  expect(alert()).toContain(en.network)
   act(() => $('.merqa-co-banner-slot button').click())
   await settle()
   expect(alert()).toBeUndefined()
@@ -417,7 +417,7 @@ test('a Stripe Test card pays from the shared payment section, and only its test
   expect($('[data-step=payment]').contains(mount.mock.calls[0]![0])).toBe(true)
   await fillAddress()
   await submit()
-  expect(problem('merqa-acknowledgement-purchase')).toBe(defaults.acknowledgement_required)
+  expect(problem('merqa-acknowledgement-purchase')).toBe(en.acknowledgement_required)
   agree()
   await submit()
   expect(mount).toHaveBeenCalledOnce()
@@ -481,27 +481,27 @@ test.each([['test', testMethod], ['Stripe', stripeCard]])('the %s page shows the
   expect(pay.firstElementChild!.textContent).toBe(quote.terms)
   expect(pay.firstElementChild!.nextElementSibling!.contains($(consent))).toBe(true)
   expect($(consent).required).toBe(true)
-  expect($('.merqa-co-ack label').textContent).toBe(purchaseStrings.en.purchase_agree + ' Every 4 weeks · Expected total: $25.00 · Term: until you cancel')
-  expect(host.textContent).not.toContain(purchaseStrings.en.purchase_terms)
+  expect($('.merqa-co-ack label').textContent).toBe(en.purchase_agree + ' Every 4 weeks · Expected total: $25.00 · Term: until you cancel')
+  expect(host.textContent).not.toContain(en.purchase_terms)
   // Managing subscriptions is offered with the warning about a second one, and after the order.
   expect(host.querySelector('a[href*=subscriptions]')).toBeNull()
-  expect(host.textContent).not.toContain(purchaseStrings.en.purchase_manage)
+  expect(host.textContent).not.toContain(en.purchase_manage)
 })
 
 test('the customer who already has this subscription can still go and manage it', async () => {
   replies['GET ' + contracts] = [{ status: 200, body: { data: { contracts: [{ id: contract, orders: [], status: 'active', product_id: 24 }] } } }]
   await open(config(testMethod, true))
-  expect($('.merqa-co-banner--info').textContent).toContain(purchaseStrings.en.purchase_existing)
+  expect($('.merqa-co-banner--info').textContent).toContain(en.purchase_existing)
   expect($('.merqa-co-banner--info a').getAttribute('href')).toBe('/account/orders?view=subscriptions')
 })
 
 test('the Stripe card states its own authorization and reminder for the current quote', async () => {
   stubStripe()
   await open(config(stripeCard, true))
-  expect(panel()).toBe(purchaseStrings.en.purchase_test)
+  expect(panel()).toBe(en.purchase_test)
   await fillAddress()
   expect(panel()).toContain('Save my card and charge it every 4 weeks until I cancel. I authorize up to $10.00 per item, $5.00 for shipping and $25.00 in total per delivery')
-  expect(panel()).toContain(purchaseStrings.en.purchase_notice)
+  expect(panel()).toContain(en.purchase_notice)
   // A new quote is authorized anew, for its own amounts.
   replies['POST ' + contracts + '/checkout'] = [refused(409, 'purchase_changed')]
   replies['POST ' + contracts + '/quote'] = [{ status: 200, body: { data: { ...quote, quote_digest: 'second', shipping: 700, total: 2700 } } }]
@@ -512,5 +512,5 @@ test('the Stripe card states its own authorization and reminder for the current 
   expect(panel()).not.toContain('$25.00')
   // Without a price there is nothing to authorize.
   type(at('shipping', 'address_1'), '')
-  expect(panel()).toBe(purchaseStrings.en.purchase_test)
+  expect(panel()).toBe(en.purchase_test)
 })

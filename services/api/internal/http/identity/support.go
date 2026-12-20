@@ -6,6 +6,7 @@ import "github.com/go-chi/chi/v5"
 // A newly registered route has no grant. The independent route walk also
 // requires a decision for every denied route.
 var supportRoutes = map[string]string{
+	"GET /api/v1/checkout/content":                                  "view",
 	"GET /api/v1/account":                                           "view",
 	"POST /api/v1/account/sign-out":                                 "view",
 	"GET /api/v1/activity":                                          "view",

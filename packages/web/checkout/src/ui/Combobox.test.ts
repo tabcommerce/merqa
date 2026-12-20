@@ -1,15 +1,12 @@
 // @vitest-environment jsdom
 // The country and state choice as the shopper uses it: with a mouse and keyboard, and on a touch screen. Layout (side,
 // width, scrolling) needs a real browser and is not proved here.
-import { readFileSync, readdirSync } from 'node:fs'
 import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { translator } from '../strings'
-import { closeWord, searchWord } from './words'
+import { t } from '../test-words'
 
-const t = translator({ pickup_search: 'Search' }, 'en')
 const COUNTRIES = [['AU', 'Australia'], ['AT', 'Austria'], ['CA', 'Canada'], ['CY', 'Cyprus'], ['DE', 'Germany'], ['JP', 'Japan'], ['NL', 'Netherlands'], ['GB', 'United Kingdom'], ['US', 'United States']].map(([value, label]) => ({ value: value!, label: label! }))
 let touch = false
 let host: HTMLElement
@@ -222,26 +219,5 @@ describe.each([['a mouse', false], ['touch', true]])('browser autofill with %s',
     fill('Atlantis')
     expect(field().value).toBe('Germany')
     expect(field().getAttribute('aria-expanded')).toBe('false')
-  })
-})
-
-describe('words', () => {
-  it('names Close and Search in every language of the default theme', () => {
-    const dir = new URL('../../../../go/starter/theme/locales/', 'file://' + __filename)
-    const files = readdirSync(dir).filter((f) => f.endsWith('.json') && !f.includes('schema'))
-    expect(files).toHaveLength(16)
-    for (const file of files) {
-      const locale = file.replace(/(\.default)?\.json$/, '')
-      const words = translator(JSON.parse(readFileSync(new URL(file, dir), 'utf8')).checkout, locale)
-      if (locale === 'en') continue
-      expect(closeWord(words, locale), locale).not.toBe('Close')
-      expect(searchWord(words), locale).not.toBe('Search')
-    }
-  })
-  it('lets a theme override Close, and reads English elsewhere', () => {
-    expect(closeWord(translator({ close: 'Done' }), 'de')).toBe('Done')
-    expect(closeWord(translator({}), 'sw-KE')).toBe('Close')
-    expect(closeWord(translator({}), 'pt-BR')).toBe('Fechar')
-    expect(searchWord(translator({}))).toBe('Search')
   })
 })

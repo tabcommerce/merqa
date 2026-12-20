@@ -304,3 +304,15 @@ func (s *Service) TranslationReadiness(ctx context.Context, store, themeID uuid.
 	}
 	return states, nil
 }
+
+// LocaleDocuments exposes a read-only reader over the selected revision's
+// locale files, including when those documents came from object storage.
+func LocaleDocuments(docs []Document) themeproto.Reader {
+	m := memTheme{docs: map[string][]byte{}}
+	for _, d := range docs {
+		if strings.HasPrefix(d.Path, "locales/") {
+			m.docs[d.Path] = d.Content
+		}
+	}
+	return m
+}

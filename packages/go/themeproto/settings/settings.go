@@ -309,6 +309,17 @@ func LoadLocale(ctx context.Context, reader themeproto.Reader, code string) (map
 			return nil, err
 		}
 	}
+	return loadSelectedLocale(ctx, reader, code, base, flat)
+}
+
+// LoadSelectedLocale returns only the first matching locale, without filling
+// gaps from the theme's default language. Checkout can fill such gaps from
+// the platform's translations in this language first.
+func LoadSelectedLocale(ctx context.Context, reader themeproto.Reader, code string) (map[string]string, error) {
+	return loadSelectedLocale(ctx, reader, code, "", map[string]string{})
+}
+
+func loadSelectedLocale(ctx context.Context, reader themeproto.Reader, code, base string, flat map[string]string) (map[string]string, error) {
 	for _, candidate := range LocaleCandidates(code) {
 		for _, name := range []string{"locales/" + candidate + ".json", "locales/" + candidate + ".default.json"} {
 			if name == base {

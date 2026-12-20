@@ -77,9 +77,10 @@ func New(deps Deps) *Service {
 
 // Request is one page render.
 type Request struct {
-	PreviewGrant string
-	PreviewTheme uuid.UUID
-	StoreID      uuid.UUID
+	checkoutWords bool // Only include message overrides in the trusted shell snapshot.
+	PreviewGrant  string
+	PreviewTheme  uuid.UUID
+	StoreID       uuid.UUID
 	// Origin is the scheme and host the page is served on.
 	Origin string
 	Path   string
@@ -515,6 +516,7 @@ func (s *Service) fetch(ctx context.Context, req Request, mc data.Context, reque
 		return nil, err
 	}
 	call.RequestPath = requestPath
+	call.Checkout = req.checkoutWords
 	// A non-resource path can only match an explicit redirect, never a page by slug.
 	if !ok {
 		call.Route = data.Route{Kind: "missing"}

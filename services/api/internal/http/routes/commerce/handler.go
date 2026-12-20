@@ -10,6 +10,7 @@ import (
 	"tabcommerce.io/api/internal/http/identity"
 	"tabcommerce.io/api/internal/http/wooerr"
 	module "tabcommerce.io/api/internal/modules/commerce"
+	"tabcommerce.io/api/internal/modules/content"
 	platformhttp "tabcommerce.io/platform/http"
 )
 
@@ -35,7 +36,27 @@ func result(v module.Snapshot, err error) (*output, error) {
 	}
 	return &output{Body: platformhttp.Data(out)}, nil
 }
+
+type policyOutput struct {
+	Body platformhttp.Envelope[content.ContentEntry]
+}
+
 func (h *Handler) Register(api huma.API) {
+	huma.Register(api, huma.Operation{OperationID: "savePolicy", Method: http.MethodPut, Path: "/api/v1/commerce/policies/{policy}", Tags: []string{"commerce"}, Summary: "Save a written policy and assign its page atomically", MaxBodyBytes: 2 * 1024 * 1024, Errors: []int{401, 403, 404, 409, 422}}, func(ctx context.Context, in *struct {
+		Policy string `path:"policy" enum:"returns,privacy,terms,shipping,contact,legal,cancellation"`
+		Body   module.PolicyMutation
+	}) (*policyOutput, error) {
+		actor, err := identity.Actor(ctx)
+		if err != nil {
+			return nil, err
+		}
+		page, err := h.service.SavePolicy(ctx, actor, in.Policy, in.Body)
+		if err != nil {
+			return nil, wooerr.Map(err)
+		}
+		return &policyOutput{Body: platformhttp.Data(page)}, nil
+	})
+
 	huma.Register(api, huma.Operation{OperationID: "getCommerceSettings", Method: "GET", Path: "/api/v1/commerce/{group}", Tags: []string{"commerce"}}, func(ctx context.Context, in *struct {
 		Group string `path:"group" enum:"general,checkout,taxes,inventory,privacy,policies,payments,storefront,brand"`
 	}) (*output, error) {

@@ -3,6 +3,7 @@ package purchases
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -138,5 +139,60 @@ func TestPurchaseReadinessAndEmergencyStop(t *testing.T) {
 	}
 	if err := svc.Configure(ctx, all); err != ErrConflict {
 		t.Fatalf("reopened with provider offline: %v", err)
+	}
+}
+
+func TestPlanTermsByLanguage(t *testing.T) {
+	ctx := t.Context()
+	db, svc := purchaseHistory(t)
+	if _, err := db.Exec(ctx, `INSERT INTO store_markets(markets,fx) VALUES('[{"id":"us","languages":["en_US","fr_FR"]}]','{}')`); err != nil {
+		t.Fatal(err)
+	}
+	w, err := svc.Workspace(ctx, 0)
+	if err != nil || len(w.Plans) != 1 {
+		t.Fatal(w.Plans, err)
+	}
+	original := w.Plans[0]
+	for _, invalid := range []map[string]string{
+		{"fr_FR": "  "}, {"en_CA": "Not a market language"}, {"fr_FR": strings.Repeat("x", 8193)},
+	} {
+		original.TermsTranslations = invalid
+		if _, err := svc.Publish(ctx, original); err != ErrConflict {
+			t.Fatalf("invalid translation accepted: %v", err)
+		}
+	}
+	original.TermsTranslations = map[string]string{"fr_FR": "Livraison toutes les quatre semaines"}
+	first, err := svc.Publish(ctx, original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.TermsTranslations = nil
+	updated, err := svc.Publish(ctx, first)
+	if err != nil || updated.TermsTranslations["fr_FR"] != original.TermsTranslations["fr_FR"] {
+		t.Fatal("an unrelated edit discarded translations", err, updated)
+	}
+	w, err = svc.Workspace(ctx, 0)
+	if err != nil || w.Plans[0].TermsTranslations["fr_FR"] != original.TermsTranslations["fr_FR"] {
+		t.Fatal("missing saved translation", err)
+	}
+	updated.TermsTranslations = map[string]string{}
+	cleared, err := svc.Publish(ctx, updated)
+	if err != nil || len(cleared.TermsTranslations) != 0 {
+		t.Fatal("failed to clear", err)
+	}
+	cleared.TermsTranslations = original.TermsTranslations
+	retranslated, err := svc.Publish(ctx, cleared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retranslated.Terms = "New delivery terms"
+	retranslated.TermsTranslations = nil
+	changed, err := svc.Publish(ctx, retranslated)
+	if err != nil || len(changed.TermsTranslations) != 0 {
+		t.Fatal("unreviewed translation applied to changed source", err)
+	}
+	var preserved string
+	if err := db.QueryRow(ctx, `SELECT terms_translations->>'fr_FR' FROM commerce.purchase_plan_versions WHERE plan_id=$1 AND version=$2`, first.ID, first.Version).Scan(&preserved); err != nil || preserved != original.TermsTranslations["fr_FR"] {
+		t.Fatal("changed a previous version", err)
 	}
 }

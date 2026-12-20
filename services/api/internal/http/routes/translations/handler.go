@@ -20,12 +20,12 @@ type Handler struct{ service *translations.Service }
 func NewHandler(s *translations.Service) *Handler { return &Handler{service: s} }
 
 type getInput struct {
-	ObjectType string `path:"object_type" enum:"product,collection,merqa_collection,page,post,menu_item,product_option,product_option_value,metafield_definition,metafield_value,image"`
+	ObjectType string `path:"object_type" enum:"product,collection,merqa_collection,page,post,menu_item,product_option,product_option_value,metafield_definition,metafield_value,image,checkout"`
 	ObjectID   int64  `path:"object_id" minimum:"1"`
 	Locale     string `query:"locale" required:"true" pattern:"^[a-z]{2,3}(_[A-Z]{2})?$" doc:"A market language other than the site language"`
 }
 type translationSaveInput struct {
-	ObjectType string `path:"object_type" enum:"product,collection,merqa_collection,page,post,menu_item,product_option,product_option_value,metafield_definition,metafield_value,image"`
+	ObjectType string `path:"object_type" enum:"product,collection,merqa_collection,page,post,menu_item,product_option,product_option_value,metafield_definition,metafield_value,image,checkout"`
 	ObjectID   int64  `path:"object_id" minimum:"1"`
 	Body       struct {
 		Locale          string             `json:"locale" pattern:"^[a-z]{2,3}(_[A-Z]{2})?$"`
@@ -34,7 +34,7 @@ type translationSaveInput struct {
 	}
 }
 type listInput struct {
-	ObjectType string `query:"object_type" required:"true" enum:"product,collection,merqa_collection,page,post,menu_item,product_option,product_option_value,metafield_definition,metafield_value,image"`
+	ObjectType string `query:"object_type" required:"true" enum:"product,collection,merqa_collection,page,post,menu_item,product_option,product_option_value,metafield_definition,metafield_value,image,checkout"`
 	Locale     string `query:"locale" required:"true" pattern:"^[a-z]{2,3}(_[A-Z]{2})?$"`
 	Q          string `query:"q" maxLength:"200"`
 	Page       int    `query:"page" minimum:"1" default:"1"`
@@ -50,6 +50,7 @@ type output struct {
 func (h *Handler) Register(api huma.API) {
 	tags := []string{"translations"}
 	h.registerTransfer(api)
+	h.registerCheckout(api)
 	errs := []int{400, 401, 403, 404, 409, 422, 502, 503, 504}
 	huma.Register(api, huma.Operation{OperationID: "listTranslations", Method: http.MethodGet, Path: "/api/v1/translations", Summary: "Objects of a type with their translation status in a language", Tags: tags, Errors: errs}, h.list)
 	huma.Register(api, huma.Operation{OperationID: "getTranslation", Method: http.MethodGet, Path: "/api/v1/translations/{object_type}/{object_id}", Summary: "An object's source fields and their translation into a language", Tags: tags, Errors: errs}, h.get)
@@ -116,7 +117,7 @@ type exportOutput struct {
 type transferInput struct {
 	Body struct {
 		CSV        string `json:"csv" minLength:"1" maxLength:"2097152"`
-		ObjectType string `json:"object_type" enum:"product,collection,merqa_collection,page,post,menu_item,product_option,product_option_value,metafield_definition,metafield_value,image"`
+		ObjectType string `json:"object_type" enum:"product,collection,merqa_collection,page,post,menu_item,product_option,product_option_value,metafield_definition,metafield_value,image,checkout"`
 		Locale     string `json:"locale" pattern:"^[a-z]{2,3}(_[A-Z]{2})?$"`
 		Mode       string `json:"mode" enum:"fill_missing,overwrite"`
 		Apply      bool   `json:"apply"`

@@ -74,7 +74,7 @@ func TestStorefrontPasswordGate(t *testing.T) {
 	if body := page.Body.String(); !strings.Contains(body, `action="/password"`) || !strings.Contains(body, "Opening Monday") || page.Header().Get("X-Robots-Tag") == "" {
 		t.Fatalf("password page: %q %v", body, page.Header())
 	}
-	for _, target := range []string{"/products/hat", "/cart", "/account", "/checkout", "/__merqa/section?sections=header", "/sitemap.xml", "/assets/abc/theme.css"} {
+	for _, target := range []string{"/products/hat", "/cart", "/account", "/checkout", "/fr/checkout?checkout_policy=version", "/__merqa/section?sections=header", "/sitemap.xml", "/assets/abc/theme.css"} {
 		blocked(send("GET", "gate.platform.test", target, nil, nil), target)
 	}
 	if api := send("POST", "gate.platform.test", "/api/storefront/v1/cart/add", nil, nil); api.Code != http.StatusUnauthorized || !strings.Contains(api.Body.String(), "password_required") {
