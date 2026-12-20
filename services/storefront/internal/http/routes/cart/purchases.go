@@ -79,7 +79,10 @@ func registerPurchases(api huma.API, svc *cart.Service, fail func(context.Contex
 		}
 		return &purchaseOutput[cart.PurchaseQuote]{platformhttp.Data(out)}, nil
 	})
-	huma.Register(api, op("checkoutPurchase", "POST", purchasesPath+"/checkout"), func(ctx context.Context, in *purchaseCheckout) (*completedOutput, error) {
+	// Match cart checkout's allowance for two addresses and a UTF-8 order note.
+	checkout := op("checkoutPurchase", "POST", purchasesPath+"/checkout")
+	checkout.MaxBodyBytes = 128 << 10
+	huma.Register(api, checkout, func(ctx context.Context, in *purchaseCheckout) (*completedOutput, error) {
 		out, err := svc.CheckoutPurchase(ctx, visit(ctx, in.Selection), in.Body)
 		if err != nil {
 			return nil, fail(ctx, err)

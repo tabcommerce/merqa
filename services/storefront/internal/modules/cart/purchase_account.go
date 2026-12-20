@@ -373,7 +373,7 @@ func authorizationQuote(ctx context.Context, q *sqlc.Queries, r sqlc.PurchaseCon
 	if err != nil {
 		return PurchaseQuote{}, errPurchaseUnavailable
 	}
-	a := PurchaseQuote{Quote: purchaseAmounts(qt), PlanID: c.PlanID, PlanVersion: c.PlanVersion, Quantity: c.Quantity, ShippingMethod: p.ShippingMethod, Weeks: c.Weeks, DiscountBPS: p.DiscountBps, Terms: p.Terms, NextDueAt: c.NextDueAt.Time.UTC()}
+	a := PurchaseQuote{Quote: purchaseAmounts(qt), PlanID: c.PlanID, PlanVersion: c.PlanVersion, Quantity: c.Quantity, ShippingMethod: p.ShippingMethod, ShippingMethodName: qt.delivery.Title, Weeks: c.Weeks, DiscountBPS: p.DiscountBps, Terms: p.Terms, NextDueAt: c.NextDueAt.Time.UTC()}
 	raw, err := json.Marshal([]any{r.StoreID, c.CustomerID, c.ID, c.Version, c.AuthorizationVersion, c.Address, a})
 	if err != nil {
 		return PurchaseQuote{}, err

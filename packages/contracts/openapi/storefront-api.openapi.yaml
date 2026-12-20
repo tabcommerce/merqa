@@ -2555,15 +2555,19 @@ components:
         plan_id: { type: string, format: uuid }
         quantity: { type: integer, minimum: 1, maximum: 999 }
         address: { $ref: '#/components/schemas/PurchaseAddress' }
+        billing_address: { $ref: '#/components/schemas/PurchaseAddress' }
         timezone: { type: string, minLength: 1, maxLength: 100 }
     PurchaseCheckout:
       type: object
-      required: [plan_id, quantity, address, timezone, quote_digest, accept_recurring, payment_method, idempotency_key]
+      required: [plan_id, quantity, address, timezone, contact_email, quote_digest, accept_recurring, payment_method, idempotency_key]
       properties:
         plan_id: { type: string, format: uuid }
         quantity: { type: integer, minimum: 1, maximum: 999 }
         address: { $ref: '#/components/schemas/PurchaseAddress' }
+        billing_address: { $ref: '#/components/schemas/PurchaseAddress' }
         timezone: { type: string, minLength: 1, maxLength: 100 }
+        contact_email: { type: string, format: email, maxLength: 254 }
+        customer_note: { type: string, maxLength: 2000 }
         quote_digest: { type: string, pattern: "^[a-f0-9]{64}$" }
         accept_recurring: { type: boolean, enum: [true] }
         payment_method: { type: string, pattern: "^(pm_[A-Za-z0-9_]+|merqa_test:[123])$", maxLength: 255 }
@@ -2580,6 +2584,7 @@ components:
         subtotal: { type: integer, format: int64, description: Item subtotal for the requested quantity in minor units. }
         variant_title: { type: string }
         product_title: { type: string }
+        image: { type: string }
         variant_id: { type: integer, format: int64 }
         currency: { type: string, pattern: "^[A-Z]{3}$" }
         weeks: { type: integer, enum: [4, 6, 8] }
@@ -2594,7 +2599,7 @@ components:
     PurchaseQuote:
       type: object
       description: Amounts use minor units. Shipping excludes tax. The total includes all applicable tax.
-      required: [plan_id, plan_version, quantity, currency, weeks, discount_bps, shipping_method, terms, unit, shipping, tax, total, next_due_at, quote_digest]
+      required: [plan_id, plan_version, quantity, currency, weeks, discount_bps, shipping_method, shipping_method_name, terms, unit, shipping, tax, total, next_due_at, quote_digest]
       properties:
         plan_id: { type: string, format: uuid }
         plan_version: { type: integer, format: int64 }
@@ -2603,6 +2608,7 @@ components:
         weeks: { type: integer, enum: [4, 6, 8] }
         discount_bps: { type: integer, minimum: 0, maximum: 9999 }
         shipping_method: { type: string }
+        shipping_method_name: { type: string }
         terms: { type: string }
         unit: { type: integer, format: int64 }
         shipping: { type: integer, format: int64 }

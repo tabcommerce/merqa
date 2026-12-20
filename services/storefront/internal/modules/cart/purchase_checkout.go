@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -17,6 +18,7 @@ import (
 	"tabcommerce.io/domain/commerce/catalogstock"
 	"tabcommerce.io/domain/commerce/replenishment"
 	"tabcommerce.io/domain/platformevents"
+	"tabcommerce.io/storefront/internal/modules/commerceread"
 	"tabcommerce.io/storefront/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/storefront/internal/storeapi"
 )
@@ -25,13 +27,16 @@ type PurchasePlans struct {
 	Plans []PurchasePlan `json:"plans"`
 }
 type PurchaseInput struct {
-	PlanID   uuid.UUID         `json:"plan_id"`
-	Quantity int64             `json:"quantity" minimum:"1" maximum:"999"`
-	Address  map[string]string `json:"address"`
-	Timezone string            `json:"timezone" minLength:"1" maxLength:"100"`
+	PlanID         uuid.UUID         `json:"plan_id"`
+	Quantity       int64             `json:"quantity" minimum:"1" maximum:"999"`
+	Address        map[string]string `json:"address"`
+	BillingAddress map[string]string `json:"billing_address,omitempty"`
+	Timezone       string            `json:"timezone" minLength:"1" maxLength:"100"`
 }
 type PurchaseCheckout struct {
 	PurchaseInput
+	ContactEmail    string    `json:"contact_email" maxLength:"254"`
+	CustomerNote    string    `json:"customer_note,omitempty" maxLength:"2000"`
 	QuoteDigest     string    `json:"quote_digest" pattern:"^[a-f0-9]{64}$"`
 	AcceptRecurring bool      `json:"accept_recurring"`
 	PaymentMethod   string    `json:"payment_method" maxLength:"255"`
@@ -39,15 +44,16 @@ type PurchaseCheckout struct {
 }
 type PurchaseQuote struct {
 	replenishment.Quote
-	PlanID         uuid.UUID `json:"plan_id"`
-	PlanVersion    int64     `json:"plan_version"`
-	Quantity       int64     `json:"quantity"`
-	ShippingMethod string    `json:"shipping_method"`
-	Weeks          int32     `json:"weeks"`
-	DiscountBPS    int32     `json:"discount_bps"`
-	Terms          string    `json:"terms"`
-	NextDueAt      time.Time `json:"next_due_at"`
-	QuoteDigest    string    `json:"quote_digest"`
+	PlanID             uuid.UUID `json:"plan_id"`
+	PlanVersion        int64     `json:"plan_version"`
+	Quantity           int64     `json:"quantity"`
+	ShippingMethod     string    `json:"shipping_method"`
+	ShippingMethodName string    `json:"shipping_method_name"`
+	Weeks              int32     `json:"weeks"`
+	DiscountBPS        int32     `json:"discount_bps"`
+	Terms              string    `json:"terms"`
+	NextDueAt          time.Time `json:"next_due_at"`
+	QuoteDigest        string    `json:"quote_digest"`
 }
 
 func (s *Service) PurchasePlans(ctx context.Context, v Visit, product, quantity int64) (PurchasePlans, error) {
@@ -117,6 +123,7 @@ func (s *Service) PurchasePlans(ctx context.Context, v Visit, product, quantity 
 			continue
 		}
 		plan.Subtotal = plan.Unit * quantity
+		plan.Image = commerceread.ImageSrc(item.Images, item.VariantImage)
 		plan.ProductTitle = cmp.Or(titles[product], item.Title)
 		if plan.VariantID != 0 {
 			plan.VariantTitle = item.VariantTitle
@@ -195,7 +202,7 @@ func (s *Service) enrollmentQuote(ctx context.Context, q *sqlc.Queries, v visit,
 	}
 	plan := purchasePlan(r.CommercePurchasePlan, r.CommercePurchasePlanVersion)
 	now := r.DbNow.Time
-	e.priced, err = purchasePrice(ctx, q, v, plan, in.Quantity, in.Address, now, checkout, lock)
+	e.priced, err = purchasePrice(ctx, q, v, plan, in.Quantity, in.Address, in.BillingAddress, now, checkout, lock)
 	if errors.Is(err, replenishment.ErrStock) {
 		return e, errOutOfStock
 	}
@@ -206,7 +213,7 @@ func (s *Service) enrollmentQuote(ctx context.Context, q *sqlc.Queries, v visit,
 	e.anchor = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 	e.secondDue = replenishment.Resolve(e.anchor.AddDate(0, 0, int(plan.Weeks)*14).Add(9*time.Hour), loc)
 	due := replenishment.Resolve(e.anchor.AddDate(0, 0, int(plan.Weeks)*7).Add(9*time.Hour), loc)
-	e.answer = PurchaseQuote{Quote: purchaseAmounts(e.priced), PlanID: plan.ID, PlanVersion: plan.Version, Quantity: in.Quantity, ShippingMethod: plan.ShippingMethod, Weeks: plan.Weeks, DiscountBPS: plan.DiscountBPS, Terms: plan.Terms, NextDueAt: due}
+	e.answer = PurchaseQuote{Quote: purchaseAmounts(e.priced), PlanID: plan.ID, PlanVersion: plan.Version, Quantity: in.Quantity, ShippingMethod: plan.ShippingMethod, ShippingMethodName: e.priced.delivery.Title, Weeks: plan.Weeks, DiscountBPS: plan.DiscountBPS, Terms: plan.Terms, NextDueAt: due}
 	// Bind consent to the exact offer, account, payment connection and address.
 	raw, err := json.Marshal([]any{v.store, v.customer.ID, v.sel.Locale, in, e.answer, e.grant})
 	if err != nil {
@@ -238,6 +245,10 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 	v, err := s.purchaseVisit(ctx, request)
 	if err != nil {
 		return nil, err
+	}
+	in.ContactEmail = strings.TrimSpace(in.ContactEmail)
+	if !validContactEmail(in.ContactEmail) || strings.ContainsRune(in.CustomerNote, 0) || utf8.RuneCountInString(in.CustomerNote) > 2000 {
+		return nil, errPurchaseInvalid
 	}
 	scenario, sample := strings.CutPrefix(in.PaymentMethod, "merqa_test:")
 	validSample := sample && (scenario == "1" || scenario == "2" || scenario == "3")
@@ -303,6 +314,10 @@ func (s *Service) CheckoutPurchase(ctx context.Context, request Visit, in Purcha
 		if err = q.AuthorizePurchase(ctx, sqlc.AuthorizePurchaseParams{ContractID: contract, Version: 1, Terms: a.Terms, Locale: cmp.Or(v.sel.Locale, "en_US"), UnitCap: a.Unit, ShippingCap: a.Shipping, TotalCap: a.Total}); err != nil {
 			return err
 		}
+		// Contact details belong to the first order. Only the authenticated
+		// customer owns the agreement and receives renewal notices.
+		e.priced.state.Billing["email"] = in.ContactEmail
+		e.priced.state.Note = strings.TrimSpace(in.CustomerNote)
 		var order int64
 		if sample {
 			v.Tracking = nil

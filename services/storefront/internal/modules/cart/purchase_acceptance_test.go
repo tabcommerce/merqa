@@ -100,7 +100,7 @@ func testPurchaseEnrollment(t *testing.T, decline bool) {
 	v := s.visit("")
 	v.Shopper.IP = "198.51.100.20"
 	in := PurchaseInput{PlanID: plan, Quantity: 1, Timezone: "America/New_York", Address: map[string]string{"first_name": "Ada", "last_name": "Lovelace", "address_1": "1 Main St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}}
-	pay := PurchaseCheckout{PurchaseInput: in, PaymentMethod: "pm_first", QuoteDigest: strings.Repeat("a", 64), IdempotencyKey: uuid.New(), AcceptRecurring: true}
+	pay := PurchaseCheckout{PurchaseInput: in, ContactEmail: email, PaymentMethod: "pm_first", QuoteDigest: strings.Repeat("a", 64), IdempotencyKey: uuid.New(), AcceptRecurring: true}
 	reject := func(stage string) {
 		t.Helper()
 		if _, err := svc.QuotePurchase(ctx, v, in); refused(err) != "sign_in_required" {

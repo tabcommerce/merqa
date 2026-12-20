@@ -274,6 +274,12 @@ func invalid(fields ...storeapi.FieldError) error {
 	return &storeapi.CheckoutError{Status: 422, Code: "invalid_fields", Message: "Please check the highlighted fields.", Fields: fields}
 }
 
+func validContactEmail(email string) bool {
+	parsed, err := mail.ParseAddress(email)
+	_, domain, _ := strings.Cut(email, "@")
+	return err == nil && parsed.Address == email && len(email) <= 254 && strings.Contains(domain, ".")
+}
+
 // addressErrors checks what every order needs of an address.
 func addressErrors(kind string, a map[string]any, email bool) []storeapi.FieldError {
 	var out []storeapi.FieldError
@@ -282,10 +288,8 @@ func addressErrors(kind string, a map[string]any, email bool) []storeapi.FieldEr
 			out = append(out, storeapi.FieldError{Field: kind + "." + key, Message: label + " is required."})
 		}
 	}
-	if email {
-		if parsed, err := mail.ParseAddress(address(a, "email")); err != nil || parsed.Address != address(a, "email") || !strings.Contains(parsed.Address, ".") {
-			out = append(out, storeapi.FieldError{Field: kind + ".email", Message: "Enter a valid email address."})
-		}
+	if email && !validContactEmail(address(a, "email")) {
+		out = append(out, storeapi.FieldError{Field: kind + ".email", Message: "Enter a valid email address."})
 	}
 	missing("first_name", "First name")
 	missing("last_name", "Last name")

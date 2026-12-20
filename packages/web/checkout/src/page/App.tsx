@@ -25,6 +25,21 @@ const phoneQuery = typeof window !== 'undefined' ? window.matchMedia('(max-width
 
 export const useWide = () => useQuery(wideQuery)
 
+/** What a purchase other than the cart says about itself (purchase/Checkout.tsx): its product's terms and the agreement. Everything else on the page is shared. */
+export type Slots = {
+  /** Above the form. */
+  notice?: ComponentChildren
+  /** Under the product in the summary. */
+  line: ComponentChildren
+  /** Whether the product's own amount is known beside the total. */
+  priced: boolean
+  /** The total's name, and what follows it. */
+  total: string
+  due?: ComponentChildren
+  /** Above the box the shopper agrees with. */
+  agreement?: ComponentChildren
+}
+
 function ActionNode({ action }: { action?: Action }) {
   if (!action) return null
   if (action.href) return <a href={action.href}>{action.text}</a>
@@ -70,10 +85,8 @@ function autocomplete(group: Group, f: Field) {
   return f.autocomplete
 }
 
-type FieldStore = Pick<Store, 'form' | 't' | 'errors' | 'values' | 'busy' | 'setField' | 'fieldChanged'>
-
 /** One input of the form, from Woo's field definition. */
-function Control({ store, group, field: f, kind, width }: { store: FieldStore; group: Group; field: Field; kind?: 'shipping' | 'billing'; width?: 'half' | 'third' }) {
+function Control({ store, group, field: f, kind, width }: { store: Store; group: Group; field: Field; kind?: 'shipping' | 'billing'; width?: 'half' | 'third' }) {
   const { t, form } = store
   const id = M.inputId(group, f.key)
   const error = store.errors.value[id]
@@ -127,7 +140,7 @@ function Control({ store, group, field: f, kind, width }: { store: FieldStore; g
   )
 }
 
-export function Fields({ store, group, fields, kind }: { store: FieldStore; group: Group; fields: Field[]; kind?: 'shipping' | 'billing' }) {
+function Fields({ store, group, fields, kind }: { store: Store; group: Group; fields: Field[]; kind?: 'shipping' | 'billing' }) {
   const widths = M.fieldWidths(fields.map((f) => f.key))
   return <div class="merqa-co-fields">{fields.map((f) => <Control key={f.key} store={store} group={group} field={f} kind={kind} width={widths[f.key]} />)}</div>
 }
@@ -247,7 +260,7 @@ function Payment({ store }: { store: Store }) {
 }
 
 /** The pay button names the amount: "Pay $829.66" / "Place order · $X". It belongs to the form wherever it is drawn. */
-function Pay({ store, buttonRef }: { store: Store; buttonRef?: { current: HTMLButtonElement | null } }) {
+function Pay({ store, slots, buttonRef }: { store: Store; slots?: Slots; buttonRef?: { current: HTMLButtonElement | null } }) {
   const { t } = store
   const c = store.checkout.value!
   const phone = useQuery(phoneQuery)
@@ -264,6 +277,7 @@ function Pay({ store, buttonRef }: { store: Store; buttonRef?: { current: HTMLBu
   const busy = store.busy.value
   return (
     <div class="merqa-co-pay">
+      {slots?.agreement}
       {/* The market's links, boxes and final review, with nothing between them and the button. */}
       <Legal t={t} checkout={c} checked={store.checked.value} errors={store.errors.value} disabled={busy} onToggle={store.toggleAcknowledgement}
         termsNotice={store.termsNotice.value} review={store.review.value} money={store.money} compact={phone.value} pressNotice={store.pressNotice.value} />
@@ -318,19 +332,21 @@ function Coupon({ store }: { store: Store }) {
 }
 
 /** The receipt: items, the discount code, amounts in one column, the total. */
-function Summary({ store, wide, detailsRef }: { store: Store; wide: boolean; detailsRef: { current: HTMLDetailsElement | null } }) {
+export function Summary({ store, wide, slots, detailsRef }: { store: Store; wide: boolean; slots?: Slots; detailsRef?: { current: HTMLDetailsElement | null } }) {
   const { t } = store
   const c = store.checkout.value!
   const cart = c.cart
   const shown = store.totals.value
   const count = cart.items.reduce((n, i) => n + i.quantity, 0)
   const known = shown.ready && M.shippingChosen(c)
+  const priced = slots?.priced !== false
+  const total = slots?.total || t('total')
   return (
     <OrderSummary t={t} wide={wide} detailsRef={detailsRef} total={store.money(shown.total)} detail={t(count === 1 ? 'items_one' : 'items_other', { count })}>
       <h2 class="merqa-co-visually-hidden">{t('summary')}</h2>
       {/* Wide screens: the order is led by what the shopper pays, in the store's heading type. */}
       <div class="merqa-co-summary__lead" aria-hidden="true">
-        <span class="merqa-co-summary__lead-label">{t('total')}</span>
+        <span class="merqa-co-summary__lead-label">{total}</span>
         <span class="merqa-co-summary__lead-amount"><span>{store.money(shown.total)}</span><span class="merqa-co-summary__lead-currency">{cart.currency}</span></span>
         <span class="merqa-co-summary__lead-note">{t(count === 1 ? 'items_one' : 'items_other', { count })}{known ? '' : ' · ' + t('shipping_after_address')}</span>
       </div>
@@ -347,6 +363,7 @@ function Summary({ store, wide, detailsRef }: { store: Store; wide: boolean; det
               <span class="merqa-co-item__text">
                 <span class="merqa-co-item__title">{item.title}</span>
                 {variant ? <span class="merqa-co-item__variant">{variant}</span> : null}
+                {slots?.line}
                 {/* The price lines in the theme's order: unit price, prior price, tax and shipping, delivery time. */}
                 {item.unit_price && <small class="merqa-co-item__meta">{store.money(item.unit_price.amount)} / {item.unit_price.reference}</small>}
                 {item.lowest_prior_price != null ? <small class="merqa-co-item__meta">{t('lowest_prior_price')} {store.money(item.lowest_prior_price)}</small> : null}
@@ -359,7 +376,7 @@ function Summary({ store, wide, detailsRef }: { store: Store; wide: boolean; det
 
               </span>
               <span class="merqa-co-item__price">
-                {item.is_gift && price === 0 ? <span class="merqa-co-item__now">{t('free')}</span>
+                {!priced ? null : item.is_gift && price === 0 ? <span class="merqa-co-item__now">{t('free')}</span>
                   : before > price ? <><s class="merqa-co-item__was">{store.money(before)}</s><span class="merqa-co-item__now">{store.money(price)}</span></>
                     : <span class="merqa-co-item__now">{store.money(price)}</span>}
               </span>
@@ -367,9 +384,9 @@ function Summary({ store, wide, detailsRef }: { store: Store; wide: boolean; det
           )
         })}
       </ul>
-      <Coupon store={store} />
+      {slots ? null : <Coupon store={store} />}
       <dl class="merqa-co-totals">
-        <dt><span>{t('subtotal')}</span></dt><dd><span>{store.money(cart.discount_display?.subtotal ?? cart.subtotal)}</span></dd>
+        {priced ? <><dt><span>{t('subtotal')}</span></dt><dd><span>{store.money(cart.discount_display?.subtotal ?? cart.subtotal)}</span></dd></> : null}
         {(cart.discount_display?.discounts ?? cart.discounts).map((d, i) => [
           <dt key={'dt' + i} class="merqa-co-totals__saving"><span class="merqa-co-pill"><Icon name="tag" small /><span>{M.discountLabel(d, t('discount'))}</span></span></dt>,
           <dd key={'dd' + i} class="merqa-co-totals__saving"><span>{d.amount ? '−' + store.money(d.amount) : ''}</span></dd>,
@@ -389,16 +406,17 @@ function Summary({ store, wide, detailsRef }: { store: Store; wide: boolean; det
         {shown.tax ? [<dt key="tdt" class={cart.tax_included ? 'merqa-co-totals__included' : undefined}><span>{M.taxLabel(t, cart.tax_included)}</span></dt>, <dd key="tdd" class={cart.tax_included ? 'merqa-co-totals__included' : undefined}><span>{store.money(shown.tax)}</span></dd>] : null}
       </dl>
       <div class="merqa-co-grand">
-        <span class="merqa-co-grand__label">{t('total')}</span>
+        <span class="merqa-co-grand__label">{total}</span>
         <span class="merqa-co-grand__amount"><span class="merqa-co-grand__currency">{cart.currency}</span><span>{store.money(shown.total)}</span></span>
       </div>
+      {slots?.due}
       <ContentBlocks store={store} target="checkout_order_summary" region="summary" />
     </OrderSummary>
   )
 }
 
-/** The same collapsible receipt for one-time and recurring purchases. */
-export function OrderSummary({ t, wide, detailsRef, total, detail, children }: {
+/** The collapsible receipt around it: a bar with the total on narrow screens, open beside the form on wide ones. */
+function OrderSummary({ t, wide, detailsRef, total, detail, children }: {
   t: Store['t']; wide: boolean; detailsRef?: { current: HTMLDetailsElement | null }
   total: string; detail: string; children: ComponentChildren
 }) {
@@ -450,7 +468,7 @@ function PayBar({ store, watch }: { store: Store; watch: { button: { current: HT
   )
 }
 
-function CheckoutForm({ store, wide }: { store: Store; wide: boolean }) {
+function CheckoutForm({ store, wide, slots }: { store: Store; wide: boolean; slots?: Slots }) {
   const { t, config } = store
   const c = store.checkout.value!
   // The editor's sections (checkout-layout.md "Editor"): Information, Shipping and Payment, marked only in a preview.
@@ -463,6 +481,7 @@ function CheckoutForm({ store, wide }: { store: Store; wide: boolean }) {
         <div class="merqa-co-main">
           <ContentBlocks store={store} target="checkout_information" />
           <Banner store={store} />
+          {slots?.notice}
           <form id="merqa-co-form" class="merqa-co-form" noValidate onSubmit={(e) => { e.preventDefault(); void store.submit() }}>
             <Section id="contact" title={t('contact')} region={mark('checkout_information')} aside={config.preview || config.signed_in ? null : <a class="merqa-co-card__link" href={M.signInHref(config.prefix || '', window.location.pathname + window.location.search)}>{t('sign_in')}</a>}>
               <div class="merqa-co-fields">
@@ -486,13 +505,13 @@ function CheckoutForm({ store, wide }: { store: Store; wide: boolean }) {
               <Payment store={store} />
               {c.needs_shipping ? null : <Extra store={store} />}
             </Section>
-            <Pay store={store} buttonRef={button} />
+            <Pay store={store} slots={slots} buttonRef={button} />
           </form>
           <FooterSlot />
         </div>
         <aside class="merqa-co-aside" aria-label={t('summary')} data-merqa-section={config.preview ? 'summary' : undefined}>
           <div class="merqa-co-aside__inner">
-            <Summary store={store} wide={wide} detailsRef={details} />
+            <Summary store={store} wide={wide} slots={slots} detailsRef={details} />
           </div>
         </aside>
       </div>
@@ -687,7 +706,7 @@ function PayOrder({ store }: { store: Store }) {
   )
 }
 
-export function App({ store, root, skeleton }: { store: Store; root: HTMLElement; skeleton: string }) {
+export function App({ store, root, skeleton, slots }: { store: Store; root: HTMLElement; skeleton: string; slots?: Slots }) {
   const wide = useWide()
   useEffect(() => { void store.start() }, [])
   // Amounts dim while Woo recalculates; the page is busy until the first answer.
@@ -704,7 +723,7 @@ export function App({ store, root, skeleton }: { store: Store; root: HTMLElement
       {view === 'loading' ? <Skeleton html={skeleton} /> : null}
       {view === 'form' && store.checking.value ? <Checking store={store} /> : null}
       {/* Kept mounted while checking: the provider's fields stay attached for the form that follows. */}
-      {view === 'form' ? <div class="merqa-co-form-host" hidden={store.checking.value}><CheckoutForm store={store} wide={wide.value} /></div> : null}
+      {view === 'form' ? <div class="merqa-co-form-host" hidden={store.checking.value}><CheckoutForm store={store} wide={wide.value} slots={slots} /></div> : null}
       {view === 'pay' ? <PayPage store={store} /> : null}
       {view === 'done' ? <Done store={store} /> : null}
       {view === 'empty' ? <Empty store={store} /> : null}

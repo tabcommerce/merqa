@@ -6,7 +6,7 @@ import { pageApi, pendingKey, sessionStore, sharedStore } from '../api'
 import * as M from '../model'
 import * as P from '../pickup'
 import { flow as makeFlow, pendingMarker, type Action, type Surface } from '../payment/engine'
-import { hosts as hostsOf, providers } from '../payment/providers'
+import { hosts as hostsOf, providers, type Providers } from '../payment/providers'
 import { CHECKOUT_SHELL as SHELL, startLiveRefresh } from '../preview-refresh'
 import { pickupDefaults, pickupGerman, translator } from '../strings'
 import type { Address, BlockTarget, Checkout, CheckoutForm, ContentBlock, Field, Order, PaymentMethod } from '../types'
@@ -69,13 +69,21 @@ export type Picker = {
   more: boolean
 }
 export const pickerId = (packageId: string) => 'merqa-co-pickup-' + packageId.replace(/[^a-z0-9_-]/gi, '_')
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const EMAIL = /^(?=.{1,254}$)[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export function createStore(config: PageConfig) {
+/** A purchase that is not the cart (purchase/store.ts) prices and places itself: an edit here never writes the cart. */
+export type Own = {
+  /** Payment fields drawn in place of the page's own. */
+  components?: Partial<Providers>
+  /** Whether its price, delivery included, is known. */
+  ready(): boolean
+}
+
+export function createStore(config: PageConfig, own?: Own) {
   const t = translator(config.strings, config.locale_code || config.locale, { en: pickupDefaults, de: pickupGerman })
   const form = M.localizeForm(config.form, t)
   const api = pageApi(config)
-  const components = providers(t)
+  const components = { ...providers(t), ...own?.components } as Providers
   const hosts = hostsOf(components)
   const mounted = new Mounted(components)
   const queue = M.serialQueue()
@@ -176,6 +184,7 @@ export function createStore(config: PageConfig) {
   // Shipping methods show once the delivery address has a street, city and postal code;
   // until then the totals leave shipping out and say so.
   const addressReady = computed(() => {
+    if (own) return own.ready()
     const c = checkout.value
     if (!c || !c.needs_shipping) return true
     const s = values.value.shipping_address
@@ -271,11 +280,11 @@ export function createStore(config: PageConfig) {
   let addressTimer: ReturnType<typeof setTimeout> | undefined
   function scheduleAddressUpdate() {
     clearTimeout(addressTimer)
-    if (busy.value || config.preview) return
+    if (busy.value || config.preview || own) return
     addressTimer = setTimeout(() => void queue.run(() => withUpdating(() => refreshAddress())), 400)
   }
   async function selectRate(packageID: string | number, rateID: string) {
-    if (busy.value || config.preview) return
+    if (busy.value || config.preview || own) return
     await queue.run(() => withUpdating(async () => {
       shopperChose.add(String(packageID))
       const res = await api('PUT', 'checkout/shipping', { package_id: String(packageID), rate_id: rateID })
@@ -617,7 +626,7 @@ export function createStore(config: PageConfig) {
   }
 
   return {
-    config, revision, t, form, api, components, hosts, mounted, marker, ops, flow, surface, showErrors,
+    config, revision, t, form, api, components, hosts, mounted, marker, ops, flow, surface, showErrors, localErrors, addresses, adopt, subscribeAfterOrder,
     view, checkout, doneOrder, values, billingSame, payment, busy, updating, banner, errors, note, noteOpen, news, coupon,
     checked, termsNotice, pressNotice, checking, review, toggleAcknowledgement,
     pickers, announce, picker, setPicker, searchPoints, markPoint, choosePoint, changePoint,

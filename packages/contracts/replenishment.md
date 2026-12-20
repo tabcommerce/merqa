@@ -126,8 +126,13 @@ Only show plans matching the selected variant, product and currency.
 
 Use the market-prefixed checkout URL with `purchase_plan`, `product_id` and
 `quantity` for a separate delivery agreement. This route always uses the
-platform checkout. Its verified customer and address determine the final
-quote. Checkout labels and consent text use the theme's `checkout.purchase_*`
+same checkout form as a one-time order. The delivery address determines
+shipping. Include a separate `billing_address` in both requests if the
+first order uses one. Changing either address requires a fresh quote.
+Display the quoted `shipping_method_name` beside the shipping price.
+Send the required `contact_email` and optional `customer_note` only on
+confirmation. They belong to the first order. The authenticated customer
+retains the agreement and receives renewal notices. Checkout labels and consent text use the theme's `checkout.purchase_*`
 messages. Display the merchant's terms separately in the language supplied.
 The buyer must accept the displayed terms before submitting a card.
 An identical replay after a shopper challenge can finish the original
@@ -208,10 +213,10 @@ const quote = await request(account + '/quote', selection)
 const key = crypto.randomUUID()
 
 // Call on explicit confirmation of the displayed recurring terms and caps.
-function confirmPurchase(paymentMethod, accepted) {
+function confirmPurchase(paymentMethod, accepted, contactEmail) {
   if (accepted !== true) throw new Error('Recurring consent required')
   return request(account + '/checkout', {
-    ...selection, quote_digest: quote.quote_digest, idempotency_key: key,
+    ...selection, contact_email: contactEmail, quote_digest: quote.quote_digest, idempotency_key: key,
     payment_method: paymentMethod.id, accept_recurring: accepted,
   })
 }

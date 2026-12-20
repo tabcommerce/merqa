@@ -3,6 +3,7 @@ package cart
 import (
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,8 +30,9 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 	method := shippingMethod + strconv.FormatInt(s.ID64("SELECT id FROM shipping_options LIMIT 1"), 10)
 	s.Exec("INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms) VALUES($1,1,4,1000,$2,'Reorder every four weeks')", plan, method)
 	in := PurchaseInput{PlanID: plan, Quantity: 2, Timezone: "America/New_York", Address: map[string]string{"first_name": "Ada", "last_name": "Lovelace", "address_1": "1 Main St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}}
+	s.Exec(`UPDATE commerce.products SET images='[{"src":"/media/coffee.png"}]' WHERE id=$1`, product)
 	plans, err := svc.PurchasePlans(ctx, v, product, 2)
-	if err != nil || len(plans.Plans) != 1 || plans.Plans[0].ProductTitle == "" || plans.Plans[0].Subtotal != 1800 || plans.Plans[0].Unit != 900 {
+	if err != nil || len(plans.Plans) != 1 || plans.Plans[0].Image != "/media/coffee.png" || plans.Plans[0].ProductTitle == "" || plans.Plans[0].Subtotal != 1800 || plans.Plans[0].Unit != 900 {
 		t.Fatalf("plans: %+v %v", plans, err)
 	}
 	tooMany := in
@@ -42,7 +44,7 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 	if err != nil || quote.Total != 2300 || quote.Unit != 900 || quote.Shipping != 500 {
 		t.Fatalf("quote: %+v %v", quote, err)
 	}
-	pay := PurchaseCheckout{PurchaseInput: in, PaymentMethod: "pm_test", QuoteDigest: quote.QuoteDigest, IdempotencyKey: uuid.New()}
+	pay := PurchaseCheckout{PurchaseInput: in, ContactEmail: "ada@example.test", PaymentMethod: "pm_test", QuoteDigest: quote.QuoteDigest, IdempotencyKey: uuid.New()}
 	if _, err = svc.CheckoutPurchase(ctx, v, pay); !errors.Is(err, errPurchaseInvalid) {
 		t.Fatalf("no consent: %v", err)
 	}
@@ -234,11 +236,34 @@ func TestSamplePurchase(t *testing.T) {
 		t.Fatal("missing address", err)
 	}
 	in.Address = map[string]string{"first_name": "Sample", "last_name": "Buyer", "address_1": "1 Example St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}
+	in.BillingAddress = map[string]string{"country": "US"}
+	if _, err := s.svc.QuotePurchase(ctx, v, in); !errors.Is(err, errPurchaseInvalid) {
+		t.Fatal("incomplete billing address", err)
+	}
+	in.BillingAddress = map[string]string{"first_name": "Billing", "last_name": "Buyer", "address_1": "2 Example St", "city": "Dallas", "state": "TX", "postcode": "75201", "country": "US"}
 	quote, err := s.svc.QuotePurchase(ctx, v, in)
-	if err != nil || quote.Shipping != 500 || quote.Total != 2300 {
+	if err != nil || quote.ShippingMethodName != "Standard" || quote.Shipping != 500 || quote.Total != 2300 {
 		t.Fatal("delivery quote", quote, err)
 	}
 	pay := PurchaseCheckout{PurchaseInput: in, PaymentMethod: "merqa_test:1", QuoteDigest: quote.QuoteDigest, IdempotencyKey: uuid.New(), AcceptRecurring: true}
+	for _, email := range []string{"", "buyer", "bad.address@localhost", "Buyer <buyer@example.test>"} {
+		pay.ContactEmail = email
+		if _, err = s.svc.CheckoutPurchase(ctx, v, pay); !errors.Is(err, errPurchaseInvalid) {
+			t.Fatal("invalid contact accepted", err)
+		}
+	}
+	pay.ContactEmail = "buyer@example.test"
+	s.Customer(pay.ContactEmail)
+	pay.CustomerNote = strings.Repeat("a", 2001)
+	if _, err = s.svc.CheckoutPurchase(ctx, v, pay); !errors.Is(err, errPurchaseInvalid) {
+		t.Fatal("oversized note", err)
+	}
+	pay.CustomerNote = "Leave at the door"
+	in.BillingAddress["city"] = "Austin"
+	if _, err = s.svc.CheckoutPurchase(ctx, v, pay); !errors.Is(err, errPurchaseChanged) {
+		t.Fatal("changed billing address", err)
+	}
+	in.BillingAddress["city"] = "Dallas"
 	in.Address["city"] = "Dallas"
 	if _, err = s.svc.CheckoutPurchase(ctx, v, pay); !errors.Is(err, errPurchaseChanged) {
 		t.Fatal("changed address", err)
@@ -259,6 +284,15 @@ func TestSamplePurchase(t *testing.T) {
 		if err != nil || result.Payment.Status != "success" {
 			t.Fatal(result, err)
 		}
+	}
+	if s.Count(`SELECT count(*) FROM commerce.orders WHERE customer_id=$1 AND billing_address->>'email'=$2
+		AND billing_address->>'city'='Dallas' AND shipping_address->>'city'='Austin' AND customer_note=$3`, s.customer, pay.ContactEmail, pay.CustomerNote) != 1 {
+		t.Fatal("order contact, identity, billing, shipping or note changed")
+	}
+	replay := pay
+	replay.ContactEmail = "other@example.test"
+	if _, err = s.svc.CheckoutPurchase(ctx, v, replay); !errors.Is(err, errPurchaseChanged) {
+		t.Fatal("replayed with a different contact", err)
 	}
 	list, err := s.svc.Purchases(ctx, v)
 	if err != nil || len(list.Contracts) != 1 || !list.Contracts[0].SampleOrder || !list.Contracts[0].FirstPaid || list.Contracts[0].Status != "active" || len(list.Contracts[0].Orders) != 1 || list.Contracts[0].ShippingCap != 500 || s.Count("SELECT count(*) FROM commerce.orders WHERE payment_method='merqa_test' AND funds_state='paid'") != 1 {

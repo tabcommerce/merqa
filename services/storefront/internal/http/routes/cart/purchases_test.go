@@ -18,6 +18,7 @@ func TestPurchaseAccess(t *testing.T) {
 	svc := cartmodule.New(cartmodule.Deps{Host: func(context.Context, string) (uuid.UUID, error) { return uuid.Nil, nil }})
 	Register(r, svc, slog.Default(), true, "", false)
 	const path = apiPrefix + "account/purchase-contracts"
+	const checkout = `{"plan_id":"11111111-1111-1111-1111-111111111111","quantity":1,"address":{},"contact_email":"ada@example.test","timezone":"UTC","quote_digest":"0000000000000000000000000000000000000000000000000000000000000000","accept_recurring":true,"idempotency_key":"11111111-1111-1111-1111-111111111111","payment_method":"pm_test"}`
 	for _, c := range []struct {
 		method, path, origin, body string
 		code                       int
@@ -25,7 +26,9 @@ func TestPurchaseAccess(t *testing.T) {
 		{"GET", path, "", "", 401},
 		{"POST", path + "/11111111-1111-1111-1111-111111111111/retry", "https://shop.test", `{"payment_method":"pm_new","version":2,"accept_recurring":true,"confirm_payment":true,"order_number":"1001","currency":"USD","expected_total":1090}`, 401},
 		{"POST", path + "/11111111-1111-1111-1111-111111111111/retry", "https://other.test", "{}", 403},
-		{"POST", path + "/checkout", "https://shop.test", `{"plan_id":"11111111-1111-1111-1111-111111111111","quantity":1,"address":{},"timezone":"UTC","quote_digest":"0000000000000000000000000000000000000000000000000000000000000000","accept_recurring":true,"idempotency_key":"11111111-1111-1111-1111-111111111111","payment_method":"pm_test"}`, 401},
+		{"POST", path + "/checkout", "https://shop.test", `{"plan_id":"11111111-1111-1111-1111-111111111111","quantity":1,"address":{},"timezone":"UTC","quote_digest":"0000000000000000000000000000000000000000000000000000000000000000","accept_recurring":true,"idempotency_key":"11111111-1111-1111-1111-111111111111","payment_method":"pm_test"}`, 422},
+		{"POST", path + "/checkout", "https://shop.test", checkout, 401},
+		{"POST", path + "/checkout", "https://shop.test", strings.Replace(checkout, `"address":{}`, `"address":{},"customer_note":"`+strings.Repeat("📦", 2000)+`"`, 1), 401},
 		{"POST", path + "/11111111-1111-1111-1111-111111111111/card", "https://shop.test", `{"payment_method":"pm_test","accept_recurring":true,"version":1}`, 401},
 		{"POST", path + "/11111111-1111-1111-1111-111111111111/payment", "https://shop.test", `{"order_number":"1001"}`, 401},
 		{"POST", path + "/11111111-1111-1111-1111-111111111111/actions", "https://shop.test", `{"action":"cancel","version":1}`, 401},

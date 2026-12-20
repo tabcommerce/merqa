@@ -33,6 +33,7 @@ type PurchasePlan struct {
 	Unit           int64     `json:"unit"`
 	Subtotal       int64     `json:"subtotal"`
 	VariantTitle   string    `json:"variant_title,omitempty"`
+	Image          string    `json:"image,omitempty"`
 	ProductTitle   string    `json:"product_title"`
 	ID             uuid.UUID `json:"id"`
 	Version        int64     `json:"version"`
@@ -78,12 +79,18 @@ func purchaseAddress(a map[string]string) (map[string]any, error) {
 	return out, nil
 }
 
-func purchasePrice(ctx context.Context, q *sqlc.Queries, v visit, plan PurchasePlan, quantity int64, addr map[string]string, now time.Time, checkout uuid.UUID, lock bool) (*quote, error) {
+func purchasePrice(ctx context.Context, q *sqlc.Queries, v visit, plan PurchasePlan, quantity int64, addr, billTo map[string]string, now time.Time, checkout uuid.UUID, lock bool) (*quote, error) {
 	shipping, err := purchaseAddress(addr)
 	if err != nil || !slices.Contains(markets.Countries(v.sel), address(shipping, "country")) || quantity <= 0 || quantity > maxQuantity {
 		return nil, errPurchaseInvalid
 	}
 	billing := maps.Clone(shipping)
+	if billTo != nil {
+		billing, err = purchaseAddress(billTo)
+		if err != nil {
+			return nil, err
+		}
+	}
 	billing["email"] = v.customer.Email
 	if len(addressErrors("billing_address", billing, true)) != 0 {
 		return nil, errPurchaseInvalid
@@ -181,7 +188,7 @@ func contractPrice(ctx context.Context, q *sqlc.Queries, r sqlc.PurchaseContextR
 	if json.Unmarshal(c.Address, &addr) != nil {
 		return out, nil, replenishment.ErrUnavailable
 	}
-	qt, err := purchasePrice(ctx, q, out, purchasePlan(p, r.CommercePurchasePlanVersion), c.Quantity, addr, r.DbNow.Time, checkout, lock)
+	qt, err := purchasePrice(ctx, q, out, purchasePlan(p, r.CommercePurchasePlanVersion), c.Quantity, addr, nil, r.DbNow.Time, checkout, lock)
 	if errors.Is(err, errPurchaseUnavailable) || errors.Is(err, errPurchaseInvalid) || errors.Is(err, ErrMarket) {
 		err = replenishment.ErrUnavailable
 	}

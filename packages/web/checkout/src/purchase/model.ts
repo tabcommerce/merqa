@@ -1,5 +1,5 @@
 import { money } from '../model'
-import type { Action, Address, Answer, Api, CheckoutForm } from '../types'
+import type { Action, Address, Answer, Api, Checkout, CheckoutForm } from '../types'
 
 export const contracts = 'account/purchase-contracts'
 export type Plan = {
@@ -8,15 +8,49 @@ export type Plan = {
   weeks: number; discount_bps: number; currency: string
   /** What one item costs bought once, at this quantity, market and promotion. Absent on a store that does not send it. */
   one_time_unit?: number
+  /** The product's picture, as on a cart line. */
+  image?: string
 }
 export type Quote = {
   plan_id: string; quantity: number; weeks: number; discount_bps: number; quote_digest: string
   unit: number; shipping: number; tax: number; total: number; currency: string; terms: string; next_due_at: string
+  /** The delivery option as the store names it. Absent on a store that does not send it. */
+  shipping_method_name?: string
 }
 
 /** The built-in test method of a sample store: its subscriptions are simulated and need no account first. */
 export const sampleMethod = (form?: Pick<CheckoutForm, 'payment_methods'>) =>
   form?.payment_methods?.find(m => m.id === 'merqa_test' && m.component === 'test')
+
+/**
+ * The store's own form for a subscription order: the email is always asked for, and plugin fields, which its order has
+ * no place for, are not.
+ */
+export function purchaseForm(form: CheckoutForm): CheckoutForm {
+  const email = form.fields.contact.find(f => f.key === 'email') || { key: 'email', label: 'field_email', type: 'email', index: 0, autocomplete: 'email' }
+  return { ...form, fields: { contact: [{ ...email, required: true, hidden: false }], order: [], address: form.fields.address.filter(f => f.key !== 'email' && !f.key.includes('/')) } }
+}
+
+/** The one box a subscriber ticks. Its proof is the quote it was shown with. */
+export const consentBox = 'purchase'
+
+/**
+ * The plan and its quote as the checkout the page draws. Every amount is the store's: before a quote the total is the
+ * plan's own, with delivery still to come.
+ */
+export function purchaseCheckout(plan: Plan, quantity: number, method: string, variant: string, quote: Quote | undefined,
+  words: { shipping: string; button: string; consent: string }): Checkout {
+  return {
+    cart: {
+      currency: (quote || plan).currency, currency_decimals: 2, discounts: [],
+      items: [{ key: plan.id, title: plan.product_title, quantity, total: plan.subtotal, image: plan.image, options: variant ? [{ value: variant }] : [] }],
+      subtotal: plan.subtotal, shipping_total: quote?.shipping || 0, tax_total: quote?.tax || 0, total: quote ? quote.total : plan.subtotal,
+    },
+    needs_shipping: true, billing_address: {}, shipping_address: {}, payment_methods: [method],
+    shipping_packages: quote ? [{ package_id: plan.id, name: '', rates: [{ rate_id: plan.id, name: quote.shipping_method_name || words.shipping, price: quote.shipping, selected: true }] }] : [],
+    ...(quote ? { order_button_label: words.button, acknowledgements: [{ id: consentBox, required: true, text: words.consent, links: [], proof: quote.quote_digest }] } : {}),
+  }
+}
 
 /** The words for a simulated refusal. The store made nothing, so the form stays open. Empty for any other answer. */
 export function sampleRefusal({ status, body }: Answer) {
