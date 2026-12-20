@@ -13,6 +13,45 @@ import (
 	"tabcommerce.io/storefront/internal/persistence/postgres/sqlc"
 )
 
+// Store-wide policy assignments point to ordinary pages. Resolve them in the
+// current market language, in footer order, without advertising unpublished pages.
+func (s *snapshot) loadPolicies(shop *data.Shop) error {
+	var settings struct {
+		Policies map[string]string `json:"policies"`
+	}
+	if json.Unmarshal(s.shop.CheckoutSettings, &settings) != nil || len(settings.Policies) == 0 {
+		return nil
+	}
+	var ids []int64
+	var kinds []string
+	for _, kind := range []string{"returns", "shipping", "privacy", "terms"} {
+		id, err := strconv.ParseInt(settings.Policies[kind+"_page"], 10, 64)
+		if err == nil && id > 0 {
+			ids = append(ids, id)
+			kinds = append(kinds, kind)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, texts, err := s.content(ids, "", nil)
+	if err != nil {
+		return err
+	}
+	for i, id := range ids {
+		for _, row := range rows {
+			if row.ID != id || row.Kind != "page" {
+				continue
+			}
+			page := s.page(row, texts[id])
+			if page.Slug != "" && page.Title != "" {
+				shop.Policies = append(shop.Policies, data.Policy{Type: kinds[i], Title: page.Title, URL: page.URL})
+			}
+		}
+	}
+	return nil
+}
+
 // content reads published pages, blogs and articles by id, or by slug among kinds.
 func (s *snapshot) content(ids []int64, slug string, kinds []string) ([]sqlc.NativeContentRow, map[int64]map[string]string, error) {
 	if ids == nil {

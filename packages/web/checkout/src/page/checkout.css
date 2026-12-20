@@ -515,11 +515,13 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 /* ---------- Footer: notice and policy links close the form column ---------- */
 .merqa-co-footer { padding-block: 16px var(--merqa-footer-pad, 0px); padding-inline: var(--merqa-footer-pad, 0px); border-block-start: 1px solid var(--co-line); background: var(--co-page); color: var(--co-muted); font-size: 12px; }
 .merqa-co-footer__notice { margin: 0 0 8px; }
-.merqa-co-footer__links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.merqa-co-footer__links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 13px; }
 body.merqa-co-body:has(.merqa-co-grid--single) .merqa-co-footer { text-align: center; }
 body.merqa-co-body:has(.merqa-co-grid--single) .merqa-co-footer__links { justify-content: center; }
-.merqa-co-footer__links a { color: var(--co-ink-2); }
-.merqa-co-footer__links a:hover { color: var(--co-ink); }
+/* The policies and, last, the privacy choices (consent.js puts its button there): one look, each a comfortable target. */
+.merqa-co-footer__links :is(a, button) { display: inline-block; padding: 5px 0; border: 0; background: none; color: var(--co-ink-2); font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.merqa-co-footer__links :is(a, button):hover { color: var(--co-ink); }
+.merqa-co-footer__links > li:empty { display: none; }
 body > .merqa-co-footer { width: 100%; max-width: var(--co-form); margin: 0 auto; padding: 16px var(--merqa-footer-pad, 0px) 32px; }
 /* While the page loads it draws the footer's shape in the main column; the server copy waits
    (without scripts it stays, under the page). */

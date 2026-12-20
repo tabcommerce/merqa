@@ -46,7 +46,7 @@ test('required controls accept, equally reject, reopen and remove optional data 
   }
   const host=node('div'),head=node('head')
   const document={head,documentElement:{lang:'en',style:{setProperty(){}}},createElement:node,
-    querySelector:sel=>sel.startsWith('meta')?{content:'required',dataset:{store:'store',market:'de'}}:host,
+    querySelector:sel=>sel.startsWith('meta')?{content:'required',dataset:{store:'store',market:'de'}}:sel==='[data-merqa-consent-entry]'?null:host,
     addEventListener(type,fn){events.set(type,[...(events.get(type)||[]),fn])},
     dispatchEvent(e){for(const fn of events.get(e.type)||[]) fn(e)},
     get cookie(){return [...jar].map(([k,v])=>k+'='+v).join('; ')},
@@ -100,7 +100,7 @@ test('platform controls let a shopper opt out where the market does not ask', ()
   })
   const host=node('div'),head=node('head')
   const document={head,documentElement:{lang:'en',style:{setProperty(){}}},createElement:node,
-    querySelector:sel=>sel.startsWith('meta')?{content:'legacy',dataset:{store:'store',market:'us'}}:host,
+    querySelector:sel=>sel.startsWith('meta')?{content:'legacy',dataset:{store:'store',market:'us'}}:sel==='[data-merqa-consent-entry]'?null:host,
     addEventListener(type,fn){events.set(type,[...(events.get(type)||[]),fn])},
     dispatchEvent(e){for(const fn of events.get(e.type)||[]) fn(e)},
     get cookie(){return [...jar].map(([k,v])=>k+'='+v).join('; ')},
@@ -316,7 +316,7 @@ test("platform controls use the theme's words in every theme language", () => {
       querySelector(sel){ return this.children.find(n=>n.tag===sel) }, show(){this.open=true}, close(){this.open=false}, focus(){} })
     const host=node('div'),head=node('head')
     const document={head,documentElement:{lang,style:{setProperty(){}}},createElement:node,createTextNode:t=>({textContent:t}),
-      querySelector:sel=>sel.startsWith('meta')?{content:'required',dataset:{store:'store',market:'de'}}:host,
+      querySelector:sel=>sel.startsWith('meta')?{content:'required',dataset:{store:'store',market:'de'}}:sel==='[data-merqa-consent-entry]'?null:host,
       addEventListener(type,fn){events.set(type,[...(events.get(type)||[]),fn])},
       dispatchEvent(e){for(const fn of events.get(e.type)||[]) fn(e)}, cookie:''}
     const ctx=vm.createContext({window:{location:new URL('https://shop.test/'),navigator:{},fetch:async()=>({ok:true})},document,URL,CustomEvent:class{constructor(type){this.type=type}}})
@@ -340,7 +340,7 @@ test("platform controls use the theme's words in every theme language", () => {
 })
 
 // A shopper-facing shell (checkout, pay, receipt, account) as the controls see it.
-function shell({ lang = 'en', words, side, privacyUrl, wide = false, decided = false } = {}) {
+function shell({ lang = 'en', words, side, privacyUrl, wide = false, decided = false, entry = false } = {}) {
   const sources = name => readFileSync(new URL(name,import.meta.url),'utf8')
   const events = new Map()
   const node = (tag) => ({ tag, dataset:{}, children:[], listeners:{}, style:{}, textContent:'',
@@ -350,11 +350,14 @@ function shell({ lang = 'en', words, side, privacyUrl, wide = false, decided = f
   if (words) host.dataset.words=typeof words==='string'?words:JSON.stringify(words)
   if (side) host.dataset.side=side
   if (privacyUrl) host.dataset.privacyUrl=privacyUrl
-  const jar = decided ? 'merqa_consent=v1.store.00.1' : ''
+  const jar = new Map(decided ? [['merqa_consent','v1.store.00.1']] : [])
+  const place = entry ? node('li') : null
   const document={head,documentElement:{lang,style:{setProperty(){}}},createElement:node,createTextNode:t=>({textContent:t}),
-    querySelector:sel=>sel.startsWith('meta')?{content:'required',dataset:{store:'store',market:'de'}}:host,
+    querySelector:sel=>sel.startsWith('meta')?{content:'required',dataset:{store:'store',market:'de'}}:sel==='[data-merqa-consent-entry]'?place:host,
     addEventListener(type,fn){events.set(type,[...(events.get(type)||[]),fn])},
-    dispatchEvent(e){for(const fn of events.get(e.type)||[]) fn(e)}, cookie:jar}
+    dispatchEvent(e){for(const fn of events.get(e.type)||[]) fn(e)},
+    get cookie(){return [...jar].map(([k,v])=>k+'='+v).join('; ')},
+    set cookie(s){const [k,v]=s.split(';')[0].split('=');if(s.includes('Max-Age=0;'))jar.delete(k);else jar.set(k,v)}}
   const window={location:new URL('https://shop.test/'),navigator:{},fetch:async()=>({ok:true}),matchMedia:()=>({matches:wide}),innerHeight:720}
   const ctx=vm.createContext({window,document,URL,CustomEvent:class{constructor(type){this.type=type}}})
   vm.runInContext(sources('./consent-read.js')+'\n'+sources('./consent.js'),ctx)
@@ -363,7 +366,7 @@ function shell({ lang = 'en', words, side, privacyUrl, wide = false, decided = f
   const [control,dialog]=host.children
   const all=[];(function walk(n){ all.push(n); n.children?.forEach(walk) })(host)
   const byText=text=>all.find(n=>n.textContent===text)
-  return { host, control, dialog, all, byText, open:()=>document.dispatchEvent({type:'merqa:consent-open'}) }
+  return { host, entry:place, control, dialog, all, byText, open:()=>document.dispatchEvent({type:'merqa:consent-open'}) }
 }
 
 // The checkout and account pages speak the theme's words (a merchant's edit included), with the built-in words only
@@ -396,4 +399,49 @@ test("wide controls keep off the page's primary area", () => {
   // Accept and reject stay the same control in the same look wherever the panel sits.
   const page = shell({ wide:true, side:'end' })
   assert.deepEqual(page.byText('Reject all').style, page.byText('Accept all').style)
+})
+
+// The checkout family gives the button a place of its own, at the end of the footer's policy links: the page styles it
+// like them. The panel stays in its host, so a footer that moves with the page's views never closes or resets it.
+test('the privacy button stands where the page places it, and the panel stays in its host', () => {
+  const page = shell({ lang:'de', words:{ settings:'Cookie-Einstellungen' }, entry:true, decided:true })
+  assert.deepEqual(page.entry.children.map(n=>[n.tag,n.type,n.textContent]),[['button','button','Cookie-Einstellungen']])
+  const [control]=page.entry.children
+  assert.deepEqual(control.style,{},'the page styles it')
+  assert.equal(page.host.style.textAlign,undefined)
+  assert.deepEqual(page.host.children.map(n=>n.tag),['dialog'],'only the panel is left in the host')
+  const [dialog]=page.host.children, find=(n,text)=>n.textContent===text?n:n.children?.map(c=>find(c,text)).find(Boolean)
+  dialog.close()
+  control.listeners.click()
+  assert.equal(dialog.open,true)
+  let focused=false
+  control.focus=()=>{focused=true}
+  find(dialog,'Alle ablehnen').listeners.click()
+  assert.equal(dialog.open,false)
+  assert.ok(focused,'the focus goes back to the button in the footer')
+  // Without a place (account, custom themes) the button keeps its own line and look.
+  const own = shell({ decided:true })
+  assert.deepEqual(own.host.children.map(n=>n.tag),['button','dialog'])
+  assert.equal(own.control.style.fontSize,'13px')
+})
+
+test('blocked cookies do not trigger an endless series of consent requests', async () => {
+  let keeps=0
+  const document={
+    querySelector:()=>({content:'required',dataset:{store:'store',market:'de'}}),
+    get cookie(){return ''},set cookie(_) {},
+    addEventListener(){},dispatchEvent(){}
+  }
+  const window={location:new URL('https://shop.test/'),navigator:{},fetch:async url=>{
+    if(url.startsWith('/__merqa/consent-keep') && ++keeps>2) throw Error('stop runaway retries')
+    return {ok:true}
+  }}
+  const source=['consent-read.js','consent.js'].map(n=>readFileSync(new URL(n,import.meta.url),'utf8')).join('\n')
+  vm.runInNewContext(source,{window,document,URL,CustomEvent:class{}})
+  for(const expected of [1,2]){
+    window.MerqaConsent.set({analytics:false,marketing:false})
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(keeps,expected)
+    assert.equal(window.MerqaConsent.get().marketing,false)
+  }
 })

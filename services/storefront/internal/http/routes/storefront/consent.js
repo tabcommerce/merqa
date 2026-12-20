@@ -27,7 +27,8 @@
     const sent=newest
     const settle=()=>{
       if (cookies(key)[0]!==newest[0]) { write(key,newest[0],age); write('merqa_tracking',newest[1],age) }
-      if (sent!==newest || cookies(key)[0]!==newest[0]) return keep()
+      // Only a newer choice needs a second request. Retrying cannot make a blocked cookie writable.
+      if (sent!==newest && cookies(key)[0]===newest[0]) return keep()
       keeping=false
     }
     let request
@@ -129,10 +130,14 @@
     let own=''
     try { own=JSON.parse(host.dataset.words||'{}')?.settings || '' } catch (_) { own='' }
     button.textContent=(typeof own==='string' && own.trim()) || label[String(doc.documentElement.lang||'').slice(0,2).toLowerCase().replace(/^n[no]$/,'nb')]||'Privacy settings'
-    Object.assign(button.style,{background:'none',border:'0',padding:'12px 16px',color:'inherit',font:'inherit',fontSize:'13px',textDecoration:'underline',cursor:'pointer'})
-    host.style.textAlign='center'
     button.addEventListener('click',()=>open())
-    host.appendChild(button)
+    // The checkout pages place the button in their footer's policy row and style it there; the panel stays in the host.
+    const entry=doc.querySelector('[data-merqa-consent-entry]')
+    if (!entry) {
+      Object.assign(button.style,{background:'none',border:'0',padding:'12px 16px',color:'inherit',font:'inherit',fontSize:'13px',textDecoration:'underline',cursor:'pointer'})
+      host.style.textAlign='center'
+    }
+    ;(entry||host).appendChild(button)
     if (mode==='required' && !get().decided) loadControls()
   },{once:true})
   doc.addEventListener('merqa:consent-open',loadControls)

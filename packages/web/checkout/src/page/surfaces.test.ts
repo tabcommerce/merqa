@@ -24,4 +24,13 @@ describe('checkout.css surfaces', () => {
       expect(block.slice(0, block.indexOf('}'))).toContain(`--co-ink: var(--merqa-${surface}-text`)
     }
   })
+
+  it('draws the footer links and the privacy button alike, wrapping on a narrow screen', () => {
+    const rule = (selector: string) => css.split('\n' + selector + ' {')[1]?.split('}')[0] ?? ''
+    expect(rule('.merqa-co-footer__links')).toMatch(/flex-wrap: wrap/)
+    const item = rule('.merqa-co-footer__links :is(a, button)')
+    for (const look of [/font: inherit/, /color: var\(--co-ink-2\)/, /text-decoration: underline/, /background: none/, /border: 0/]) expect(item).toMatch(look)
+    // Nothing styles one of the two alone.
+    expect(css).not.toMatch(/merqa-co-footer__links (a|button)\b/)
+  })
 })

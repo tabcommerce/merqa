@@ -31,6 +31,9 @@ func (r Reader) Page(ctx context.Context, store uuid.UUID, mc data.Context, in d
 	out := &data.PageData{Live: in.DataPlan != nil || in.Route.Kind == "metaobject" || in.PreviewGrant != "" || in.PreviewTheme != ""}
 	err := r.read(ctx, store, mc, func(s *snapshot) error {
 		out.Shop = s.shopData()
+		if err := s.loadPolicies(&out.Shop); err != nil {
+			return err
+		}
 		policy, err := s.q.CatalogStock().ShippingPolicy(ctx, s.rows)
 		if err != nil {
 			return err

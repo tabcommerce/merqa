@@ -11,6 +11,7 @@ import (
 
 	"tabcommerce.io/domain/storefront/account"
 	"tabcommerce.io/domain/storefront/checkout"
+	"tabcommerce.io/domain/storefront/data"
 	"tabcommerce.io/domain/storefront/runtime"
 	"tabcommerce.io/storefront/internal/modules/pages"
 	"tabcommerce.io/storefront/internal/storeapi"
@@ -388,6 +389,51 @@ func TestReceiptShellLoadsInItsOwnShape(t *testing.T) {
 		page.PrivacyNotice = ""
 		if body := render(page); strings.Contains(body, "merqa-co-sk-footer") {
 			t.Errorf("%s: footer skeleton without a footer", name)
+		}
+	}
+}
+
+// The checkout, pay, receipt and recovery pages close with one row of links: the store's policies, then the privacy
+// choices. The panel itself stays outside the footer, which moves with every view of the page.
+func TestCheckoutFooterEndsItsPolicyRowWithThePrivacyChoices(t *testing.T) {
+	const entry = `<li data-merqa-consent-entry></li>`
+	const head = `<meta name="merqa-consent" content="required">`
+	policies := []data.Policy{{Type: "refund", Title: "Refund policy", URL: "/policies/refund-policy"}, {Type: "shipping", Title: "Shipping policy", URL: "/policies/shipping-policy"},
+		{Type: "privacy", Title: "Privacy policy", URL: "/policies/privacy-policy"}, {Type: "terms", Title: "Terms of service", URL: "/policies/terms-of-service"}, {Title: "Withdraw from contract", URL: "/withdrawal"}}
+	for name, view := range map[string]pages.CheckoutPage{"checkout": {}, "pay": {Pay: &pages.PayPage{}}, "receipt": {ReceiptKey: true}, "recovery": {RecoveryID: "9"}} {
+		render := func(policies []data.Policy, head string) (footer, body string) {
+			page := view
+			page.ShopName, page.Locale, page.Dir, page.Form, page.Policies, page.ConsentHead = "Demo", "en", "ltr", &storeapi.CheckoutForm{}, policies, head
+			w := httptest.NewRecorder()
+			if err := writeCheckout(w, &page, nil, true, false, false); err != nil {
+				t.Fatal(err)
+			}
+			_, rest, _ := strings.Cut(w.Body.String(), "<footer")
+			footer, _, _ = strings.Cut(rest, "</footer>")
+			return footer, w.Body.String()
+		}
+		footer, body := render(policies, head)
+		at := 0
+		for _, p := range policies {
+			link := `<li><a href="` + p.URL + `" target="_blank" rel="noopener">` + p.Title + `</a></li>`
+			if i := strings.Index(footer, link); i < at {
+				t.Errorf("%s: %s missing or out of order in %s", name, p.Title, footer)
+			} else {
+				at = i
+			}
+		}
+		if !strings.Contains(footer, entry+"</ul>") || strings.Contains(footer, "data-merqa-consent-controls") || !strings.Contains(body, "data-merqa-consent-controls") {
+			t.Errorf("%s: the choices do not close the row, or the panel moves with it: %s", name, footer)
+		}
+		// A store without policies or a notice still lets a shopper reach the choices, and the loading page keeps their place.
+		if footer, body = render(nil, head); !strings.Contains(footer, entry) || !strings.Contains(body, "merqa-co-sk-footer") {
+			t.Errorf("%s: no way to the privacy choices without policies: %s", name, footer)
+		}
+		if footer, _ = render(policies, ""); strings.Contains(footer, "consent") || !strings.Contains(footer, "Terms of service") {
+			t.Errorf("%s: an entry without the consent runtime: %s", name, footer)
+		}
+		if _, body = render(nil, ""); strings.Contains(body, "<footer") {
+			t.Errorf("%s: an empty footer", name)
 		}
 	}
 }
