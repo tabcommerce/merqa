@@ -6,7 +6,7 @@ export type Contract = {
   id: string; version: number; product_title: string; product_id: number; quantity: number; orders: string[]
   /** The variant the contract buys (0 without one), and its title when the store sends it. */
   variant_id?: number; variant_title?: string
-  status: 'active' | 'pending' | 'paused' | 'cancelled'; block_reason: string; first_paid: boolean; processing: boolean
+  status: 'active' | 'pending' | 'paused' | 'cancelled'; block_reason: string; first_paid: boolean; sample_order?: boolean; processing: boolean
   timezone: string; next_due_at: string | null; weeks: number; address: Address
   currency: string; unit_cap: number; shipping_cap: number; total_cap: number; notice_total?: number
   terms: string; accepted_at: string
@@ -28,7 +28,7 @@ export type PaymentAction = { provider: string; data: Record<string, string> }
 export type Payment = { order: { number: string }; payment: { status: string; next_action?: PaymentAction } }
 
 export type Operation = Change['action'] | 'card' | 'payment' | 'retry'
-type State = Pick<Contract, 'status' | 'first_paid' | 'processing' | 'block_reason' | 'next_due_at' | 'payment_order' | 'retry_order' | 'retry_total'>
+type State = Pick<Contract, 'sample_order' | 'status' | 'first_paid' | 'processing' | 'block_reason' | 'next_due_at' | 'payment_order' | 'retry_order' | 'retry_total'>
 const reschedulable = new Set(['', 'notice_failed', 'notice_late', 'notice_suppressed', 'unavailable', 'missed_window',
   'charging_stopped', 'stock_available', 'shortage', 'payment_failed', 'choose_new_date'])
 
@@ -45,7 +45,7 @@ export function availableChanges(c: State): Operation[] {
       else if (c.next_due_at) result.push('skip')
       result.push('frequency', 'address')
     }
-    result.push('card')
+    if (!c.sample_order) result.push('card')
   }
   if (c.status === 'active') result.push('pause')
   result.push('cancel')

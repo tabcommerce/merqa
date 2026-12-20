@@ -2612,7 +2612,7 @@ components:
         quote_digest: { type: string, pattern: "^[a-f0-9]{64}$" }
     PurchaseContract:
       type: object
-      required: [id, plan_id, plan_version, product_id, product_title, variant_id, quantity, address, timezone, weeks, next_due_at, status, version, block_reason, unit_cap, total_cap, shipping_cap, currency, orders, terms, accepted_at, processing, first_paid, payment_order, retry_order, retry_total]
+      required: [id, plan_id, plan_version, product_id, product_title, variant_id, quantity, address, timezone, weeks, next_due_at, status, version, block_reason, unit_cap, total_cap, shipping_cap, currency, orders, terms, accepted_at, processing, sample_order, first_paid, payment_order, retry_order, retry_total]
       properties:
         id: { type: string, format: uuid }
         plan_id: { type: string, format: uuid }
@@ -2631,6 +2631,7 @@ components:
         block_reason: { type: string }
         terms: { type: string }
         accepted_at: { type: string, format: date-time }
+        sample_order: { type: boolean }
         first_paid: { type: boolean }
         payment_order: { type: string, description: Original order number for checking an outstanding payment or completing authentication. }
         retry_order: { type: string, description: Declined order eligible for review. Eligibility is rechecked on submission. }

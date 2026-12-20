@@ -9,6 +9,7 @@ import { ChallengeSlot } from '../code'
 import { useApp } from '../context'
 import { date, money } from '../format'
 import { href } from '../routes'
+import { contractWords } from '../strings'
 import {
   availableChanges, cardSubmission, chargeDate, chargeParts, followPayment, localDay, needsConsent, scheduleDays, stepNeeds, variantOf, zoneName,
   type Contract, type Need, type Operation, type Purchases, type Quote, type Schedule,
@@ -129,7 +130,8 @@ function useWhen(c: Contract, value: string) {
 
 /** The next charge in words: the date carries the weight, its time and zone under it. No calendar leaf repeats it. */
 function NextCharge({ contract: c, summary: s, size, children }: { contract: Contract; summary: Summary; size: 'small' | 'large'; children?: ReactNode }) {
-  const { t } = useApp()
+  const { config, t: translate } = useApp()
+  const t = contractWords(translate, c.sample_order, config.locale)
   const when = useWhen(c, s.next)
   return (
     <div className={`merqa-ac-next merqa-ac-next--${size}`}>
@@ -151,7 +153,8 @@ function NextCharge({ contract: c, summary: s, size, children }: { contract: Con
  * the limit it cannot pass. The limit is never shown as the price.
  */
 function ChargeAmount({ contract: c, summary: s }: { contract: Contract; summary: Summary }) {
-  const { t } = useApp()
+  const { config, t: translate } = useApp()
+  const t = contractWords(translate, c.sample_order, config.locale)
   if (c.notice_total == null) return <span className="merqa-ac-next__amount">{t('subscriptions.amount_pending', { total: s.price(c.total_cap) })}</span>
   const [before, after = ''] = t('subscriptions.noticed', { amount: '\u0000' }).split('\u0000')
   return <span className="merqa-ac-next__amount">{before}<strong className="merqa-ac-num">{s.price(c.notice_total)}</strong>{after}</span>
@@ -194,7 +197,8 @@ type DetailProps = { contract: Contract; catalog: Purchases; notice: string; ref
  * terms and the orders so far sit beside the card.
  */
 function Detail({ contract: c, catalog, notice, refresh }: DetailProps) {
-  const { config, t } = useApp()
+  const { config, t: translate } = useApp()
+  const t = contractWords(translate, c.sample_order, config.locale)
   const s = useSummary(c, catalog)
   const [op, setOp] = useState<Task | null>(null)
   const ids = useId()
@@ -378,7 +382,8 @@ type StepProps = {
  * what is still missing; it sends nothing until the date, the consent and the payment confirmation are all there.
  */
 function Step({ op, contract: c, catalog, summary: s, onSwitch, onClose, onDone }: StepProps) {
-  const { api, config, t } = useApp()
+  const { api, config, t: translate } = useApp()
+  const t = contractWords(translate, c.sample_order, config.locale)
   const toast = useToast()
   const { locale, preview } = config
   // The store has no action for the date alone: it is a frequency change that keeps the weeks.
@@ -614,7 +619,8 @@ function StepDate({ contract: c, value, label }: { contract: Contract; value: st
  * differs shows the limit that stands today, and the ones that rise are marked.
  */
 function Review({ quote: q, contract: c, schedule, renew }: { quote: Quote; contract: Contract; schedule: Schedule; renew: boolean }) {
-  const { config, t } = useApp()
+  const { config, t: translate } = useApp()
+  const t = contractWords(translate, c.sample_order, config.locale)
   const when = useWhen(c, q.next_due_at)
   const price = (n: number) => money(n, q.currency, 2, config.locale)
   const limit = (cap: number, value: number) => (renew && value !== cap ? t('subscriptions.limit_now', { amount: price(cap) }) : '')

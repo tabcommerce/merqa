@@ -261,7 +261,7 @@ func TestSamplePurchase(t *testing.T) {
 		}
 	}
 	list, err := s.svc.Purchases(ctx, v)
-	if err != nil || len(list.Contracts) != 1 || !list.Contracts[0].FirstPaid || list.Contracts[0].Status != "active" || len(list.Contracts[0].Orders) != 1 || list.Contracts[0].ShippingCap != 500 || s.Count("SELECT count(*) FROM commerce.orders WHERE payment_method='merqa_test' AND funds_state='paid'") != 1 {
+	if err != nil || len(list.Contracts) != 1 || !list.Contracts[0].SampleOrder || !list.Contracts[0].FirstPaid || list.Contracts[0].Status != "active" || len(list.Contracts[0].Orders) != 1 || list.Contracts[0].ShippingCap != 500 || s.Count("SELECT count(*) FROM commerce.orders WHERE payment_method='merqa_test' AND funds_state='paid'") != 1 {
 		t.Fatal(list, err)
 	}
 	c := list.Contracts[0]

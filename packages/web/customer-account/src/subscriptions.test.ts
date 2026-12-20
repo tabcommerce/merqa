@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 
-import { defaults, translator } from './strings'
+import { contractWords, defaults, translator } from './strings'
 import { availableChanges, followPayment, needsConsent, chargeDate, chargeParts, localDay, cardSubmission, scheduleDays, stepNeeds, variantOf, zoneName, type Contract } from './subscriptions'
 
 const active = {
@@ -149,4 +149,15 @@ it('ships the subscription words in every starter language, with the English pla
   const polish = translator({ 'subscriptions.weeks': pl.weeks, 'subscriptions.weeks_few': pl.weeks_few, 'subscriptions.weeks_many': pl.weeks_many }, 'pl')
   expect(polish('subscriptions.weeks', { count: 3 })).toBe('Co 3 tygodnie')
   expect(polish('subscriptions.weeks', { count: 6 })).toBe('Co 6 tygodni')
+})
+
+it('keeps sample orders free of provider, reminder and automatic payment claims', () => {
+  const t = translator({})
+  const sample = contractWords(t, true, 'en')
+  expect(availableChanges({ ...active, sample_order: true })).not.toContain('card')
+  expect(sample('subscriptions.next')).toContain('test')
+  expect(sample('subscriptions.card_on_file')).not.toContain('Stripe')
+  expect(sample('subscriptions.amount_pending')).toContain('No automatic payments or reminder emails')
+  expect(sample('subscriptions.date_help', { zone: 'UTC' })).toContain('UTC')
+  expect(contractWords(t, false, 'en')('subscriptions.card_on_file')).toBe('Card via Stripe')
 })

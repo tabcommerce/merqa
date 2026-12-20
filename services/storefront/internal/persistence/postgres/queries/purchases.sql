@@ -31,6 +31,8 @@ WHERE c.id=$1;
 SELECT sqlc.embed(c), p.product_id, coalesce(p.variant_id,0)::bigint AS variant_id,
        coalesce(item.title,'')::text AS product_title,
        coalesce(variant.title,'')::text AS variant_title,
+       EXISTS(SELECT FROM commerce.purchase_cycles x JOIN commerce.orders o ON o.id=x.order_id
+              WHERE x.contract_id=c.id AND x.cycle=1 AND o.payment_method='merqa_test') AS sample_order,
        EXISTS(SELECT FROM commerce.purchase_cycles init WHERE init.contract_id=c.id AND init.cycle=1 AND init.status='paid') AS first_paid,
        coalesce((SELECT (n.notice_quote->>'total')::bigint FROM commerce.purchase_cycles n
           WHERE n.contract_id=c.id AND n.authorization_version=c.authorization_version AND n.notice_at IS NOT NULL
