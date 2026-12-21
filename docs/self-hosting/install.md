@@ -6,11 +6,18 @@ Every way to install below includes the complete store: `merqa-server`, the Admi
 
 ## Native install
 
-The official release origin is `https://downloads.merqa.app`. Native packages are not yet public. For a release candidate, obtain `install.sh` from the trusted release channel, check its digest against an independent copy and review it before running it. Use `MERQA_DOWNLOAD_BASE` to select a trusted mirror. The installer accepts HTTPS or a loopback test mirror and refuses HTTP redirects. The package checksum detects corruption but cannot authenticate a compromised mirror.
+Download the installer from the official release host and review it before running it.
+
+```sh
+curl --proto '=https' -fsS https://downloads.merqa.app/install.sh -o install.sh
+less install.sh
+```
+
+The installer selects the [latest native release](https://downloads.merqa.app/latest) for your platform. Features on the main branch can appear before they reach this release. Use `MERQA_DOWNLOAD_BASE` to select a trusted mirror. The installer accepts HTTPS or a loopback test mirror and refuses HTTP redirects. The package checksum detects corruption but cannot authenticate a compromised mirror.
 
 ### Try it on your computer
 
-On Linux (x86-64 or ARM64) or an Apple silicon Mac, use a terminal with curl and Python 3.10 or later. The macOS build has been cross-compiled only. Run this from a writable directory without sudo.
+On Linux (x86-64 or ARM64) or an Apple silicon Mac, use a terminal with curl and Python 3.10 or later. Run this from a writable directory without sudo.
 
 ```sh
 sh install.sh
@@ -21,8 +28,6 @@ cd merqa
 Open the two private links printed at the end. Shop uses localhost and Admin uses 127.0.0.1. The installer prefers port 8787 and picks a free port if necessary. Keep 8094 and 55439 available on loopback. The trial downloads a pinned, SHA-256 checked Zonky PostgreSQL 18.3.0 distribution from Maven Central. Everything lives under `merqa/`. Use `./merqa stop` and `./merqa start` to stop and start both programs. Stop first, then delete the folder to remove the trial. Use `./merqa` in place of `sudo merqa` in the guides below. Advanced media uploads can require ImageMagick, jpegtran or qpdf on your PATH.
 
 A PHP-only web host cannot run Merqa. Choose Merqa Host or a Linux server. On Windows, use WSL with Linux tools or Docker Desktop.
-
-### Run a server
 
 ### Guided setup on a new server
 

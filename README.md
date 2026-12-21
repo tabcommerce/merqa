@@ -4,20 +4,25 @@ Merqa runs one online store with one server and one PostgreSQL database. Merchan
 
 [Install a store](docs/self-hosting/install.md) · [Back up and restore](docs/self-hosting/backup-and-restore.md) · [Architecture](ARCHITECTURE.md) · [Build the server](docs/self-hosting/build-from-source.md) · [API guide](docs/api/integrations.md)
 
-## Source preview
+## Try Merqa
 
-You can build the server and [run the source checks](#verify-a-checkout)
-from this repository. Running a store also requires the compiled Admin and
-theme renderer. Those downloads are still private. This preview is for
-development and review.
+[Explore the demo](https://merqa.app/#try) or run a sample store on Linux
+(x86-64 or ARM64) or an Apple silicon Mac. The native package includes
+the server, Admin, theme renderer and a sample shop with test payments.
+The server is [Apache-2.0 licensed](LICENSE). The Admin and renderer are
+free to use under the [binary license](LICENSE-BINARIES).
 
-## Try a release candidate
+The [latest native release](https://downloads.merqa.app/latest) may lag
+behind this branch. For a local trial, use a writable directory with curl
+and Python 3.10 or later. Download and review the installer first.
 
-The trial includes a sample shop with 16 products and a test payment method.
-The official download host is `https://downloads.merqa.app`.
-If you have a release candidate, follow the
-[installation guide](docs/self-hosting/install.md#try-it-on-your-computer)
-to verify the installer and prerequisites. From a writable directory, run
+```sh
+curl --proto '=https' -fsS https://downloads.merqa.app/install.sh -o install.sh
+less install.sh
+```
+
+Then run it without sudo. For a public store, follow the
+[server installation guide](docs/self-hosting/install.md#guided-setup-on-a-new-server).
 
 ```sh
 sh install.sh
