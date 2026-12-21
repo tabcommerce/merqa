@@ -2,25 +2,25 @@
 
 Applies to: Both
 
-Merqa imports your WooCommerce store in one direction: it reads your WordPress site and writes the data into your Merqa store. It never changes anything on the WordPress site, and when you finish, it keeps no connection to it. Your WooCommerce store keeps running untouched until you decide to switch your domain.
+Connect your store with read-only access, preview the records and import them into Merqa. You can keep selling during the preview. You do not need a WordPress plugin or access to your server files.
 
 ## What comes over
 
 | From WooCommerce | In Merqa |
 |---|---|
-| Products, variations, categories, tags and brands | Products with their variants, and collections. Each category becomes a collection; a parent category's collection also contains the products of its subcategories |
+| Simple and variable products, variations, categories, tags and available brands | Products with their variants, and collections. Each category becomes a collection; a parent category's collection also contains the products of its subcategories |
 | Product attributes | Options or specifications: see [Where your attributes go](#where-your-attributes-go) |
-| Product images and files | Media in your store. Merqa copies the files; nothing links back to the WordPress site afterwards |
+| Product gallery images | Copies in your media library. Check images and links embedded in descriptions and articles separately |
 | Customers and their addresses | Customers. Passwords do not come over: customers sign in with a code sent by email |
 | Order history | Orders with their original numbers, amounts, currency, taxes and statuses, exactly as recorded. They are not recalculated and do not change stock |
 | Stock quantities | Opening stock |
 | Product reviews | Reviews, with their approval state |
-| Pages and posts | Pages |
-| SEO titles and descriptions, translations, redirects | The same, from supported plugins |
+| Public pages and posts | Pages and blog articles |
+| Page titles and descriptions | Read from public product pages, pages and articles where available |
 
 Payment credentials, saved cards, plugin settings without an equivalent in Merqa, and WordPress users who are not customers do not come over.
 
-Every old address that had a public page keeps working: Merqa answers it with a permanent redirect (301) to the new page.
+Merqa uses source links to create permanent redirects for supported public records. Check uncovered addresses before switching domains. Existing redirect rules can be imported separately by CSV. Private plugin fields, WPML relationships and custom canonical rules need a separate review.
 
 ## Where your attributes go
 
@@ -40,48 +40,34 @@ Merqa allows 3 options for a product, 100 values for an option and 2,048 variant
 
 Filters are off after the import. Turn on the ones you want in [Search and discovery](options-specifications-and-filters.md#filters-on-collection-and-search-pages). WooCommerce's own pages for an attribute, such as `/color/blue/`, have no equivalent and are not redirected.
 
-## 1. Prepare the WordPress site
+## 1. Authorize WooCommerce
 
-The site must be reachable over HTTPS at a public address.
+Both your WordPress site and your Merqa Admin need publicly reachable HTTPS addresses. Enable pretty permalinks in WordPress and check that the WooCommerce and WordPress REST APIs are accessible. Set the same store currency in Merqa and WooCommerce before importing prices.
 
-1. Install and activate the **Merqa Migrator** plugin on the WooCommerce site. It only answers read requests from your Merqa store; it creates no tables, settings or scheduled tasks and sends nothing anywhere by itself.
-2. In the Merqa Admin, open Settings › Migration and choose **Start migration**, then select **WooCommerce**. Merqa creates a key for this migration only and shows two lines for the site's `wp-config.php`:
+1. Open **Settings › Migration** in Merqa, start a migration and choose **WooCommerce**.
+2. Enter the final site address, including any subdirectory, and connect.
+3. Sign in on your own WooCommerce site as a store manager. Check that the request is for read access and approve it. WooCommerce sends the key directly to Merqa.
 
-   ```php
-   define( 'MERQA_MIGRATOR_PUBLIC_KEY', '<the key shown in the Admin>' );
-   define( 'MERQA_MIGRATOR_NONCE_DIR', '/path/to/private/merqa-migrator' );
-   ```
+If you decline or the approval expires, start the connection again. The approval link lasts 15 minutes. If approval fails, check that WooCommerce can reach your Admin over HTTPS and that your host forwards the Authorization header to WordPress.
 
-3. Add both lines to `wp-config.php`. Replace the folder with a private folder **outside the web root** that the site can write to (for example `/var/lib/merqa-migrator`, created with mode `0700` and owned by the PHP user). Keep the folder for as long as the migration runs.
+## 2. Preview the import
 
-## 2. Connect and preview
+Choose **Start preview** and keep the page open. Review the sample records, skipped items and category and variant warnings. You can pause and resume the preview. It does not create products or orders.
 
-1. Back in Settings › Migration, enter the site's address (the address it finally answers on, with `https://` and with or without `www` as the site uses it) and choose **Connect site**. Merqa reads one page to check the pairing.
-2. Choose **Start preview** and keep the page open. The preview reads categories, products, customers, orders, reviews and pages and shows how many of each it found, a few examples, and anything to know before importing: nested categories, category names used twice, products that sit in several branches of the category tree, and products with more options or values than Merqa allows. A large store takes several minutes. Nothing is imported and nothing on the site changes; you can **Pause**, **Resume** and **Preview again** as often as you like.
+Merqa checks a sample of up to 2,000 same-site sitemap URLs against source records. Unmatched paths can include archives and plugin pages. This sample does not establish that redirects work. Check your busiest URLs separately.
 
-If connecting fails, the Admin says why:
+Password-protected records are skipped. Pages marked noindex and WooCommerce’s shop, cart, checkout and account pages are kept as drafts for review. Merqa uses its own checkout. Review products or pages where the old public address or page metadata was unavailable.
 
-| Message | What to do |
-|---|---|
-| The address is not a public HTTPS site address | Enter the `https://` address of the site, without a path to a page. |
-| The site redirects | Enter the address the site finally answers on (for example with `www`). |
-| Merqa Migrator was not found | Install and activate the plugin, or update it; check the address. |
-| The site refused the pairing | Copy the key from the Admin into `wp-config.php` again, and check that the site's clock is right (within five minutes). |
-| The nonce folder is not configured | Set `MERQA_MIGRATOR_NONCE_DIR` to an existing private folder. |
-| The site did not answer in time, or is unavailable | Try again; the site may be busy. |
+## 3. Import and check
 
-## 3. Import
+Choose **Import** and confirm. You can close the page while the import runs. Compare counts, totals by currency and URL coverage with the source. Check stock, images and product options before going live.
 
-Choose **Import** and confirm. The import continues if you close the page. It copies what the preview found into your store. Records that are already there stay as they are, so you can choose **Import again** later to pick up what is new. When it finishes, it reports what came over: the number of each kind of record, the order totals per original currency, and how many of the site's public addresses are covered by a page or a redirect. Compare these with your WooCommerce reports before you switch your domain.
+Pause orders and catalog edits for the final pass. Run the import again to pick up new and changed source records. Merqa uses the original site address and record IDs to avoid duplicates. Check any edits made in both stores. Historical orders do not reduce stock.
 
-## 4. Finish
+## 4. Disconnect
 
-When you are done, choose **End migration** in Settings › Migration. Merqa deletes the migration's key, the site address and the preview; what was imported stays. Then, on the WordPress site:
+Choose **End migration** to delete the saved connection and preview. Imported data stays in Merqa. An untouched session expires after 30 days.
 
-1. Remove the two `MERQA_MIGRATOR_…` lines from `wp-config.php`.
-2. Delete the nonce folder.
-3. Deactivate and delete the Merqa Migrator plugin.
+In **WooCommerce › Settings › Advanced › REST API**, revoke the Merqa key. Revoke any keys from earlier connection attempts too.
 
-A migration that is left untouched for 30 days expires by itself: Merqa deletes its key, the site address and the preview. Start a new one if you need it.
-
-When your Merqa store is ready, point your domain at it ([Install](../self-hosting/install.md#domains-and-https), or your domain settings on Merqa Host) and check a few old product and category addresses: each should open the new page.
+After switching domains, test a selection of old product, category and article URLs. Each should open the corresponding page directly or through one permanent redirect.

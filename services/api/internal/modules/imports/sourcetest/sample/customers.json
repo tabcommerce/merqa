@@ -1,9 +1,9 @@
 [
  {
-  "id": "401",
+  "id": 401,
+  "first_name": "Greta",
+  "last_name": "Private",
   "email": "greta.private@example.test",
-  "display_name": "Greta Private",
-  "registered_at": "2025-03-01 10:00:00",
   "billing": {
    "first_name": "Greta",
    "last_name": "Private",
@@ -29,15 +29,13 @@
    "country": "DE",
    "phone": "+49 30 5550100"
   },
-  "first_name": "Greta",
-  "last_name": "Private",
-  "accepts_marketing": false
+  "date_created_gmt": "2025-03-01T10:00:00"
  },
  {
-  "id": "402",
+  "id": 402,
+  "first_name": "Otto",
+  "last_name": "Private",
   "email": "otto.private@example.test",
-  "display_name": "Otto Private",
-  "registered_at": "2025-03-01 10:00:00",
   "billing": {
    "first_name": "Otto",
    "last_name": "Private",
@@ -63,8 +61,6 @@
    "country": "DE",
    "phone": "+49 30 5550100"
   },
-  "first_name": "Otto",
-  "last_name": "Private",
-  "accepts_marketing": true
+  "date_created_gmt": "2025-03-01T10:00:00"
  }
 ]

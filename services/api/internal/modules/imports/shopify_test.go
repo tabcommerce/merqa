@@ -100,7 +100,7 @@ func TestShopifySession(t *testing.T) {
 	}
 	currency = "USD"
 	s = m.must(m.service.ConnectShopify(ctx, m.actor, s.ID, s.Revision, shopURL, shopClientID, shopSecret))
-	if s.SourceKind != "shopify" || s.PublicKey != "" {
+	if s.SourceKind != "shopify" || s.AuthorizationURL != "" {
 		t.Fatal(s)
 	}
 	if _, err := m.service.StartWrite(ctx, m.actor, s.ID, s.Revision); !errors.Is(err, ErrJobState) {
@@ -175,7 +175,7 @@ func TestShopifyRejectedSourcePreservesPairing(t *testing.T) {
 		}
 	}
 	saved := m.must(m.service.CurrentSession(ctx, m.actor.StoreID))
-	if saved.Revision != s.Revision || saved.PublicKey != s.PublicKey || calls != 3 {
+	if saved.Revision != s.Revision || saved.AuthorizationURL != s.AuthorizationURL || calls != 3 {
 		t.Fatal("pairing changed")
 	}
 }

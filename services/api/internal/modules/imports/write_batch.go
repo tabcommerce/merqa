@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/jackc/pgx/v5/pgconn"
 	"log/slog"
 	"strconv"
@@ -36,7 +35,7 @@ func (s *Service) StartWrite(ctx context.Context, actor audit.Actor, id uuid.UUI
 		return Session{}, ErrJobState
 	}
 	j := &Job{ID: uuid.New(), Kind: "write", State: "queued", StartedAt: s.now().UTC(), Report: &ReconciliationReport{Counts: map[string]int64{}, Amounts: map[string]string{}}}
-	for _, r := range []string{"terms", "products", "variations", "customers", "orders", "reviews", "content", "redirection", "rankmath_redirects", "translations"} {
+	for _, r := range []string{"terms", "products", "variations", "customers", "orders", "reviews", "content"} {
 		j.Resources = append(j.Resources, JobResource{Resource: r, State: ResourcePending, Breakdown: map[string]int64{}, Samples: []PreviewSample{}})
 	}
 	if session.SourceKind == SourceShopify {
@@ -51,6 +50,14 @@ func (s *Service) StartWrite(ctx context.Context, actor audit.Actor, id uuid.UUI
 			return Session{}, err
 		}
 		j.Resources = shopResources()
+	} else {
+		reader, err := s.reader(ctx, &row, session.SourceURL)
+		if err != nil {
+			return Session{}, err
+		}
+		if err = s.verifyWooCurrency(ctx, reader); err != nil {
+			return Session{}, err
+		}
 	}
 	session.Job = j
 	return s.startWriteTx(ctx, actor, row, session)
@@ -68,10 +75,10 @@ func (s *Service) advanceWrite(ctx context.Context, actor audit.Actor, row sqlc.
 	reader, err := s.reader(ctx, &row, session.SourceURL)
 	var page sourcePage
 	if err == nil {
-		page, err = reader.readPage(ctx, *r, sourcePageSize)
+		page, err = s.readPage(ctx, reader, *r, sourcePageSize)
 	}
-	if err == nil && session.SourceKind == SourceShopify && r.Resource == "products" {
-		err = s.shopImages(ctx, actor.StoreID, session.SourceURL, page)
+	if err == nil && r.Resource == "products" {
+		err = s.importImages(ctx, actor.StoreID, session.SourceURL, page, session.SourceKind == SourceShopify)
 	}
 	if ctx.Err() != nil {
 		return Session{}, ctx.Err()
@@ -138,7 +145,7 @@ func (s *Service) advanceWrite(ctx context.Context, actor audit.Actor, row sqlc.
 		if session.SourceKind == SourceShopify {
 			slog.ErrorContext(ctx, "Shopify import page failed", "session", session.ID, "resource", r.Resource)
 		} else {
-			slog.ErrorContext(ctx, "Woo import page failed", "session", session.ID, "error", fmt.Errorf("write %s page: %w", r.Resource, err))
+			slog.ErrorContext(ctx, "Woo import page failed", "session", session.ID, "resource", r.Resource)
 		}
 		// Restore only the last committed status. A failed transaction contributes no counts or cursor.
 		prior, e := exposeSession(row)
@@ -194,18 +201,14 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
-		if session.SourceKind == SourceShopify && item.Skip != "" {
+		if item.Skip != "" {
 			j.Report.skip(resource, item.ID.String(), item.Skip, "")
 			continue
 		}
-		if item.Translated || (resource == "translations" && item.Skip != "") {
+		if item.Translated {
 			continue
 		}
-		if resource == "redirection" || resource == "rankmath_redirects" {
-			if item.Skip != "" {
-				j.Report.Counts["redirects_skipped"]++
-				continue
-			}
+		if resource == "redirection" {
 			var rule struct{ From, To string }
 			if err := json.Unmarshal(raw, &rule); err != nil {
 				return err
@@ -287,6 +290,20 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 			}
 			j.Report.Counts[resource]++
 			continue
+		}
+		if resource == "reviews" && session.SourceKind != SourceShopify {
+			id, err := item.ProductID.Int64()
+			if err != nil {
+				return err
+			}
+			target, err := lookup("products", id)
+			if err != nil {
+				return err
+			}
+			if target == 0 {
+				j.Report.skip(resource, reportID, "parent_skipped", parentKey)
+				continue
+			}
 		}
 		if resource == "variations" {
 			if err := writeVariations(ctx, tx, store, session, item.ParentID, item.ID, raw, lookup); err != nil {
@@ -381,7 +398,7 @@ func applyWritePage(ctx context.Context, tx pgx.Tx, store uuid.UUID, session Ses
 			case "content":
 				kind := "page"
 				input := content.ContentInput{Title: item.Title, Slug: item.Slug, Content: item.Content, Excerpt: item.Excerpt, Status: "publish"}
-				if session.SourceKind == SourceShopify {
+				if session.SourceKind == SourceShopify || item.PostStatus == "draft" {
 					input.Status = item.PostStatus
 				}
 				seoTitle, seoDescription, err := stages.SEOMetadata(item.SEO)

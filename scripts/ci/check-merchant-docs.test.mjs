@@ -141,9 +141,8 @@ test('documented environment variables are read by the engine', () => {
     'services/api/internal/svc/config.go': 'x := platformconfig.String("PREVIEW_ORIGIN", "")\nrequired := map[string]*string{\n\t\t"ASSETS_DIR": &cfg.AssetsDir,\n',
     'services/server/internal/bootstrap/hosts.go': 'stores, err := hostList("MERQA_STOREFRONT_HOSTS", storeDefault)\n',
     'services/api/internal/svc/config_test.go': 't.Setenv("ONLY_IN_TESTS", "1")\n',
-    'apps/merqa-migrator/merqa-migrator.php': "defined('MERQA_MIGRATOR_PUBLIC_KEY')\n",
     'packaging/compose/compose.yaml': '      POSTGRES_DSN: postgres://mq_runtime:${RUNTIME_PASSWORD:?}@postgres/merqa\n',
-  }), new Set(['APP_ENV', 'PREVIEW_ORIGIN', 'ASSETS_DIR', 'MERQA_STOREFRONT_HOSTS', 'MERQA_MIGRATOR_PUBLIC_KEY', 'POSTGRES_DSN', 'RUNTIME_PASSWORD']))
+  }), new Set(['APP_ENV', 'PREVIEW_ORIGIN', 'ASSETS_DIR', 'MERQA_STOREFRONT_HOSTS', 'POSTGRES_DSN', 'RUNTIME_PASSWORD']))
 })
 
 test('merchant docs do not address agencies or gate markets and languages', () => {

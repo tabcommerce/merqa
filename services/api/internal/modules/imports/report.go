@@ -1,7 +1,7 @@
 package imports
 
 type SkippedRecord struct {
-	Reason string `json:"reason" enum:"unsupported_menu,missing_email,slug_exists,email_exists,parent_skipped,too_many_options,too_many_option_values,missing_option_values,variant_any_unexpanded,too_many_variants,variant_fully_covered"`
+	Reason string `json:"reason" enum:"unsupported_menu,unsupported_product,unsupported_review,protected_content,missing_email,slug_exists,email_exists,parent_skipped,too_many_options,too_many_option_values,missing_option_values,variant_any_unexpanded,too_many_variants,variant_fully_covered"`
 	Detail string `json:"detail"`
 }
 type ReconciliationReport struct {

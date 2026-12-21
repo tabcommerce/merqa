@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const retired = /^(?:apps\/bridge|packages\/go\/(?:domain\/(?:bridgerotation|commerce\/(?:mirror|bridge))|platform\/bridgesign)|services\/[^/]+\/internal\/integrations\/(?:woo|bridge))(?:\/|$)/
+const retired = /^(?:apps\/(?:bridge|merqa-migrator)|packages\/go\/(?:domain\/(?:bridgerotation|commerce\/(?:mirror|bridge))|platform\/bridgesign)|services\/[^/]+\/internal\/integrations\/(?:woo|bridge))(?:\/|$)/
 
 const retiredRelation = /^(?:mirror_\w+|shadow_coupon_source|shadow_tax_source|billing_limits|billing_plan_limits|billing_plans|woo_connections|bridge_config_state|review_native_imports|review_native_outbox|analytics_order_receipts|discount_create_receipts|store_speed_comparisons|speed_comparison_budget)$/i
 

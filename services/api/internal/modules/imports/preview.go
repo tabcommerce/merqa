@@ -296,6 +296,21 @@ func (j *Job) check(resource string, item json.RawMessage, sample PreviewSample)
 // add counts one page into the job's current resource and runs the checks that span records.
 func (j *Job) add(r *JobResource, page sourcePage) error {
 	for _, item := range page.Items {
+		if j.Sitemap != nil || r.Resource == "content" || r.Resource == "products" {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(item, &fields) != nil {
+				return sourceFailure(SourceInvalid)
+			}
+			var path string
+			if json.Unmarshal(fields["path"], &path) == nil {
+				delete(j.Sitemap, path)
+			}
+			for _, key := range []string{"seo_unavailable", "noindex", "custom_canonical", "language_links", "seo_review", "missing_permalink"} {
+				if string(fields[key]) == "true" {
+					r.Breakdown[key]++
+				}
+			}
+		}
 		sample, group, err := previewRecord(r.Resource, item)
 		if err != nil {
 			return err
@@ -352,6 +367,10 @@ func (j *Job) add(r *JobResource, page sourcePage) error {
 	r.State = ResourceRunning
 	if page.Done {
 		r.State = ResourceCompleted
+		if r.Resource == "content" && len(j.Sitemap) > 0 {
+			r.Breakdown["sitemap_unmatched"] = int64(len(j.Sitemap))
+			j.Sitemap = nil
+		}
 		if r.Resource == "products" {
 			j.AttributeTerms = nil
 		}

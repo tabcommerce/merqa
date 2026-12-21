@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -23,14 +24,12 @@ import (
 )
 
 type session struct {
-	ID       string
-	Revision int64
-	State    string
-	Pairing  *struct {
-		PublicKey string `json:"public_key"`
-	}
-	Source *struct{ ID, URL string }
-	Job    *struct {
+	ID               string
+	Revision         int64
+	State            string
+	AuthorizationURL string `json:"authorization_url"`
+	Source           *struct{ ID, URL string }
+	Job              *struct {
 		ID, Kind, State string
 		Report          *struct {
 			Covered int64 `json:"covered_urls"`
@@ -68,7 +67,7 @@ func TestMigrationSessionRoutes(t *testing.T) {
 		a.StoreID = store
 		return a, nil
 	}, false))
-	imports.NewHandler(module.New(module.Deps{DB: db, Sealing: sealing, PrivateSources: true, Now: func() time.Time { return clock },
+	imports.NewHandler(module.New(module.Deps{AdminOrigin: "https://admin.example", DB: db, Sealing: sealing, PrivateSources: true, Now: func() time.Time { return clock },
 		SourceHTTP: &http.Client{Timeout: 400 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}})).
 		Register(openapi.NewAPI(router, "production", nil))
 
@@ -120,7 +119,7 @@ func TestMigrationSessionRoutes(t *testing.T) {
 	refused("GET", "/current", "", 403, "permission_denied")
 	role = "owner"
 	s, _ := call("POST", "", "", 201)
-	if s.State != "pairing" || s.Pairing == nil || s.Pairing.PublicKey == "" || s.Source != nil || s.Job != nil || s.ExpiresAt == nil {
+	if s.State != "pairing" || s.AuthorizationURL != "" || s.Source != nil || s.Job != nil || s.ExpiresAt == nil {
 		t.Fatalf("opened: %+v", s)
 	}
 	refused("POST", "", "", 409, "import_session_in_use")
@@ -141,16 +140,28 @@ func TestMigrationSessionRoutes(t *testing.T) {
 	}
 	// Refusals keep their class and leave the session retryable.
 	refused("PUT", path+"/source", connect("ftp://shop.example"), 422, "import_source_url_invalid")
-	refused("PUT", path+"/source", connect(site.URL), 502, "import_source_pairing_refused")
-	site.Pair(s.Pairing.PublicKey)
-	site.Refuse(func(http.ResponseWriter, *http.Request) { time.Sleep(time.Second) })
-	refused("PUT", path+"/source", connect(site.URL), 504, "import_source_timeout_failed")
-	site.Refuse(nil)
 	refused("POST", path+"/preview", revision(s), 409, "import_source_required")
 	refused("PUT", "/"+uuid.NewString()+"/source", connect(site.URL), 404, "import_session_not_found")
 	refused("PUT", "/not-a-uuid/source", connect(site.URL), 422, "unprocessable_entity")
 	s, _ = call("PUT", path+"/source", connect(site.URL), 200)
-	if s.State != "connected" || s.Source == nil || s.Source.URL != site.URL || s.Revision != 2 {
+	u, err := url.Parse(s.AuthorizationURL)
+	if err != nil || s.State != "pairing" || u.Query().Get("scope") != "read" {
+		t.Fatal("missing redirect")
+	}
+	callback := func(state string, want int) {
+		req := httptest.NewRequest("POST", "/api/v1/imports/woo/callback", strings.NewReader(`{"user_id":"`+state+`","consumer_key":"ck_test","consumer_secret":"cs_test","key_permissions":"read","key_id":32}`))
+		req.Header.Set("Content-Type", "application/json;charset=UTF-8")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != want || strings.Contains(rec.Body.String(), "cs_test") {
+			t.Fatalf("callback: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	callback("unrelated", 403)
+	callback(u.Query().Get("user_id"), 200)
+	callback(u.Query().Get("user_id"), 403)
+	s, _ = call("GET", "/current", "", 200)
+	if s.State != "connected" || s.Source == nil || s.Source.URL != site.URL || s.Revision != 3 || s.AuthorizationURL != "" {
 		t.Fatalf("connected: %+v", s)
 	}
 	refused("POST", path+"/preview", `{"revision":1}`, 409, "import_session_conflict")
@@ -201,7 +212,7 @@ func TestMigrationSessionRoutes(t *testing.T) {
 
 	// An idle session answers 410 to commands and shows nothing of its pairing.
 	clock = clock.Add(31 * 24 * time.Hour)
-	if expired, _ := call("GET", "/current", "", 200); expired.State != "expired" || expired.Pairing != nil || expired.Source != nil || expired.Job != nil || expired.ExpiresAt != nil {
+	if expired, _ := call("GET", "/current", "", 200); expired.State != "expired" || expired.AuthorizationURL != "" || expired.Source != nil || expired.Job != nil || expired.ExpiresAt != nil {
 		t.Fatalf("expired: %+v", expired)
 	}
 	refused("POST", path+"/preview", revision(s), 410, "import_session_expired")

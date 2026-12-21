@@ -66,7 +66,7 @@ func (s *Service) grantShopify(ctx context.Context, row *sqlc.MigratorRun, c sho
 		if res.StatusCode >= 400 && res.StatusCode < 500 && res.StatusCode != http.StatusTooManyRequests {
 			return sourceReader{}, sourceFailure(SourcePairingRejected)
 		}
-		return sourceReader{}, sourceFailure(statusClass(res.StatusCode, nil))
+		return sourceReader{}, sourceFailure(statusClass(res.StatusCode))
 	}
 	var grant struct {
 		Token     string `json:"access_token"`

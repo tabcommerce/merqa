@@ -19,7 +19,6 @@ const modules = new Set([
 ])
 const licenses = new Map([
   ['LICENSE-BINARIES', 'Merqa Binary License'],
-  ['apps/merqa-migrator/LICENSE', 'GPL-2.0-or-later'],
   ['packages/go/starter/LICENSE', 'MIT License'],
   ['packaging/THIRD_PARTY_NOTICES.md', 'third-party notices'],
 ])
@@ -32,7 +31,6 @@ export function licenseFor(path) {
       (/(^|\/)(go\.mod|package\.json)$/.test(path) && !modules.has(dirname(path)))) {
     throw new Error(`unmapped licence for ${path}`)
   }
-  if (path.startsWith('apps/merqa-migrator/')) return 'apps/merqa-migrator/LICENSE'
   if (path.startsWith('packages/go/starter/theme/')) return 'packages/go/starter/LICENSE'
   if (closedRoots.some(root => path === root || path.startsWith(root + '/'))) throw new Error('unmapped closed source ' + path)
   return 'LICENSE'

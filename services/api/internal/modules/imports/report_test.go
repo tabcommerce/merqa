@@ -19,7 +19,7 @@ func TestReconciliationReportMatchesSample(t *testing.T) {
 		t.Fatal(session.Job.State, session.Job.ErrorClass)
 	}
 	report := session.Job.Report
-	if report.Amounts["EUR"] != "108.00" || report.Amounts["USD"] != "39.00" || report.Counts["orders"] != 3 || report.Counts["reviews"] != 2 || report.Counts["collections"] != 7 || report.Counts["redirects"] != 1 || report.URLs == 0 || report.Covered != report.URLs {
+	if report.Amounts["EUR"] != "108.00" || report.Amounts["USD"] != "39.00" || report.Counts["orders"] != 3 || report.Counts["reviews"] != 2 || report.Counts["collections"] != 7 || report.Counts["redirects"] != 0 || report.URLs == 0 || report.Covered != report.URLs {
 		t.Fatalf("report: %+v", report)
 	}
 }

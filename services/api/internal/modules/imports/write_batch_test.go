@@ -13,7 +13,7 @@ func TestBatchResumesFromCheckpoint(t *testing.T) {
 	m := newMigration(t, 0)
 	var rows []json.RawMessage
 	for i := 1; i <= 153; i++ {
-		rows = append(rows, json.RawMessage(fmt.Sprintf(`{"id":%d,"status":"wc-pending","number":"OLD-%d","created_at":"2020-01-01 10:00:00","currency":"EUR","total":"0.11"}`, i, i)))
+		rows = append(rows, json.RawMessage(fmt.Sprintf(`{"id":%d,"status":"pending","number":"OLD-%d","date_created_gmt":"2020-01-01T10:00:00","currency":"EUR","total":"0.11"}`, i, i)))
 	}
 	m.site.SetOrders(rows)
 	s := m.connected()

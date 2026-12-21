@@ -122,7 +122,7 @@ func TestJobStatusMatchesTheContract(t *testing.T) {
 		heading, column string
 		want            []string
 	}{
-		{"### Source errors", "Class", []string{SourceURLInvalid, SourceUnreachable, SourceTimeout, SourceRedirected, SourceReaderMissing, SourcePairingRejected, SourceGuardUnavailable, SourceUnavailable, SourceInvalid, SourceUnsupported}},
+		{"### Source errors", "Class", []string{SourceURLInvalid, SourceUnreachable, SourceTimeout, SourceRedirected, SourceReaderMissing, SourcePairingRejected, SourceUnavailable, SourceInvalid}},
 		{"## Preview", "Resource", SourceResources},
 		{"## Preview", "Issue", []string{IssueNestedCategories, IssueDuplicateTermSlugs, IssueSeveralCategoryBranches, IssueTermCheckTruncated}},
 		{"## Migration session", "Session state", []string{SessionPairing, SessionConnected, SessionExpired}},

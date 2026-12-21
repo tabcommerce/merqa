@@ -303,7 +303,7 @@ export function subcommandNames(sources) {
 }
 
 const ENV_LINE = /Getenv|LookupEnv|getenv\(|config\.|platformconfig\.|Required\(|\b(?:String|Bool|Int|Duration)\(|hostList\(|probeChild\(|\benv\(|\{"[A-Z][A-Z0-9_]+", &|map\[string\]\*string/
-/** envNames reads the variables the engine reads from {path: source}: Go outside tests, the source reader plugin's constants,
+/** envNames reads the variables the engine reads from {path: source}: Go outside tests,
  * and the variables the packaged Compose files and image build define or pass on. */
 export function envNames(sources) {
   const names = new Set()
@@ -316,7 +316,6 @@ export function envNames(sources) {
         if (block && /^\s*\}/.test(line)) block = false
       }
     }
-    if (path.startsWith('apps/merqa-migrator/') && path.endsWith('.php')) for (const m of text.matchAll(/'(MERQA_MIGRATOR_[A-Z0-9_]+)'/g)) names.add(m[1])
     if (path.startsWith('packaging/compose/') || path.startsWith('packaging/docker/')) for (const m of text.matchAll(/\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/g)) names.add(m[1])
   }
   return names
@@ -342,7 +341,7 @@ export function repository(root) {
     'services/server/internal/bootstrap/app.go', 'services/db-migrator/internal/bootstrap/run.go',
   ])
   const sources = read(root, [
-    ...tracked(root, 'services', 'packages/go', 'apps/merqa-migrator').filter((p) => (p.endsWith('.go') && !p.endsWith('_test.go')) || (p.startsWith('apps/merqa-migrator/') && p.endsWith('.php'))),
+    ...tracked(root, 'services', 'packages/go').filter((p) => p.endsWith('.go') && !p.endsWith('_test.go')),
     ...tracked(root, 'packaging/compose', 'packaging/docker'),
   ])
   return { docs, registry: subcommandNames(commands), engine: envNames(sources), exists: (path) => existsSync(`${root}/${path}`) }

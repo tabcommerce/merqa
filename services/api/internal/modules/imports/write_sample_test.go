@@ -22,7 +22,7 @@ func TestPHPRecordingReconciliation(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := newMigration(t, 0)
-	m.site.UseRecording(t, items)
+	m.useRecording(t, items)
 	session := m.connected()
 	session = m.must(m.service.StartWrite(t.Context(), m.actor, session.ID, session.Revision))
 	for range 24 {
@@ -35,7 +35,7 @@ func TestPHPRecordingReconciliation(t *testing.T) {
 	if j.State != JobCompleted {
 		t.Fatalf("stage %s: %s", j.current().Resource, j.ErrorClass)
 	}
-	wantCounts := map[string]int64{"products": 1, "variations": 1, "customers": 1, "orders": 1, "reviews": 1, "content": 2, "collections": 1, "redirects": 2}
+	wantCounts := map[string]int64{"products": 1, "variations": 1, "customers": 1, "orders": 1, "reviews": 1, "content": 2, "collections": 1, "redirects": 0}
 	for kind, want := range wantCounts {
 		if j.Report.Counts[kind] != want {
 			t.Fatalf("%s: %d != %d", kind, j.Report.Counts[kind], want)
@@ -49,7 +49,7 @@ func TestPHPRecordingReconciliation(t *testing.T) {
 	if err := m.db.QueryRow(t.Context(), `select exists(select from commerce.order_refunds where amount=2 and ledger_refund_id is null and created_at='2020-01-02T00:00:00Z') and total_amount=17 and discount_total=3 and shipping_total=1.99 and tax_total=2 from commerce.orders where source='woo_import'`).Scan(&preserved); err != nil || !preserved {
 		t.Fatal("source order totals", preserved, err)
 	}
-	if j.Report.URLs != 7 || j.Report.Covered != 6 {
+	if j.Report.URLs != 5 || j.Report.Covered != 4 {
 		t.Fatal("URL coverage", j.Report)
 	}
 	if j.Report.Amounts["USD"] != "17.00" {

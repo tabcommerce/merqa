@@ -12,7 +12,6 @@ import { fileURLToPath } from 'node:url'
 
 /** Where Woo's names belong. A directory ends in `/`; anything else is one file. */
 export const ALLOWED = new Map([
-  ['apps/merqa-migrator/', 'the PHP reader names what it reads in WordPress'],
   ['services/api/internal/modules/imports/', 'the importer turns them into options and metafields'],
   ['packages/contracts/imports.md', 'the contract between the two'],
   ['db/migrations/', 'released migrations do not change'],

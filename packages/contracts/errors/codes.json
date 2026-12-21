@@ -555,13 +555,13 @@
     "service": "api"
   },
   {
-    "code": "import_source_guard_unavailable",
+    "code": "import_source_invalid",
     "status": 502,
     "service": "api"
   },
   {
-    "code": "import_source_invalid",
-    "status": 502,
+    "code": "import_source_pairing_refused",
+    "status": 403,
     "service": "api"
   },
   {
@@ -597,11 +597,6 @@
   {
     "code": "import_source_url_invalid",
     "status": 422,
-    "service": "api"
-  },
-  {
-    "code": "import_source_version_mismatch",
-    "status": 502,
     "service": "api"
   },
   {

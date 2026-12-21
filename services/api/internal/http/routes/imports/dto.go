@@ -14,12 +14,11 @@ type response[T any] struct {
 
 // Session is the store's migration session. It never contains the pairing's private key.
 type Session struct {
-	ID         string `json:"id" format:"uuid"`
-	Revision   int64  `json:"revision" doc:"Send it with every command; a command on an older revision is refused with import_session_conflict."`
-	SourceKind string `json:"source_kind" enum:"woo_migrator,shopify"`
-	State      string `json:"state" enum:"pairing,connected,expired"`
-	// Pairing is absent once the session expired.
-	Pairing *Pairing `json:"pairing,omitempty"`
+	ID               string `json:"id" format:"uuid"`
+	Revision         int64  `json:"revision" doc:"Send it with every command; a command on an older revision is refused with import_session_conflict."`
+	SourceKind       string `json:"source_kind" enum:"woo_migrator,shopify"`
+	State            string `json:"state" enum:"pairing,connected,expired"`
+	AuthorizationURL string `json:"authorization_url,omitempty" doc:"One-time WooCommerce authorization URL returned only when connecting."`
 	// Source is absent until a source is connected.
 	Source *Source `json:"source,omitempty"`
 	// Job is the latest job; absent before the first preview.
@@ -27,10 +26,6 @@ type Session struct {
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 	ExpiresAt *time.Time `json:"expires_at" nullable:"true" doc:"When an untouched session is destroyed. Every saved change moves it."`
-}
-
-type Pairing struct {
-	PublicKey string `json:"public_key" doc:"Base64 Ed25519 public key for the source reader's MERQA_MIGRATOR_PUBLIC_KEY."`
 }
 
 type Source struct {
@@ -43,7 +38,7 @@ type Job struct {
 	ID         string                       `json:"id" format:"uuid"`
 	Kind       string                       `json:"kind" enum:"preview,write"`
 	State      string                       `json:"state" enum:"queued,running,stopped,completed,failed,cancelled"`
-	ErrorClass string                       `json:"error_class" enum:",source_url_invalid,source_connect_failed,source_timeout_failed,source_redirect_refused,source_reader_not_found,source_pairing_refused,source_guard_unavailable,source_unavailable,source_invalid,source_version_mismatch,target_write_failed" doc:"Why a failed job stopped; empty otherwise."`
+	ErrorClass string                       `json:"error_class" enum:",source_url_invalid,source_connect_failed,source_timeout_failed,source_redirect_refused,source_reader_not_found,source_pairing_refused,source_unavailable,source_invalid,target_write_failed" doc:"Why a failed job stopped; empty otherwise."`
 	StartedAt  time.Time                    `json:"started_at"`
 	FinishedAt *time.Time                   `json:"finished_at" nullable:"true"`
 	Resources  []JobResource                `json:"resources"`
@@ -97,9 +92,8 @@ func session(s module.Session) Session {
 	out := Session{ID: s.ID.String(), Revision: s.Revision, SourceKind: s.SourceKind, State: s.State, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
 	if s.State != module.SessionExpired {
 		out.ExpiresAt = &s.ExpiresAt
-		if s.PublicKey != "" {
-			out.Pairing = &Pairing{PublicKey: s.PublicKey}
-		}
+		out.AuthorizationURL = s.AuthorizationURL
+
 	}
 	if s.SourceURL != "" {
 		out.Source = &Source{ID: s.SourceID.String(), URL: s.SourceURL}

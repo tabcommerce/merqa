@@ -4,6 +4,7 @@ package imports
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -42,15 +43,11 @@ func sourceError(class string) error {
 	case module.SourceRedirected:
 		return platformhttp.NewHumaError(502, "import_source_redirect_refused", "The address redirects. Enter the address the site finally answers on.")
 	case module.SourceReaderMissing:
-		return platformhttp.NewHumaError(502, "import_source_reader_not_found", "The Merqa Migrator plugin did not answer at this address.")
+		return platformhttp.NewHumaError(502, "import_source_reader_not_found", "The REST API did not answer at this address.")
 	case module.SourcePairingRejected:
-		return platformhttp.NewHumaError(502, "import_source_pairing_refused", "Check the pairing key or Shopify app credentials and read permissions.")
-	case module.SourceGuardUnavailable:
-		return platformhttp.NewHumaError(502, "import_source_guard_unavailable", "The plugin's replay guard directory is not set up on the site.")
+		return platformhttp.NewHumaError(502, "import_source_pairing_refused", "Check WooCommerce authorization or Shopify app credentials and read permissions.")
 	case module.SourceInvalid:
 		return platformhttp.NewHumaError(502, "import_source_invalid", "The site sent an answer Merqa does not accept.")
-	case module.SourceUnsupported:
-		return platformhttp.NewHumaError(502, "import_source_version_mismatch", "This version of the Merqa Migrator plugin is not supported.")
 	}
 	return platformhttp.NewHumaError(502, "import_source_unavailable", "The site could not read its data.")
 }
@@ -59,7 +56,7 @@ func routeError(err error) error {
 	var source *module.SourceError
 	switch {
 	case errors.Is(err, module.ErrCurrencyMismatch):
-		return platformhttp.NewHumaError(422, "import_currency_mismatch", "Match the Merqa store currency to Shopify before importing prices.")
+		return platformhttp.NewHumaError(422, "import_currency_mismatch", "Match the Merqa store currency to the source store before importing prices.")
 	case errors.As(err, &source):
 		return sourceError(source.Class)
 	case errors.Is(err, module.ErrSessionMissing):
@@ -109,7 +106,34 @@ type currentSessionOutput struct {
 	Body         platformhttp.OptionalData[Session]
 }
 
+type wooCallbackResponse struct {
+	Body struct {
+		Success bool `json:"success"`
+	}
+}
+
+// Decode the small callback ourselves so validation errors never echo a key.
+func (h *Handler) completeWoo(ctx context.Context, in *struct{ RawBody []byte }) (*wooCallbackResponse, error) {
+	var data struct {
+		State  string `json:"user_id"`
+		Scope  string `json:"key_permissions"`
+		Key    string `json:"consumer_key"`
+		Secret string `json:"consumer_secret"`
+	}
+	if json.Unmarshal(in.RawBody, &data) != nil || h.s.CompleteWoo(ctx, data.State, data.Scope, data.Key, data.Secret) != nil {
+		return nil, platformhttp.NewHumaError(403, "import_source_pairing_refused", "WooCommerce authorization failed. Connect again.")
+	}
+	out := &wooCallbackResponse{}
+	out.Body.Success = true
+	return out, nil
+}
+
 func (h *Handler) Register(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "completeWooAuthorization", Method: "POST", Path: "/api/v1/imports/woo/callback",
+		Summary: "Accept the one-time WooCommerce read-only grant", Tags: []string{"imports"},
+		DefaultStatus: 200, MaxBodyBytes: 8192, Errors: []int{400, 403, 413},
+	}, h.completeWoo)
 	const path = "/api/v1/imports/sessions"
 	op := func(id, method, path, summary string, status int, errs ...int) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"imports"}, DefaultStatus: status, Errors: append([]int{400, 401, 403, 404, 409, 410, 422}, errs...)}
@@ -139,7 +163,7 @@ func (h *Handler) Register(api huma.API) {
 		out.Body.Data = &view
 		return out, nil
 	})
-	huma.Register(api, op("openImportSession", "POST", path, "Open a migration session and create its pairing key", 201), func(ctx context.Context, _ *struct{}) (*response[Session], error) {
+	huma.Register(api, op("openImportSession", "POST", path, "Open a migration session", 201), func(ctx context.Context, _ *struct{}) (*response[Session], error) {
 		a, err := actor(ctx)
 		if err != nil {
 			return nil, err

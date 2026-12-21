@@ -10,8 +10,8 @@ import (
 
 // Session states. A session is the store's one pairing with a read-only source.
 const (
-	SessionPairing   = "pairing"   // the key exists; the owner has not connected a source yet
-	SessionConnected = "connected" // a signed read of the source succeeded
+	SessionPairing   = "pairing"   // the owner has not completed authorization
+	SessionConnected = "connected" // an authenticated read of the source succeeded
 	SessionExpired   = "expired"   // idle too long: the key, the address and the preview were destroyed
 )
 
@@ -38,12 +38,12 @@ var ErrJobState = errors.New("import job is not in a state that allows this")
 
 // Session is a migration session as the owner sees it. It never carries the private key.
 type Session struct {
-	ID         uuid.UUID
-	Revision   int64
-	SourceKind string
-	State      string
-	// PublicKey is the Base64 Ed25519 key the owner gives the source reader. Empty once expired.
-	PublicKey string
+	ID               uuid.UUID
+	Revision         int64
+	SourceKind       string
+	State            string
+	AuthorizationURL string `json:"-"`
+
 	SourceURL string
 	// SourceID changes whenever a different source is connected.
 	SourceID  uuid.UUID
@@ -57,6 +57,7 @@ type Session struct {
 // Job is one unit of migration work and its progress. Preview is the only kind until the write
 // side exists; an import job reports through the same fields.
 type Job struct {
+	Sitemap map[string]bool `json:"sitemap,omitempty"`
 	// Definition IDs and revisions created during this product scan. Never
 	// promote a preexisting merchant definition by matching its name alone.
 	CreatedSpecifications map[int64]int64        `json:"created_specifications,omitempty"`
@@ -87,7 +88,7 @@ type JobResource struct {
 	Breakdown map[string]int64 `json:"breakdown"`
 	Samples   []PreviewSample  `json:"samples"`
 	After     string           `json:"after,omitempty"`
-	// Cursor is the last source ID read.
+	// Cursor identifies the last source item or variation parent.
 	Cursor    int64 `json:"cursor"`
 	MenuOrder int64 `json:"menu_order,omitempty"`
 }

@@ -21,13 +21,14 @@ import (
 )
 
 type Deps struct {
+	AdminOrigin   string
 	ImportMedia   func(context.Context, uuid.UUID, string, string) (int64, error)
 	Redirects     storefronturls.RedirectEditor
 	Audit         *audit.Log
 	DB            *pgxpool.Pool
 	PrimaryOrigin func(context.Context, uuid.UUID) (string, error)
 	PrimaryOnly   bool
-	// Sealing keeps a migration session's pairing key; SourceHTTP reaches the paired source.
+	// Sealing keeps the session credentials; SourceHTTP reaches the paired source.
 	Sealing    *sealedbox.PrivateKey
 	SourceHTTP *http.Client
 	// PrivateSources admits plain-HTTP and private-network sources (development only).
@@ -35,14 +36,15 @@ type Deps struct {
 	Now            func() time.Time
 }
 
-// The tracking import addresses its dependencies directly; the address resolver reads them through deps.
+// The page reader normalizes REST responses before the shared preview and write stages.
 type Service struct {
-	db    *pgxpool.Pool
-	audit *audit.Log
-	deps  Deps
+	readWooPage func(context.Context, sourceReader, JobResource, int) (sourcePage, error)
+	db          *pgxpool.Pool
+	audit       *audit.Log
+	deps        Deps
 }
 
-func New(d Deps) *Service { return &Service{db: d.DB, audit: d.Audit, deps: d} }
+func New(d Deps) *Service { return &Service{readWooPage: wooPage, db: d.DB, audit: d.Audit, deps: d} }
 
 // StorefrontAddresses qualifies a scan's localized paths against the same directory and verified
 // hosts used for serving. Resolve the store once for the whole page of examples.

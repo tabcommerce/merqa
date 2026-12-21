@@ -3,11 +3,11 @@ package imports
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +39,7 @@ func newMigration(t *testing.T, extraCustomers int) *migration {
 		t.Fatal(err)
 	}
 	m := &migration{t: t, db: db, actor: audit.Actor{StoreID: pgtest.Store(t, db)}, site: sourcetest.New(t, extraCustomers), sealing: sealing, clock: time.Now()}
-	m.service = New(Deps{DB: db, Sealing: sealing, SourceHTTP: &http.Client{Timeout: 400 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+	m.service = New(Deps{AdminOrigin: "https://admin.example", DB: db, Sealing: sealing, SourceHTTP: &http.Client{Timeout: 400 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		PrivateSources: true, Now: func() time.Time { return m.clock }})
 	return m
 }
@@ -56,8 +56,16 @@ func (m *migration) must(s Session, err error) Session {
 func (m *migration) connected() Session {
 	m.t.Helper()
 	s := m.must(m.service.OpenSession(m.t.Context(), m.actor))
-	m.site.Pair(s.PublicKey)
-	return m.must(m.service.ConnectSource(m.t.Context(), m.actor, s.ID, s.Revision, m.site.URL))
+	return m.authorize(s)
+}
+func (m *migration) authorize(s Session) Session {
+	m.t.Helper()
+	pending := m.must(m.service.ConnectSource(m.t.Context(), m.actor, s.ID, s.Revision, m.site.URL+"/"))
+	u, _ := url.Parse(pending.AuthorizationURL)
+	if err := m.service.CompleteWoo(m.t.Context(), u.Query().Get("user_id"), "read", "ck_test", "cs_test"); err != nil {
+		m.t.Fatal(err)
+	}
+	return m.must(m.service.CurrentSession(m.t.Context(), m.actor.StoreID))
 }
 
 // preview runs a preview to its end and returns the final session.
@@ -98,27 +106,18 @@ func TestSourceCredentialIsSealedAndDeletedWithTheSession(t *testing.T) {
 	if _, err := m.service.OpenSession(ctx, m.actor); !errors.Is(err, ErrSessionOpen) {
 		t.Fatalf("second session: %v", err)
 	}
+	connected := m.authorize(opened)
 	_, _, sealed, _, _ := m.row()
 	seed, err := m.sealing.Open(sealed)
-	if err != nil || len(seed) != ed25519.SeedSize {
-		t.Fatalf("the stored key does not open with the sealing key: %v", err)
+	if err != nil || !bytes.Contains(seed, []byte("cs_test")) || bytes.Contains(sealed, []byte("cs_test")) {
+		t.Fatal("unsealed or missing credentials")
 	}
-	if public := ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey); base64.StdEncoding.EncodeToString(public) != opened.PublicKey {
-		t.Fatal("the session shows a different public key than the sealed pair")
-	}
-	if bytes.Contains(sealed, seed) {
-		t.Fatal("the key is stored in the clear")
-	}
-	// Neither the session nor a refusal carries the private half.
-	m.site.Pair(opened.PublicKey)
-	connected := m.must(m.service.ConnectSource(ctx, m.actor, opened.ID, opened.Revision, m.site.URL))
-	m.site.Pair("")
-	_, refused := m.service.ConnectSource(ctx, m.actor, connected.ID, connected.Revision, m.site.URL)
+	refused := m.service.CompleteWoo(ctx, "invalid", "read", "ck_test", "cs_test")
 	if sourceClass(refused) != SourcePairingRejected {
-		t.Fatalf("unpaired site: %v", refused)
+		t.Fatal(refused)
 	}
 	shown, _ := json.Marshal(connected)
-	for _, secret := range []string{base64.StdEncoding.EncodeToString(seed), base64.StdEncoding.EncodeToString(sealed)} {
+	for _, secret := range []string{"cs_test", base64.StdEncoding.EncodeToString(seed), base64.StdEncoding.EncodeToString(sealed)} {
 		if bytes.Contains(shown, []byte(secret)) || strings.Contains(refused.Error(), secret) {
 			t.Fatal("the private key left the module")
 		}
@@ -142,23 +141,21 @@ func TestSourceCredentialIsSealedAndDeletedWithTheSession(t *testing.T) {
 	}
 
 	// An idle session loses its pairing on its own.
-	m.site.Pair(m.must(m.service.OpenSession(ctx, m.actor)).PublicKey)
-	idle := m.must(m.service.CurrentSession(ctx, m.actor.StoreID))
-	idle = m.must(m.service.ConnectSource(ctx, m.actor, idle.ID, idle.Revision, m.site.URL))
+	idle := m.connected()
 	m.clock = m.clock.Add(sessionIdle + time.Hour)
 	expired := m.must(m.service.CurrentSession(ctx, m.actor.StoreID))
 	state, url, sealed, job, _ := m.row()
-	if expired.State != SessionExpired || expired.PublicKey != "" || expired.SourceURL != "" || state != SessionExpired || url != "" || sealed != nil || string(job) != "{}" {
+	if expired.State != SessionExpired || expired.AuthorizationURL != "" || expired.SourceURL != "" || state != SessionExpired || url != "" || sealed != nil || string(job) != "{}" {
 		t.Fatalf("expired session keeps its pairing: %+v %q %q %v %s", expired, state, url, sealed, job)
 	}
 	if _, err := m.service.StartPreview(ctx, m.actor, idle.ID, idle.Revision); !errors.Is(err, ErrSessionExpired) {
 		t.Fatalf("command on an expired session: %v", err)
 	}
-	if again := m.must(m.service.OpenSession(ctx, m.actor)); again.State != SessionPairing || again.ID == idle.ID || again.PublicKey == idle.PublicKey {
+	if again := m.must(m.service.OpenSession(ctx, m.actor)); again.State != SessionPairing || again.ID == idle.ID {
 		t.Fatalf("an expired session is not replaced by a fresh pairing: %+v", again)
 	}
 	var events int
-	if err := m.db.QueryRow(ctx, "SELECT count(*) FROM audit_events WHERE resource_type='import_session'").Scan(&events); err != nil || events != 6 {
+	if err := m.db.QueryRow(ctx, "SELECT count(*) FROM audit_events WHERE resource_type='import_session'").Scan(&events); err != nil || events != 8 {
 		t.Fatalf("audit events: %d %v", events, err)
 	}
 }
@@ -167,7 +164,7 @@ func TestUnreachableUnsupportedAndExpiredSourcesFailClearly(t *testing.T) {
 	m := newMigration(t, 150)
 	ctx := t.Context()
 	session := m.must(m.service.OpenSession(ctx, m.actor))
-	m.site.Pair(session.PublicKey)
+
 	answer := func(status int, contentType, body string) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", contentType)
@@ -189,11 +186,9 @@ func TestUnreachableUnsupportedAndExpiredSourcesFailClearly(t *testing.T) {
 		"no answer in time":   {refuse: func(http.ResponseWriter, *http.Request) { time.Sleep(time.Second) }, want: SourceTimeout},
 		"redirect":            {refuse: func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "https://www.shop.example/", 301) }, want: SourceRedirected},
 		"no reader route":     {refuse: answer(404, jsonType, `{"code":"rest_no_route"}`), want: SourceReaderMissing},
-		"not WordPress":       {refuse: answer(200, "text/html", `<html>Welcome</html>`), want: SourceReaderMissing},
+		"not WordPress":       {refuse: answer(200, "text/html", `<html>Welcome</html>`), want: SourceInvalid},
 		"key not configured":  {refuse: answer(401, jsonType, `{"code":"invalid_signature"}`), want: SourcePairingRejected},
-		"guard not set up":    {refuse: answer(503, jsonType, `{"code":"guard_unavailable"}`), want: SourceGuardUnavailable},
 		"source database":     {refuse: answer(503, jsonType, `{"code":"source_unavailable"}`), want: SourceUnavailable},
-		"unsupported reader":  {refuse: answer(422, jsonType, `{"code":"invalid_page"}`), want: SourceUnsupported},
 		"page without fields": {refuse: answer(200, jsonType, `{"items":[]}`), want: SourceInvalid},
 		"ids out of order":    {refuse: answer(200, jsonType, `{"items":[{"id":"0"}],"cursor":0,"done":true}`), want: SourceInvalid},
 		"cursor not the last": {refuse: answer(200, jsonType, `{"items":[{"id":"4"}],"cursor":9,"done":true}`), want: SourceInvalid},
@@ -205,7 +200,11 @@ func TestUnreachableUnsupportedAndExpiredSourcesFailClearly(t *testing.T) {
 			url = m.site.URL
 		}
 		m.site.Refuse(c.refuse)
-		_, err := m.service.ConnectSource(ctx, m.actor, session.ID, session.Revision, url)
+		base, err := sourceBase(url, true)
+		if err == nil {
+			reader := sourceReader{base: base, http: m.service.deps.SourceHTTP, woo: wooKeys{base, "ck_test", "cs_test"}}
+			_, _, err = reader.wooList(ctx, "wc/v3/orders", map[string][]string{}, 1, 1)
+		}
 		if got := sourceClass(err); got != c.want {
 			t.Errorf("%s: %q (%v), want %q", name, got, err, c.want)
 		}
@@ -224,7 +223,7 @@ func TestUnreachableUnsupportedAndExpiredSourcesFailClearly(t *testing.T) {
 	if _, err := m.service.StartPreview(ctx, m.actor, session.ID, session.Revision); !errors.Is(err, ErrSessionNotConnected) {
 		t.Fatalf("preview without a source: %v", err)
 	}
-	session = m.must(m.service.ConnectSource(ctx, m.actor, session.ID, session.Revision, m.site.URL+"/"))
+	session = m.authorize(session)
 	if session.State != SessionConnected || session.SourceURL != m.site.URL {
 		t.Fatalf("connected: %+v", session)
 	}

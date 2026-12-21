@@ -6,7 +6,6 @@ import { checkCoreLicense, checkLicenses, checkManifest, licenseFor } from './ch
 test('every module and package has a licence', () => {
   checkLicenses()
   assert.equal(licenseFor('packages/go/starter/theme/layout/theme.liquid'), 'packages/go/starter/LICENSE')
-  assert.equal(licenseFor('apps/merqa-migrator/includes/a.php'), 'apps/merqa-migrator/LICENSE')
   for (const form of ['bug_report', 'feature_request']) {
     assert.equal(licenseFor(`.github/ISSUE_TEMPLATE/${form}.yml`), 'LICENSE')
   }

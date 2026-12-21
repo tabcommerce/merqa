@@ -59,7 +59,7 @@ func (s *Service) ConnectShopify(ctx context.Context, actor audit.Actor, id uuid
 	return s.saveSession(ctx, actor, row, session, "import_session.source_connected")
 }
 
-var ErrCurrencyMismatch = errors.New("Shopify and Merqa store currencies differ")
+var ErrCurrencyMismatch = errors.New("source and Merqa store currencies differ")
 
 // Prices have no currency field in the native catalog. Check both at pairing
 // and again before queuing a write, since either store can change after preview.
@@ -142,7 +142,7 @@ func (m sourceReader) shopRequest(ctx context.Context, query string, variables m
 		return errShopThrottled
 	}
 	if res.StatusCode != http.StatusOK {
-		return sourceFailure(statusClass(res.StatusCode, nil))
+		return sourceFailure(statusClass(res.StatusCode))
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, sourcePageBytes+1))
 	if err != nil {

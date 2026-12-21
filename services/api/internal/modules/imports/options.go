@@ -258,8 +258,9 @@ type expansion struct {
 
 func (j *Job) expand(raw json.RawMessage) (expansion, error) {
 	var item struct {
-		Parent  json.Number `json:"parent_id"`
-		Options json.RawMessage
+		Parent   json.Number `json:"parent_id"`
+		Options  json.RawMessage
+		AllowAny bool `json:"allow_any"`
 	}
 	var e expansion
 	if err := json.Unmarshal(raw, &item); err != nil {
@@ -280,7 +281,7 @@ func (j *Job) expand(raw json.RawMessage) (expansion, error) {
 	total := 1
 	for i, a := range p.Axes {
 		value, present := options[a.Key]
-		if !present && len(a.Values) != 1 {
+		if !present && !item.AllowAny && len(a.Values) != 1 {
 			return e, errors.New("missing variation selection")
 		}
 		for n, v := range a.Values {

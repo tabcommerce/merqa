@@ -1,35 +1,17 @@
 [
  {
-  "id": "301",
-  "title": "Oxford front",
-  "mime_type": "image/jpeg",
-  "url": "https://woo.example/wp-content/uploads/2026/01/oxford.jpg",
-  "filename": "oxford.jpg",
-  "alt_text": "Oxford shirt",
-  "width": 1600,
-  "height": 1200,
-  "filesize": 245120
+  "id": 301,
+  "source_url": "https://woo.example/wp-content/uploads/2026/01/oxford.jpg",
+  "mime_type": "image/jpeg"
  },
  {
-  "id": "302",
-  "title": "Oxford back",
-  "mime_type": "image/jpeg",
-  "url": "https://woo.example/wp-content/uploads/2026/01/oxford-back.jpg",
-  "filename": "oxford-back.jpg",
-  "alt_text": "",
-  "width": 1600,
-  "height": 1200,
-  "filesize": 231004
+  "id": 302,
+  "source_url": "https://woo.example/wp-content/uploads/2026/01/oxford-back.jpg",
+  "mime_type": "image/jpeg"
  },
  {
-  "id": "303",
-  "title": "Size guide",
-  "mime_type": "application/pdf",
-  "url": "https://woo.example/wp-content/uploads/2026/01/size-guide.pdf",
-  "filename": "size-guide.pdf",
-  "alt_text": "",
-  "width": null,
-  "height": null,
-  "filesize": 88211
+  "id": 303,
+  "source_url": "https://woo.example/wp-content/uploads/2026/01/size-guide.pdf",
+  "mime_type": "application/pdf"
  }
 ]

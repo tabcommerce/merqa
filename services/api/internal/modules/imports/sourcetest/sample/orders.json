@@ -1,72 +1,68 @@
 [
  {
-  "id": "501",
-  "status": "wc-completed",
+  "id": 501,
+  "status": "completed",
   "currency": "EUR",
-  "total": "49.00",
-  "customer_id": "401",
-  "created_at": "2026-02-07 09:30:00",
-  "completed_at": "2026-02-10 12:00:00",
-  "billing": {
-   "first_name": "Greta",
-   "last_name": "Private",
-   "company": null,
-   "address_1": "1 Private Lane",
-   "address_2": null,
-   "city": "Berlin",
-   "state": null,
-   "postcode": "10115",
-   "country": "DE",
-   "phone": "+49 30 5550100",
-   "email": "greta.private@example.test"
-  },
-  "shipping": {
-   "first_name": "Greta",
-   "last_name": "Private",
-   "company": null,
-   "address_1": "1 Private Lane",
-   "address_2": null,
-   "city": "Berlin",
-   "state": null,
-   "postcode": "10115",
-   "country": "DE",
-   "phone": "+49 30 5550100"
-  },
   "number": "WC-501",
-  "items": [
+  "total": "49.00",
+  "customer_id": 401,
+  "date_created_gmt": "2026-02-07T09:30:00",
+  "date_completed_gmt": "2026-02-10T12:00:00",
+  "billing": {
+   "first_name": "Greta",
+   "last_name": "Private",
+   "company": null,
+   "address_1": "1 Private Lane",
+   "address_2": null,
+   "city": "Berlin",
+   "state": null,
+   "postcode": "10115",
+   "country": "DE",
+   "phone": "+49 30 5550100",
+   "email": "greta.private@example.test"
+  },
+  "shipping": {
+   "first_name": "Greta",
+   "last_name": "Private",
+   "company": null,
+   "address_1": "1 Private Lane",
+   "address_2": null,
+   "city": "Berlin",
+   "state": null,
+   "postcode": "10115",
+   "country": "DE",
+   "phone": "+49 30 5550100"
+  },
+  "refunds": [],
+  "line_items": [
    {
-    "id": "5011",
-    "type": "line_item",
     "name": "Oxford shirt",
-    "product_id": "201",
-    "variation_id": "0",
-    "qty": "1",
-    "tax_class": "",
-    "line_subtotal": "49.00",
-    "line_total": "49.00",
-    "line_tax": "0",
-    "line_subtotal_tax": "0"
-   },
-   {
-    "id": "5012",
-    "type": "shipping",
-    "name": "Flat rate",
-    "method_id": "flat_rate",
-    "instance_id": "1",
-    "cost": "0.00",
+    "quantity": 1,
+    "product_id": 201,
+    "variation_id": 0,
+    "subtotal": "49.00",
+    "total": "49.00",
+    "subtotal_tax": "0",
     "total_tax": "0"
    }
   ],
-  "refunds": []
+  "shipping_lines": [
+   {
+    "method_title": "Flat rate",
+    "total": "0.00",
+    "total_tax": "0"
+   }
+  ]
  },
  {
-  "id": "503",
-  "status": "wc-completed",
+  "id": 503,
+  "status": "completed",
   "currency": "EUR",
+  "number": "WC-503",
   "total": "59.00",
-  "customer_id": "402",
-  "created_at": "2026-02-09 09:30:00",
-  "completed_at": "2026-02-10 12:00:00",
+  "customer_id": 402,
+  "date_created_gmt": "2026-02-09T09:30:00",
+  "date_completed_gmt": "2026-02-10T12:00:00",
   "billing": {
    "first_name": "Greta",
    "last_name": "Private",
@@ -92,41 +88,36 @@
    "country": "DE",
    "phone": "+49 30 5550100"
   },
-  "number": "WC-503",
-  "items": [
+  "refunds": [],
+  "line_items": [
    {
-    "id": "5031",
-    "type": "line_item",
     "name": "Oxford shirt",
-    "product_id": "201",
-    "variation_id": "0",
-    "qty": "1",
-    "tax_class": "",
-    "line_subtotal": "59.00",
-    "line_total": "59.00",
-    "line_tax": "0",
-    "line_subtotal_tax": "0"
-   },
-   {
-    "id": "5032",
-    "type": "shipping",
-    "name": "Flat rate",
-    "method_id": "flat_rate",
-    "instance_id": "1",
-    "cost": "0.00",
+    "quantity": 1,
+    "product_id": 201,
+    "variation_id": 0,
+    "subtotal": "59.00",
+    "total": "59.00",
+    "subtotal_tax": "0",
     "total_tax": "0"
    }
   ],
-  "refunds": []
+  "shipping_lines": [
+   {
+    "method_title": "Flat rate",
+    "total": "0.00",
+    "total_tax": "0"
+   }
+  ]
  },
  {
-  "id": "505",
-  "status": "wc-refunded",
+  "id": 505,
+  "status": "refunded",
   "currency": "USD",
+  "number": "WC-505",
   "total": "39.00",
-  "customer_id": "401",
-  "created_at": "2026-02-02 09:30:00",
-  "completed_at": null,
+  "customer_id": 401,
+  "date_created_gmt": "2026-02-02T09:30:00",
+  "date_completed_gmt": null,
   "billing": {
    "first_name": "Greta",
    "last_name": "Private",
@@ -152,35 +143,29 @@
    "country": "DE",
    "phone": "+49 30 5550100"
   },
-  "number": "WC-505",
-  "items": [
-   {
-    "id": "5051",
-    "type": "line_item",
-    "name": "Oxford shirt",
-    "product_id": "201",
-    "variation_id": "0",
-    "qty": "1",
-    "tax_class": "",
-    "line_subtotal": "39.00",
-    "line_total": "39.00",
-    "line_tax": "0",
-    "line_subtotal_tax": "0"
-   },
-   {
-    "id": "5052",
-    "type": "shipping",
-    "name": "Flat rate",
-    "method_id": "flat_rate",
-    "instance_id": "1",
-    "cost": "0.00",
-    "total_tax": "0"
-   }
-  ],
   "refunds": [
    {
     "id": 506,
-    "amount": "10.00"
+    "total": "-10.00"
+   }
+  ],
+  "line_items": [
+   {
+    "name": "Oxford shirt",
+    "quantity": 1,
+    "product_id": 201,
+    "variation_id": 0,
+    "subtotal": "39.00",
+    "total": "39.00",
+    "subtotal_tax": "0",
+    "total_tax": "0"
+   }
+  ],
+  "shipping_lines": [
+   {
+    "method_title": "Flat rate",
+    "total": "0.00",
+    "total_tax": "0"
    }
   ]
  }

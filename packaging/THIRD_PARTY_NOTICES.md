@@ -5,7 +5,7 @@ Copyright 2026 Merqa contributors
 The Merqa server and native operations wrapper are licensed under the
 Apache License, Version 2.0 (LICENSE). The compiled Admin, renderer and
 theme development CLI are covered separately by LICENSE-BINARIES. The
-Base theme uses MIT and the WordPress migrator uses GPL-2.0-or-later.
+Base theme uses MIT.
 
 The setup IP certificate client includes ACMEz v3 (Copyright 2020 Matthew Holt, Apache-2.0). See LICENSE.
 

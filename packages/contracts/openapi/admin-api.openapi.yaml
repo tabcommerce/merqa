@@ -12424,10 +12424,8 @@ components:
             - source_redirect_refused
             - source_reader_not_found
             - source_pairing_refused
-            - source_guard_unavailable
             - source_unavailable
             - source_invalid
-            - source_version_mismatch
             - target_write_failed
           type: string
         finished_at:
@@ -15879,15 +15877,6 @@ components:
         - page
         - pages
         - total
-      type: object
-    Pairing:
-      additionalProperties: false
-      properties:
-        public_key:
-          description: Base64 Ed25519 public key for the source reader's MERQA_MIGRATOR_PUBLIC_KEY.
-          type: string
-      required:
-        - public_key
       type: object
     PasswordInputBody:
       additionalProperties: false
@@ -20295,6 +20284,9 @@ components:
     Session:
       additionalProperties: false
       properties:
+        authorization_url:
+          description: One-time WooCommerce authorization URL returned only when connecting.
+          type: string
         created_at:
           format: date-time
           type: string
@@ -20309,8 +20301,6 @@ components:
           type: string
         job:
           $ref: "#/components/schemas/Job"
-        pairing:
-          $ref: "#/components/schemas/Pairing"
         revision:
           description: Send it with every command; a command on an older revision is refused with import_session_conflict.
           format: int64
@@ -21728,6 +21718,9 @@ components:
         reason:
           enum:
             - unsupported_menu
+            - unsupported_product
+            - unsupported_review
+            - protected_content
             - missing_email
             - slug_exists
             - email_exists
@@ -24090,6 +24083,14 @@ components:
           type: string
         timezone:
           type: string
+      type: object
+    WooCallbackResponseBody:
+      additionalProperties: false
+      properties:
+        success:
+          type: boolean
+      required:
+        - success
       type: object
     Workspace:
       additionalProperties: false
@@ -33629,7 +33630,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Internal Server Error
-      summary: Open a migration session and create its pairing key
+      summary: Open a migration session
       tags:
         - imports
   /api/v1/imports/sessions/current:
@@ -34246,6 +34247,51 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Internal Server Error
       summary: Queue a native store import
+      tags:
+        - imports
+  /api/v1/imports/woo/callback:
+    post:
+      operationId: completeWooAuthorization
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WooCallbackResponseBody"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: Accept the one-time WooCommerce read-only grant
       tags:
         - imports
   /api/v1/instance:

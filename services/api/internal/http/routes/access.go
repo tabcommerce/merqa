@@ -35,7 +35,7 @@ var operationAccess = func() map[string]Access {
 			"returnPaymentEnrollment " +
 			// Device approval in the browser reads and revokes the user's own devices.
 			"inspectDeveloperAuthorization listDeveloperDevices revokeDeveloperDevice",
-		Public: "getHealth getInstance signUp signIn signOut requestAccountRecovery resetAccountPassword requestAccountVerification verifyAccountEmail " +
+		Public: "completeWooAuthorization getHealth getInstance signUp signIn signOut requestAccountRecovery resetAccountPassword requestAccountVerification verifyAccountEmail " +
 			// Theme CLI: device authorization and developer bearer tokens.
 			"startDeveloperAuthorization exchangeDeveloperAuthorization refreshDeveloperAuthorization getDeveloperIdentity logoutDeveloperDevice " +
 			"reviewDeveloperPublication publishDeveloperTheme getDeveloperPublication createDeveloperRevisionPreview getDeveloperRuntime " +

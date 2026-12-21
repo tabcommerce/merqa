@@ -39,7 +39,7 @@ const files = new Set([
   'scripts/release/export-public.mjs', 'scripts/release/export-public.test.mjs',
 ])
 const directories = [
-  'apps/merqa-migrator', 'sample-store', 'db', 'docs/self-hosting', 'docs/api', 'docs/guides', 'docs/theme-development',
+  'sample-store', 'db', 'docs/self-hosting', 'docs/api', 'docs/guides', 'docs/theme-development',
   'packages/contracts', 'packages/go/domain', 'packages/go/offline', 'packages/go/platform',
   'packages/go/starter', 'packages/go/themeproto', 'packages/web/checkout', 'packages/web/customer-account',
   'packages/web/errors', 'packages/web/i18n', 'packages/web/starter-styles', 'packages/web/storefront-challenge',

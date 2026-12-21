@@ -17,14 +17,14 @@ func TestSamplePreviewCountsAndFlagsKnownHazards(t *testing.T) {
 		t.Fatalf("job: %+v", first.Job)
 	}
 	breakdowns := map[string]map[string]int64{
-		"terms":      {"category": 7, "tag": 1, "brand": 1, "option_value": 2},
+		"terms":      {"category": 7, "tag": 1, "brand": 1},
 		"products":   {"simple": 3, "variable": 1, "option_value": 2},
 		"variations": {"variations": 2},
 		"media":      {"image/jpeg": 2, "application/pdf": 1},
 		"customers":  {},
 		"orders":     {"completed": 2, "refunded": 1},
 		"reviews":    {"approved": 1, "pending": 1},
-		"content":    {"page": 1, "post": 1},
+		"content":    {"page": 1, "post": 1, "sitemap_unavailable": 1},
 	}
 	for i, r := range first.Job.Resources {
 		if r.Resource != SourceResources[i] || r.State != ResourceCompleted || r.Count != sourcetest.Totals[r.Resource] {
@@ -144,9 +144,8 @@ func TestPreviewWritesNoMasterDataAndOnlyReadsTheSource(t *testing.T) {
 		t.Fatalf("requests: %v", requests)
 	}
 	for _, request := range requests {
-		resource, ok := strings.CutPrefix(request, "POST /wp-json/merqa-migrator/v1/export/")
-		if _, known := sourcetest.Totals[resource]; !ok || !known {
-			t.Errorf("the source received %q, which is not a read of an export page", request)
+		if !strings.HasPrefix(request, "GET ") {
+			t.Fatal(request)
 		}
 	}
 }

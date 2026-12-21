@@ -2,9 +2,6 @@ package imports
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"time"
@@ -16,7 +13,7 @@ import (
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 )
 
-// SourceWooMigrator is a WooCommerce site read through the Merqa Migrator plugin.
+// SourceWooMigrator is a WooCommerce site read through native REST endpoints.
 const SourceWooMigrator = "woo_migrator"
 
 var (
@@ -55,10 +52,7 @@ func exposeSession(row sqlc.MigratorRun) (Session, error) {
 	if row.State == SessionExpired {
 		return out, nil
 	}
-	out.PublicKey, out.ExpiresAt = row.PublicKey.String, row.UpdatedAt.Add(sessionIdle)
-	if out.SourceKind == SourceShopify {
-		out.PublicKey = ""
-	}
+	out.ExpiresAt = row.UpdatedAt.Add(sessionIdle)
 	if len(row.Cursor) > 2 { // "{}" is no job
 		out.Job = &Job{}
 		if err := json.Unmarshal(row.Cursor, out.Job); err != nil {
@@ -141,14 +135,9 @@ func auditSession(ctx context.Context, q *sqlc.Queries, actor audit.Actor, actio
 		Action: action, ResourceType: "import_session", ResourceID: id.String(), Changes: []byte(`{}`), Outcome: "succeeded"})
 }
 
-// OpenSession starts the store's migration: it creates the pairing key and keeps the private
-// half sealed. An expired session is replaced; any other must be ended first.
+// OpenSession reserves a session. Credentials arrive only after authorization.
 func (s *Service) OpenSession(ctx context.Context, actor audit.Actor) (Session, error) {
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return Session{}, err
-	}
-	sealed, err := s.deps.Sealing.Public().Seal(private.Seed())
+	sealed, err := s.deps.Sealing.Public().Seal([]byte("{}"))
 	if err != nil {
 		return Session{}, err
 	}
@@ -158,8 +147,8 @@ func (s *Service) OpenSession(ctx context.Context, actor audit.Actor) (Session, 
 		if err := q.DiscardExpiredImportSession(ctx); err != nil {
 			return err
 		}
-		row, err = q.CreateImportSession(ctx, sqlc.CreateImportSessionParams{SourcePlugin: "merqa-migrator", SourceID: uuid.New(),
-			ID: uuid.New(), PublicKey: base64.StdEncoding.EncodeToString(public), SealedKey: sealed})
+		row, err = q.CreateImportSession(ctx, sqlc.CreateImportSessionParams{SourcePlugin: SourceWooMigrator, SourceID: uuid.New(),
+			ID: uuid.New(), SealedKey: sealed})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrSessionOpen
 		}
@@ -191,43 +180,11 @@ func (s *Service) reader(ctx context.Context, row *sqlc.MigratorRun, base string
 		}
 		return s.shopReader(ctx, row, base, seed)
 	}
-	if err != nil || len(seed) != ed25519.SeedSize {
-		return sourceReader{}, errors.New("import session key does not open")
+	var keys wooKeys
+	if err != nil || json.Unmarshal(seed, &keys) != nil || keys.Base != base || !validCredential(keys.Key) || !validCredential(keys.Secret) {
+		return sourceReader{}, sourceFailure(SourcePairingRejected)
 	}
-	return sourceReader{http: s.deps.SourceHTTP, base: base, key: ed25519.NewKeyFromSeed(seed), now: s.now}, nil
-}
-
-// ConnectSource proves the pairing with one signed read of the site at rawURL and binds the
-// session to it. A failed read changes nothing and returns a *SourceError. Connecting again,
-// to the same or another site, discards the previous preview.
-func (s *Service) ConnectSource(ctx context.Context, actor audit.Actor, id uuid.UUID, revision int64, rawURL string) (Session, error) {
-	row, session, err := s.usable(ctx, actor.StoreID, id, revision)
-	if err != nil {
-		return Session{}, err
-	}
-	if session.Job != nil && session.Job.Kind == "write" && (session.Job.State == JobRunning || session.Job.State == "queued") {
-		return Session{}, ErrJobState
-	}
-	if session.SourceKind == SourceShopify {
-		return Session{}, ErrJobState
-	}
-	base, err := sourceBase(rawURL, s.deps.PrivateSources)
-	if err != nil {
-		return Session{}, err
-	}
-	reader, err := s.reader(ctx, &row, base)
-	if err != nil {
-		return Session{}, err
-	}
-	// No transaction or lock is held across the read; the save below is a compare-and-swap.
-	if _, err = reader.page(ctx, SourceResources[0], 0, 1); err != nil {
-		return Session{}, err
-	}
-	if session.SourceURL != base {
-		session.SourceID = uuid.New()
-	}
-	session.State, session.SourceURL, session.Job = SessionConnected, base, nil
-	return s.saveSession(ctx, actor, row, session, "import_session.source_connected")
+	return sourceReader{http: s.deps.SourceHTTP, base: base, woo: keys}, nil
 }
 
 // StartPreview begins a preview job. It replaces a finished, stopped or failed job; a running
@@ -314,13 +271,22 @@ func (s *Service) AdvanceJob(ctx context.Context, actor audit.Actor, id, job uui
 		}
 		return Session{}, err
 	}
+	if session.SourceKind != SourceShopify && session.Job.Resources[0].State == ResourcePending {
+		session.Job.Sitemap = reader.sitemap(ctx)
+		stats := session.Job.Resources[len(session.Job.Resources)-1].Breakdown
+		if len(session.Job.Sitemap) > 0 {
+			stats["sitemap_sampled"] = int64(len(session.Job.Sitemap))
+		} else {
+			stats["sitemap_unavailable"] = 1
+		}
+	}
 	failure, started := "", time.Now()
 	for pages := 0; pages < advancePages && time.Since(started) < advanceBudget; pages++ {
 		resource := session.Job.current()
 		if resource == nil {
 			break
 		}
-		page, err := reader.readPage(ctx, *resource, sourcePageSize)
+		page, err := s.readPage(ctx, reader, *resource, sourcePageSize)
 		if err == nil {
 			err = session.Job.add(resource, page)
 		}

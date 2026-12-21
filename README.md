@@ -65,6 +65,6 @@ Please [report vulnerabilities privately](SECURITY.md).
 
 ## License
 
-The server, native operations wrapper and other first-party source in this repository are licensed under the [Apache License 2.0](LICENSE) unless otherwise specified. The Base theme uses [MIT](packages/go/starter/LICENSE) and the WordPress migrator uses [GPL-2.0-or-later](apps/merqa-migrator/LICENSE).
+The server, native operations wrapper and other first-party source in this repository are licensed under the [Apache License 2.0](LICENSE) unless otherwise specified. The Base theme uses [MIT](packages/go/starter/LICENSE).
 
 The compiled Admin, renderer and theme development CLI have a separate [binary license](LICENSE-BINARIES). See the [third-party notices](packaging/THIRD_PARTY_NOTICES.md) for dependencies.

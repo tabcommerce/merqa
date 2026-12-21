@@ -3,6 +3,8 @@ package imports
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"reflect"
 	"strings"
 	"testing"
@@ -45,13 +47,19 @@ func TestWooOptions(t *testing.T) {
  ]`, `[{"id":21,"type":"variation","parent_id":1,"title":"Top","sku":"TOP","manage_stock":"yes","stock":7,"regular_price":"9","post_status":"publish","options":{"pa_colour":"sea-green","size":""}}]`)
 	rows["terms"] = []json.RawMessage{json.RawMessage(`{"id":11,"taxonomy":"pa_colour","taxonomy_label":"Colour","taxonomy_labels":[{"locale":"fr_FR","value":"Couleur"}],"name":"Sea Green","slug":"sea-green","term_order":5,"path":"/green/"}`), json.RawMessage(`{"id":12,"taxonomy":"pa_colour","taxonomy_label":"Colour","name":"Red","slug":"red","term_order":1}`)}
 	rows["translations"] = []json.RawMessage{json.RawMessage(`{"id":101,"kind":"attribute_term","original":11,"locale":"fr_FR","fields":[{"name":"title","source":"Sea Green","value":"Vert"}]}`)}
-	m.site.UseRecording(t, rows)
+	m.useRecording(t, rows)
 	s := m.preview(m.connected())
 	if s.Job.Resources[1].Breakdown["specification"] != 2 || s.Job.Resources[2].Breakdown["expanded"] != 2 {
 		t.Errorf("preview: %+v", s.Job.Resources[:3])
 	}
 	for range 2 {
 		s = m.importOptions(t, s)
+		// Test the translation writer independently. Native Woo exposes no WPML groups.
+		if err := pgx.BeginFunc(t.Context(), m.db, func(tx pgx.Tx) error {
+			return writeTranslation(t.Context(), tx, uuid.Nil, s.SourceURL, rows["translations"][0], nil)
+		}); err != nil {
+			t.Fatal(err)
+		}
 		r := s.Job.Report
 		if r.Counts["specification_labels_unmapped"] != 0 || r.Counts["variations"] != 2 || r.Counts["specification"] != 2 || r.Counts["option_value"] != 5 || r.URLs-r.Covered != 1 {
 			t.Fatal(r)
@@ -87,7 +95,7 @@ func TestWooOptionLimits(t *testing.T) {
 		return strings.Join(fields, ",")
 	}
 	rows := wooRecording(fmt.Sprintf(`[{"id":1,"type":"variable","title":"Many","slug":"many","path":"/many/","post_status":"publish","attributes":{%s}},{"id":2,"type":"variable","title":"Any","slug":"any","path":"/any/","post_status":"publish","attributes":{%s}}]`, attrs(4), attrs(3)), `[{"id":11,"parent_id":1,"type":"variation","options":{}},{"id":12,"parent_id":2,"title":"Any","type":"variation","post_status":"publish","options":{"opt0":"","opt1":"","opt2":""}}]`)
-	m.site.UseRecording(t, rows)
+	m.useRecording(t, rows)
 	preview := m.preview(m.connected())
 	if preview.Job.Resources[1].Breakdown["too_many_options"] != 1 || preview.Job.Resources[2].Breakdown["variant_any_unexpanded"] != 1 {
 		t.Errorf("limit breakdowns %v %v", preview.Job.Resources[1].Breakdown, preview.Job.Resources[2].Breakdown)
@@ -155,7 +163,7 @@ func TestWooSpecificationMergeAndCollision(t *testing.T) {
  "b":{"name":"MATERIAL","value":"Wool","position":1,"is_visible":1},
  "c":{"name":"尺寸","value":"小 | 大","position":2,"is_visible":0}
  }}]`, `[]`)
-	m.site.UseRecording(t, rows)
+	m.useRecording(t, rows)
 	s := m.importOptions(t, m.connected())
 	if s.Job.Report.Counts["specification"] != 2 {
 		t.Fatal(s.Job.Report)
@@ -175,7 +183,7 @@ func TestWooPrivateSpecificationDoesNotPublishLabel(t *testing.T) {
 	rows := wooRecording(`[{"id":1,"title":"Gloves","type":"simple","post_status":"draft","slug":"gloves","attributes":{"pa_material":{"is_taxonomy":1,"is_visible":0}},"terms":{"pa_material":[11]}}]`, `[]`)
 	rows["terms"] = []json.RawMessage{json.RawMessage(`{"id":11,"taxonomy":"pa_material","taxonomy_label":"Material","name":"Linen","slug":"linen"}`)}
 	rows["translations"] = []json.RawMessage{json.RawMessage(`{"id":12,"kind":"attribute_term","original":11,"locale":"fr_FR","fields":[{"name":"title","source":"Linen","value":"Lin"}]}`)}
-	m.site.UseRecording(t, rows)
+	m.useRecording(t, rows)
 	m.importOptions(t, m.connected())
 	var ok bool
 	if err := m.db.QueryRow(t.Context(), `select exists(select from commerce.native_field_definitions where key='material' and not public_read) and not exists(select from commerce.translation_fields where object_type='metafield_value' and value='Lin')`).Scan(&ok); err != nil || !ok {
@@ -192,7 +200,7 @@ func TestWooAmbiguousSpecificationLabels(t *testing.T) {
 		json.RawMessage(`{"id":11,"taxonomy":"pa_material","taxonomy_label":"Material","taxonomy_labels":[{"locale":"fr_FR","value":"Matière"}],"name":"Linen","slug":"linen"}`),
 		json.RawMessage(`{"id":12,"taxonomy":"pa_fabric","taxonomy_label":"Material","taxonomy_labels":[{"locale":"fr_FR","value":"Tissu"}],"name":"Cotton","slug":"cotton"}`),
 	}
-	m.site.UseRecording(t, rows)
+	m.useRecording(t, rows)
 	result := m.importOptions(t, m.connected())
 	if got := result.Job.Report.Counts["specification_labels_unmapped"]; got != 2 {
 		t.Fatalf("unmapped: %d", got)
@@ -246,7 +254,7 @@ func TestWooSpecificationOrder(t *testing.T) {
  "a":{"name":"Origin","value":"UK","position":0,"is_visible":1},
  "b":{"name":"Material","value":"Silk","position":1,"is_visible":1},
  "c":{"name":"Hidden","value":"Now visible","position":2,"is_visible":1}}}]`, `[]`)
-	m.site.UseRecording(t, rows)
+	m.useRecording(t, rows)
 	s := m.connected()
 	for range 2 {
 		s = m.importOptions(t, s)
@@ -283,7 +291,7 @@ func TestWooVariationOwnership(t *testing.T) {
 				owner, covered = 12, 11
 			}
 			rows["orders"] = []json.RawMessage{json.RawMessage(fmt.Sprintf(`{"id":91,"number":"91","status":"wc-completed","currency":"USD","total":"10","created_at":"2020-12-10 00:00:00","billing":{},"shipping":{},"items":[{"name":"Hat","type":"line_item","product_id":1,"variation_id":%d,"qty":"1","line_total":"10","line_subtotal":"10"}]}`, covered))}
-			m.site.UseRecording(t, rows)
+			m.useRecording(t, rows)
 			s := m.preview(m.connected())
 			n := int64(len(rows["variations"]) - 3)
 			preview := s.Job.Resources[2].Breakdown
@@ -346,7 +354,7 @@ func TestWooMerchantPublicationSurvivesReplay(t *testing.T) {
 		products = append(products, fmt.Sprintf(`{"id":%d,"type":"variable","title":"Top%d","slug":"top%d","path":"/top%d/","post_status":"publish","attributes":{%s}}`, i+1, i, i, i, attrs))
 	}
 	rows := wooRecording("["+strings.Join(products, ",")+"]", `[{"id":208,"parent_id":4,"type":"variation","title":"Any","post_status":"publish","options":{"opt0":"","opt1":""}}]`)
-	m.site.UseRecording(t, rows)
+	m.useRecording(t, rows)
 	s := m.importOptions(t, m.preview(m.connected()))
 	first := s.Job.Report
 	for _, reason := range []string{"too_many_options", "too_many_option_values", "missing_option_values", "variant_any_unexpanded"} {

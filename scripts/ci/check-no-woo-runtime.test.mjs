@@ -12,8 +12,8 @@ test('rejects a bridge package, woo client or mirror table', () => {
   }
 })
 
-test('allows the read-only migrator plugin', () => {
-  assert.deepEqual(violations(['apps/merqa-migrator/merqa-migrator.php'], ''), [])
+test('rejects the retired migrator plugin', () => {
+  assert.deepEqual(violations(['apps/merqa-migrator/merqa-migrator.php'], ''), ['apps/merqa-migrator/merqa-migrator.php'])
 })
 
 test('rejects retired projections in PostgreSQL table and view forms', () => {

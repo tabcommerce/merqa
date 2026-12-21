@@ -71,7 +71,7 @@ func TestRerunIsIdempotent(t *testing.T) {
 	if err := m.service.EndSession(ctx, m.actor, s.ID); err != nil {
 		t.Fatal(err)
 	}
-	m.site.SetOrders([]json.RawMessage{json.RawMessage(`{"id":501,"status":"wc-pending","number":"WC-501","created_at":"2020-01-01 10:00:00","currency":"EUR","total":"23.45"}`)})
+	m.site.SetOrders([]json.RawMessage{json.RawMessage(`{"id":501,"status":"pending","number":"WC-501","date_created_gmt":"2020-01-01T10:00:00","currency":"EUR","total":"23.45"}`)})
 	s = run(m.connected())
 	if got := read(); got != first || s.Job.Report.Amounts["EUR"] != "23.45" {
 		t.Fatal("changed source", got, s.Job.Report)
