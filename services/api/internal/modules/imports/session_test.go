@@ -292,3 +292,66 @@ func TestUnreachableUnsupportedAndExpiredSourcesFailClearly(t *testing.T) {
 		t.Fatalf("another session's ID: %v", err)
 	}
 }
+
+func TestWooAdminOrigin(t *testing.T) {
+	m := newMigration(t, 0)
+	m.service.deps.AdminOrigin = "http://127.0.0.1:8787"
+	ctx := t.Context()
+	s := m.must(m.service.OpenSession(ctx, m.actor))
+	_, err := m.service.ConnectSource(ctx, m.actor, s.ID, s.Revision, m.site.URL)
+	if !errors.Is(err, ErrAdminHTTPSRequired) {
+		t.Fatal("invalid Admin origin blamed on the source")
+	}
+	if m.must(m.service.CurrentSession(ctx, m.actor.StoreID)).Revision != s.Revision || len(m.site.Requests()) != 0 {
+		t.Fatal("started pairing")
+	}
+}
+
+func TestWooPreviewDeadline(t *testing.T) {
+	m := newMigration(t, 0)
+	s := m.connected()
+	s = m.must(m.service.StartPreview(t.Context(), m.actor, s.ID, s.Revision))
+	var maps int
+	m.service.deps.SourceHTTP = &http.Client{Transport: shopTransport(func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, ".xml") {
+			maps++
+			<-r.Context().Done()
+			return nil, r.Context().Err()
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+	ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+	defer cancel()
+	s = m.must(m.service.AdvanceJob(ctx, m.actor, s.ID, s.Job.ID, s.Revision))
+	if ctx.Err() != nil || s.Job.State != JobRunning || maps != 1 {
+		t.Fatalf("late checkpoint: %v %s %d", ctx.Err(), s.Job.State, maps)
+	}
+	s = m.must(m.service.AdvanceJob(t.Context(), m.actor, s.ID, s.Job.ID, s.Revision))
+	if maps != 1 || s.Job.Resources[0].State != ResourceCompleted {
+		t.Fatal("sitemap repeated or progress lost")
+	}
+}
+
+func TestWooStalledPageStopsAfterCheckpoint(t *testing.T) {
+	m := newMigration(t, 0)
+	s := m.connected()
+	s = m.must(m.service.StartPreview(t.Context(), m.actor, s.ID, s.Revision))
+	m.service.deps.SourceHTTP = &http.Client{Transport: shopTransport(func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, ".xml") {
+			return http.DefaultTransport.RoundTrip(r)
+		}
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	})}
+	for _, want := range []string{JobRunning, JobFailed} {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		s = m.must(m.service.AdvanceJob(ctx, m.actor, s.ID, s.Job.ID, s.Revision))
+		cancel()
+		if s.Job.State != want {
+			t.Fatalf("got %s, want %s", s.Job.State, want)
+		}
+	}
+	if s.Job.ErrorClass != SourceTimeout {
+		t.Fatal(s.Job.ErrorClass)
+	}
+}

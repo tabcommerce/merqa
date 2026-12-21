@@ -55,6 +55,8 @@ func sourceError(class string) error {
 func routeError(err error) error {
 	var source *module.SourceError
 	switch {
+	case errors.Is(err, module.ErrAdminHTTPSRequired):
+		return platformhttp.NewHumaError(422, "import_admin_https_required", "Open Merqa Admin at a public HTTPS address so WooCommerce can send its authorization.")
 	case errors.Is(err, module.ErrCurrencyMismatch):
 		return platformhttp.NewHumaError(422, "import_currency_mismatch", "Match the Merqa store currency to the source store before importing prices.")
 	case errors.As(err, &source):

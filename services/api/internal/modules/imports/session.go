@@ -17,7 +17,8 @@ import (
 const SourceWooMigrator = "woo_migrator"
 
 var (
-	ErrSessionMissing = errors.New("no migration session")
+	ErrAdminHTTPSRequired = errors.New("WooCommerce requires a public HTTPS Admin origin")
+	ErrSessionMissing     = errors.New("no migration session")
 	// ErrSessionOpen: the store already has a session; end it before opening another.
 	ErrSessionOpen = errors.New("a migration session is already open")
 	// ErrSessionConflict: the session changed since the revision the caller read.
@@ -271,22 +272,40 @@ func (s *Service) AdvanceJob(ctx context.Context, actor audit.Actor, id, job uui
 		}
 		return Session{}, err
 	}
-	if session.SourceKind != SourceShopify && session.Job.Resources[0].State == ResourcePending {
-		session.Job.Sitemap = reader.sitemap(ctx)
-		stats := session.Job.Resources[len(session.Job.Resources)-1].Breakdown
+	// Share one deadline across sitemap discovery and page reads. Keep the
+	// parent context alive for the optimistic save even if a read runs long.
+	deadline := time.Now().Add(advanceBudget)
+	if outer, ok := ctx.Deadline(); ok {
+		reserve := min(time.Second, time.Until(outer)/2)
+		if limit := outer.Add(-reserve); limit.Before(deadline) {
+			deadline = limit
+		}
+	}
+	readCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	stats := session.Job.Resources[len(session.Job.Resources)-1].Breakdown
+	scanned := session.SourceKind != SourceShopify && session.Job.Resources[0].State == ResourcePending &&
+		stats["sitemap_sampled"] == 0 && stats["sitemap_unavailable"] == 0
+	if scanned {
+		session.Job.Sitemap = reader.sitemap(readCtx)
 		if len(session.Job.Sitemap) > 0 {
 			stats["sitemap_sampled"] = int64(len(session.Job.Sitemap))
 		} else {
 			stats["sitemap_unavailable"] = 1
 		}
 	}
-	failure, started := "", time.Now()
-	for pages := 0; pages < advancePages && time.Since(started) < advanceBudget; pages++ {
+	failure := ""
+	for pages := 0; pages < advancePages && readCtx.Err() == nil; pages++ {
 		resource := session.Job.current()
 		if resource == nil {
 			break
 		}
-		page, err := s.readPage(ctx, reader, *resource, sourcePageSize)
+		page, err := s.readPage(readCtx, reader, *resource, sourcePageSize)
+		// Save prior work and give the interrupted page a fresh budget once.
+		// With no progress, propagate the timeout instead of looping forever.
+		if err != nil && readCtx.Err() == context.DeadlineExceeded && (scanned || pages > 0) {
+			break
+		}
 		if err == nil {
 			err = session.Job.add(resource, page)
 		}

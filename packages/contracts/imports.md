@@ -29,6 +29,8 @@ supported resources, permissions, and limits.
 
 ## WooCommerce authorization
 
+A missing or invalid HTTPS Admin callback origin returns HTTP 422 with `import_admin_https_required`. No grant is created. The owner must open a publicly reachable HTTPS Admin before authorizing WooCommerce.
+
 After a store manager submits the site address, redirect to the returned `authorization_url` on that site's `/wc-auth/v1/authorize` endpoint. Request only `read`. Woo POSTs JSON to the configured HTTPS Admin origin at `/api/v1/imports/woo/callback`. A single-use random `user_id` binds the callback to the sealed site and session for 15 minutes. The callback checks the keys against the selected site's orders endpoint before committing with revision check. The browser returns to `/settings/migration` and reloads the session. A browser return never grants access. Finish by revoking the key in WooCommerce.
 
 ## Rules
@@ -163,7 +165,7 @@ A job is one unit of migration work on a connected session. `preview` is the onl
 
 A command that is not an exit of the current state answers `import_job_state_conflict` and changes nothing. Starting a new job is allowed from every state except `running`.
 
-`advance` does the work: it reads up to ten source pages, or for about eight seconds, then saves the progress in one step and returns. The client repeats it while the state is `running`; nothing runs in the engine between calls, so a job whose page was closed simply waits in `running`. No database transaction or lock is held while the source is read. If a `stop`, another `advance` or an end lands first, the later save fails with `import_session_conflict` (or `import_session_not_found`) and its pages are discarded; the job continues from the saved cursor. A page is counted once: the cursor and the counts are saved together.
+`advance` does the work: it reads up to ten source pages, or for about eight seconds, then saves the progress in one step and returns. For previews this budget includes the initial sitemap scan. The server saves the scan and complete pages before its request deadline. A page interrupted by the remaining budget retries on the next advance. A page that times out even with a fresh budget reports a source timeout. The client repeats it while the state is `running`; nothing runs in the engine between calls, so a job whose page was closed simply waits in `running`. No database transaction or lock is held while the source is read. If a `stop`, another `advance` or an end lands first, the later save fails with `import_session_conflict` (or `import_session_not_found`) and its pages are discarded; the job continues from the saved cursor. A page is counted once: the cursor and the counts are saved together.
 
 ## Durable Woo object receipts
 

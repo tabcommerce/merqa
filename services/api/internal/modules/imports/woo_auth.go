@@ -36,7 +36,7 @@ func (s *Service) ConnectSource(ctx context.Context, actor audit.Actor, id uuid.
 	origin := strings.TrimSuffix(s.deps.AdminOrigin, "/")
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
-		return Session{}, sourceFailure(SourceURLInvalid)
+		return Session{}, ErrAdminHTTPSRequired
 	}
 	grant := wooGrant{Base: base, State: rand.Text(), Owner: actor.UserID, Until: s.now().Add(15 * time.Minute)}
 	raw, _ := json.Marshal(grant)

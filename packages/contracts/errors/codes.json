@@ -520,6 +520,11 @@
     "service": "api"
   },
   {
+    "code": "import_admin_https_required",
+    "status": 422,
+    "service": "api"
+  },
+  {
     "code": "import_currency_mismatch",
     "status": 422,
     "service": "api"
