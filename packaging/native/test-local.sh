@@ -1,5 +1,13 @@
 #!/bin/sh
 set -eu
+# Exercise a trial whose absolute memory.sock path exceeds Darwin's 104-byte limit.
+case "$1" in
+  /*) ;;
+  *) set -- "$PWD/$1" ;;
+esac
+trial=$(mktemp -d "$PWD/merqa-trial-$(printf '%090d' 0).XXXXXX")
+trap 'rmdir "$trial" 2>/dev/null || true' EXIT
+cd "$trial"
 sh "$1"
 cd merqa
 port=$(python3 -c 'import json;print(json.load(open("settings.json"))["port"])')

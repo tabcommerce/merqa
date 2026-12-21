@@ -384,7 +384,9 @@ def environment(owner=False):
         MERQA_PREVIEW_LISTEN_ADDR="127.0.0.1:9080" if cfg["proxy"] else ":9443",
         PREVIEW_ORIGIN="https://" + shop + ":9443",
         ASSETS_DIR=str(data / "assets"),
-        MERQA_LEASE_DIR=str(data / "run"),
+        # Local server and maintenance commands run in the release directory.
+        # Keep the private socket path short even in deeply nested trial folders.
+        MERQA_LEASE_DIR="../data/run" if local else str(data / "run"),
         XDG_CACHE_HOME=str(data / "cache"),
     )
     if not cfg["proxy"]:
