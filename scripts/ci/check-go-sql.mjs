@@ -144,6 +144,7 @@ function goFiles(dir) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const root = process.cwd()
   const findings = ['services', 'apps']
+    .filter((group) => group !== 'apps' || existsSync(join(root, group)))
     .flatMap((group) => readdirSync(join(root, group))
       .flatMap((name) => goFiles(join(root, group, name, 'internal'))))
     .map((file) => relative(root, file).split(sep).join('/'))

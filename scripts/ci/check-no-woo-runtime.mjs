@@ -8,17 +8,22 @@ const retiredRelation = /^(?:mirror_\w+|shadow_coupon_source|shadow_tax_source|b
 
 // Go comments may document the retired protocol. Check string literals, including
 // adjacent concatenated literals, in production Go packages.
-function containsRetiredEndpoint(source) {
+function containsRetiredEndpoint(path, source) {
   const tokens = /"(?:\\.|[^"\\])*"|`[^`]*`|'(?:\\.|[^'\\])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
   const code = source.replace(tokens, token => token.startsWith('/') ? ' ' : token)
   const outboundHTTP = /\.(?:Get|Post|Do|NewRequest|NewRequestWithContext)\s*\(/.test(code)
+  // The importer's temporary read-only connection is the only outbound
+  // Woo client. Keep the prohibition for all other modules and all writes.
+  const reader = path === 'services/api/internal/modules/imports/woo.go'
+  if (reader && (/\.(?:Post|PostForm)\s*\(|\.Method\s*=/.test(code) ||
+      /\.NewRequest(?:WithContext)?\s*\((?!\s*(?:\w+\s*,\s*)?http\.MethodGet\s*,)/.test(code))) return true
   let previousEnd = -1
   let value = ''
   for (const literal of code.matchAll(/"(?:\\.|[^"\\])*"|`[^`]*`/g)) {
     if (previousEnd < 0 || code.slice(previousEnd, literal.index).trim() !== '+') value = ''
     value += literal[0].slice(1, -1)
-    if (/\/merqa\/v[12](?:\/|$)/.test(value) ||
-        (outboundHTTP && /\/wc\/v3(?:\/|$)/.test(value))) return true
+    if (/\/merqa(?:-migrator)?\/v[12](?:\/|$)/.test(value) ||
+        (!reader && outboundHTTP && /\/wc\/v3(?:\/|$)/.test(value))) return true
     previousEnd = literal.index + literal[0].length
   }
   return false
@@ -27,7 +32,7 @@ function containsRetiredEndpoint(source) {
 export function violations(paths, schema, readSource = path => readFileSync(path, 'utf8')) {
   const problems = paths.filter(path => retired.test(path) ||
     (/^(?:services|packages\/go)\/.+\.go$/.test(path) && !path.endsWith('_test.go') &&
-      !/\/(?:testdata|testsupport|testutil)\//.test(path) && containsRetiredEndpoint(readSource(path))))
+      !/\/(?:testdata|testsupport|testutil)\//.test(path) && containsRetiredEndpoint(path, readSource(path))))
   const relations = /^\s*CREATE\s+(?:(?:UNLOGGED\s+)?TABLE|(?:MATERIALIZED\s+)?VIEW)\s+(?:IF NOT EXISTS\s+)?((?:"?\w+"?\.)?"?(\w+)"?)(?=\s|\()/gim
   for (const [, qualifiedName, name] of schema.matchAll(relations)) {
     if (retiredRelation.test(name)) problems.push(qualifiedName)

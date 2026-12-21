@@ -36,3 +36,15 @@ test('rejects outbound legacy endpoints in renamed Go packages', () => {
     assert.deepEqual(violations([file], '', () => source), [])
   }
 })
+
+test('only the migration reader may issue a GET to native Woo REST', () => {
+  const reader = 'services/api/internal/modules/imports/woo.go'
+  const read = 'http.NewRequestWithContext(ctx, http.MethodGet, base + "/wp-json/wc/v3/orders", nil)'
+  assert.deepEqual(violations([reader], '', () => read), [])
+  for (const code of [
+    read.replace('MethodGet', 'MethodPut'), read.replace('wc/v3', 'merqa-migrator/v1'),
+    read + '\nreq.Method = "POST"', read + '\nclient.Post(url, "", nil)',
+  ]) assert.deepEqual(violations([reader], '', () => code), [reader])
+  const runtime = 'services/api/internal/modules/orders/woo.go'
+  assert.deepEqual(violations([runtime], '', () => read), [runtime])
+})

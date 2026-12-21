@@ -95,6 +95,7 @@ func (r *Reader) serve(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	q := req.URL.Query()
+	filterType := q.Get("type")
 	rows := []map[string]any{}
 	for _, raw := range r.items[resource] {
 		var v map[string]any
@@ -105,7 +106,7 @@ func (r *Reader) serve(w http.ResponseWriter, req *http.Request) {
 		if resource == "terms" && map[string]string{"product_cat": "wc/v3/products/categories", "product_tag": "wc/v3/products/tags", "product_brand": "wc/v3/products/brands"}[v["kind"].(string)] != route {
 			continue
 		}
-		if resource == "content" && route != "wp/v2/"+v["type"].(string)+"s" || q.Get("type") != "" && q.Get("type") != v["type"] {
+		if resource == "content" && route != "wp/v2/"+v["type"].(string)+"s" || filterType != "" && filterType != v["type"] {
 			continue
 		}
 		for _, k := range []string{"link", "permalink"} {
