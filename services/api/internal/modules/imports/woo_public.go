@@ -190,9 +190,18 @@ func (m sourceReader) sitemap(ctx context.Context) map[string]bool {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	paths := map[string]bool{}
-	queue := []string{m.base + "/wp-sitemap.xml", m.base + "/sitemap_index.xml", m.base + "/sitemap.xml"}
+	roots := []string{m.base + "/wp-sitemap.xml", m.base + "/sitemap_index.xml", m.base + "/sitemap.xml"}
 	seen := map[string]bool{}
-	for len(queue) > 0 && len(seen) < 10 && len(paths) < 2000 {
+	// Spend the time budget on links in the discovered index. Only try
+	// another convention if the previous tree yielded no usable paths.
+	var queue []string
+	for len(seen) < 10 && len(paths) < 2000 && ctx.Err() == nil {
+		if len(queue) == 0 {
+			if len(paths) > 0 || len(roots) == 0 {
+				break
+			}
+			queue, roots = roots[:1:1], roots[1:]
+		}
 		target := queue[0]
 		queue = queue[1:]
 		if seen[target] {

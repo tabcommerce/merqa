@@ -59,6 +59,7 @@ func TestWooPublicMetadataAndBoundaries(t *testing.T) {
 		case "/blog/products.xml":
 			fmt.Fprintf(w, "<urlset><url><loc>%s/blog/item/</loc></url><url><loc>https://wrong.test/blog/post</loc></url></urlset>", site.URL)
 		case "/blog/sitemap.xml", "/blog/sitemap_index.xml":
+			t.Error("should not guess other sitemap names after finding a usable index")
 			w.WriteHeader(404)
 		case "/blog/item/":
 			fmt.Fprint(w, `<head><title>Tea &amp; Honey</title><meta property="og:description" content="Wild mint"><meta name="robots" content="noindex"><link rel="canonical" href="https://other.test/"><link rel="alternate" hreflang="fr"></head>`)
