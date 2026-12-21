@@ -31,17 +31,17 @@
       "protocol_version": 5
     },
     "admin-dist": {
-      "version": "0.1.0-woo.2755ac7a",
-      "url": "https://downloads.merqa.app/artifacts/0.1.0-woo.2755ac7a/admin-dist-0.1.0-woo.2755ac7a.tar.gz",
-      "size": 2903883,
-      "sha256": "458c4473b6364f05e6fb01eb8f90fd75cc5ee2340000413767cbf76fb69bcbfc",
+      "version": "0.1.2-woo.3e7e31fc",
+      "url": "https://downloads.merqa.app/artifacts/0.1.2-woo.3e7e31fc/admin-dist-0.1.2-woo.3e7e31fc.tar.gz",
+      "size": 2904231,
+      "sha256": "ff3eb07030a9f17994b75ff611699b511456ebeb428e1715cb67d480b61eb1f9",
       "openapi_sha256": "d2160f2eae2ad711c782da840942a1f54cecff1804683e835cc3870babb0c008"
     },
     "theme-editor-local": {
-      "version": "0.1.0-woo.2755ac7a",
-      "url": "https://downloads.merqa.app/artifacts/0.1.0-woo.2755ac7a/theme-editor-local-0.1.0-woo.2755ac7a.tar.gz",
-      "size": 931328,
-      "sha256": "4d78a62dab031a76db6217aa9d6cba6bac633de4d61396106538f2cad9b3572a",
+      "version": "0.1.2-woo.3e7e31fc",
+      "url": "https://downloads.merqa.app/artifacts/0.1.2-woo.3e7e31fc/theme-editor-local-0.1.2-woo.3e7e31fc.tar.gz",
+      "size": 931325,
+      "sha256": "70da7d5f279dcba54026e4db6783b33db60ee8fc24a0c0fb9ca2fafedf80474a",
       "openapi_sha256": "d2160f2eae2ad711c782da840942a1f54cecff1804683e835cc3870babb0c008"
     }
   }
