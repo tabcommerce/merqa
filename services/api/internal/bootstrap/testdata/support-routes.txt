@@ -150,6 +150,7 @@ deny POST /api/v1/imports/sessions/{id}/jobs/{job}/stop
 deny POST /api/v1/imports/sessions/{id}/preview
 deny PUT /api/v1/imports/sessions/{id}/source
 deny POST /api/v1/imports/sessions/{id}/write
+deny POST /api/v1/imports/woo/callback
 view GET /api/v1/instance
 deny GET /api/v1/integration-catalog
 deny GET /api/v1/integration-requests
