@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -62,6 +63,30 @@ func releasePaths() error {
 			if err := os.Setenv(key, filepath.Join(dir, path)); err != nil {
 				return err
 			}
+		}
+	}
+	return nativeUpgradeOrigin()
+}
+
+// The installer that initiated an upgrade starts the replacement binary
+// with its own environment. Derive the one shop origin before any service
+// reads those settings. Never expose the old Admin or preview listeners.
+func nativeUpgradeOrigin() error {
+	if os.Getenv("MERQA_PREVIEW_LISTEN_ADDR") == "" {
+		return nil
+	}
+	shop := os.Getenv("MERQA_STOREFRONT_HOSTS")
+	origin := "https://" + shop
+	if shop == "localhost" && os.Getenv("PUBLIC_SCHEME") == "http" {
+		_, port, err := net.SplitHostPort(os.Getenv("LISTEN_ADDR"))
+		if err != nil {
+			return err
+		}
+		origin = "http://" + net.JoinHostPort(shop, port)
+	}
+	for _, key := range []string{"ADMIN_ORIGIN", "CUSTOMER_CODE_API_ORIGIN", "PREVIEW_ORIGIN"} {
+		if err := os.Setenv(key, origin); err != nil {
+			return err
 		}
 	}
 	return nil
