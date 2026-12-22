@@ -266,19 +266,25 @@ func (h *Handler) save(ctx context.Context, in *themeSaveInput) (*themeFilesOutp
 		}
 		changes = append(changes, change)
 	}
-	// The visual editor saves JSON only; changing or deleting any other file is theme code.
-	if _, ok := identity.Support(ctx); ok {
-		removals := 0
-		for _, change := range changes {
-			if change.Content == nil {
-				removals++
-				if removals > 1 {
-					return nil, platformhttp.NewHumaError(403, "support_forbidden", "Support cannot remove multiple templates at once")
-				}
+	// The visual editor saves JSON only. Support sessions have a stricter
+	// deletion limit and must never enter the code editing path.
+	_, support := identity.Support(ctx)
+	removals := 0
+	for _, change := range changes {
+		if support && change.Content == nil {
+			removals++
+			if removals > 1 {
+				return nil, platformhttp.NewHumaError(403, "support_forbidden", "Support cannot remove multiple templates at once")
 			}
-			if path.Clean(change.Path) != change.Path || !themeeditor.IsDocument(change.Path) {
-				return nil, platformhttp.NewHumaError(403, "support_forbidden", "Only visual theme settings and templates are available")
-			}
+		}
+		if path.Clean(change.Path) == change.Path && themeeditor.IsDocument(change.Path) {
+			continue
+		}
+		if support {
+			return nil, platformhttp.NewHumaError(403, "support_forbidden", "Only visual theme settings and templates are available")
+		}
+		if err := identity.Permit(ctx, "themes.code"); err != nil {
+			return nil, err
 		}
 	}
 	if h.feature != nil && slices.ContainsFunc(changes, func(c themes.Change) bool { return path.Ext(c.Path) != ".json" }) {

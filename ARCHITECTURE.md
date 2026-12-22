@@ -24,11 +24,9 @@ The server builds independently. Running a store also requires a compatible comp
 Admin and renderer. The theme CLI runs on the developer's machine. See the
 [license for binary components](LICENSE-BINARIES).
 
-Theme scripts run on the storefront origin. The Admin UI, sessions, integration API and
-authorization endpoints belong on the Admin origin. Route by the original Host header.
-Use distinct hostnames where possible. On one hostname, use a dedicated Admin listener
-and enforce origin checks because cookies cross ports. Preview, feeds and review media
-have separate routing rules in the [host contract](packages/contracts/admin-host.md).
+The shop serves Admin at /admin and dispatches APIs by path on the canonical origin.
+The server restricts executable storefront scripts and isolates editor frames.
+See the [host contract](packages/contracts/admin-host.md) for the trust boundary.
 
 ## 2. Store identity and writes
 

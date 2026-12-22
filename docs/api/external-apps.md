@@ -13,7 +13,7 @@ Merqa never runs your code and never shows your pages inside the Admin. Merqa ne
 - **Private networks.** Your server must be able to reach the store's Admin address, and the store must be able to reach yours. A store or an app on a private network is not supported.
 - **Events go to public addresses.** Outside development, the store sends events only to a public HTTPS address on the default port. It does not follow redirects.
 - **No browser calls.** The token endpoint and the API send no CORS headers and ignore cookies. Tokens stay on your server.
-- **Stores with one domain.** A store can put its Admin on a second port of the storefront's own domain. Apps work there too, and the issuer then has a port (`https://example.com:8443`). But a second port is a weaker separation than a domain of its own, because browsers share cookies between ports. Advise owners who install apps to give the Admin its own domain.
+- **Issuer.** The OAuth issuer is the shop origin without `/admin`. For example, use `https://shop.example.com` for discovery and `https://shop.example.com/admin` for the console.
 
 ## Run the sample app
 
@@ -45,10 +45,10 @@ POSTGRES_DSN=postgres://postgres:postgres@127.0.0.1:5432/merqa_dev?sslmode=disab
 PAYMENTS_POSTGRES_DSN=postgres://merqa_dev_payments:dev@127.0.0.1:5432/merqa_dev?sslmode=disable
 PAYMENTS_DB_ROLE=merqa_dev_payments
 DB_ROLES=payments=merqa_dev_payments
-ADMIN_ORIGIN=http://admin.localhost:8080
+ADMIN_ORIGIN=http://shop.localhost:8080
 STOREFRONT_ORIGIN=http://{handle}.localhost:8080
-PREVIEW_ORIGIN=http://{token}.preview.localhost:8080
-PREVIEW_DOMAIN=preview.localhost
+PREVIEW_ORIGIN=http://shop.localhost:8080
+MERQA_STOREFRONT_HOSTS=shop.localhost,localhost,*.localhost
 ASSETS_BASE_URL=http://localhost:8080/assets
 ASSETS_DIR=../../tmp/assets
 END
@@ -63,7 +63,7 @@ go run -trimpath ./cmd/merqa-server store init --country DE --currency EUR --loc
 (cd ../.. && ./scripts/dev/server.sh)
 ```
 
-Open `http://admin.localhost:8080`, choose **Sign up** and create the owner's account. It asks for a setup token: that is `ADMIN_SETUP_TOKEN` in `services/server/.env`. Then finish the three setup steps; their suggestions will do.
+Open `http://shop.localhost:8080/admin`, choose **Sign up** and create the owner's account. It asks for a setup token: that is `ADMIN_SETUP_TOKEN` in `services/server/.env`. Then finish the three setup steps; their suggestions will do.
 
 ### 2. Start the app
 
@@ -296,7 +296,7 @@ The token response:
   "scope": "products.read",
   "store_id": "5f0c…",
   "installation_id": "9b2e…",
-  "api_base": "https://admin.example.com/api/public/v1"
+  "api_base": "https://shop.example.com/api/public/v1"
 }
 ```
 

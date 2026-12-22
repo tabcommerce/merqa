@@ -14,6 +14,7 @@ type RequestPreview struct {
 	Preview
 	token, shop, origin string
 	Prefix              string
+	Resources           string
 }
 
 func CurrentPreview(ctx context.Context) (RequestPreview, bool) {
@@ -33,7 +34,9 @@ func (s *Service) AuthorizePreview(ctx context.Context, token, shop, origin stri
 		return ctx, err
 	}
 	p := RequestPreview{Preview: session, token: token, shop: shop, origin: origin}
-	if _, fixed := platformhttp.PreviewFrom(ctx); fixed {
+	if frame, fixed := platformhttp.PreviewFrom(ctx); fixed && frame.Merchant {
+		p.Resources = frame.Resources
+	} else if fixed {
 		p.Prefix = config.PreviewPrefix + token
 	}
 	return context.WithValue(ctx, previewKey{}, p), nil
@@ -52,5 +55,5 @@ func MediaURL(ctx context.Context, raw string) string {
 		((u.Host != "" || u.Scheme != "") && u.Scheme+"://"+u.Host != p.shop) {
 		return raw
 	}
-	return p.origin + p.Prefix + u.RequestURI()
+	return p.origin + p.Prefix + p.Resources + u.RequestURI()
 }

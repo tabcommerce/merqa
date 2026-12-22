@@ -122,6 +122,16 @@ func (t *Theme) AssetURL(_ context.Context, p string) string {
 	return t.base + "/missing/" + path.Base(p)
 }
 
+func (t *Theme) ScriptPaths() []string {
+	var paths []string
+	for p, sum := range t.assets {
+		if strings.HasSuffix(strings.ToLower(p), ".js") {
+			paths = append(paths, "/assets/"+sum+"/"+path.Base(p))
+		}
+	}
+	return paths
+}
+
 func (t *Theme) FileURL(ctx context.Context, p string) string { return t.AssetURL(ctx, p) }
 
 func (t *Theme) GetIcon(ctx context.Context, name string) (string, error) {

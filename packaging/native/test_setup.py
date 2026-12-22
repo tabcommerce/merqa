@@ -48,7 +48,7 @@ class SetupTests(unittest.TestCase):
     def test_domain(self):
         self.assertEqual(
             wizard.plan(" HTTPS://Shop.EXAMPLE.com/ "),
-            ("shop.example.com", "admin.shop.example.com"),
+            ("shop.example.com", "shop.example.com/admin"),
         )
         for name in (
             "*.example.org",
@@ -75,7 +75,7 @@ class SetupTests(unittest.TestCase):
         with wizard.Setup(
             ("127.0.0.1", 0),
             "8.8.8.8",
-            lambda *a: calls.append(a[:3]) or {"admin": "https://admin.a.com/"},
+            lambda *a: calls.append(a[:3]) or {"admin": "https://a.com/admin/"},
         ) as svc:
 
             def post(
@@ -116,7 +116,7 @@ class SetupTests(unittest.TestCase):
                 self.assertEqual(calls, [])
                 self.assertEqual(post("/api/install"), 200)
                 self.assertEqual(post("/api/install"), 409)
-                self.assertEqual(calls, [("a.com", "admin.a.com", False)])
+                self.assertEqual(calls, [("a.com", "a.com/admin", False)])
                 svc.deadline = 0
                 self.assertEqual(post(), 403)
             svc.shutdown()

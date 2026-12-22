@@ -48,7 +48,7 @@ func TestAdminFilesAndProbes(t *testing.T) {
 			t.Errorf("%s %s: %d %q %v", tc.method, tc.path, w.Code, w.Body.String(), w.Header())
 		}
 		// Only the Admin may frame its console: a storefront page cannot overlay it.
-		if tc.body == "shell" && (w.Header().Get("Content-Security-Policy") != "frame-ancestors 'self'" || w.Header().Get("X-Frame-Options") != "SAMEORIGIN") {
+		if tc.body == "shell" && (w.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" || w.Header().Get("X-Frame-Options") != "DENY") {
 			t.Errorf("%s: console may be framed: %v", tc.path, w.Header())
 		}
 	}

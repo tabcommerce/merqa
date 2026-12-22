@@ -18,7 +18,7 @@ const (
 	HostSignInPath = "/auth/host"
 	// HostSignInFailed is where every refused ticket lands: the ordinary sign-in page with one
 	// notice that does not say why.
-	HostSignInFailed = "/sign-in?host=failed"
+	HostSignInFailed = "/admin/sign-in?host=failed"
 	// HostSignInsPerClient tickets may be presented from one client address per
 	// HostSignInWindow, per process, before any of them reaches the database.
 	HostSignInsPerClient = 20
@@ -68,6 +68,6 @@ func (h *Handler) HostSignIn(logger *slog.Logger) http.Handler {
 		}
 		cookie := identity.SessionCookie(session.Token, session.ExpiresAt, h.secureCookies)
 		http.SetCookie(w, &cookie)
-		leave(w, r, "/")
+		leave(w, r, "/admin")
 	})
 }

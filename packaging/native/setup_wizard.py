@@ -68,7 +68,7 @@ def plan(raw):
         r"([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", name
     ):
         raise ValueError
-    return name, "admin." + name
+    return name, name + "/admin"
 
 
 def resolve(name):
@@ -191,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
             # the records. Some recursive servers retain NXDOMAIN for 30 min.
             if self.path == "/api/plan":
                 return self.reply(200, dict(shop=shop, admin=admin, ip=s.ip))
-            pending = [name for name in (shop, admin) if not matches(name, s.ip)]
+            pending = [] if matches(shop, s.ip) else [shop]
             if self.path == "/api/check" or pending:
                 return self.reply(
                     200, dict(shop=shop, admin=admin, ip=s.ip, pending=pending)

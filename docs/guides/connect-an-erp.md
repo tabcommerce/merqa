@@ -8,8 +8,8 @@ For your own software, prefer the [Merqa API](../api/integrations.md): it covers
 
 ## Before you start
 
-- **The address.** The connector talks to your Admin's address, for example `https://admin.shop.example.com`, never to the storefront's. Merqa Host stores are ready as they are.
-- **Self-hosted: HTTPS all the way to the store.** The WooCommerce-compatible API only answers when the store itself receives the request over HTTPS, because the connector's secret travels with every request. Give the Admin a listener of its own that speaks HTTPS, with a certificate for the Admin's host name; a certificate your proxy trusts, even a self-signed one, is enough. In the installation directory:
+- Use the canonical shop origin, such as `https://shop.example.com`, for the connector.
+- **Use HTTPS all the way to the store.** The WooCommerce-compatible API requires TLS on the shop listener. Configure a certificate for the shop hostname that the reverse proxy trusts.
 
   1. Put the certificate and key in `tls/admin.crt` and `tls/admin.key`. The store runs as user `10001`: make the key readable by it only (`sudo chown 10001:10001 tls/admin.key && sudo chmod 0600 tls/admin.key`).
   2. Add the settings in a `local.yaml` ([Extra settings](../self-hosting/configuration.md#extra-settings)):
@@ -24,19 +24,21 @@ For your own software, prefer the [Merqa API](../api/integrations.md): it covers
            - ./tls:/etc/merqa/tls:ro
      ```
 
-  3. In `.env`, give the Admin its own listener and load both files: `ADMIN_LISTEN_ADDR=:8443` and `COMPOSE_FILE=compose.yaml:port.yaml:local.yaml`. Then run `docker compose up -d --wait merqa`.
+  3. In `.env`, set `COMPOSE_FILE=compose.yaml:local.yaml` and run `docker compose up -d`.
 
-  The Admin now answers only on `127.0.0.1:8443` (`ADMIN_PORT`), over HTTPS; the storefront stays on `127.0.0.1:8080`. Let your proxy connect to the Admin over HTTPS and keep the `Host` header. With Nginx, for the Admin's host name:
+  Forward all paths over HTTPS and verify the upstream certificate.
 
   ```nginx
   location / {
-      proxy_pass https://127.0.0.1:8443;
+      proxy_pass https://127.0.0.1:8080;
+      proxy_ssl_name $host;
+      proxy_ssl_verify on;
+      proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
       proxy_set_header Host $host;
       proxy_ssl_server_name on;
   }
   ```
 
-  Without its own listener, TLS would apply to the main listener, and the container's health check, which uses plain HTTP, would report the store unhealthy.
 - **Keep secrets out of logs.** Some connectors send the key and secret in the address (`?consumer_key=…&consumer_secret=…`). Make sure your proxy does not write query strings to its access log, or choose the connector's "header" or "basic authentication" option if it has one.
 
 ## 1. Create the key
@@ -62,15 +64,15 @@ WooCommerce connectors ask for a store URL, a consumer key and a consumer secret
 
 | Connector field | Value |
 |---|---|
-| Store URL | Your Admin's address: `https://admin.shop.example.com` |
+| Store URL | Your Admin's address: `https://shop.example.com` |
 | Consumer key | `ck_` followed by the integration ID: `ck_ce801e55-59d5-4bce-a559-474564670729` |
 | Consumer secret | `cs_` followed by the key without its `mq_api_` prefix: for the key `mq_api_5e…`, enter `cs_5e…` |
 
-The connector then calls addresses under `https://admin.shop.example.com/wp-json/wc/v3/`. Check the connection with the connector's own test, or from a terminal (the secret comes from your password manager, not typed into the command):
+The connector then calls addresses under `https://shop.example.com/wp-json/wc/v3/`. Check the connection with the connector's own test, or from a terminal (the secret comes from your password manager, not typed into the command):
 
 ```sh
 curl --fail-with-body -sS -u "ck_<integration ID>:$CONSUMER_SECRET" \
-  "https://admin.shop.example.com/wp-json/wc/v3/orders?per_page=5"
+  "https://shop.example.com/wp-json/wc/v3/orders?per_page=5"
 ```
 
 ## What it supports

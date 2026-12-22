@@ -125,7 +125,8 @@ func TestExternalAppThreatsAtTheComposedProcess(t *testing.T) {
 			return func() int { res, _ := first.request("POST", "", path, header, body); return res.StatusCode }
 		}
 		quiet("discovery", 50, get("/.well-known/oauth-authorization-server"), 200)
-		quiet("consent page", 50, get("/oauth/authorize?"+q.Encode()), 200)
+		quiet("authorization redirect", 50, get("/oauth/authorize?"+q.Encode()), 303)
+		quiet("consent page", 50, get("/admin/oauth/authorize?"+q.Encode()), 200)
 		preview := `{"client_id":"` + app.client + `"}`
 		for _, path := range []string{"authorizations/preview", "authorizations", "lookup"} {
 			quiet(path, 20, post("/api/v1/external-apps/"+path, http.Header{"Content-Type": {"application/json"}}, preview), 401)

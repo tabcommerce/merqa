@@ -8,6 +8,4 @@ Proxy the HTTPS shop site to the configured loopback port and preserve Host.
 Use `ADMIN_SETUP_TOKEN` from `private/.env` in the installation directory to
 create the first owner. Back up this file and the asset volume with the database.
 
-For previews, add an HTTPS site on the shop hostname at port 9443. Proxy it to
-the preview loopback port (9080 by default), preserving Host including `:9443`.
-Disable caching and URL logging on this site.
+Theme previews use the shop origin. Forward all paths to the same upstream. Disable caching for preview requests and keep query strings and editor session paths out of proxy logs.

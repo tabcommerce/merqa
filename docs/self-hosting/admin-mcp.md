@@ -2,7 +2,7 @@
 
 Applies to: Both
 
-Merqa includes an Admin MCP server. Use the address of your **Admin** followed by `/mcp`, for example `https://admin.example.com/mcp`. Keep the port if your Admin uses one. You do not need a separate process, plugin, model account with Merqa or a storefront change.
+Merqa includes an Admin MCP server. Use the shop origin followed by `/mcp`, for example `https://shop.example.com/mcp`. Keep the port if your Admin uses one. You do not need a separate process, plugin, model account with Merqa or a storefront change.
 
 ## First connection
 
@@ -11,7 +11,7 @@ Merqa includes an Admin MCP server. Use the address of your **Admin** followed b
 
 ```bash
 bash -eu -c '
-  read -rp "Admin address (https://admin.example.com): " admin
+  read -rp "Admin address (https://shop.example.com): " admin
   admin=${admin%/}
   [[ $admin =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ || $admin =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$ ]] || { echo "Use the Admin address without a path"; exit 1; }
   codex mcp add merqa --url "$admin/mcp" --bearer-token-env-var MERQA_API_KEY
@@ -33,7 +33,7 @@ bash -eu -c 'read -rsp "Merqa API key: " MERQA_API_KEY; echo; export MERQA_API_K
 If you already use a secret manager, the only setup command you need is the following. Replace the example URL.
 
 ```sh
-codex mcp add merqa --url https://admin.example.com/mcp --bearer-token-env-var MERQA_API_KEY
+codex mcp add merqa --url https://shop.example.com/mcp --bearer-token-env-var MERQA_API_KEY
 ```
 
 ## Connect an assistant or bot
@@ -43,7 +43,7 @@ Use a client that accepts a remote **Streamable HTTP** server and can keep a Bea
 | Client field | Value |
 |---|---|
 | Name | merqa |
-| Server URL | https://admin.example.com/mcp |
+| Server URL | https://shop.example.com/mcp |
 | Bearer token | Paste the key only into the protected credential field |
 | Custom header alternative | Use Authorization with the value Bearer followed by a space and the key, injected from the client's secret store |
 

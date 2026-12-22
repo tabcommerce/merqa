@@ -207,6 +207,19 @@
   if (!config || typeof config !== 'object' || typeof config.editorOrigin !== 'string' || typeof config.session !== 'string') return;
   const prefix = config.pathPrefix || window.location.pathname.match(/^\/__preview\/[a-z0-9]+(?=\/)/)?.[0] || '';
   if (prefix) scopeNavigation(prefix);
+  if (config.resources && window.origin === 'null' && /^\/__preview-resources\/[a-z2-7]+$/.test(config.resources)) {
+    // The resource handle grants only a guest read. Keep navigation and writes unchanged.
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      const method = init?.method || (input instanceof Request ? input.method : 'GET');
+      if (method === 'GET' && url.origin === location.origin && url.pathname === '/api/storefront/v1/cart') {
+        url.pathname = config.resources + url.pathname;
+        input = input instanceof Request ? new Request(url, input) : url;
+      }
+      return originalFetch(input, init);
+    };
+  }
   config.selected = { sectionId: null, blockId: null };
   window.__MERQA_PREVIEW__ = {
     template: config.template,
@@ -215,6 +228,53 @@
     selected: config.selected,
   };
   const morph = window.morphdom;
+  if (window.parent === window && !prefix && config.editorOrigin === location.origin) {
+    // An independent storefront preview, never the editor frame or a share link.
+    document.addEventListener('DOMContentLoaded', async () => {
+      const isolated = window.origin === 'null';
+      const response = isolated ? null : await fetch('/admin/preview', {cache:'no-store'}).catch(() => null);
+      if (!isolated && !response?.ok) return;
+      const theme = isolated ? null : await response.json();
+      const zh = navigator.language.startsWith('zh');
+      const host = document.createElement('div');
+      const root = host.attachShadow({ mode: 'closed' });
+      const style = new CSSStyleSheet();
+      style.replaceSync(`
+        :host { all:initial; position:fixed; inset:auto 12px max(14px,env(safe-area-inset-bottom)); z-index:2147483647; pointer-events:none; }
+        nav { pointer-events:auto; width:fit-content; max-width:100%; margin:auto; display:flex; align-items:center; gap:12px;
+          padding:7px 8px 7px 15px; border-radius:14px; background:#202020; color:#fff; box-shadow:0 4px 22px #0003;
+          font:500 13px/20px system-ui,sans-serif; box-sizing:border-box; }
+        span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+        a,button { color:inherit; background:none; font:inherit; white-space:nowrap; cursor:pointer; padding:6px; border:0; text-decoration:none; }
+        a:hover { text-decoration:underline; }
+        button { background:white; color:#202020; padding-inline:11px; border-radius:8px; }
+        @media(max-width:420px) { nav { gap:4px; font-size:12px; } }
+      `);
+      root.adoptedStyleSheets = [style];
+      const nav = document.createElement('nav');
+      const label = document.createElement('span');
+      label.textContent = (zh ? '预览 · ' : 'Preview · ') + (theme?.name ?? (zh ? '脚本隔离' : 'Isolated scripts'));
+      const select = document.createElement('a');
+      select.href = '/admin/themes';
+      select.textContent = zh ? '切换主题' : 'Switch theme';
+      const exit = document.createElement('button');
+      exit.textContent = zh ? '退出预览' : 'Exit preview';
+      exit.onclick = async () => {
+        if (isolated) {
+          location.assign('/admin/preview?leave=1');
+          return;
+        }
+        exit.disabled = true;
+        const result = await fetch('/admin/preview?exit=1', {method:'POST'}).catch(() => null);
+        if (result?.ok) location.reload();
+        else { exit.disabled = false; exit.textContent = zh ? '重试退出' : 'Retry exit'; }
+      };
+      nav.append(label,select,exit);
+      root.append(nav);
+      document.body.append(host);
+    }, {once:true});
+    return;
+  }
   if (window.parent === window || typeof morph !== 'function') return;
   const local = (value) => typeof value === 'string' && value.startsWith('/') && !value.startsWith('//');
   const sectionURL = local(config.sectionURL) ? config.sectionURL : '/__merqa/section';

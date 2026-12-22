@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"tabcommerce.io/api/internal/http/identity"
+	"tabcommerce.io/api/internal/modules/accounts"
 	"tabcommerce.io/api/internal/modules/themes"
 	"tabcommerce.io/platform/assetstore"
 	"tabcommerce.io/platform/pgtest"
@@ -84,4 +85,55 @@ func TestThemeScheduleRoutes(t *testing.T) {
 	if out := call("POST", url, string(raw), store); out.Code != 200 || !strings.Contains(out.Body.String(), `"state":"cancelled"`) {
 		t.Fatalf("replay %d %s", out.Code, out.Body.String())
 	}
+}
+
+func TestPublishAndScheduleThemeWithNewScript(t *testing.T) {
+	ctx := context.Background()
+	pool := pgtest.Pool(t)
+	store := pgtest.Store(t, pool)
+	svc := themes.New(themes.Deps{DB: pool, DevelopmentEnabled: true, Assets: assetstore.Dir{Root: t.TempDir()}})
+	live, err := svc.InstallStarter(ctx, store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := svc.CodeContext(ctx, store, live.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := "document.documentElement.dataset.ready='true'"
+	receipt, err := svc.SaveCode(ctx, store, live.ID, themes.CodeSaveRequest{OperationID: uuid.New(), BaseRevisionID: uuid.MustParse(view.Manifest.Revision.ID), Path: "assets/ready.js", Content: &js})
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := uuid.MustParse(receipt.TargetThemeID)
+	review, err := svc.PublicationReview(ctx, store, draft, uuid.Nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := chi.NewRouter()
+	NewHandler(svc).Register(humachi.New(router, huma.DefaultConfig("test", "1")))
+	post := func(action string, body any, permissions []string, want int) {
+		t.Helper()
+		data, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("POST", "/api/v1/themes/"+draft.String()+"/"+action, strings.NewReader(string(data)))
+		r.Header.Set("Content-Type", "application/json")
+		r = r.WithContext(identity.WithAccess(ctx, accounts.Access{UserID: uuid.New(), StoreID: store, Role: "custom", Permissions: permissions}))
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s: got %d, want %d: %s", action, w.Code, want, w.Body.String())
+		}
+	}
+	publisher := []string{"themes.write"}
+	req := review.Request(uuid.New(), false)
+	scheduled := themes.ScheduleRequest{PublishRequest: req, RunAt: time.Now().UTC().Add(time.Hour)}
+	scheduled.OperationID = uuid.New()
+	post("schedule", scheduled, publisher, 200)
+	if _, err = svc.CancelSchedule(ctx, store, scheduled.OperationID); err != nil {
+		t.Fatal(err)
+	}
+	post("publish", req, publisher, 200)
 }

@@ -69,24 +69,15 @@ checkout remains available.
 ## Origins
 
 Preserve the original `Host` through the reverse proxy. The server ignores
-`X-Forwarded-Host`. An unmatched host receives 421. Health endpoints ignore Host.
-Outside development, supply both hostname lists without schemes, ports or paths.
+`X-Forwarded-Host`. Unknown hosts receive 421. Supply the shop name and origin.
 
 ```dotenv
 MERQA_STOREFRONT_HOSTS=shop.example.com
-MERQA_ADMIN_HOSTS=admin.example.com
-ADMIN_ORIGIN=https://admin.example.com
+ADMIN_ORIGIN=https://shop.example.com
+PREVIEW_ORIGIN=https://shop.example.com
 ```
 
-The storefront list accepts one-level wildcards. The Admin list requires exact
-names. For a single hostname set both lists to that name, set
-`MERQA_ADMIN_LISTEN_ADDR=:8443` and include the port in `ADMIN_ORIGIN`. Cookies
-cross ports. The server strips Admin cookies before dispatch to storefront and
-checks the request origin for Admin sessions. Prefer separate subdomains.
-
-Use a separate preview listener (`MERQA_PREVIEW_LISTEN_ADDR=:9443` with
-`PREVIEW_ORIGIN=https://shop.example.com:9443`) or a dedicated preview host.
-Only wildcard previews use both `PREVIEW_DOMAIN` and a `{token}` template.
+Admin lives at `/admin`. Additional storefront domains serve shoppers only. Theme previews use the shop origin. Forward all paths to the same upstream. Disable caching for preview requests and keep query strings and editor session paths out of proxy logs.
 
 For desktop theme previews, install Chromium or Chrome on the server. Jobs
 looks for `chromium-headless-shell`, `chromium`, `chromium-browser` or
@@ -106,7 +97,7 @@ Use the same private `REVIEW_R2_ENDPOINT`, `REVIEW_R2_BUCKET`,
 Without a media host the storefront shows text and ratings only.
 
 The Woo v3 connector uses an HTTPS Admin origin. Configure `MERQA_ADMIN_TLS_CERT_FILE`
-and `MERQA_ADMIN_TLS_KEY_FILE` together on the Admin listener. Preserve Host over
+and `MERQA_ADMIN_TLS_KEY_FILE` together on the shop listener. Preserve Host over
 TLS and redact query credentials from access logs.
 
 [Host SSO](../../packages/contracts/host-sso.md) uses `store init --host-sso-public-key`
@@ -117,7 +108,7 @@ Without that key or `ADMIN_ORIGIN`, `POST /auth/host` returns 404.
 
 Run `pnpm dev` from the repository root with `services/server/.env` configured.
 `LISTEN_ADDR` defaults to the configured port or `:8080`. Development hosts include
-`http://shop.localhost:8080` and `http://admin.localhost:8080`.
+`http://shop.localhost:8080` and `http://shop.localhost:8080/admin`.
 Point `MERQA_ARTIFACTS_DIR` at the pinned archives for offline use. Local builds
 can supply `ADMIN_DIST_DIR` and `MERQA_RENDER_BIN`. The API and storefront share
 a renderer pool sized by CPU and memory. Replace the complete distribution if

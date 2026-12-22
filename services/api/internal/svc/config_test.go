@@ -103,11 +103,10 @@ func TestLoopbackCookies(t *testing.T) {
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("PUBLIC_SCHEME", "http")
 	t.Setenv("MERQA_STOREFRONT_HOSTS", "localhost")
-	t.Setenv("ADMIN_ORIGIN", "http://127.0.0.1:8080")
-	for _, host := range []string{"127.0.0.1", "admin.test", "127.0.0.1,admin.test"} {
-		t.Setenv("MERQA_ADMIN_HOSTS", host)
+	for _, host := range []string{"localhost", "admin.test", "127.0.0.1"} {
+		t.Setenv("ADMIN_ORIGIN", "http://"+host+":8080")
 		cfg, err := NewConfig()
-		if err != nil || cfg.SecureCookies != (host != "127.0.0.1") {
+		if err != nil || cfg.SecureCookies != (host != "localhost") {
 			t.Fatal(host, cfg.SecureCookies, err)
 		}
 	}

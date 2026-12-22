@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -26,12 +27,7 @@ type probeEndpoint struct {
 }
 
 func runtimeEndpoints(role string) []probeEndpoint {
-	adminAddr := os.Getenv("MERQA_ADMIN_LISTEN_ADDR")
-	main := probeEndpoint{mainAddress(), role != "worker" && adminAddr == ""}
-	if role != "worker" && adminAddr != "" {
-		return []probeEndpoint{main, {adminAddr, true}}
-	}
-	return []probeEndpoint{main}
+	return []probeEndpoint{{mainAddress(), role != "worker"}}
 }
 
 // healthcheck probes each listener. Without a flag it is the liveness check the image runs: a store that is
@@ -69,9 +65,7 @@ func probeListener(ctx context.Context, ep probeEndpoint, ready, smoke, main boo
 	defer transport.CloseIdleConnections()
 	if os.Getenv("MERQA_ACME_DIR") != "" {
 		name := os.Getenv("MERQA_STOREFRONT_HOSTS")
-		if !main {
-			name = os.Getenv("MERQA_ADMIN_HOSTS")
-		}
+
 		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: strings.Split(name, ",")[0]}
 		base = "https://" + net.JoinHostPort(host, port)
 	}
@@ -126,7 +120,10 @@ func probeListener(ctx context.Context, ep probeEndpoint, ready, smoke, main boo
 	if smoke {
 		if main && config.String("MERQA_ROLE", "all") != "worker" {
 			host, _, _ := strings.Cut(os.Getenv("MERQA_STOREFRONT_HOSTS"), ",")
-			return check("/api/public/v1/products", strings.TrimSpace(host), 404)
+			if u, err := url.Parse(os.Getenv("ADMIN_ORIGIN")); err == nil && u.Host != "" {
+				host = u.Host
+			}
+			return check("/api/v1/health", strings.TrimSpace(host), 200)
 		}
 	}
 	return nil

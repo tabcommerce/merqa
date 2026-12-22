@@ -26,6 +26,7 @@ import (
 	"tabcommerce.io/api/internal/http/routes/oauth"
 	"tabcommerce.io/api/internal/http/routes/publicapi"
 	wooroutes "tabcommerce.io/api/internal/http/routes/woocompat"
+	"tabcommerce.io/api/internal/modules"
 	"tabcommerce.io/api/internal/modules/content/command"
 	"tabcommerce.io/api/internal/modules/externalapps"
 	"tabcommerce.io/api/internal/modules/feeds"
@@ -41,6 +42,7 @@ import (
 
 // App owns the dependencies shared by the API and its in-process callers.
 type App struct {
+	Modules        func() *modules.Services
 	ServiceContext *svc.ServiceContext
 	Server         *http.Server
 }
@@ -63,10 +65,11 @@ func NewApp(ctx context.Context, hooks ...platformevents.CustomerHook) (*App, er
 		serviceContext.CustomerHook = hooks[0]
 	}
 	externalapps.New(serviceContext.DB, config.AdminOrigin, serviceContext.Now).PurgeDue(ctx)
-	server := platformhttp.NewServer(config.Address, newRouter(serviceContext))
+	services := sync.OnceValue(func() *modules.Services { return NewModules(serviceContext) })
+	server := platformhttp.NewServer(config.Address, routerWithModules(serviceContext, services))
 	server.WriteTimeout = 120 * time.Second
 	server.BaseContext = func(net.Listener) context.Context { return ctx }
-	return &App{ServiceContext: serviceContext, Server: server}, nil
+	return &App{Modules: services, ServiceContext: serviceContext, Server: server}, nil
 }
 
 // Only catch construction failures. Request panics still go through the usual
@@ -87,8 +90,12 @@ func lazyHandler(logger *slog.Logger, build func() http.Handler) http.Handler {
 }
 
 func newRouter(sc *svc.ServiceContext) http.Handler {
+	return routerWithModules(sc, func() *modules.Services { return NewModules(sc) })
+}
+
+func routerWithModules(sc *svc.ServiceContext, services func() *modules.Services) http.Handler {
 	openapi.Configure(sc.Logger)
-	api := lazyHandler(sc.Logger, func() http.Handler { return buildRouter(sc) })
+	api := lazyHandler(sc.Logger, func() http.Handler { return mountRouter(sc, services()) })
 	// The Admin database probe is public. Keep even this probe independent
 	// of the business modules, like the server's /healthz and /readyz.
 	probe := lazyHandler(sc.Logger, func() http.Handler {
@@ -108,9 +115,12 @@ func newRouter(sc *svc.ServiceContext) http.Handler {
 }
 
 func buildRouter(serviceContext *svc.ServiceContext) chi.Router {
+	return mountRouter(serviceContext, NewModules(serviceContext))
+}
+
+func mountRouter(serviceContext *svc.ServiceContext, services *modules.Services) chi.Router {
 	config := serviceContext.Config
 	router := chi.NewRouter()
-	services := NewModules(serviceContext)
 	services.Recovery.BindCommerce(serviceContext.DB)
 	router.Use(services.Feeds.Host(serviceContext.Logger))
 	router.Use(chimiddleware.RequestID)

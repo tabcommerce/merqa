@@ -256,7 +256,7 @@ const APP_LIMITS = [
   ['not to refresh tokens to keep them alive', /do not refresh[^.]*keep/i],
   ['to call /identity as soon as the tokens arrive', /call `?\/identity`? (?:once, )?(?:at once|immediately|right away)/i],
   ['to stop on a 401 until the owner authorizes the app again', /`?401`?[^.]*\bstop\b[^.]*authoriz/i],
-  ['that a second port separates the Admin less than its own domain', /second port[^.]*(?:weaker|less)/i],
+  ['that the OAuth issuer is the shop origin without the Admin path', /OAuth issuer is the shop origin without (?:the )?`?\/admin`?/i],
   ['that Merqa does not check whether an app is paid for', /(?:never|does not) checks? whether[^.]*paid/i],
   ['that the store owner can read what an app stores in the store', /owner can read[^.]*(?:secrets?|tokens?)/i],
   ['to read again and decide again after a 409', /`?409`?[^.]*read[^.]*again/i],

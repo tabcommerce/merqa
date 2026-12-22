@@ -14,7 +14,7 @@ const CDN = 'Merqa Host serves your store through Merqa CDN by default. A self-h
 const APPS = `Stores and apps on a private network are not supported. Events go to a public HTTPS address.
 Do not poll. Do not refresh tokens to keep them alive. Call \`/identity\` at once.
 After a \`401\`, stop until the owner authorizes the app again.
-A second port is a weaker separation. Merqa never checks whether an app is paid for.
+The OAuth issuer is the shop origin without /admin. Merqa never checks whether an app is paid for.
 The owner can read everything in your fields, so keep tokens out. A \`409\` means something changed: read it again.
 The store keeps your data for 30 days after an uninstall, unless the owner chooses to delete it at once.
 When a buyer is erased, the store clears your fields on them. Do not write them back.
@@ -198,7 +198,7 @@ test('external apps guide states its limits', () => {
   assert.deepEqual(broken('Do not refresh tokens to keep them alive.', 'Refresh every hour.'), [`${path} does not say not to refresh tokens to keep them alive`])
   assert.deepEqual(broken('Call `/identity` at once.', ''), [`${path} does not say to call /identity as soon as the tokens arrive`])
   assert.deepEqual(broken('stop until the owner authorizes the app again', 'try again'), [`${path} does not say to stop on a 401 until the owner authorizes the app again`])
-  assert.deepEqual(broken('is a weaker separation', 'is fine'), [`${path} does not say that a second port separates the Admin less than its own domain`])
+  assert.deepEqual(broken('shop origin without /admin', 'Admin console URL'), [`${path} does not say that the OAuth issuer is the shop origin without the Admin path`])
   assert.deepEqual(broken('never checks whether an app is paid for', 'bills for apps'), [`${path} does not say that Merqa does not check whether an app is paid for`])
   assert.deepEqual(broken('can read everything in your fields, so keep tokens out', 'cannot see your fields'), [`${path} does not say that the store owner can read what an app stores in the store`])
   assert.deepEqual(broken('read it again', 'send it once more'), [`${path} does not say to read again and decide again after a 409`])

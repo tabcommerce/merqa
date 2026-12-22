@@ -347,6 +347,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, post bool, form 
 	}
 	header := w.Header()
 	pageHeaders(header, result)
+	platformhttp.SetScriptSources(r.Context(), live.ScriptPaths())
 	header.Set("X-Theme-Version", fmt.Sprintf("%s/%d", live.ID, live.Version))
 	if !site.Indexable() {
 		header.Set("X-Robots-Tag", "noindex")
@@ -467,7 +468,7 @@ func (h *Handler) previewHeaders(w http.ResponseWriter) {
 
 func (h *Handler) previewPage(w http.ResponseWriter, r *http.Request, token string) {
 	h.previewHeaders(w)
-	session, reader, _, err := h.previewTheme(r, token)
+	session, reader, saved, err := h.previewTheme(r, token)
 	if errors.Is(err, sites.ErrPreviewExpired) {
 		http.Error(w, "This preview link has expired.", http.StatusGone)
 		return
@@ -505,7 +506,7 @@ func (h *Handler) previewPage(w http.ResponseWriter, r *http.Request, token stri
 	preview, _ := sites.CurrentPreview(r.Context())
 	headerContent := func(template string) string {
 		return `<meta name="robots" content="noindex, nofollow">` + runtime.EditorBridgeHead(runtime.EditorBridgeConfig{
-			PathPrefix: preview.Prefix, EditorOrigin: h.deps.AdminOrigin, Session: session.ID.String(), Sequence: session.Sequence, Template: template,
+			Resources: preview.Resources, PathPrefix: preview.Prefix, EditorOrigin: h.deps.AdminOrigin, Session: session.ID.String(), Sequence: session.Sequence, Template: template,
 		}, "/__merqa/preview.js") + `<script src="/__merqa/form.js" defer></script>`
 	}
 	result, err := h.deps.Pages.Page(r.Context(), pages.Request{
@@ -534,6 +535,7 @@ func (h *Handler) previewPage(w http.ResponseWriter, r *http.Request, token stri
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	platformhttp.SetScriptSources(r.Context(), saved.ScriptPaths())
 	w.WriteHeader(result.Status)
 	_, _ = w.Write(previewMarkup(r, result.HTML))
 }

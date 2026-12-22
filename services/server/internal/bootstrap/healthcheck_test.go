@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// In the single-host layout the storefront stays HTTP while only Admin uses TLS.
-func TestHealthcheckSplitTLS(t *testing.T) {
+// TLS and readiness use the same listener as the shop.
+func TestHealthcheckShopTLS(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/healthz":
@@ -19,22 +19,20 @@ func TestHealthcheckSplitTLS(t *testing.T) {
 			w.WriteHeader(200)
 		default:
 			if r.Host == "shop.test" {
-				http.NotFound(w, r)
+				w.WriteHeader(200)
 				return
 			}
 			w.WriteHeader(421)
 		}
 	})
-	shop := httptest.NewServer(handler)
-	defer shop.Close()
+
 	admin := httptest.NewTLSServer(handler)
 	defer admin.Close()
 	cert := filepath.Join(t.TempDir(), "admin.pem")
 	if err := os.WriteFile(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: admin.Certificate().Raw}), 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("LISTEN_ADDR", shop.Listener.Addr().String())
-	t.Setenv("MERQA_ADMIN_LISTEN_ADDR", admin.Listener.Addr().String())
+	t.Setenv("LISTEN_ADDR", admin.Listener.Addr().String())
 	t.Setenv("MERQA_ADMIN_TLS_CERT_FILE", cert)
 	t.Setenv("MERQA_STOREFRONT_HOSTS", "shop.test")
 	t.Setenv("MERQA_ROLE", "all")
@@ -71,7 +69,6 @@ func TestHealthcheckReady(t *testing.T) {
 	}))
 	defer shop.Close()
 	t.Setenv("LISTEN_ADDR", shop.Listener.Addr().String())
-	t.Setenv("MERQA_ADMIN_LISTEN_ADDR", "")
 	t.Setenv("MERQA_ROLE", "all")
 	for _, c := range []struct {
 		name            string

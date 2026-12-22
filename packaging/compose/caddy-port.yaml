@@ -1,4 +1,0 @@
-services:
-  caddy:
-    ports:
-      - "${CADDY_BIND:-0.0.0.0}:8443:8443"

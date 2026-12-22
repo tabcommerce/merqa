@@ -131,8 +131,12 @@ func Register(r chi.Router, svc *cart.Service, logger *slog.Logger, secure bool,
 			_ = huma.WriteErr(api, ctx, 404, "Not found")
 			return
 		}
-		// GET may initialize a guest cart; block cross-site fetches too.
-		if ctx.Header("Sec-Fetch-Site") == "cross-site" {
+		// GET may initialize a guest cart. Only an authenticated sandbox
+		// resource request can read an empty cart from an opaque document.
+		preview, scoped := sites.CurrentPreview(ctx.Context())
+		guestRead := scoped && preview.Resources != "" && ctx.Operation().OperationID == "getCart" &&
+			ctx.Method() == http.MethodGet && ctx.Header("Origin") == "null" && ctx.Header("Cookie") == ""
+		if ctx.Header("Sec-Fetch-Site") == "cross-site" && !guestRead {
 			_ = huma.WriteErr(api, ctx, 403, "Cross-origin request denied")
 			return
 		}

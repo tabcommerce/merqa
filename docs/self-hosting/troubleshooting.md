@@ -18,7 +18,7 @@ Run these from the installation directory.
 |---|---|---|
 | `required variable X is missing a value` (from `docker compose`, with the variable's name) | `.env` lacks a setting that `compose.yaml` needs. | Add it as in [Configuration](configuration.md). The installer writes all generated ones; the host names are yours to set. |
 | `X is required` or `invalid X` | A setting is missing or malformed. | Set it as in [Configuration](configuration.md). |
-| `"<host>" cannot be both an Admin host and a public one` | `ADMIN_HOST` equals `SHOP_HOST` but the Admin has no port of its own. | Give the Admin its own host name, or set up [one domain only](install.md#one-domain-only) with `port.yaml`. |
+| Invalid shop origin | The configured origin differs from the public shop. | Check `ADMIN_ORIGIN` and `SHOP_HOST`. |
 | `store identity unavailable or mismatched: expected …, database contains …` (exit code `3`) | `MERQA_STORE_ID` in `.env` names another store than the database holds, or the database has no store yet. | Use the `.env` that belongs to this database. A new database needs `./install.sh`, or `store restore` for a move. Never point a store at another store's database. |
 | `cannot connect with PAYMENTS_POSTGRES_DSN` or `PAYMENTS_POSTGRES_DSN login does not match PAYMENTS_DB_ROLE` | The payments login is missing or its password differs from `PAYMENT_PASSWORD`. | Keep the `.env` the database was created with; run `docker compose run --rm maintenance migrate roles` to reapply the grants. |
 | `invalid PAYMENTS_SEALING_KEY` or `sealedbox: private key …` | A sealing key in `.env` was changed or cut off. | Put back the `.env` from your password manager ([Install](install.md#first-start-and-setup)). |
@@ -42,17 +42,17 @@ Run these from the installation directory.
 
 | What you see | Cause | What to do |
 |---|---|---|
-| `404` for `/admin` or `/api/...` on the storefront domain | Intended: the storefront domain never serves the Admin. | Open the Admin on its own domain (`MERQA_ADMIN_HOSTS`) or port. |
-| `421 Misdirected Request` | The request's host name is in neither host list, or the proxy rewrote `Host`. | Add the name to `MERQA_STOREFRONT_HOSTS` or `MERQA_ADMIN_HOSTS`, and make the proxy pass `Host` through unchanged. |
+| 404 for `/admin` | Only the canonical shop serves the console. | Open the primary installation address and preserve Host at the proxy. |
+| `421 Misdirected Request` | The request's host name is in the allowed host list, or the proxy rewrote `Host`. | Add the name to `MERQA_STOREFRONT_HOSTS`, and make the proxy pass `Host` through unchanged. |
 | `401` on every storefront page | The store is still behind its password. | Online store › Preferences › Store access › Remove password, when you are ready to open. Until then, use the Shop link that the installer printed. |
 | The storefront answers `404` on your domain after a move | The primary domain was not set on the new server. | Check the destination domain in the store settings and the public host in the proxy configuration before switching traffic. See [Move your store](move-your-store.md#3-restore-and-open). |
 | The Admin shows its sign-in page again after signing in | The Admin is reached over plain HTTP, or through a different host than `ADMIN_ORIGIN`. Its session cookie needs HTTPS. | Open the Admin at exactly `ADMIN_ORIGIN`, over HTTPS. |
 | Sign-up says `setup_token_invalid` | The token does not match `ADMIN_SETUP_TOKEN`. | Copy it from `.env` into the **Setup token** field; restart the store after changing it. |
 | Sign-up says `registration_closed` | The owner account exists; sign-up is closed for good. | Sign in, or ask the owner for an invitation. |
 
-## The Admin on a separate port
+## Admin sessions
 
-With [one domain only](install.md#one-domain-only), the storefront and the Admin share one host name, so the browser sends the Admin's cookies to the storefront too. The store removes them before the storefront sees a request and only accepts the Admin's session from the Admin's own origin, so this is expected and safe to ignore. If you can, use a separate Admin domain instead.
+Sign in at `/admin` on the shop domain over HTTPS. Check that the proxy preserves Host and allows cookies.
 
 ## Email
 
@@ -69,4 +69,4 @@ Creating an order reserves its number, so a failed or rolled-back checkout can l
 
 ## Blank editor preview
 
-Check the browser can reach the shop hostname on HTTPS port 9443. A missing session at the root is expected. Check the proxy preserves the port in Host and routes only to the preview upstream. Trials need the second loopback port. Open a new preview after expiry. Never paste the session URL into logs.
+Theme previews use the shop origin. Forward all paths to the same upstream. Disable caching for preview requests and keep query strings and editor session paths out of proxy logs.

@@ -13,7 +13,9 @@ cd merqa
 port=$(python3 -c 'import json;print(json.load(open("settings.json"))["port"])')
 ./merqa status
 curl -fsS http://localhost:$port/readyz
-curl -fsS http://127.0.0.1:$port/sign-up >/dev/null
+curl -fsS "http://localhost:$port/admin/sign-up" -o admin-page.html
+grep -q 'src="/admin/assets/' admin-page.html
+rm admin-page.html
 ./merqa stop
 test ! -e postgres-data/postmaster.pid
 mv data/run data/run.before-restart

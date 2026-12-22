@@ -16,7 +16,7 @@ func TestReviewConsentPageCannotBeFramed(t *testing.T) {
 		w := httptest.NewRecorder()
 		console.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
 		h := w.Header()
-		if w.Code != 200 || h.Get("Content-Security-Policy") != "frame-ancestors 'self'" || h.Get("X-Frame-Options") != "SAMEORIGIN" || h.Get("Cache-Control") != "no-store" {
+		if w.Code != 200 || h.Get("Content-Security-Policy") != "frame-ancestors 'none'" || h.Get("X-Frame-Options") != "DENY" || h.Get("Cache-Control") != "no-store" {
 			t.Errorf("%s: %d %v", target, w.Code, h)
 		}
 	}

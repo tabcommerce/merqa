@@ -347,6 +347,24 @@ func createUser(ctx context.Context, q *sqlc.Queries, name, email, hash string) 
 // A wrong password, an unknown email and an account waiting out its
 // SignInDelay all answer ErrInvalidCredentials after the same argon2 work.
 func (s *Service) SignIn(ctx context.Context, email, password string) (User, Session, error) {
+	return s.authenticate(ctx, email, password, uuid.Nil)
+}
+
+// ConfirmPassword verifies this operation only. It never mints a session,
+// changes the browser's credentials, or leaves a reusable elevated window.
+func (s *Service) ConfirmPassword(ctx context.Context, token, password string) error {
+	access, err := s.Resolve(ctx, token, uuid.Nil)
+	if err != nil || access.SupportScope != "" || access.UserID == uuid.Nil {
+		return ErrInvalidCredentials
+	}
+	user, err := sqlc.New(s.deps.DB).GetUser(ctx, access.UserID)
+	if err != nil {
+		return ErrInvalidCredentials
+	}
+	_, _, err = s.authenticate(ctx, user.Email, password, access.UserID)
+	return err
+}
+func (s *Service) authenticate(ctx context.Context, email, password string, confirm uuid.UUID) (User, Session, error) {
 	found, err := sqlc.New(s.deps.DB).GetUserByEmail(ctx, NormalizeEmail(email))
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, err = s.verify(ctx, s.dummyHash, password); err != nil {
@@ -402,8 +420,14 @@ func (s *Service) SignIn(ctx context.Context, email, password string) (User, Ses
 		}
 		return User{}, Session{}, ErrInvalidCredentials
 	}
+	if confirm != uuid.Nil && (row.ID != confirm || !row.EmailVerifiedAt.Valid && s.requireVerified()) {
+		return User{}, Session{}, ErrInvalidCredentials
+	}
 	if err := q.RecordSignIn(ctx, row.ID); err != nil {
 		return User{}, Session{}, err
+	}
+	if confirm != uuid.Nil {
+		return toUser(row), Session{}, tx.Commit(ctx)
 	}
 	if !row.EmailVerifiedAt.Valid && s.requireVerified() {
 		if err = tx.Commit(ctx); err != nil {

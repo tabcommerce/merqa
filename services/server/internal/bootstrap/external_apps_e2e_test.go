@@ -183,9 +183,9 @@ func startEngine(t *testing.T) *engine {
 	_ = listener.Close() // start takes the address again
 	for name, value := range map[string]string{
 		"APP_ENV": "development", "ASSETS_DIR": t.TempDir(), "POSTGRES_DSN": dsn.String(), "SEALING_KEY": key.Encode(), "STOREFRONT_SEALING_PUBLIC_KEY": key.Public().Encode(),
-		"PREVIEW_ORIGIN": "http://{token}.preview.example.test", "PREVIEW_DOMAIN": "preview.example.test", "STOREFRONT_ORIGIN": "http://{handle}.example.test", "PUBLIC_SCHEME": "http",
+		"PREVIEW_ORIGIN": e.issuer, "PREVIEW_DOMAIN": "", "STOREFRONT_ORIGIN": "http://{handle}.example.test", "PUBLIC_SCHEME": "http",
 		"ASSETS_BASE_URL": "http://assets.example.test", "ADMIN_ORIGIN": e.issuer, "EDGE_ORIGIN_SECRET": "", "LOG_LEVEL": "error",
-		"MERQA_STOREFRONT_HOSTS": shopHost, "MERQA_ADMIN_HOSTS": "127.0.0.1", "MERQA_ADMIN_LISTEN_ADDR": "", "FEEDS_PUBLIC_ORIGIN": "", "MERQA_UGC_HOST": "", "MERQA_STORE_ID": "",
+		"MERQA_STOREFRONT_HOSTS": "127.0.0.1," + shopHost, "FEEDS_PUBLIC_ORIGIN": "", "MERQA_UGC_HOST": "", "MERQA_STORE_ID": "",
 	} {
 		t.Setenv(name, value)
 	}
@@ -220,7 +220,8 @@ func (e *engine) start(interval time.Duration) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	site := byHost(hosts, false, adminHandler(console, a.Server), storeHandler(s.Server, api.AdminCookieNames()), http.NotFoundHandler(), http.NotFoundHandler())
+	hosts.single.confirm = a.Modules().Accounts.ConfirmPassword
+	site := byHost(hosts, adminHandler(console, a.Server), storeHandler(s.Server, api.AdminCookieNames()), http.NotFoundHandler(), http.NotFoundHandler())
 	server := &http.Server{Handler: routes(ctx, e.db.Ping, site), ReadHeaderTimeout: 5 * time.Second}
 	listener, err := net.Listen("tcp", strings.TrimPrefix(e.issuer, "http://"))
 	if err != nil {

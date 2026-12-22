@@ -9,7 +9,7 @@ fi
 # Resolve the exact credentials and DSNs used by standalone Compose.
 # Host settings are supplied by the panel in docker-compose.yml. Supply
 # placeholders only while resolving the secret fields from the base file.
-SHOP_HOST=shop.example.com ADMIN_HOST=admin.example.com ADMIN_ORIGIN=https://admin.example.com \
+SHOP_HOST=shop.example.com ADMIN_ORIGIN=https://shop.example.com \
 docker compose --profile maintenance --env-file private/.env -f base/compose.yaml config --format json |
   node scripts/service-env.mjs
 bash base/provision.sh

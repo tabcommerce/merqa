@@ -9,22 +9,21 @@ host() {
   case "$1" in *.*) ;; *) fail "Use a fully qualified domain";; esac
 }
 install_merqa() {
-  domain= admin= proxy=no seed=--sample
+  domain= proxy=no seed=--sample
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --help)
-        echo "Usage: install.sh [domain] [--admin admin.domain] [--proxy] [--empty]"
+        echo "Usage: install.sh [domain] [--proxy] [--empty]"
         echo "Installer source: ${MERQA_DOWNLOAD_BASE:-https://downloads.merqa.app/compose}/install.sh"
         return ;;
       --empty) seed=--base ;;
       --proxy) proxy=yes ;;
-      --admin) shift; admin=${1:?missing Admin domain}; host "$admin" ;;
-      *) [ -z "$domain" ] || fail "Usage: install.sh [domain] [--admin admin.domain] [--proxy] [--empty]"
+      *) [ -z "$domain" ] || fail "Usage: install.sh [domain] [--proxy] [--empty]"
          domain=$1; host "$domain" ;;
     esac
     shift
   done
-  if [ -z "$domain" ] && { [ -n "$admin" ] || [ "$proxy" = yes ]; }; then fail "Specify the shop domain"; fi
+  if [ -z "$domain" ] && [ "$proxy" = yes ]; then fail "Specify the shop domain"; fi
   if [ ! -e .env ] && [ -f compose.yaml ]; then
     fail "Existing Compose directory without .env. Restore its keys first or use a clean directory."
   fi
@@ -58,64 +57,30 @@ install_merqa() {
       *caddy.yaml*) docker compose rm -sf caddy ;;
     esac
   fi
-  # Regenerate an existing installation when upgrading from the two-site layout.
-  if [ -z "$domain" ] && [ -n "$old" ] && [ -z "$(setting PUBLIC_PREVIEW_PORT)" ]; then
-    if [ "$(setting PUBLIC_SCHEME)" = http ]; then
-      SHOP_PORT=$(setting SHOP_PORT)
-      old=
-    else
-      domain=$old
-      admin=$(setting ADMIN_HOST)
-      case "$(setting COMPOSE_FILE)" in *caddy.yaml*) proxy=no ;; *) proxy=yes ;; esac
-    fi
-  fi
   if [ -n "$domain" ] || [ -z "$old" ]; then
-    preview=9443
     files=compose.yaml
     scheme=https
+    authority=$domain
     if [ -z "$domain" ]; then
       domain=localhost
-      admin=127.0.0.1
       scheme=http
-    fi
-    admin=${admin:-$domain}
-    authority=$domain
-    origin=$scheme://$admin
-    listen=
-    if [ "$scheme" = http ]; then
-      preview=${PREVIEW_PORT:-8788}
-      [ "$preview" != "${SHOP_PORT:-8787}" ] || fail "Choose separate SHOP_PORT and PREVIEW_PORT"
-      PREVIEW_PORT=$preview
       authority=localhost:${SHOP_PORT:-8787}
-      origin=$origin:${SHOP_PORT:-8787}
-    elif [ "$proxy" = no ]; then
-      files=$files:caddy.yaml
     fi
-    upstream=8080
-    if [ "$admin" = "$domain" ]; then
-      origin=$origin:8443
-      listen=:8443
-      upstream=8443
-      if [ "$proxy" = yes ]; then files=$files:port.yaml; else files=$files:caddy-port.yaml; fi
-    fi
+    origin=$scheme://$authority
     if [ "$scheme" = https ] && [ "$proxy" = no ]; then
+      files=$files:caddy.yaml
       tls=
       if [ "${CADDY_INTERNAL:-}" = 1 ]; then tls="tls internal"; fi
-      printf '%s {\n  %s\n  reverse_proxy merqa:8080\n}\n%s {\n  %s\n  reverse_proxy merqa:%s\n}\n' "$domain" "$tls" "$origin" "$tls" "$upstream" >"$tmp/Caddyfile"
-      printf 'https://%s:9443 {\n  %s\n  reverse_proxy merqa:9080\n}\n' "$domain" "$tls" >>"$tmp/Caddyfile"
+      printf '%s {\n  %s\n  reverse_proxy merqa:8080\n}\n' "$domain" "$tls" >"$tmp/Caddyfile"
       chmod 644 "$tmp/Caddyfile"
       mv "$tmp/Caddyfile" Caddyfile
     fi
-    sed -E '/^(SHOP_HOST|ADMIN_HOST|ADMIN_ORIGIN|ADMIN_LISTEN_ADDR|COMPOSE_FILE|PUBLIC_SCHEME|SHOP_AUTHORITY|PREVIEW_PORT|PUBLIC_PREVIEW_PORT|SHOP_PORT)=/d' .env >"$tmp/env"
+    sed -E '/^(SHOP_HOST|ADMIN_ORIGIN|COMPOSE_FILE|PUBLIC_SCHEME|SHOP_AUTHORITY|SHOP_PORT)=/d' .env >"$tmp/env"
     cat >>"$tmp/env" <<SETTINGS
 SHOP_HOST=$domain
-ADMIN_HOST=$admin
 ADMIN_ORIGIN=$origin
-ADMIN_LISTEN_ADDR=$listen
 PUBLIC_SCHEME=$scheme
 SHOP_AUTHORITY=$authority
-PUBLIC_PREVIEW_PORT=$preview
-PREVIEW_PORT=${PREVIEW_PORT:-9080}
 COMPOSE_FILE=$files
 SETTINGS
     if [ "$scheme" = http ]; then echo "SHOP_PORT=${SHOP_PORT:-8787}" >>"$tmp/env"; fi
@@ -124,7 +89,7 @@ SETTINGS
   sed '/^MERQA_IMAGE=/d' .env >"$tmp/env"
   echo "MERQA_IMAGE=$image" >>"$tmp/env"
   mv "$tmp/env" .env
-  for f in compose.yaml roles.sql port.yaml provision.sh caddy.yaml caddy-port.yaml smoke.sh install.sh; do
+  for f in compose.yaml roles.sql provision.sh caddy.yaml smoke.sh install.sh; do
     mv "$tmp/$f" "$f"
   done
   chmod 644 roles.sql
@@ -159,9 +124,9 @@ SETTINGS
   printf '\nShop    %s://%s/%s\n' "${scheme:-https}" "${authority:-$(setting SHOP_HOST)}" "$access"
   owner=$(docker compose exec -T postgres psql -XAt -U postgres -d merqa -c 'SELECT EXISTS(SELECT FROM users)')
   if [ "$owner" = f ]; then
-    printf 'Admin   %s/sign-up#token=%s\n' "$(setting ADMIN_ORIGIN)" "$(setting ADMIN_SETUP_TOKEN)"
+    printf 'Admin   %s/admin/sign-up#token=%s\n' "$(setting ADMIN_ORIGIN)" "$(setting ADMIN_SETUP_TOKEN)"
   else
-    printf 'Admin   %s/\n' "$(setting ADMIN_ORIGIN)"
+    printf 'Admin   %s/admin/\n' "$(setting ADMIN_ORIGIN)"
   fi
   echo 'Keep a secure copy of .env and its keys off this machine.'
 }

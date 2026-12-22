@@ -103,7 +103,7 @@ func TestHostSignInGivesTheSessionAPasswordSignInGives(t *testing.T) {
 		f := newHostSSOFixture(t, secure)
 		f.trust()
 		w := f.enter(f.ticket(nil))
-		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Referrer-Policy") != "no-referrer" || w.Body.Len() > 64 {
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/admin" || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Referrer-Policy") != "no-referrer" || w.Body.Len() > 64 {
 			t.Fatalf("secure %t: %d %v %s", secure, w.Code, w.Header(), w.Body)
 		}
 		got := sessionCookie(t, w)
@@ -136,7 +136,7 @@ func TestHostSignInRefusalsAllLookAlike(t *testing.T) {
 	f.trust()
 	_, stranger, _ := ed25519.GenerateKey(rand.Reader)
 	used := f.ticket(nil)
-	if w := f.enter(used); w.Header().Get("Location") != "/" {
+	if w := f.enter(used); w.Header().Get("Location") != "/admin" {
 		t.Fatal(w.Code, w.Header())
 	}
 	forged := f.ticket(nil)
@@ -162,7 +162,7 @@ func TestHostSignInRefusalsAllLookAlike(t *testing.T) {
 		"oversized form": f.post(accountroutes.HostSignInPath, "token="+strings.Repeat("A", 8192)),
 	}
 	for name, w := range responses {
-		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/sign-in?host=failed" || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Cache-Control") != "no-store" {
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/admin/sign-in?host=failed" || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("%s: %d %v", name, w.Code, w.Header())
 		}
 		if body := w.Body.String(); body != responses["expired"].Body.String() {
@@ -170,7 +170,7 @@ func TestHostSignInRefusalsAllLookAlike(t *testing.T) {
 		}
 	}
 	// None of those spent the ticket that only travelled in the address or in JSON.
-	if w := f.enter(valid); w.Header().Get("Location") != "/" {
+	if w := f.enter(valid); w.Header().Get("Location") != "/admin" {
 		t.Fatal(w.Code, w.Header())
 	}
 	// The route's exemption is its own: any other cross-site write is still refused.
@@ -217,7 +217,7 @@ func TestHostSignInIsLimitedPerClientAddress(t *testing.T) {
 	}
 	// Past the limit a good ticket is turned away before it is looked at, so it is not spent.
 	ticket := f.ticket(nil)
-	if w := f.enter(ticket); w.Header().Get("Location") != "/sign-in?host=failed" || w.Header().Get("Retry-After") == "" || w.Header().Get("Set-Cookie") != "" {
+	if w := f.enter(ticket); w.Header().Get("Location") != "/admin/sign-in?host=failed" || w.Header().Get("Retry-After") == "" || w.Header().Get("Set-Cookie") != "" {
 		t.Fatalf("over the limit: %d %v", w.Code, w.Header())
 	}
 	var spent int
@@ -230,7 +230,7 @@ func TestHostSignInIsLimitedPerClientAddress(t *testing.T) {
 	req.RemoteAddr = "198.51.100.7:4000"
 	w := httptest.NewRecorder()
 	f.router.ServeHTTP(w, req)
-	if w.Header().Get("Location") != "/" {
+	if w.Header().Get("Location") != "/admin" {
 		t.Fatalf("other address: %d %v", w.Code, w.Header())
 	}
 }

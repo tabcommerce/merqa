@@ -77,8 +77,8 @@ A spent `jti` is kept until 30 seconds after the ticket's `exp`; Jobs' data rete
 
 | Result | Answer |
 |---|---|
-| Entered | `303` to `/`, with the session cookie |
-| Refused, for any reason in steps 2 and 4 to 7, or the request is not a form or carries no ticket | `303` to `/sign-in?host=failed`, no cookie |
+| Entered | `303` to `/admin`, with the session cookie |
+| Refused, for any reason in steps 2 and 4 to 7, or the request is not a form or carries no ticket | `303` to `/admin/sign-in?host=failed`, no cookie |
 | Not configured (steps 1 and 3) | `404` |
 
 - Every refusal is the same response. The sign-in page shows one notice that tells the merchant to open the Admin from Merqa Host again or sign in there; it does not say why.

@@ -13,7 +13,7 @@ var roleCapabilities = map[string][]string{
 	// Translators read markets: the translation workbench starts from the market languages. They cannot change them.
 	"marketer":  {"files.write", "discounts.read", "discounts.write", "content.write", "translations.write", "markets.read", "analytics.read"},
 	"designer":  {"files.write", "content.write", "themes.write", "translations.write", "markets.read"},
-	"developer": {"files.write", "content.write", "themes.write", "markets.read", "markets.write", "definitions.write"},
+	"developer": {"files.write", "content.write", "themes.write", "themes.code", "markets.read", "markets.write", "definitions.write"},
 }
 
 // basePermissions is what every employee has, whatever their role: the console's
@@ -46,6 +46,7 @@ var catalogue = []SelectablePermission{
 	{Key: "discounts.write", Requires: []string{"discounts.read"}},
 	{Key: "content.write"},
 	{Key: "themes.write"},
+	{Key: "themes.code", Requires: []string{"themes.write"}},
 	{Key: "markets.write", includes: []string{"markets.read"}},
 	// Translators read markets: the workbench starts from the market languages.
 	{Key: "translations.write", includes: []string{"markets.read"}},
@@ -196,7 +197,8 @@ var operationPermissions = func() map[string]string {
 		"files.read":         "listFiles getFile",
 		"files.write":        "uploadFile importFile deleteFile updateFile uploadMedia",
 		"themes.read":        "listThemeSchedules getThemeSchedule getThemeCode getThemeCodeFile reviewThemePublication getThemePublication decideDeveloperAuthorization listThemes getThemeCapabilities listThemeCatalog getThemeCatalogEntry getThemeCatalogCover getTheme getThemeSnapshot getThemeContent exportThemeTranslations listFonts lookupFonts",
-		"themes.write":       "scheduleThemePublication cancelThemeSchedule saveThemeCode getThemeCodeOperation cancelThemeCodeOperation createTheme importThemeZIP installThemeCatalogRelease reviewThemeDeletion deleteTheme renameTheme copyTheme getEditorContext saveThemeFiles createPreviewSession updatePreviewOverlay publishTheme updateTheme saveThemeContent transferThemeTranslations uploadFont",
+		"themes.code":        "saveThemeCode getThemeCodeOperation cancelThemeCodeOperation importThemeZIP",
+		"themes.write":       "scheduleThemePublication cancelThemeSchedule createTheme installThemeCatalogRelease reviewThemeDeletion deleteTheme renameTheme copyTheme getEditorContext saveThemeFiles createPreviewSession updatePreviewOverlay publishTheme updateTheme saveThemeContent transferThemeTranslations uploadFont",
 		"markets.read":       "getCatalogs getCatalogPrices exportCatalogPriceList getMarkets getMarketReadiness getMarketPrices",
 		"markets.write":      "saveCatalogs saveCatalogPrices previewCatalogPriceList applyCatalogPriceList saveMarkets saveMarketPrices",
 		"translations.write": "listTranslations getTranslation saveTranslation exportTranslations transferTranslations",

@@ -68,6 +68,12 @@ func TestSignUpThenSignInAndOut(t *testing.T) {
 	addr := email(t, pool)
 
 	user, session := signUpVerified(t, s, " Avery ", addr, "a long password")
+	if err := s.ConfirmPassword(ctx, session.Token, "a long password"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConfirmPassword(ctx, "bad", "a long password"); err == nil {
+		t.Error("unknown session confirmed")
+	}
 	if user.Email != NormalizeEmail(addr) || user.Name != "Avery" {
 		t.Fatalf("user = %+v", user)
 	}

@@ -77,3 +77,39 @@ func TestThemePublishRevisionCAS(t *testing.T) {
 		t.Fatalf("foreign receipt: %v", err)
 	}
 }
+
+func TestPublishRevisionWithNewScript(t *testing.T) {
+	s, db := newService(t)
+	s.deps.DevelopmentEnabled = true
+	ctx := context.Background()
+	store := pgtest.Store(t, db)
+	live, err := s.InstallStarter(ctx, store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := s.CodeContext(ctx, store, live.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := "document.documentElement.dataset.ready = 'yes'"
+	saved, err := s.SaveCode(ctx, store, live.ID, CodeSaveRequest{OperationID: uuid.New(), BaseRevisionID: uuid.MustParse(view.Manifest.Revision.ID), Path: "assets/fit.js", Content: &js})
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := uuid.MustParse(saved.TargetThemeID)
+	rev := uuid.MustParse(saved.RevisionID)
+	review, err := s.PublicationReview(ctx, store, draft, rev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if isolated, err := s.NeedsPreviewSandbox(ctx, store, rev); err != nil || !isolated {
+		t.Fatalf("draft script isolation %v, err %v", isolated, err)
+	}
+	req := review.Request(uuid.New(), false)
+	if _, err = s.PublishRevision(ctx, store, draft, req); err != nil {
+		t.Fatal(err)
+	}
+	if isolated, err := s.NeedsPreviewSandbox(ctx, store, rev); err != nil || isolated {
+		t.Fatalf("live script isolation %v, err %v", isolated, err)
+	}
+}

@@ -18,7 +18,7 @@ import (
 var errUnknownName = errors.New("unconfigured TLS name")
 
 func (p hostPolicy) allowed(ctx context.Context, name string) bool {
-	return len(name) <= 253 && ugcDNSName.MatchString(name) && strings.Contains(name, ".") && (p.admin[name] || p.store[name] || name == p.preview.Host || p.custom != nil && p.custom(ctx, name))
+	return len(name) <= 253 && ugcDNSName.MatchString(name) && strings.Contains(name, ".") && (p.store[name] || p.custom != nil && p.custom(ctx, name))
 }
 
 func (p hostPolicy) redirect(w http.ResponseWriter, r *http.Request) {

@@ -13,7 +13,6 @@ import (
 	"os"
 	"runtime/debug"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -221,8 +220,7 @@ func serve(signalCtx context.Context, role string, drain time.Duration, logger *
 			defer debug.SetMemoryLimit(previous)
 		}
 	}
-	// site answers the main listener, adminSite the Admin's own listener when it has one.
-	var site, adminSite, previewSite http.Handler
+	var site http.Handler
 	importsRunner := api.WooImportRunner
 	var hosts hostPolicy
 	grace := 30 * time.Second
@@ -294,14 +292,10 @@ func serve(signalCtx context.Context, role string, drain time.Duration, logger *
 			}
 		}
 		store := prioritizeStore(storeHandler(s.Server, api.AdminCookieNames()))
-		if hosts.previewListen != "" {
-			previewSite = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hosts.servePreview(store, w, r) })
-		}
-		site = byHost(hosts, false, admin, store, feeds, s.ReviewMedia(a.ServiceContext.Config.ReviewObjects))
-		if hosts.adminListen != "" {
-			adminSite = byHost(hosts, true, admin, nil, nil, nil)
-		}
-		grace = max(a.Server.WriteTimeout, s.Server.WriteTimeout)
+		hosts.single.access = api.MerchantAccess(a)
+		hosts.single.confirm = a.Modules().Accounts.ConfirmPassword
+		site = byHost(hosts, admin, store, feeds, s.ReviewMedia(a.ServiceContext.Config.ReviewObjects))
+
 	}
 	if role != "web" {
 		ready := make(chan struct{})
@@ -340,30 +334,9 @@ func serve(signalCtx context.Context, role string, drain time.Duration, logger *
 		}
 		group.Go(func() error { return drainServer(signalCtx, ctx, redirect, plain, drain, grace) })
 	}
-	listener, err := listenSite(server.Addr, role != "worker" && adminSite == nil, automatic)
+	listener, err := listenSite(server.Addr, role != "worker", automatic)
 	if err != nil {
 		return err
-	}
-	if previewSite != nil {
-		previewServer := platformhttp.NewServer(hosts.previewListen, previewSite)
-		previewServer.WriteTimeout = grace
-		previewListener, err := listenSite(previewServer.Addr, false, automatic)
-		if err != nil {
-			_ = listener.Close()
-			return err
-		}
-		group.Go(func() error { return drainServer(signalCtx, ctx, previewServer, previewListener, drain, grace) })
-	}
-	if adminSite != nil {
-		adminServer := platformhttp.NewServer(hosts.adminListen, routes(signalCtx, ping, adminSite))
-		adminServer.WriteTimeout = grace
-		adminListener, err := listenSite(adminServer.Addr, true, automatic)
-		if err != nil {
-			_ = listener.Close()
-			return err
-		}
-		logger.Info("admin http server listening", "address", adminListener.Addr())
-		group.Go(func() error { return drainServer(signalCtx, ctx, adminServer, adminListener, drain, grace) })
 	}
 	logger.Info("http server listening", "address", listener.Addr())
 	return drainServer(signalCtx, ctx, server, listener, drain, grace)
@@ -418,13 +391,13 @@ func limitAdmin(next http.Handler) http.Handler {
 }
 
 func prioritizeStore(next http.Handler) http.Handler {
-	preview := hostName(os.Getenv("PREVIEW_DOMAIN"))
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Storefront shares API sessions, so apply its tighter budget here.
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
 		r = r.WithContext(ctx)
-		if preview != "" && strings.HasSuffix(hostName(r.Host), "."+preview) {
+		if _, preview := platformhttp.PreviewFrom(r.Context()); preview {
 			r = r.WithContext(membudget.WithBackground(r.Context()))
 		}
 		next.ServeHTTP(w, r)

@@ -115,16 +115,15 @@ def preflight(args, guided=False):
         os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") >= 460 * 1024**2,
         "Need 512 MB RAM",
     )
-    for host in {args.domain, args.admin}:
-        require(
-            re.fullmatch(r"([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host)
-            and len(host) <= 253,
-            "Expected DNS name",
-        )
-        # The IP wizard checks the complete address set against its proven
-        # public IP, which can also be forwarded to this machine via NAT.
-        if guided:
-            continue
+    host = args.domain
+    require(
+        re.fullmatch(r"([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host)
+        and len(host) <= 253,
+        "Expected DNS name",
+    )
+    # The IP wizard checks the complete address set against its proven
+    # public IP, which can also be forwarded to this machine via NAT.
+    if not guided:
         for family, _, _, _, addr in socket.getaddrinfo(
             host, None, type=socket.SOCK_STREAM
         ):
@@ -132,8 +131,8 @@ def preflight(args, guided=False):
                 s.bind(addr)  # DNS must point here
     if settings.exists():
         require(
-            (args.domain, args.admin, args.proxy)
-            == (cfg["shop"], cfg["admin"], cfg["proxy"]),
+            (args.domain, args.proxy)
+            == (cfg["shop"], cfg["proxy"]),
             "Use the original host and proxy options",
         )
     else:
@@ -157,11 +156,9 @@ def preflight(args, guided=False):
             except KeyError:
                 continue
             sys.exit("User already exists: " + name)
-    ports = [8094] + ([8080, 9080] if args.proxy else [80, 443, 9443])
+    ports = [8094] + ([8080] if args.proxy else [80, 443])
     if guided:
         ports.remove(443)
-    if args.admin == args.domain:
-        ports.append(8443)
     if not settings.exists() or sp.call(["systemctl", "is-active", "--quiet", "merqa"]):
         for p in ports:
             with socket.socket(socket.AF_INET6) as s:
@@ -354,10 +351,10 @@ def query(statement):
 
 
 def environment(owner=False):
-    shop, admin = cfg["shop"], cfg["admin"]
+    shop = cfg["shop"]
     listen = "127.0.0.1:8080" if cfg["proxy"] else ":443"
-    fallback = shop == admin
-    origin = "https://" + admin + (":8443" if fallback else "")
+
+    origin = "https://" + shop
     target = cfg["owner"].split("@", 1)[1]
     env = {k: v for k, v in keys.items() if not k.endswith("_PASSWORD")}
     env.update(
@@ -371,18 +368,13 @@ def environment(owner=False):
         ADMIN_PAYMENTS_ADDRESS="127.0.0.1:8094",
         JOBS_PAYMENTS_ADDRESS="127.0.0.1:8094",
         MERQA_STOREFRONT_HOSTS=shop,
-        MERQA_ADMIN_HOSTS=admin,
         LISTEN_ADDR=listen,
-        MERQA_ADMIN_LISTEN_ADDR=("127.0.0.1:8443" if cfg["proxy"] else ":8443")
-        if fallback
-        else "",
         ADMIN_ORIGIN=origin,
         CUSTOMER_CODE_API_ORIGIN=origin,
         PUBLIC_SCHEME="https",
         STOREFRONT_ORIGIN="https://{handle}." + shop,
         ASSETS_BASE_URL="https://" + shop + "/assets",
-        MERQA_PREVIEW_LISTEN_ADDR="127.0.0.1:9080" if cfg["proxy"] else ":9443",
-        PREVIEW_ORIGIN="https://" + shop + ":9443",
+        PREVIEW_ORIGIN=origin,
         ASSETS_DIR=str(data / "assets"),
         # Local server and maintenance commands run in the release directory.
         # Keep the private socket path short even in deeply nested trial folders.
@@ -398,18 +390,14 @@ def environment(owner=False):
     if local:
         env.update(
             LISTEN_ADDR="127.0.0.1:8787",
-            ADMIN_ORIGIN="http://127.0.0.1:8787",
-            CUSTOMER_CODE_API_ORIGIN="http://127.0.0.1:8787",
+            ADMIN_ORIGIN="http://localhost:8787",
+            PREVIEW_ORIGIN="http://localhost:8787",
+            CUSTOMER_CODE_API_ORIGIN="http://localhost:8787",
             PUBLIC_SCHEME="http",
             STOREFRONT_ORIGIN="http://{handle}.localhost:8787",
             ASSETS_BASE_URL="http://localhost:8787/assets",
         )
         env = {k: v.replace(":8787", ":" + str(cfg["port"])) for k, v in env.items()}
-        preview_port = str(cfg["preview_port"])
-        env.update(
-            PREVIEW_ORIGIN="http://localhost:" + preview_port,
-            MERQA_PREVIEW_LISTEN_ADDR="127.0.0.1:" + preview_port,
-        )
     if owner:
         env.update(
             POSTGRES_DSN=cfg["owner"],
@@ -496,18 +484,11 @@ def provision():
 def links():
     env = environment()
     if cfg["proxy"] and not local:
-        print(env["PREVIEW_ORIGIN"] + " {\n  reverse_proxy 127.0.0.1:9080\n}")
         print(cfg["shop"] + " {\n  reverse_proxy 127.0.0.1:8080\n}")
-        print(
-            env["ADMIN_ORIGIN"]
-            + " {\n  reverse_proxy 127.0.0.1:"
-            + ("8443" if cfg["admin"] == cfg["shop"] else "8080")
-            + "\n}"
-        )
     password = query("SELECT password FROM stores WHERE password_enabled")
     shop = "http://localhost:" + str(cfg["port"]) if local else "https://" + cfg["shop"]
     shop += "/" + ("password#password=" + quote(password, safe="") if password else "")
-    admin = env["ADMIN_ORIGIN"] + "/"
+    admin = env["ADMIN_ORIGIN"] + "/admin/"
     if query("SELECT EXISTS(SELECT FROM users)") == "f":
         admin += "sign-up#token=" + keys["ADMIN_SETUP_TOKEN"]
     print("Shop   " + shop)
@@ -525,7 +506,7 @@ def guided_install():
     require_port(80)
 
     def launch(shop, admin, empty, release):
-        argv = [shop, "--admin", admin]
+        argv = [shop]
         if empty:
             argv.append("--empty")
         return install(argv, release)
@@ -567,12 +548,10 @@ def switch(dest):
 def install(argv=None, release=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("domain")
-    parser.add_argument("--admin")
     parser.add_argument("--proxy", action="store_true")
     parser.add_argument("--empty", action="store_true")
     parser.add_argument("--database-url", type=Path, metavar="FILE")
     args = parser.parse_args(sys.argv[2:] if argv is None else argv)
-    args.admin = args.admin or args.domain
     codename, major = preflight(args, release is not None)
     if not settings.exists():
         owner = None
@@ -607,7 +586,6 @@ def install(argv=None, release=None):
         cfg.update(
             keys=keys,
             shop=args.domain,
-            admin=args.admin,
             proxy=args.proxy,
             empty=args.empty,
             external=bool(owner),
@@ -719,19 +697,6 @@ def local_database():
         run(pg / "bin/pg_ctl", "-D", pgdata, "-l", root / "postgres.log", "-w", "start")
 
 
-def ensure_preview_port():
-    # Older trial settings have only the shop port. Persist the second port
-    # once so stop, restore and upgrade keep the same preview origin.
-    if "preview_port" not in cfg:
-        with socket.socket() as s:
-            try:
-                listen(s, 8788 if cfg["port"] != 8788 else 0)
-            except OSError:
-                listen(s, 0)
-            cfg["preview_port"] = s.getsockname()[1]
-        save()
-
-
 def local_install():
     parser = argparse.ArgumentParser()
     parser.add_argument("--empty", action="store_true")
@@ -756,7 +721,6 @@ def local_install():
         cfg.update(
             keys=keys,
             shop="localhost",
-            admin="127.0.0.1",
             proxy=True,
             empty=args.empty,
             external=False,
@@ -767,7 +731,6 @@ def local_install():
         root.stat().st_uid == os.getuid() and not root.stat().st_mode & 0o077,
         "Private trial folder required",
     )
-    ensure_preview_port()
     if not current.exists():
         deploy(source)
     if not command.is_symlink():
@@ -797,8 +760,6 @@ def local_pid():
 def local_start():
     local_database()
     if not local_pid():
-        ensure_preview_port()
-        require_port(cfg["preview_port"])
         # The export socket also needs a private directory on non-Linux hosts.
         (data / "run").mkdir(mode=0o700, exist_ok=True)
         with (root / "server.log").open("ab") as log:
@@ -1126,7 +1087,7 @@ def manage():
         wizard = runpy.run_path(str(source / "setup_wizard.py"))
         try:
             name, _ = wizard["plan"](args.hostname)
-            require(name != cfg["admin"], "Use a separate storefront address")
+            require(name != cfg["shop"], "Use a separate storefront address")
             require(
                 wizard["matches"](name, wizard["detect"]()),
                 "Point the domain at this server first",
@@ -1185,8 +1146,6 @@ if __name__ == "__main__":
         sys.exit("Another Merqa operation is in progress")
     cfg = json.loads(settings.read_text()) if settings.exists() else {}
     keys = cfg.get("keys", {})
-    if local and cfg and "port" in cfg:
-        ensure_preview_port()
     try:
         if installing:
             if local:

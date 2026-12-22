@@ -112,8 +112,8 @@ label{display:block;font-size:15px;font-weight:600;margin-bottom:8px}
  <button class="action secondary" id="check"><span class="en">Check connection</span><span class="zh">检查连接</span></button>
  <details>
   <summary><span class="en">Use another provider or connect manually</span><span class="zh">使用其他服务商或手动连接</span><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m4 7 6 6 6-6"/></svg></summary>
-  <p><span class="en">Open DNS settings at your domain provider. Add both records below with proxying off, save, then choose Check connection.</span><span class="zh">打开域名服务商的 DNS 解析设置，添加下面两条记录，关闭代理。保存后，点击上方的“检查连接”。</span></p>
-  <dl><div><dt id="shopName"></dt><dd id="shopValue"></dd></div><div><dt id="adminName"></dt><dd id="adminValue"></dd></div></dl>
+  <p><span class="en">Open DNS settings at your domain provider. Add the record below with proxying off, save, then choose Check connection.</span><span class="zh">打开域名服务商的 DNS 解析设置，添加下方这条记录，关闭代理。保存后，点击上方的“检查连接”。</span></p>
+  <dl><div><dt id="shopName"></dt><dd id="shopValue"></dd></div></dl>
  </details>
 </section>
 <section id="ready" hidden>
@@ -261,16 +261,14 @@ function start() {
     return;
   }
   view('start', ['Choose a domain', '选择店铺域名'],
-    ['Enter a domain you own. We’ll set up a separate address for your dashboard too.',
-     '输入你已有的域名。我们还会为管理后台设置一个独立地址。']);
+    ['Enter a domain you own. Your dashboard will open at /admin on this domain.',
+     '输入你已有的域名。管理后台使用同一域名下的 /admin。']);
 }
 
 function waitForDNS(data) {
   el('cloudShop').value = shop;
-  for (const k of ['shop', 'admin']) {
-    el(k + 'Name').textContent = data[k];
-    el(k + 'Value').textContent = (data.ip.includes(':') ? 'AAAA' : 'A') + ' → ' + data.ip;
-  }
+  el('shopName').textContent = data.shop;
+  el('shopValue').textContent = (data.ip.includes(':') ? 'AAAA' : 'A') + ' → ' + data.ip;
   if (current !== 'connect') {
     view('connect', ['Connect your domain', '连接域名'],
       ['Approve the connection for ' + shop + ' in the new tab, then return here. We’ll check automatically.',
@@ -322,7 +320,7 @@ async function request(action, poll = false) {
     el('storeAddress').textContent = shop;
     el('adminAddress').textContent = data.admin;
     view('ready', ['Ready to install', '可以安装了'],
-      ['Both addresses are connected. Check them before you install.', '两个地址均已连接，请核对后开始安装。']);
+      ['The domain is connected. Check the addresses before you install.', '域名已连接，请核对后开始安装。']);
   } catch {
     if (install) message('Check the installation window for progress and your private links before retrying.', '请先在服务器安装窗口查看进度和专属链接，再决定是否重试。', true);
     else message('Could not check your domain. Try checking again.', '暂时无法检查域名，请重试。', true);

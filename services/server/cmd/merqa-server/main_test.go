@@ -96,28 +96,21 @@ func TestRolesAndSignalDrain(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("admin"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	// "admin port" is an instance with one hostname: the Admin answers on its own listener.
-	for _, name := range []string{"worker", "web", "all", "admin port", "worker takeover", "payment takeover", "killed restart"} {
+
+	for _, name := range []string{"worker", "web", "all", "worker takeover", "payment takeover", "killed restart"} {
 		t.Run(name, func(t *testing.T) {
-			mode, adminHosts, adminAddr := name, "admin.test", ""
+			mode := name
 			if name == "worker takeover" {
 				mode = "worker"
 			}
 			if name == "payment takeover" {
 				mode = "web"
 			}
-			if name == "admin port" {
-				mode, adminHosts, adminAddr = "web", "shop.test", freeAddr(t)
-			}
 			if name == "killed restart" {
 				mode = "all"
 				if !fence.WitnessSupported(t.TempDir()) {
 					t.Skip("the temporary directory is not on a local file system")
 				}
-			}
-			adminOrigin := "http://admin.test"
-			if adminAddr != "" {
-				adminOrigin = "http://shop.test:8443"
 			}
 			addr := freeAddr(t)
 			payments := freeAddr(t)
@@ -141,24 +134,16 @@ func TestRolesAndSignalDrain(t *testing.T) {
 				"ASSETS_DIR=" + dir,
 				"ADMIN_DIST_DIR=" + dir,
 				"ASSETS_BASE_URL=http://assets.test",
-				"PREVIEW_ORIGIN=http://{token}.preview.test",
+				"PREVIEW_ORIGIN=http://shop.test", "ADMIN_ORIGIN=http://shop.test",
 				"STOREFRONT_ORIGIN=http://{handle}.store.test",
-				"ADMIN_ORIGIN=" + adminOrigin,
-				"MERQA_ADMIN_HOSTS=" + adminHosts,
-				"MERQA_ADMIN_LISTEN_ADDR=" + adminAddr,
 				"MERQA_STOREFRONT_HOSTS=shop.test",
-				"PREVIEW_DOMAIN=preview.test",
+
 				"SEALING_KEY=" + private.Encode(),
 				"STOREFRONT_SEALING_PUBLIC_KEY=" + private.Public().Encode(),
 				"PAYMENTS_POSTGRES_DSN=" + payment.String(),
 				"PAYMENTS_DB_ROLE=" + role,
 				"PAYMENTS_SEALING_KEY=" + payKey.Encode(),
 				"PAYMENTS_LISTEN=" + payments,
-			}
-			previewAddr := ""
-			if name == "admin port" {
-				previewAddr = freeAddr(t)
-				cmd.Env = append(cmd.Env, "PREVIEW_DOMAIN=", "PREVIEW_ORIGIN=http://shop.test:9443", "MERQA_PREVIEW_LISTEN_ADDR="+previewAddr)
 			}
 			metrics := freeAddr(t)
 			if name == "all" || name == "payment takeover" {
@@ -419,17 +404,16 @@ func TestRolesAndSignalDrain(t *testing.T) {
 				body, _ := io.ReadAll(resp.Body)
 				return resp.StatusCode, resp.Header, string(body)
 			}
-			if previewAddr != "" {
-				listener = previewAddr
-				for _, path := range []string{"/api/storefront/v1/checkout", "/__preview/abc/api/storefront/v1/checkout/payment/resume"} {
-					if code, _, body := send("POST", "shop.test:9443", path); code != 403 || !strings.Contains(body, "preview_read_only") {
+			if mode != "worker" {
+				for _, path := range []string{"/__preview/abc/api/storefront/v1/checkout", "/__preview/abc/api/storefront/v1/checkout/payment/resume"} {
+					if code, _, body := send("POST", "shop.test", path); code != 403 || !strings.Contains(body, "preview_read_only") {
 						t.Fatalf("preview submission %d %q", code, body)
 					}
 				}
-				if code, _, _ := send("GET", "shop.test:9443", "/__preview/abc/admin"); code != 404 {
+				if code, _, _ := send("GET", "shop.test", "/__preview/abc/admin"); code != 404 {
 					t.Fatalf("preview served Admin: %d", code)
 				}
-				if code, _, _ := send("GET", "shop.test:9443", "/__preview/expired/"); code != 410 {
+				if code, _, _ := send("GET", "shop.test", "/__preview/expired/"); code != 410 {
 					t.Fatalf("expired preview: %d", code)
 				}
 				listener = addr
@@ -476,69 +460,27 @@ func TestRolesAndSignalDrain(t *testing.T) {
 				if status(payments, "/healthz") != 0 {
 					t.Fatal("worker exposed the payment service")
 				}
-			} else if adminAddr != "" {
-				// The main listener serves the storefront alone, the Admin's listener the Admin alone.
-				for _, path := range []string{"/admin/orders", "/api/v1/health", "/api/v1/account/sign-in"} {
-					if code, _, _ := send("GET", "shop.test", path); code != 404 {
-						t.Fatalf("main listener served %s: %d", path, code)
-					}
-				}
-				listener = adminAddr
-				for _, headers := range [][]string{
-					{"Origin", "http://shop.test:8080", "Sec-Fetch-Site", "same-site"},
-					{"Origin", "http://shop.test:8080"},
-					{"Referer", "http://shop.test:8080/cart"},
-					{},
-				} {
-					headers = append(headers, "Cookie", "merqa_session=session")
-					code, _, body := send("POST", "shop.test:8443", "/api/v1/account/sign-out", headers...)
-					if code != 403 || !strings.Contains(body, `"code":"cross_origin_request"`) {
-						t.Errorf("fallback write with %v: %d %q", headers, code, body)
-					}
-				}
-				if code, _, body := send("GET", "shop.test", "/store/1/orders"); code != 200 || body != "admin" {
-					t.Fatalf("console: %d %q", code, body)
-				}
-				if code, _, _ := send("GET", "shop.test", "/api/v1/health"); code != 200 {
-					t.Fatalf("admin api: %d", code)
-				}
-				if code, _, _ := send("GET", "evil.test", "/api/v1/health"); code != 421 {
-					t.Fatalf("admin listener served another host: %d", code)
-				}
-				if status(adminAddr, "/readyz") != 200 {
-					t.Fatal("admin listener is not ready")
-				}
 			} else {
 				if status(payments, "/healthz") != 204 {
 					t.Fatal("payment service unavailable")
 				}
 				// The Admin host serves the console and the Admin API; its sign-in answers there.
-				if code, _, body := send("GET", "admin.test", "/store/1/orders"); code != 200 || body != "admin" {
+				if code, _, body := send("GET", "shop.test", "/admin/store/1/orders"); code != 200 || body != "admin" {
 					t.Fatalf("console: %d %q", code, body)
 				}
-				if code, _, _ := send("GET", "admin.test", "/api/v1/health"); code != 200 {
+				if code, _, _ := send("GET", "shop.test", "/api/v1/health"); code != 200 {
 					t.Fatalf("admin api: %d", code)
 				}
-				if code, header, _ := send("POST", "admin.test", "/api/v1/account/sign-in"); code == 404 || code == 421 || header.Get("Set-Cookie") != "" {
+				if code, header, _ := send("POST", "shop.test", "/api/v1/account/sign-in"); code == 404 || code == 421 || header.Get("Set-Cookie") != "" {
 					t.Fatalf("sign-in on the admin host: %d %q", code, header.Get("Set-Cookie"))
 				}
-				// It renders no storefront: the Storefront API is not mounted beside the Admin API.
-				if code, _, _ := send("GET", "admin.test", "/api/storefront/v1/cart"); code != 404 {
-					t.Fatalf("storefront api on the admin host: %d", code)
-				}
 				// A storefront page's script is another origin: its writes are refused and no response is shared with it.
-				if code, header, body := send("POST", "admin.test", "/api/v1/account/sign-in", "Origin", "http://shop.test", "Sec-Fetch-Site", "same-site"); code != 403 || !strings.Contains(body, "cross_origin_request") || header.Get("Set-Cookie") != "" {
+				if code, header, body := send("POST", "shop.test", "/api/v1/account/sign-in", "Origin", "http://other.test", "Sec-Fetch-Site", "same-site"); code != 403 || !strings.Contains(body, "cross_origin_request") || header.Get("Set-Cookie") != "" {
 					t.Fatalf("storefront origin signed in: %d %s", code, body)
 				}
 				for _, method := range []string{"OPTIONS", "GET"} {
-					if _, header, _ := send(method, "admin.test", "/api/v1/account", "Origin", "http://shop.test", "Access-Control-Request-Method", "GET", "Sec-Fetch-Site", "same-site"); header.Get("Access-Control-Allow-Origin") != "" || header.Get("Access-Control-Allow-Credentials") != "" {
+					if _, header, _ := send(method, "shop.test", "/api/v1/account", "Origin", "http://other.test", "Access-Control-Request-Method", "GET", "Sec-Fetch-Site", "same-site"); header.Get("Access-Control-Allow-Origin") != "" || header.Get("Access-Control-Allow-Credentials") != "" {
 						t.Fatalf("%s shared the admin api with the storefront origin: %v", method, header)
-					}
-				}
-				// The storefront host mounts nothing of the Admin and never sets its cookies.
-				for _, probe := range [][2]string{{"GET", "/admin"}, {"GET", "/admin/orders"}, {"GET", "/api/v1/health"}, {"POST", "/api/v1/account/sign-in"}, {"POST", "/api/v1/account/sign-up"}, {"GET", "/api/public/v1/products"}, {"GET", "/api/ops/apps"}} {
-					if code, header, _ := send(probe[0], "shop.test", probe[1]); code != 404 || header.Get("Set-Cookie") != "" {
-						t.Fatalf("storefront host served %s %s: %d %q", probe[0], probe[1], code, header.Get("Set-Cookie"))
 					}
 				}
 				// It serves the storefront: the Storefront API answers, without any Admin cookie.
@@ -559,7 +501,7 @@ func TestRolesAndSignalDrain(t *testing.T) {
 				t.Fatal(err)
 			}
 			until(503, time.Second)
-			if status(addr, "/healthz") != 204 || adminAddr != "" && status(adminAddr, "/healthz") != 204 {
+			if status(addr, "/healthz") != 204 {
 				t.Fatal("listener stopped before drain")
 			}
 			select {
@@ -645,12 +587,11 @@ func TestServerStartsOnlyThePaymentsChild(t *testing.T) {
 		"ASSETS_DIR=" + dir,
 		"ADMIN_DIST_DIR=" + dir,
 		"ASSETS_BASE_URL=http://assets.test",
-		"PREVIEW_ORIGIN=http://{token}.preview.test",
+		"PREVIEW_ORIGIN=http://shop.test", "ADMIN_ORIGIN=http://shop.test",
 		"STOREFRONT_ORIGIN=http://{handle}.store.test",
-		"ADMIN_ORIGIN=http://admin.test",
-		"MERQA_ADMIN_HOSTS=admin.test",
+
 		"MERQA_STOREFRONT_HOSTS=shop.test",
-		"PREVIEW_DOMAIN=preview.test",
+
 		"SEALING_KEY=" + private.Encode(),
 		"STOREFRONT_SEALING_PUBLIC_KEY=" + private.Public().Encode(),
 		"PAYMENTS_POSTGRES_DSN=" + payment.String(),

@@ -17,9 +17,8 @@ import (
 	"tabcommerce.io/platform/membudget"
 )
 
-// adminFiles serves the built Admin at the root of the Admin host: its hashed assets, and the
-// console's page for every other address. The page may only be framed by the Admin itself, so a
-// storefront script cannot drive a signed-in owner's clicks.
+// adminFiles serves the built Admin below /admin: its hashed assets, and the
+// console's page for every other address. The console refuses all framing.
 func adminFiles(dir string) (http.Handler, error) {
 	if dir == "" {
 		return http.NotFoundHandler(), nil
@@ -48,8 +47,8 @@ func adminFiles(dir string) (http.Handler, error) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
-		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		w.Header().Set("X-Frame-Options", "DENY")
 		http.ServeFileFS(w, r, files, "index.html")
 	}), nil
 }
@@ -73,29 +72,25 @@ func routes(lifetime context.Context, ping func(context.Context) error, surfaces
 	return mux
 }
 
-// byHost sends each request to the one surface its Host names and refuses every other host: the
-// storefront and the Admin are never mounted side by side.
-func byHost(hosts hostPolicy, adminListener bool, admin, store, feeds, ugc http.Handler) http.Handler {
-	if adminListener {
-		admin = guardFallbackWrites(hosts, admin, strings.TrimSuffix(os.Getenv("ADMIN_ORIGIN"), "/"))
-	}
+// byHost reserves administration and preview sessions for the canonical host.
+func byHost(hosts hostPolicy, admin, store, feeds, ugc http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		target := hosts.surface(r.Host, adminListener)
-		if target == noSurface && !adminListener && hosts.custom != nil && hosts.custom(r.Context(), hostName(r.Host)) {
+		target := hosts.surface(r.Host)
+		if target == noSurface && hostName(r.Host) != hosts.preview.Host && hosts.custom != nil && hosts.custom(r.Context(), hostName(r.Host)) {
 			target = storeSurface
 		}
 		switch target {
-		case adminSurface:
-			admin.ServeHTTP(w, r)
-		case previewSurface:
-			hosts.servePreview(store, w, r)
-		case storeSurface:
-			if strings.HasPrefix(r.URL.Path, config.PreviewPrefix) {
-				http.NotFound(w, r)
-				return
-			}
+		case shopSurface, storeSurface:
 			if (hosts.feeds == "" || hostName(r.Host) == hosts.feeds) && strings.HasPrefix(r.URL.Path, "/f/") {
 				feeds.ServeHTTP(w, r)
+				return
+			}
+			if target == shopSurface {
+				hosts.routeShop(w, r, admin, store)
+				return
+			}
+			if strings.HasPrefix(r.URL.Path, config.PreviewPrefix) {
+				http.NotFound(w, r)
 				return
 			}
 			store.ServeHTTP(w, r)
@@ -215,7 +210,7 @@ func (p hostPolicy) servePreview(store http.Handler, w http.ResponseWriter, r *h
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
-	w.Header().Set("Content-Security-Policy", "worker-src 'none'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", "worker-src 'none'; frame-ancestors "+p.single.origin)
 	if !strings.EqualFold(r.Host, p.preview.Authority) {
 		w.WriteHeader(http.StatusMisdirectedRequest)
 		return
@@ -237,6 +232,9 @@ func (p hostPolicy) servePreview(store http.Handler, w http.ResponseWriter, r *h
 	}
 	// Even on the shop hostname the only cookie reaching the preview
 	// boundary is its separately authenticated guest cart.
+	serveIsolated(store, w, r, token, false, "")
+}
+func serveIsolated(store http.Handler, w http.ResponseWriter, r *http.Request, token string, merchant bool, resources string) {
 	cookies := r.Cookies()
 	r.Header.Del("Cookie")
 	r.Header.Del("Authorization")
@@ -247,5 +245,8 @@ func (p hostPolicy) servePreview(store http.Handler, w http.ResponseWriter, r *h
 		}
 	}
 	ctx := platformhttp.WithFixedPreview(membudget.WithBackground(r.Context()), token)
+	if merchant {
+		ctx = platformhttp.WithMerchantPreview(ctx, token, resources)
+	}
 	store.ServeHTTP(w, r.WithContext(ctx))
 }

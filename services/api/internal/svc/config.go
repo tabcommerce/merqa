@@ -157,11 +157,11 @@ func NewConfig() (Config, error) {
 	if err := validateAccountMail(cfg); err != nil {
 		return Config{}, err
 	}
-	cfg.FeedsShareHost = platformconfig.String("MERQA_ADMIN_LISTEN_ADDR", "") != ""
+	cfg.FeedsShareHost = true
 	cfg.SecureCookies = cfg.Environment != platformconfig.Development
 	cfg.AdminOrigin = platformconfig.String("ADMIN_ORIGIN", "")
-	// Only the installer’s two distinct loopback hosts may use plain HTTP in production.
-	if u, e := url.Parse(cfg.AdminOrigin); e == nil && u.Scheme == "http" && u.Hostname() == "127.0.0.1" && platformconfig.String("PUBLIC_SCHEME", "") == "http" && platformconfig.String("MERQA_ADMIN_HOSTS", "") == "127.0.0.1" && platformconfig.String("MERQA_STOREFRONT_HOSTS", "") == "localhost" {
+	// Only the installer’s localhost trial may use plain HTTP in production.
+	if u, e := url.Parse(cfg.AdminOrigin); e == nil && u.Scheme == "http" && u.Hostname() == "localhost" && platformconfig.String("PUBLIC_SCHEME", "") == "http" && platformconfig.String("MERQA_STOREFRONT_HOSTS", "") == "localhost" {
 		cfg.SecureCookies = false
 	}
 	var clientIPError error

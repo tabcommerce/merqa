@@ -25,7 +25,7 @@ cd merqa
 ./merqa status
 ```
 
-Open the two private links printed at the end. Shop uses localhost and Admin uses 127.0.0.1. The installer prefers port 8787 and picks a free port if necessary. Keep 8094 and 55439 available on loopback. The trial downloads a pinned, SHA-256 checked Zonky PostgreSQL 18.3.0 distribution from Maven Central. Everything lives under `merqa/`. Use `./merqa stop` and `./merqa start` to stop and start both programs. Stop first, then delete the folder to remove the trial. Use `./merqa` in place of `sudo merqa` in the guides below. Advanced media uploads can require ImageMagick, jpegtran or qpdf on your PATH.
+Open the two private links printed at the end. Open Admin at /admin on the same address. The installer prefers port 8787 and picks a free port if necessary. Keep 8094 and 55439 available on loopback. The trial downloads a pinned, SHA-256 checked Zonky PostgreSQL 18.3.0 distribution from Maven Central. Everything lives under `merqa/`. Use `./merqa stop` and `./merqa start` to stop and start both programs. Stop first, then delete the folder to remove the trial. Use `./merqa` in place of `sudo merqa` in the guides below. Advanced media uploads can require ImageMagick, jpegtran or qpdf on your PATH.
 
 A PHP-only web host cannot run Merqa. Choose Merqa Host or a Linux server. On Windows, use WSL with Linux tools or Docker Desktop.
 
@@ -33,20 +33,20 @@ A PHP-only web host cannot run Merqa. Choose Merqa Host or a Linux server. On Wi
 
 On a supported Linux server with a public address, allow inbound TCP 80 and 443 and leave both ports free. After checking the installer, run `sudo sh install.sh`. Keep the terminal open. Open the complete private HTTPS link it prints within 20 minutes, including the part after the #. No SSH tunnel is required. Treat the link like a password. Refreshing removes access, so reopen the original link if necessary.
 
-Enter a domain you own. Merqa proposes a separate dashboard at `admin.` followed by that domain. Choose manual setup to copy both addresses into your DNS service. The optional Cloudflare connection is currently private and only works for approved accounts. It sends the two names and public server IP to setup.merqa.app. Check them before granting DNS edit access for the matching zone. The helper only adds missing records and requests revocation after use. If records conflict, check them manually. Use DNS-only records pointing just to this server. Wait for the checks to pass, choose whether to include samples, then install and create your owner account.
+Enter a domain you own. Choose manual setup to copy the DNS record into your DNS service. The optional Cloudflare connection is currently private and only works for approved accounts. It sends the shop name and public server IP to setup.merqa.app. Check them before granting DNS edit access for the matching zone. The helper only adds missing records and requests revocation after use. If records conflict, check them manually. Use DNS-only records pointing just to this server. Wait for the checks to pass, choose whether to include samples, then install and create your owner account.
 
-The setup link uses a temporary Let's Encrypt IP certificate. After installation Merqa obtains separate domain certificates on first use and renews them automatically while running. Keep public DNS and the HTTPS port reachable. When you supply your own proxy, it manages certificates. After installation, point an additional storefront name at this server and run `sudo merqa domain another.example.com`.
+The setup link uses a temporary Let's Encrypt IP certificate. After installation Merqa obtains a domain certificate on first use and renews it automatically while running. Keep public DNS and the HTTPS port reachable. When you supply your own proxy, it manages certificates. After installation, point an additional storefront name at this server and run `sudo merqa domain another.example.com`.
 
 ### Install with preconfigured DNS
 
-Use Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13 with systemd, curl, Python 3 and at least 512 MB RAM. Point the DNS records at addresses on the machine. Allow inbound TCP 80, 443 and, for one name, 8443. The installer leaves firewall rules alone.
+Use Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13 with systemd, curl, Python 3 and at least 512 MB RAM. Point the DNS records at addresses on the machine. Allow inbound TCP 80 and 443. The installer leaves firewall rules alone.
 
 ```sh
 sudo sh install.sh shop.example.com
 ```
 
-- With one name, Admin uses `https://shop.example.com:8443`. Append `--admin admin.example.com` for two names on 443. Merqa serves HTTPS, accepts the Let's Encrypt subscriber agreement, obtains and renews certificates using TLS-ALPN-01, and redirects HTTP. Point additional storefront names here before adding them in Admin. Certificate requests start on the first connection.
-- Append `--proxy` to keep your existing TLS proxy. The installer prints Caddy configuration. For nginx, use separate HTTPS virtual hosts, preserve Host, set X-Forwarded-Proto to https and proxy to the same loopback upstreams shown for Caddy. The main upstream is 127.0.0.1:8080. With one name the Admin upstream is 127.0.0.1:8443, so bind the proxy's 8443 listener to the public address only. Manage additional names and certificates at the proxy.
+- Open the shop at `https://shop.example.com` and Admin at `https://shop.example.com/admin`. Merqa obtains and renews the TLS certificate automatically.
+- Add `--proxy` to terminate HTTPS at your existing proxy. Preserve Host and forward every path to the printed loopback address.
 - Append `--empty` on first install for Base without sample products. Otherwise open the Shop link and try **Test payment — no charge** before connecting a provider or removing the shop password. Use the private Admin link to claim the owner account. Keep both links out of logs.
 - PostgreSQL **18** is the minimum for the complete lifecycle. Version 17 starts but cannot export sequence state with `pg_catalog.pg_get_sequence_data`. Ubuntu 26.04 supplies 18. The other four releases use PostgreSQL's signed apt repository. The installer runs a dedicated cluster on 127.0.0.1:55439 and uses 127.0.0.1:8094 for payments.
 - To use an existing PostgreSQL 18 cluster, pass `--database-url /root/merqa.url`. This argument is a **file path**. Put one URL with percent-encoded credentials in that mode-600 file using a secure editor. Use a dedicated empty database and a provisioning superuser with permission to create roles, extensions and databases. Remote URLs require `?sslmode=verify-full`. Reserve the cluster-wide names mq_api, mq_jobs, mq_storefront, mq_runtime, mq_payments and merqa_runtime_fencer. Existing names cause provisioning to fail. Check the cluster's default CONNECT privileges before sharing it with unrelated databases.
@@ -62,10 +62,10 @@ In an empty directory on a machine with Docker and Compose v2.24 or newer, run t
 docker run --rm --entrypoint cat "${MERQA_IMAGE:-ghcr.io/tabcommerce/merqa-app:latest}" compose/install.sh | sh
 ```
 
-Open the printed Shop link. It carries the storefront password after the `#` and opens the shop directly; the plain address asks for the password. The trial binds only to this computer. The shop uses `http://localhost:8787` and Admin uses `http://127.0.0.1:8787`. Keep those host names distinct. Open the private Admin link to register the first owner with a name, email and password. If the form asks for a Setup token, the link was incomplete: paste the part after `#token=`.
+Open the printed Shop link. It carries the storefront password after the `#` and opens the shop directly; the plain address asks for the password. The trial binds only to this computer. The shop uses `http://localhost:8787` and Admin uses `http://localhost:8787/admin`. Open the private Admin link to register the first owner with a name, email and password. If the form asks for a Setup token, the link was incomplete: paste the part after `#token=`.
 
 - For an empty store, end the command with `| sh -s -- --empty`.
-- For a server, end it with `| sh -s -- shop.example.com --admin admin.example.com` after pointing both DNS names to the server. Caddy obtains and renews certificates.
+- For a server, end it with `| sh -s -- shop.example.com` after pointing the shop domain to the server. Caddy obtains and renews certificates.
 - Keep `.env`, including `SEALING_KEY` and `PAYMENTS_SEALING_KEY`, securely off the server. Keep this directory and the Docker volumes. Run `sh install.sh` here to retry.
 
 ## Domains and HTTPS
@@ -73,18 +73,18 @@ Open the printed Shop link. It carries the storefront password after the `#` and
 To move a trial to a domain on the same machine, run the following in its installation directory. The store identity, keys, database and media stay in place. To change computers, [move the store](move-your-store.md) first.
 
 ```sh
-sh install.sh shop.example.com --admin admin.example.com
+sh install.sh shop.example.com
 ```
 
 Allow inbound TCP 80 and 443 to Caddy. Wait for certificate issuance before opening the links. Keep the certificates volume across restarts. If a custom domain is already primary, choose the new primary in Admin.
 
 ### One domain only
 
-Run `sh install.sh shop.example.com`. Allow TCP 8443 for Admin at `https://shop.example.com:8443`. Both surfaces use HTTPS with different origins.
+A single DNS record serves the storefront, Admin at `/admin`, and the theme editor.
 
 ### Existing reverse proxy
 
-Add `--proxy` to either domain command to supply TLS yourself. Forward the original Host and set X-Forwarded-Proto to https. With two names, send both to `127.0.0.1:8080`. With one, send the store there and Admin to `127.0.0.1:8443`. Keep the upstreams private. If replacing Caddy, stop it before handing its ports to another proxy.
+Add `--proxy` to supply TLS yourself. Forward the original Host and set X-Forwarded-Proto to https. Route every path to the loopback shop upstream.
 
 ## First start and setup
 
@@ -113,11 +113,11 @@ sh compose-install.sh
 The same Compose files are available as a 1Panel local app. In the source checkout, build the app directory:
 
 ```sh
-node packaging/1panel/build.mjs /path/to/output subdomains
+node packaging/1panel/build.mjs /path/to/output
 ```
 
-Use `port` instead of `subdomains` for [One domain only](#one-domain-only). Copy the generated `merqa` directory into 1Panel's `resource/apps/local/` and refresh the local app list. Load the image into the panel host's Docker with the tag `merqa:local`. The install form asks for the host names and free loopback ports; connect your proxy by the rules in [existing reverse proxy](#existing-reverse-proxy). The panel host needs Node.js and Docker Compose for the install hook.
+Copy the generated `merqa` directory into 1Panel's `resource/apps/local/` and refresh the local app list. Load the image into the panel host's Docker with the tag `merqa:local`. The install form asks for the shop host and a free loopback port; connect your proxy by the rules in [existing reverse proxy](#existing-reverse-proxy). The panel host needs Node.js and Docker Compose for the install hook.
 
 ## Enable the theme editor
 
-Allow inbound TCP 9443 for the shop hostname in addition to the ports above. Native HTTPS and bundled Caddy share the shop certificate. With your own proxy or 1Panel add an HTTPS site on the shop name at port 9443 and forward to the loopback preview port (default 9080), preserving the full Host including port. Keep the upstream private. On upgrade rerun the installer and update the proxy before opening the editor. Local trials use another loopback port and need no public ports or DNS. See [configuration](configuration.md) for a separate preview name on port 443.
+Theme previews use the shop origin. Forward all paths to the same upstream. Disable caching for preview requests and keep query strings and editor session paths out of proxy logs.

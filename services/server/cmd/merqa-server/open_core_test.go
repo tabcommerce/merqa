@@ -51,12 +51,10 @@ func isolatedServer(t *testing.T) func(*pgxpool.Pool, ...string) *exec.Cmd {
 			"APP_ENV=development",
 			"ASSETS_DIR=" + dir,
 			"ASSETS_BASE_URL=http://assets.test",
-			"ADMIN_ORIGIN=http://admin.test",
+			"ADMIN_ORIGIN=http://shop.test",
 			"STOREFRONT_ORIGIN=http://{handle}.store.test",
-			"PREVIEW_ORIGIN=http://{token}.preview.test",
-			"PREVIEW_DOMAIN=preview.test",
+			"PREVIEW_ORIGIN=http://shop.test",
 			"MERQA_STOREFRONT_HOSTS=shop.test",
-			"MERQA_ADMIN_HOSTS=admin.test",
 			"LISTEN_ADDR=127.0.0.1:0",
 		}
 		return cmd

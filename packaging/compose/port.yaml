@@ -1,4 +1,0 @@
-services:
-  merqa:
-    ports:
-      - "127.0.0.1:${ADMIN_PORT:-8443}:8443"

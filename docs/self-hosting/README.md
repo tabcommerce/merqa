@@ -55,7 +55,7 @@ The source and the final licence texts are published with the first release.
 
 ## Conventions on these pages
 
-- `shop.example.com` stands for your storefront's domain and `admin.shop.example.com` for your Admin's. Replace both with your own.
+- `shop.example.com` stands for your storefront's domain with Admin at `/admin`. Replace it with your own.
 - Commands on the self-hosting pages run in your store's installation directory, the one with its `compose.yaml` and `.env`.
 - Each page starts with **Applies to**: `Self-hosted`, `Merqa Host` or `Both`.
 - A page marked **Status: Draft** describes the current build and will change before the first release. Its notes say what will change.

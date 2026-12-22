@@ -22,10 +22,10 @@ So with your own CDN:
 - **Cache static files.** Theme files under `/assets/` carry their content's hash in their address and are sent with `Cache-Control: public, max-age=31536000, immutable`: cache them as long as the CDN likes. Media in your own bucket can be cached the same way at its public address.
 - **Never cache private responses.** Respect `Cache-Control: private, no-store`, never cache a response that sets a cookie, and send requests that carry cookies or an `Authorization` header straight to the store.
 - **Keep the host.** Forward the original `Host` header, as your reverse proxy does.
-- **Cache the storefront only.** The Admin and the APIs on `admin.shop.example.com` send `private, no-store` on every answer; do not put them behind a caching rule.
+- Bypass caching for Admin, APIs and personalized pages. Respect private and no-store response headers.
 
 ### Markets and languages
 
 Markets and languages that use their own path (`/de/…`, `/en-us/…`) are separate addresses, so a CDN keeps them apart without any setting. A market or language a shopper chose with a cookie is personal to that shopper, and the store marks those responses `private, no-store`.
 
-Bypass caching on the entire preview origin, including media, redirects and errors. Disable request URL logging there. Preview URLs contain secret session tokens.
+Bypass caching for /__preview/, preview_theme_id and requests carrying preview cookies. Omit capability URLs from logs.

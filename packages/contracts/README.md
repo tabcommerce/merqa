@@ -23,7 +23,7 @@ The following rules take precedence over transitional descriptions of older depl
    subset of the owner API. Apps run outside the store and obtain scoped tokens
    through store-issued authorization codes and PKCE. The engine never embeds
    third-party Admin pages or executes application code.
-10. **The Admin is not same-origin with the storefront.** The Admin lives on its own subdomain (`admin.<store domain>` when self-hosted, with a fallback port when only one domain is available; a dedicated Admin domain per store on Merqa Host). The storefront host mounts no Admin route, Admin API or public API, and neither sets nor accepts the Admin cookie. Theme scripts run on the storefront origin, which is why the Admin never shares it. "Same-origin" in a storefront contract means the storefront's own origin and its Storefront API, never the Admin.
+10. **One shop origin.** The canonical shop serves Admin under `/admin`. Only platform-approved scripts may execute in the shared origin. Editor documents run in an opaque sandbox. See [routing and isolation](admin-host.md).
 
 Every write that changes business state carries an idempotency key and an expected version; an identical replay returns the original result and a changed intent under the same key conflicts. Interrupted writes are resolved by reconciliation against the engine's own records, never by blind retry.
 
@@ -61,7 +61,7 @@ Several Markdown contracts are parsed by tests. Keep their marked blocks and tab
 | [imports.md](imports.md) | One-way, read-only migration in |
 | [onboarding.md](onboarding.md) | First-run setup and the getting-started checklist |
 | [merchant-admin.md](merchant-admin.md) | Batch edits, CSV, manual orders, batch fulfillment, the store migration bundle and erasure |
-| [admin-host.md](admin-host.md) | Admin host split: which host answers which routes, the Admin cookies' scope and the fallback port |
+| [admin-host.md](admin-host.md) | Shop routing, Admin sessions and preview isolation |
 | [host-sso.md](host-sso.md) | Merqa Host sign-in: the ticket the control plane signs, what the engine checks, and the `store init` flags that turn it on (off when self-hosted) |
 
 ## Transitional contracts

@@ -33,16 +33,13 @@ The database passwords are set in PostgreSQL when its container starts for the f
 | Variable | What it is |
 |---|---|
 | `SHOP_HOST` | Your storefront's domain: `shop.example.com`. It becomes the store's primary domain on install. |
-| `ADMIN_HOST` | Your Admin's domain: `admin.shop.example.com`. With [one domain only](install.md#one-domain-only), the same as `SHOP_HOST`. |
-| `ADMIN_ORIGIN` | The Admin's full origin as the browser shows it: `https://admin.shop.example.com`, or `https://shop.example.com:8443` with one domain only. Staff emails link here, only this origin may embed theme previews, and the storefront reaches the Admin here to deliver customer sign-in codes. |
-| `ADMIN_LISTEN_ADDR` | Set to `:8443` by the single-domain installer: the Admin's own listener inside the container. Leave it alone. |
+| `ADMIN_ORIGIN` | Canonical shop origin, for example `https://shop.example.com`. Open the console at `/admin`. |
 | `COMPOSE_FILE` | The installer picks the overlays for Caddy or your proxy. Add your own file here ([Extra settings](#extra-settings)). |
 | `SHOP_PORT` | Optional, default `8080`: the loopback port your proxy forwards the storefront and Admin to. |
-| `ADMIN_PORT` | Optional, default `8443`, one domain only: the loopback port your proxy forwards the Admin's port to. |
 | `MERQA_IMAGE` | Optional, default `merqa:local`: the image the store runs. Set it to an exact tag or digest when you [upgrade](upgrade.md). |
 | `COMPOSE_PROJECT_NAME` | Optional: Docker Compose's name for this installation. Set it if you run more than one installation on the same server. |
 
-From these, `compose.yaml` sets the store's host and origin settings: `MERQA_STOREFRONT_HOSTS` and `MERQA_ADMIN_HOSTS`, `STOREFRONT_ORIGIN` (`https://{handle}.<SHOP_HOST>`), `ASSETS_BASE_URL` (`https://<SHOP_HOST>/assets`), `PREVIEW_ORIGIN` (`https://<SHOP_HOST>:9443`), `MERQA_PREVIEW_LISTEN_ADDR` and `CUSTOMER_CODE_API_ORIGIN`. Media and theme files go to the `assets` volume.
+Compose sets `MERQA_STOREFRONT_HOSTS`, `STOREFRONT_ORIGIN` and `ASSETS_BASE_URL` from the shop configuration.
 
 ## Extra settings
 
@@ -166,4 +163,4 @@ A self-hosted store has this turned off, and nothing you install turns it on: th
 
 ## Theme previews
 
-The dedicated listener uses the shop certificate on port 9443. Behind a proxy set MERQA_PREVIEW_LISTEN_ADDR to 127.0.0.1:9080 (inside Compose use :9080 and publish only to loopback). Preserve Host including the public port. For a separate DNS record instead, set PREVIEW_ORIGIN to https://preview.shop.example.com, unset MERQA_PREVIEW_LISTEN_ADDR and proxy that exact name to the main listener. Native automatic TLS accepts this exact name. Leave PREVIEW_DOMAIN unset. Operators with wildcard DNS and TLS can use PREVIEW_ORIGIN=https://{token}.preview.shop.example.com with PREVIEW_DOMAIN=preview.shop.example.com instead. Never point preview at the shop or Admin origin.
+Theme previews use the shop origin. Forward all paths to the same upstream. Disable caching for preview requests and keep query strings and editor session paths out of proxy logs.

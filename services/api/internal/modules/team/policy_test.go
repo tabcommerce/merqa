@@ -247,3 +247,17 @@ func TestSystemUpdatesAreOwnerOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestSeparateThemeCodeGrants(t *testing.T) {
+	developer, _ := Permissions("developer", nil)
+	designer, _ := Permissions("designer", nil)
+	if !slices.Contains(developer, "themes.code") || slices.Contains(designer, "themes.code") {
+		t.Fatal("unexpected theme code permissions", developer, designer)
+	}
+	if _, err := Selection([]string{"themes.code"}); err == nil {
+		t.Fatal("code editing requires theme editing")
+	}
+	if _, err := Selection([]string{"themes.write", "themes.code"}); err != nil {
+		t.Fatal(err)
+	}
+}

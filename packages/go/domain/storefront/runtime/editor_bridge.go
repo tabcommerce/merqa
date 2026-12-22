@@ -23,6 +23,7 @@ var EditorBridge = append(append(append([]byte{}, morphdomScript...), '\n'), bri
 // EditorBridgeConfig configures the bridge on one preview page; the fields
 // are documented in editor-bridge.js.
 type EditorBridgeConfig struct {
+	Resources     string `json:"resources,omitempty"`
 	EditorOrigin  string `json:"editorOrigin"`
 	Session       string `json:"session"`
 	Sequence      int64  `json:"sequence"`

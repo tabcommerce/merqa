@@ -11,8 +11,8 @@ Team membership, invitations and role management are paid EE features. Core `mem
 | Owner | All store capabilities, including team, billing, connections, publish/withdraw and sensitive settings. Cannot be assigned or demoted by team APIs. Another active owner may suspend, reactivate or remove an owner, but never the last active owner (see Suspension). |
 | Staff | Products/inventory, orders, customers, discounts, files and content read/write; analytics read. |
 | Marketer | Products read; discounts, content/files and translations read/write; markets read; analytics read. No orders/customer personal data. |
-| Designer | Products read; content/files, themes and translations read/write; markets read. No orders/customer personal data. |
-| Developer | Products read; content/files, themes, markets and custom-data definitions read/write. No orders/customer personal data. |
+| Designer | Products read; content/files, visual themes and translations read/write; markets read. No orders/customer personal data. |
+| Developer | Products read; content/files, themes including code, markets and custom-data definitions read/write. No orders/customer personal data. |
 
 Translators read markets because the translation workbench (Admin › Markets › Translations) starts from the market languages; `markets.read` covers market settings, catalogs and market prices, none of which they can change, and the Admin still opens the Markets and Catalogs screens only with `markets.write`. Theme text is written into the theme, so translating it additionally needs `themes.write` (designer, not marketer).
 
@@ -49,6 +49,7 @@ A store's owner defines up to 20 custom roles and assigns them to employees and 
 | `discounts.write` | `discounts.read` (included automatically) | `discounts.read` |
 | `content.write` | | |
 | `themes.write` | | |
+| `themes.code` | `themes.write` | |
 | `files.write` | | |
 | `markets.read` | | |
 | `markets.write` | | `markets.read` |
@@ -104,8 +105,9 @@ Platform tables contain only platform access metadata. Woo products/orders/custo
 Analytics reports require `analytics.read`. Collection settings require `settings.manage`. Skip settings requests and management actions without that permission.
 
 Developer device grants are a separate capability intersection. Browser approval
-requires current membership and every requested capability. `theme.read/preview`
-map to themes.read, `theme.write/publish` to themes.write; publish must additionally
-be requested and approved explicitly. Account-level attempt inspection and device
+requires current membership and every requested capability. `theme.read` requires
+`themes.read`. Both `theme.preview` and `theme.publish` require `themes.write`.
+`theme.write` requires `themes.code`. A device needs explicit publish consent.
+Account-level attempt inspection and device
 revocation still require a browser session. Dedicated bearer handlers resolve
 current membership directly; they never populate generic Admin identity.

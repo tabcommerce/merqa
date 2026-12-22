@@ -149,7 +149,7 @@ func (s *Service) effective(ctx context.Context, db sqlc.DBTX, user, store uuid.
 // scopePermissions is the Admin permission each scope needs, as the Admin
 // guards the same action: reading themes, saving them, and previewing a
 // revision (createPreviewSession needs themes.write).
-var scopePermissions = map[string]string{"theme.read": "themes.read", "theme.write": "themes.write", "theme.preview": "themes.write", "theme.publish": "themes.write"}
+var scopePermissions = map[string]string{"theme.read": "themes.read", "theme.write": "themes.code", "theme.preview": "themes.write", "theme.publish": "themes.write"}
 
 func (s *Service) effectiveAccess(ctx context.Context, db sqlc.DBTX, user, store uuid.UUID, requested []string) ([]string, accounts.Access, error) {
 	row, err := sqlc.New(db).DeveloperOwner(ctx, user)

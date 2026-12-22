@@ -309,6 +309,9 @@ and `POST /developer/logout` require the dedicated bearer. This does not install
 bearer handling on any generic Admin route. Current role permissions are checked
 again for each bearer request and refresh; theme.publish must be explicitly
 requested and approved even when the current role permits themes.write.
+Developer writes require themes.code. An authorized publish applies the entire
+pinned revision, including any changed JavaScript.
+See [script trust and previews](admin-host.md#executable-content-and-previews).
 
 Device attempts are the explicit short-lived account-level persistence exception.
 Only approved attempts acquire user/store bindings. A refresh family's used token
@@ -571,7 +574,7 @@ existing gated prepare/blob/commit handles atomic save, CAS and durable receipts
 Main edits create an unpublished copy. No browser code save publishes directly.
 `GET /api/v1/themes/code/operations/{operation_id}` queries the receipt; POST to
 its `/cancel` aborts an open upload. Reads need themes.read; mutations/status need
-themes.write. Identity is the current browser store, never a body store or CLI grant.
+themes.code. Identity is the current browser store, never a body store or CLI grant.
 
 Unknown responses retain the same immutable intent and UUID until status, retry
 or cancellation resolves them. Prepared/transferring uploads resolve by exact
