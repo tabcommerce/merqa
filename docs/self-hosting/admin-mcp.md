@@ -7,13 +7,13 @@ Merqa includes an Admin MCP server. Use the shop origin followed by `/mcp`, for 
 ## First connection
 
 1. As the owner, open **Settings › Integrations › Add integration**. Name it after the client, select only `products.read` to start, choose an expiry and save. The key appears once. Keep it in a password manager. Use one key per assistant.
-2. In a Mac or Linux terminal with Codex CLI installed, paste this block. Enter your Admin origin without a page path, then paste the key at the hidden prompt. This registers a Codex connection named `merqa` and opens Codex. Choose a different name if you already use that name.
+2. In a Mac or Linux terminal with Codex CLI installed, paste this block. Enter the canonical shop origin without a page path, then paste the key at the hidden prompt. This registers a Codex connection named `merqa` and opens Codex. Choose a different name if you already use that name.
 
 ```bash
 bash -eu -c '
-  read -rp "Admin address (https://shop.example.com): " admin
+  read -rp "Shop address (https://shop.example.com): " admin
   admin=${admin%/}
-  [[ $admin =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ || $admin =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$ ]] || { echo "Use the Admin address without a path"; exit 1; }
+  [[ $admin =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ || $admin =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$ ]] || { echo "Use the shop address without a path"; exit 1; }
   codex mcp add merqa --url "$admin/mcp" --bearer-token-env-var MERQA_API_KEY
   read -rsp "Merqa API key: " MERQA_API_KEY
   echo
@@ -100,7 +100,7 @@ Keep write approvals enabled in your client. Merqa checks permissions and curren
 
 ## Troubleshooting and disconnecting
 
-- **404 or an HTML page** — Check the Admin address, port and exact path. Keep the original Host and Authorization headers at the reverse proxy. Use a server version that includes Admin MCP.
+- **404 or an HTML page** — Check the shop address, port and exact path. Keep the original Host and Authorization headers at the reverse proxy. Use a server version that includes Admin MCP.
 - **401** — Check whether the client received the key, then check expiry, revocation and rotation in Integrations.
 - **403 or missing tool** — Use a server client without browser cookies or Origin. Check permissions and reconnect. A client that only supports OAuth cannot use this key.
 - **409 or uncertain write result** — Check the current object. Retry a creation only with the original key and arguments. Review changes before acting on a new version or quantity.

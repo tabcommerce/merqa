@@ -32,18 +32,18 @@ At most 50 integrations can be active at once.
 
 ## Call the API
 
-The API is on your Admin's address, under `/api/public/v1`. It is not on your storefront's domain. Send the key as a bearer token. Read it into your shell without echoing it, so that it does not end up in your shell history:
+Your store serves the Admin API at `/api/public/v1`. Send the key as a bearer token. Read it into your shell without echoing it, so that it does not end up in your shell history:
 
 ```sh
 read -rs MERQA_API_TOKEN && export MERQA_API_TOKEN
-export MERQA_ORIGIN='https://admin.shop.example.com'
+export MERQA_ORIGIN='https://shop.example.com'
 
 curl --fail-with-body -sS -H "Authorization: Bearer $MERQA_API_TOKEN" "$MERQA_ORIGIN/api/public/v1/identity"
 ```
 
 `/identity` answers with the integration's ID, your store's ID, the key's scopes and its expiry. The key alone decides which store a request is for: there is no store header or store parameter, and cookies are ignored.
 
-The full reference, with every request and response, is at `https://admin.shop.example.com/api/public/docs` (and as OpenAPI at `/api/public/openapi.yaml`). A few examples:
+The full reference, with every request and response, is at `https://shop.example.com/api/public/docs` (and as OpenAPI at `/api/public/openapi.yaml`). A few examples:
 
 ```sh
 # Products, 25 a page. Requires products.read.
@@ -160,7 +160,7 @@ Pausing, changing or removing a webhook cancels what it had queued. Its key is n
 |---|---|---|
 | `401` `integration credential is invalid, expired or revoked` | The key is mistyped, was rotated, expired or was revoked. | Check the key in your secret manager; rotate it in the Admin if it expired. |
 | `403` `integration credential does not grant this operation` | The key lacks the scope this request needs. | Add the scope to the integration (Change scopes), or use another integration. |
-| `404` on every request | The request went to the storefront's domain. | Use the Admin's address. |
+| `404` on every request | The request used an alias or an incorrect path. | Use the canonical shop domain and the `/api/public/v1` prefix. |
 | `422` `application_scope` when saving a webhook | One of its events needs a scope the integration does not have. | Add the scope first, or drop the event. |
 | `429` | Over the request limit. | Wait for `Retry-After`; spread requests out. |
 | Deliveries fail with `endpoint_rejected` and an HTTP status | Your endpoint answered with something other than `2xx`, `408`, `429` or `5xx`, for example `404`, `405` or a redirect. | Check the endpoint URL and that it accepts `POST`; answer `2xx` once the request is verified. Then **Send again**. |

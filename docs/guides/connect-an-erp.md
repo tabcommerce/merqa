@@ -64,7 +64,7 @@ WooCommerce connectors ask for a store URL, a consumer key and a consumer secret
 
 | Connector field | Value |
 |---|---|
-| Store URL | Your Admin's address: `https://shop.example.com` |
+| Store URL | Canonical shop origin, for example `https://shop.example.com` |
 | Consumer key | `ck_` followed by the integration ID: `ck_ce801e55-59d5-4bce-a559-474564670729` |
 | Consumer secret | `cs_` followed by the key without its `mq_api_` prefix: for the key `mq_api_5e…`, enter `cs_5e…` |
 
@@ -99,7 +99,7 @@ Send a price change and a stock change as two separate requests: each request is
 | `401` `HTTPS and valid credentials are required.` | The store received the request without HTTPS, or without a key and secret. | Self-hosted: set up HTTPS to the store as in [Before you start](#before-you-start). Check the connector sends both values. |
 | `401` `Invalid credentials.` | The key or secret is wrong, the key was rotated or revoked, or it expired. | Check the `ck_`/`cs_` values; rotate the key and enter the new secret. |
 | `403` | The key lacks a scope this request needs. | Add the scope in Settings › Integrations (see the table above). |
-| `404` `rest_no_route` | The address is not one of the supported ones, the request went to the storefront's domain, or the `Host` header differs from your Admin's address. | Use the Admin's address; make the proxy keep `Host`. |
+| `404` `rest_no_route` | The path is unsupported or the proxy changed the shop hostname. | Use the canonical shop origin and preserve `Host`. |
 | `409` | A different tracking number is already on that shipment. | Check the order in the Admin before changing it. |
 | `429` | Too many requests: each key may make 120 a minute, two at a time. | Slow the connector's sync interval down; wait for the time in `Retry-After`. |
 

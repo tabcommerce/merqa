@@ -61,7 +61,7 @@ The ticket travels in the form body only. A ticket in the address is ignored: it
 
 ## What the engine checks
 
-`POST /auth/host` is answered on the Admin host only ([admin-host.md](admin-host.md)); a storefront host answers `404`. In order:
+`POST /auth/host` is handled on the [canonical shop host](admin-host.md). Additional storefront domains do not expose this route. The checks run in this order.
 
 1. No `ADMIN_ORIGIN`: `404`, without a database query.
 2. More than 20 requests from one client address in 10 minutes, per process (behind trusted proxies the forwarded address counts): refused, before the database is asked anything.
@@ -132,4 +132,4 @@ Both settings are flags of the idempotent `merqa-server store init` ([onboarding
 | Provisioning is idempotent and refuses a second owner | `accounts` `TestProvisionHostIsIdempotent`, `services/api/internal/modules/stores/initcmd` `TestStoreInitProvisionsHostSignIn` |
 | An account without a password matches none and gets one through recovery | `accounts` `TestHostAccountHasNoPassword` |
 | The serving role reads the key and cannot write it; Jobs deletes spent ids | `services/api/internal/persistence/postgres` `TestAPIRoleRunsEveryQueryAndNothingElse`, `services/jobs/internal/modules/dataretention` `TestRetentionDropsSpentHostTicketIDs` |
-| A storefront host has no `/auth/host` | `services/server/internal/bootstrap` `TestHostsReachOneSurface` |
+| The canonical shop routes `/auth/host` to the API | `services/server/internal/bootstrap` `TestCanonicalShopRoutes` |
