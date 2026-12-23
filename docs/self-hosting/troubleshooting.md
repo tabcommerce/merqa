@@ -6,7 +6,17 @@ Free self-hosting comes without support for your server: Merqa does not answer q
 
 ## Where to look
 
-Run these from the installation directory.
+### Native server
+
+Run `sudo merqa status`. A healthy store reports `ready` and its version. If it reports `stopped or unavailable`, run `sudo merqa logs` for the most recent 100 log entries. On the local trial, use `./merqa status` and `./merqa logs` in the trial directory.
+
+- If you stopped the service, run `sudo merqa start` and check status again. After an abrupt shutdown the previous runtime lease can take up to two minutes to expire.
+- For identity or key errors, check that the original root-only `/opt/merqa/settings.json` belongs to the database you restored. Keep the file private. Never generate new keys to resolve a mismatch.
+- If the store is ready but unreachable, check DNS and inbound HTTPS. If you use a reverse proxy, preserve the Host header and forward every path, including `/admin`, to the loopback address printed by the installer.
+
+### Docker Compose
+
+Run the Compose commands below from the installation directory.
 
 - **The log.** `docker compose logs merqa` shows one JSON line per event. When the store stops, its last line is `"msg":"runtime stopped"` with the reason in `"error"`.
 - **Readiness.** Run `./smoke.sh` to check all configured listeners, including HTTPS. An active store answers `/healthz` with 204 and `/readyz` with 200 when its dependencies are ready. Both return 503 in lease standby.

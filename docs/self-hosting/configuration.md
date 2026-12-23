@@ -2,6 +2,16 @@
 
 Applies to: Self-hosted
 
+## Native server
+
+The [installer](install.md) keeps the store identity, keys and database access in `/opt/merqa/settings.json`. Keep this file readable only by root. Back it up securely off the server together with the matching database and assets. Never paste it into a bug report or regenerate it for an existing database.
+
+The service runs as `merqa`. Assets live in `/var/lib/merqa`. The managed PostgreSQL cluster lives in `/var/lib/merqa-postgres`. If you supplied an external database, back it up separately. Use `sudo merqa status` to check readiness and `sudo merqa logs` to diagnose startup errors. See [Troubleshooting](troubleshooting.md) before changing any settings.
+
+For the local trial, use `./merqa` in the trial directory. The files and commands below apply to Docker Compose only.
+
+## Docker Compose
+
 Your store's settings live in `.env` in the installation directory ([Install](install.md#first-start-and-setup)). Docker Compose reads it, and `compose.yaml` passes the settings to the store and to PostgreSQL. Lines are `NAME=value`; `#` starts a comment.
 
 After changing `.env`, apply it with `docker compose up -d --wait merqa`. The store refuses to start when a setting is missing or malformed, and its log (`docker compose logs merqa`) names the setting.

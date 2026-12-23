@@ -29,8 +29,6 @@ Every official package (the native installer, the computer trial, the Docker ima
 
 These closed parts are free to use for theme development and with the store you host yourself. They need no licence key or activation and do not contact Merqa, and a version you have keeps working. You may not reverse engineer them, rebrand them or offer them as a paid hosting service. Your data never depends on them: export and restore are part of `merqa-server`, and you may edit or replace every theme.
 
-The source and the final licence texts are published with the first release.
-
 ## Self-hosting
 
 1. [Install](install.md): the first start of a store on your own server, natively, with Docker Compose or with 1Panel.
@@ -56,6 +54,5 @@ The source and the final licence texts are published with the first release.
 ## Conventions on these pages
 
 - `shop.example.com` stands for your storefront's domain with Admin at `/admin`. Replace it with your own.
-- Commands on the self-hosting pages run in your store's installation directory, the one with its `compose.yaml` and `.env`.
+- On a native server, use `sudo merqa`. For the local trial, run `./merqa` from the trial directory. Run Docker Compose commands from the directory containing `compose.yaml` and `.env`.
 - Each page starts with **Applies to**: `Self-hosted`, `Merqa Host` or `Both`.
-- A page marked **Status: Draft** describes the current build and will change before the first release. Its notes say what will change.
