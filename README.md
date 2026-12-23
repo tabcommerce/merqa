@@ -1,38 +1,62 @@
 # Merqa
 
-Merqa runs one online store with one server and one PostgreSQL database. Merchants use their own Stripe and PayPal accounts. Products, inventory, customers, orders and the payment ledger live in the store database.
+Self-hosted commerce for a single store: one Go server, one PostgreSQL 18 database, and your own Stripe or PayPal account. Merqa includes a built-in Admin MCP server and a WooCommerce-compatible ERP API so assistants and warehouse systems can work against the same shop.
 
-[Install a store](docs/self-hosting/install.md) · [Back up and restore](docs/self-hosting/backup-and-restore.md) · [Architecture](ARCHITECTURE.md) · [Build the server](docs/self-hosting/build-from-source.md) · [API guide](docs/api/integrations.md)
+[Live Demo](https://merqa.app/#try) · [Install](docs/self-hosting/install.md) · [Admin MCP](docs/self-hosting/admin-mcp.md) · [Architecture](ARCHITECTURE.md) · [Docs](docs/self-hosting/README.md)
 
-## Try Merqa
+[Back up and restore](docs/self-hosting/backup-and-restore.md) · [Build the server](docs/self-hosting/build-from-source.md) · [API guide](docs/api/integrations.md)
 
-[Explore the demo](https://merqa.app/#try) or run a sample store on Linux
-(x86-64 or ARM64) or an Apple silicon Mac. The native package includes
-the server, Admin, theme renderer and a sample shop with test payments.
-The server is [Apache-2.0 licensed](LICENSE). The Admin and renderer are
-free to use under the [binary license](LICENSE-BINARIES).
+## Quick install
 
-The [latest native release](https://downloads.merqa.app/latest) may lag
-behind this branch. For a local trial, use a writable directory with curl
-and Python 3.10 or later. Download and review the installer first.
+**Production (native).** On Ubuntu 22.04, 24.04 or 26.04 LTS, or Debian 12 or 13, with a public address and DNS pointed at the server:
 
 ```sh
 curl --proto '=https' -fsS https://downloads.merqa.app/install.sh -o install.sh
 less install.sh
+sudo sh install.sh shop.example.com
 ```
 
-Then run it without sudo. For a public store, follow the
-[server installation guide](docs/self-hosting/install.md#guided-setup-on-a-new-server).
+Open `https://shop.example.com` and Admin at `/admin`. Full steps: [server installation guide](docs/self-hosting/install.md#guided-setup-on-a-new-server).
+
+**Local trial.** On Linux (x86-64 or ARM64) or an Apple silicon Mac, with curl and Python 3.10 or later, from a writable directory (no sudo):
 
 ```sh
+curl --proto '=https' -fsS https://downloads.merqa.app/install.sh -o install.sh
+less install.sh
 sh install.sh
 cd merqa
 ./merqa status
 ```
 
-Open the local shop link, add a sample product to the cart and check out
-with the test payment method. Use the private Admin link to find the order.
-Keep both links private. Run `./merqa stop` to stop the trial.
+Open the private shop and Admin links the installer prints, add a sample product, and check out with the test payment method. Run `./merqa stop` to stop. The [latest native release](https://downloads.merqa.app/latest) may lag behind this branch.
+
+Public Docker images are not published yet. For production self-hosting, use the native installer above. Compose and 1Panel paths are documented for when you supply a local image tag; see [Docker Compose](docs/self-hosting/install.md#docker-compose).
+
+## Open source and binaries
+
+| Component | License | Notes |
+|---|---|---|
+| `merqa-server` | [Apache-2.0](LICENSE) | Open-source Go commerce engine in this repository |
+| Native ops scripts (`packaging/native/merqa`, installed as `merqa`) | [Apache-2.0](LICENSE) | Open-source host operations wrapper |
+| Other first-party source in this repository | [Apache-2.0](LICENSE) | Unless a directory states otherwise |
+| Base theme | [MIT](packages/go/starter/LICENSE) | Open-source starter theme |
+| Store Admin | [LICENSE-BINARIES](LICENSE-BINARIES) | Free closed-source precompiled binary |
+| `merqa-render` | [LICENSE-BINARIES](LICENSE-BINARIES) | Free closed-source precompiled binary |
+| Theme CLI | [LICENSE-BINARIES](LICENSE-BINARIES) | Free closed-source precompiled binary |
+
+Binary components are free for commercial self-hosted single stores: no license key, no online activation. You may not redistribute them separately or resell managed hosting / SaaS of them. See [LICENSE-BINARIES](LICENSE-BINARIES) and [third-party notices](packaging/THIRD_PARTY_NOTICES.md).
+
+## Admin MCP
+
+`merqa-server` exposes [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) at `/mcp` on the shop origin (for example `https://shop.example.com/mcp`). It is built into the engine: no separate process, plugin or sidecar. Responses are stateless JSON. Clients that require OAuth, legacy SSE or stdio alone cannot connect directly.
+
+Create a scoped Bearer key (`mq_api_…`) in Admin under **Settings › Integrations**. Start with read-only scopes. Safe defaults for writes include draft product and discount creation; the connection cannot capture or refund payments, cancel orders or permanently delete catalog records.
+
+```sh
+codex mcp add merqa --url https://shop.example.com/mcp --bearer-token-env-var MERQA_API_KEY
+```
+
+Guides: [self-hosting Admin MCP](docs/self-hosting/admin-mcp.md) · [published docs](https://merqa.app/docs/integrations/admin-mcp/) · [wire contract](packages/contracts/admin-mcp.md)
 
 ## Build from source
 
