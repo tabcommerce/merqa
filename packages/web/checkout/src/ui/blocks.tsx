@@ -11,7 +11,7 @@
 // em, i, u, ul, ol, li and links to a store path or an https address, no
 // other attributes), and the shell trusts only that config, never the file.
 import type { BlockTarget, ContentBlock } from '../types'
-import { Icon } from './icons'
+import { Icon } from './shared-icons'
 
 type T = (key: string, vars?: Record<string, string | number>) => string
 

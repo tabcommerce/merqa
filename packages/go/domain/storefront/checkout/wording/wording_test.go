@@ -34,6 +34,19 @@ func TestResolveCheckoutLanguage(t *testing.T) {
 	}
 }
 
+func TestReceiptNetPayment(t *testing.T) {
+	for lang, messages := range messages().languages {
+		if messages["order_received.net_payment"] == "" {
+			t.Errorf("missing net payment in %s", lang)
+		}
+	}
+	out := map[string]string{"order_received.net_payment": "Net payment"}
+	themeWords(out, map[string]string{"customer.order.net_payment": "Amount after refunds"})
+	if out["order_received.net_payment"] != "Amount after refunds" {
+		t.Fatal(out)
+	}
+}
+
 func TestEditableMessages(t *testing.T) {
 	for _, key := range []string{"checkout.purchase_agree", "checkout.purchase_consent_many", "checkout.test_notice", "checkout.purchase_test", "checkout.purchase_notice", "checkout.unknown", "customer.login", "checkout.test_mode"} {
 		if Editable(key) {

@@ -62,6 +62,7 @@ type granted struct {
 
 // quote is a priced cart: every amount Go computed for one selection at one instant.
 type quote struct {
+	acceptedText string
 	// locale is the language problems are said in.
 	locale         string
 	displayChoices map[int64][]discovery.DisplayChoice
@@ -261,7 +262,21 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 		return nil
 	}
 	left := map[int64]int64{}
+	singles := make(map[int64]bool)
 	for _, p := range sellable {
+		if p.row.Virtual && p.row.Digital && !p.row.Multiple {
+			if p.Quantity > 1 || singles[p.ID] {
+				if err := refuse(p, "invalid_quantity", "Only one copy of %[1]s can be purchased per order."); err != nil {
+					return nil, err
+				}
+				if singles[p.ID] {
+					continue
+				}
+			}
+			singles[p.ID] = true
+			p.Quantity = 1
+			p.most = 1
+		}
 		switch {
 		case p.owner == 0:
 			if p.row.StockStatus == "outofstock" {
@@ -286,15 +301,25 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 				}
 			}
 			if available <= 0 {
+				// Earlier lines can consume the same stock pool (e.g. two customizations).
+				// In that case the product is still for sale outside this cart.
+				if seen {
+					if err := refuse(p, "insufficient_stock", "There is not enough stock for %[1]s; your cart was updated."); err != nil {
+						return nil, err
+					}
+					continue
+				}
 				if err := refuse(p, "out_of_stock", "%[1]s is out of stock and was removed from your cart."); err != nil {
 					return nil, err
 				}
 				continue
 			}
-			p.most = min(available, maxQuantity)
+			if p.most == 0 {
+				p.most = min(available, maxQuantity)
+			}
 			if p.Quantity > available {
 				p.Quantity = available
-				if err := refuse(p, "out_of_stock", "Only %[2]d of %[1]s are left; your cart was updated.", available); err != nil {
+				if err := refuse(p, "insufficient_stock", "Only %[2]d of %[1]s are left; your cart was updated.", available); err != nil {
 					return nil, err
 				}
 			}

@@ -302,5 +302,17 @@
   {
     "version": "2.20.2",
     "digest": "e94e3a3d078e497691c0187dc2582aaf4da151ee3bf8b43891897be75308cb29"
+  },
+  {
+    "version": "2.21.0",
+    "digest": "e435ac0cdfaea0b7a00580fbec7812faf8c6f70e63d4284c49dc069890c0bae1"
+  },
+  {
+    "version": "2.21.1",
+    "digest": "4b86fd78b7da089ced37a68fb5b72b8590c1302673f160cb25dbc94e14878869"
+  },
+  {
+    "version": "2.21.2",
+    "digest": "246d04edaf3ed54402109bdc46ec434399064a9d20e39602821eb9c335f18292"
   }
 ]

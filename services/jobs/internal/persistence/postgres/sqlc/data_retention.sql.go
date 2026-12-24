@@ -8,7 +8,29 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
+
+const forgetDigitalFiles = `-- name: ForgetDigitalFiles :exec
+DELETE FROM commerce.digital_files WHERE id=ANY($1::uuid[]) AND storage_state='deleting'
+`
+
+func (q *Queries) ForgetDigitalFiles(ctx context.Context, dollar_1 []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetDigitalFiles, dollar_1)
+	return err
+}
+
+const lockDigitalCatalog = `-- name: LockDigitalCatalog :exec
+SELECT pg_advisory_xact_lock(hashtextextended('catalog:'||(SELECT store_id FROM public.store_identity)::uuid::text,0))
+`
+
+// Same lock as the product writer. The following statement sees offers
+// committed while we were waiting, including those that attach staged files.
+func (q *Queries) LockDigitalCatalog(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockDigitalCatalog)
+	return err
+}
 
 const pruneEventConsumptions = `-- name: PruneEventConsumptions :execrows
 WITH expired AS MATERIALIZED (
@@ -97,6 +119,68 @@ type PruneReviewDeliveriesParams struct {
 
 func (q *Queries) PruneReviewDeliveries(ctx context.Context, arg PruneReviewDeliveriesParams) (int64, error) {
 	result, err := q.db.Exec(ctx, pruneReviewDeliveries, arg.Cutoff, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const pruneStagedFiles = `-- name: PruneStagedFiles :many
+UPDATE commerce.digital_files f SET storage_state='deleting' WHERE f.id IN (
+ SELECT d.id FROM commerce.digital_files d
+ WHERE d.created_at < now()-interval '7 days'
+ AND NOT EXISTS(SELECT FROM commerce.digital_offers p WHERE d.id=ANY(p.files))
+ AND NOT EXISTS(SELECT FROM commerce.download_grants g WHERE g.file_id=d.id)
+ AND NOT EXISTS(SELECT FROM commerce.download_events e WHERE e.file_id=d.id)
+ ORDER BY d.created_at LIMIT 4
+) RETURNING f.id,f.digest
+`
+
+type PruneStagedFilesRow struct {
+	ID     uuid.UUID
+	Digest string
+}
+
+// Bound a sweep to four files. Preserve every sold version and history row.
+func (q *Queries) PruneStagedFiles(ctx context.Context) ([]PruneStagedFilesRow, error) {
+	rows, err := q.db.Query(ctx, pruneStagedFiles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PruneStagedFilesRow{}
+	for rows.Next() {
+		var i PruneStagedFilesRow
+		if err := rows.Scan(&i.ID, &i.Digest); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const releaseLostDownloads = `-- name: ReleaseLostDownloads :execrows
+WITH lost AS (
+ UPDATE commerce.download_events e SET kind='failed'
+ WHERE e.kind='started' AND e.occurred_at<now()-interval '1 hour'
+ RETURNING e.grant_id,e.occurred_at
+), released AS (
+ SELECT l.grant_id, count(*)::integer AS n FROM lost l
+ WHERE NOT EXISTS(SELECT FROM commerce.download_events r
+  WHERE r.grant_id=l.grant_id AND r.kind='reset' AND r.occurred_at>=l.occurred_at)
+ GROUP BY l.grant_id
+)
+UPDATE commerce.download_grants g SET used=greatest(0,g.used-r.n)
+FROM released r WHERE g.id=r.grant_id
+`
+
+// Finish normally returns the slot on a short write. Also recover a process
+// that disappeared while holding it, without undoing a later manual reset.
+func (q *Queries) ReleaseLostDownloads(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, releaseLostDownloads)
 	if err != nil {
 		return 0, err
 	}

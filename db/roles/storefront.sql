@@ -168,3 +168,7 @@ GRANT SELECT, INSERT, UPDATE(expires_at) ON commerce.support_files TO :"role";
 GRANT DELETE ON commerce.support_conversations TO :"role";
 GRANT SELECT ON :"schema".active_app_extensions TO :"role";
 GRANT SELECT(slot,published) ON :"schema".external_app_placements TO :"role";
+GRANT SELECT ON commerce.digital_offers, commerce.digital_files, commerce.download_access TO :"role";
+GRANT SELECT, INSERT, UPDATE(used) ON commerce.download_grants TO :"role";
+GRANT SELECT, INSERT, UPDATE(id,kind,transferred) ON commerce.download_events TO :"role";
+GRANT SELECT ON commerce.shared_attachments TO :"role";

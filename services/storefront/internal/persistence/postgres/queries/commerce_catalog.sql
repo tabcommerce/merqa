@@ -3,6 +3,12 @@
 -- name: NativeProducts :many
 -- Visible products by id or slug, each with its taxonomy, options, variants and stock in one round trip.
 SELECT p.id, p.title, p.slug, p.product_kind,
+       (SELECT jsonb_agg(jsonb_build_object('variant', coalesce(v.title,''),'file',f.name,'bytes',f.bytes,
+         'days',d.lifetime_days,'limit',d.max_downloads,'replace',d.override_files,'multiple',d.multiple) ORDER BY d.variant_id,a.ord)
+        FROM commerce.digital_offers d CROSS JOIN LATERAL unnest(d.files) WITH ORDINALITY a(file_id,ord)
+        JOIN commerce.digital_files f ON f.id=a.file_id
+        LEFT JOIN commerce.product_variants v ON v.id=d.variant_id AND v.product_id=d.product_id AND v.status='publish'
+        WHERE d.product_id=p.id AND (d.variant_id=0 OR v.id IS NOT NULL))::jsonb AS digital_files,
        COALESCE(p.description, '')::text AS description,
        COALESCE(p.short_description, '')::text AS short_description,
        COALESCE(p.sku, '')::text AS sku,
@@ -46,7 +52,9 @@ SELECT p.id, p.title, p.slug, p.product_kind,
                      'id', v.id, 'title', COALESCE(v.title, ''), 'sku', COALESCE(v.sku, ''),
                      'regular_price', COALESCE(v.regular_price::text, ''), 'sale_price', COALESCE(v.sale_price::text, ''),
                      'manage_stock', COALESCE(v.manage_stock, false), 'stock_status', COALESCE(v.stock_status, 'instock'),
-                     'backorders', COALESCE(v.backorders, 'no'), 'virtual', COALESCE(v.virtual, false),
+                     'backorders', COALESCE(v.backorders, 'no'), 'virtual', COALESCE(v.virtual, p.virtual, false),
+                     'digital', coalesce(cardinality(CASE WHEN dv.override_files THEN dv.files ELSE dp.files || dv.files END)>0,false),
+                     'multiple', coalesce(dv.multiple,dp.multiple,false),
                      'weight', COALESCE(v.weight::text, ''), 'image', v.image, 'option_values', commerce.variant_selected_options(v.id),
                      'length', COALESCE(v.length::text, ''), 'width', COALESCE(v.width::text, ''), 'height', COALESCE(v.height::text, ''),
                      'stock', COALESCE((SELECT sum(b.quantity) FROM commerce.stock_balances b
@@ -55,7 +63,10 @@ SELECT p.id, p.title, p.slug, p.product_kind,
                      'held', COALESCE((SELECT sum(h.quantity) FROM commerce.stock_holds h
                                        WHERE h.owner_id = v.id AND h.expires_at > now()), 0))
                      ORDER BY v.position NULLS LAST, v.id)
-                 FROM commerce.product_variants v WHERE v.product_id = p.id AND v.status = 'publish'), '[]'::jsonb)::jsonb AS variants
+                 FROM commerce.product_variants v
+                 LEFT JOIN commerce.digital_offers dp ON dp.product_id=v.product_id AND dp.variant_id=0
+                 LEFT JOIN commerce.digital_offers dv ON dv.product_id=v.product_id AND dv.variant_id=v.id
+                 WHERE v.product_id = p.id AND v.status = 'publish'), '[]'::jsonb)::jsonb AS variants
 FROM commerce.products p
 WHERE p.status = 'active' AND COALESCE(p.online_store, true)
   AND (p.id = ANY(sqlc.arg(ids)::bigint[]) OR p.slug = ANY(sqlc.arg(slugs)::text[]))

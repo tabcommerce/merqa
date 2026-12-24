@@ -177,6 +177,8 @@ func (u *UnitPrice) Liquid() interface{} {
 }
 
 type Variant struct {
+	FileOnly            bool               `json:"-"`
+	SingleDownload      bool               `json:"-"`
 	Unpriced            bool               `json:"unpriced,omitempty"`
 	ShippingUnavailable bool               `json:"shipping_unavailable,omitempty"`
 	FeedIDs             map[string]string  `json:"feed_ids,omitempty"`
@@ -265,6 +267,9 @@ type Specification struct {
 }
 
 type Product struct {
+	DownloadSummary      string               `json:"-"`
+	FileOnly             bool                 `json:"-"`
+	SingleDownload       bool                 `json:"-"`
 	Unpriced             bool                 `json:"unpriced,omitempty"`
 	Specifications       []Specification      `json:"specifications,omitempty"`
 	ShippingUnavailable  bool                 `json:"shipping_unavailable,omitempty"`

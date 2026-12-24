@@ -2,8 +2,10 @@ package cart
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/mail"
 	"net/url"
 	"slices"
@@ -15,6 +17,7 @@ import (
 
 	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/domain/storefront"
+	"tabcommerce.io/domain/storefront/data"
 	"tabcommerce.io/storefront/internal/modules/markets"
 	"tabcommerce.io/storefront/internal/modules/orders"
 	"tabcommerce.io/storefront/internal/persistence/postgres/sqlc"
@@ -153,10 +156,43 @@ func (s *Service) Form(ctx context.Context, store uuid.UUID, sel markets.Selecti
 	return out, nil
 }
 
-// checkout is the quote as the checkout API answers it.
+// Identical merchant texts share one checkbox. The submit must match the
+// words on the current quote, even when an editor changed them mid-checkout.
+func (qt *quote) downloadNotice() *storeapi.CheckoutAcknowledgement {
+	var notices []string
+	for _, p := range qt.lines {
+		notice := strings.TrimSpace(p.row.DownloadNotice)
+		if p.row.Digital && notice != "" && !slices.Contains(notices, notice) {
+			notices = append(notices, notice)
+		}
+	}
+	if len(notices) == 0 {
+		return nil
+	}
+	text := strings.Join(notices, "\n")
+	return &storeapi.CheckoutAcknowledgement{ID: "digital_delivery", Text: text, Required: true, Links: []data.Policy{}, Proof: fmt.Sprintf("%x", sha256.Sum256([]byte("digital_delivery\x00"+text)))}
+}
+
+func (qt *quote) digitalOnly() bool {
+	if qt.needsShipping || len(qt.lines) == 0 {
+		return false
+	}
+	for _, p := range qt.lines {
+		if !p.row.Digital || !p.row.Virtual {
+			return false
+		}
+	}
+	return true
+}
+
+// A provider may require a full billing address. For store-settled file
+// orders keep the location fields for tax and omit name and street.
 func (qt *quote) checkout(prefix string, methods []storeapi.PaymentMethod) storeapi.Checkout {
-	out := storeapi.Checkout{Cart: qt.cart(prefix), BillingAddress: qt.state.Billing, ShippingAddress: qt.state.Shipping, NeedsShipping: qt.needsShipping,
+	out := storeapi.Checkout{DigitalOnly: qt.digitalOnly(), Cart: qt.cart(prefix), BillingAddress: qt.state.Billing, ShippingAddress: qt.state.Shipping, NeedsShipping: qt.needsShipping,
 		NeedsPayment: qt.total > 0, ShippingPackages: []storeapi.ShippingPackage{}, PaymentMethods: []string{}, CalculatedShipping: qt.destination.Country != ""}
+	if n := qt.downloadNotice(); n != nil {
+		out.Acknowledgements = []storeapi.CheckoutAcknowledgement{*n}
+	}
 	out.Problems = out.Cart.Problems
 	if out.BillingAddress == nil {
 		out.BillingAddress = map[string]any{}
@@ -362,6 +398,9 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 				if !waiting(earlier) {
 					return errNotPayable
 				}
+				if h.state.Retry != nil && (in.ExpectedTotal != orders.Minor(earlier.TotalAmount, int(earlier.PriceDecimals)) || in.PaymentMethod != earlier.PaymentMethod) {
+					return errChanged
+				}
 				provider = h.checkout
 				return nil
 			}
@@ -393,13 +432,31 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 		if err != nil {
 			return err
 		}
+		if slices.ContainsFunc(h.state.Lines, func(l line) bool { return qt.refused[l.Key] == "invalid_quantity" }) {
+			return &storeapi.CheckoutError{Status: 409, Code: "cart_changed", Message: "A download is now limited to one per order. Review your cart before paying."}
+		}
 		if len(qt.refused) > 0 && slices.ContainsFunc(h.state.Lines, func(l line) bool { return qt.refused[l.Key] != "" }) || !qt.routed {
 			return errOutOfStock
 		}
 		if len(qt.lines) == 0 {
 			return errCartEmpty
 		}
+		if n := qt.downloadNotice(); n != nil {
+			if !slices.Contains(in.AcceptedAcknowledgements, n.Proof) {
+				return &storeapi.CheckoutError{Status: 422, Code: "acknowledgement_required", Message: "Review the current download terms."}
+			}
+			qt.acceptedText = n.Text
+		}
 		fields := addressErrors("billing_address", h.state.Billing, true)
+		if qt.digitalOnly() && (qt.total == 0 || offline[in.PaymentMethod] != "") {
+			fields = slices.DeleteFunc(fields, func(e storeapi.FieldError) bool {
+				switch e.Field {
+				case "billing_address.first_name", "billing_address.last_name", "billing_address.address_1":
+					return true
+				}
+				return false
+			})
+		}
 		if qt.needsShipping {
 			fields = append(fields, addressErrors("shipping_address", h.state.Shipping, false)...)
 		}
@@ -470,6 +527,9 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 		}
 		// The cart keeps its row, emptied: a repeated submit of the same cart finds its order by the checkout id.
 		h.state = selection{}
+		if method.ID == "merqa_stripe" {
+			h.state.Retry = &qt.state
+		}
 		if _, _, err := s.save(ctx, q, resolved.store, v.Token, h, summary{}); err != nil {
 			return err
 		}

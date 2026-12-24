@@ -1,8 +1,10 @@
 package cart
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"strconv"
@@ -58,6 +60,27 @@ func (s *Service) change(ctx context.Context, v visit, edit func(*selection) err
 			if err != nil {
 				return err
 			}
+			// A failed order alone is insufficient: a retry needs a definitive
+			// decline, released stock and the failed projection in the ledger.
+			var original []byte
+			if retry := h.state.Retry; retry != nil {
+				p, err := readPayment(ctx, q, h.checkout, "stripe")
+				if err != nil {
+					return err
+				}
+				h.state.Retry = nil
+				if waiting(p.order) && p.order.OrderState == "failed" && p.session.Original != nil && p.session.Original.Retryable {
+					h.state = *retry
+					original, err = json.Marshal(h.state)
+					if err != nil {
+						return err
+					}
+				} else if waiting(p.order) && edit == nil {
+					// A cart read must not discard the token during confirmation.
+					out, err = price(ctx, q, quoteInput{store: v.store, sel: v.sel, state: h.state, customer: v.customer, checkout: h.checkout, now: s.now()})
+					return err
+				}
+			}
 			if edit != nil {
 				if err := edit(&h.state); err != nil {
 					return err
@@ -87,11 +110,27 @@ func (s *Service) change(ctx context.Context, v visit, edit func(*selection) err
 				return err
 			}
 			h.state = out.state
+			if original != nil {
+				current, err := json.Marshal(h.state)
+				if err != nil {
+					return err
+				}
+				// The checkout refreshes the address even when it hasn't
+				// changed. Keep the same checkout and its payment attempt.
+				if bytes.Equal(original, current) {
+					return nil
+				}
+				// A changed basket is a new purchase. Never charge the old
+				// order for edited quantities, addresses or delivery choices.
+				if h.checkout, err = q.RenewCartCheckout(ctx, sqlc.RenewCartCheckoutParams{SourceID: v.store, SessionHash: sessionHash(v.Token)}); err != nil {
+					return err
+				}
+			}
 			switch {
 			case h.found && h.state.empty() && len(h.state.Codes) == 0 && h.state.Note == "":
 				_, err = q.DeleteCart(ctx, sqlc.DeleteCartParams{SourceID: v.store, SessionHash: sessionHash(v.Token)})
 				token = ""
-			case h.found && edit == nil && !out.changed:
+			case h.found && original == nil && edit == nil && !out.changed:
 				// A read that changed nothing writes nothing.
 				token = v.Token
 			case h.found || !h.state.empty():
@@ -154,8 +193,12 @@ func (s *Service) Cart(ctx context.Context, v Visit, c Change) (*storeapi.Cart, 
 	check := func(qt *quote) error {
 		switch code := qt.refused[key]; {
 		case key == "" || code == "":
+		case code == "invalid_quantity":
+			return refusal(409, code, "This download is limited to one per order.")
+		case code == "insufficient_stock":
+			return refusal(409, code, "There is not enough stock for this quantity. Try a smaller quantity or check your cart.")
 		case code == "out_of_stock":
-			return refusal(409, "out_of_stock", "There is not enough stock for this item.")
+			return refusal(409, code, "This item is sold out.")
 		default:
 			return refusal(404, "product_unavailable", "This item can't be bought right now.")
 		}

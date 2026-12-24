@@ -61,7 +61,7 @@ func history(ctx context.Context, q *db.Queries, row db.CommerceSupportConversat
 			m.Actor = "store"
 		}
 		if r.FileID.Valid {
-			m.File = &Attachment{ID: r.FileID.Bytes, Mime: r.Mime.String, Size: r.SizeBytes.Int32}
+			m.File = &SupportAttachment{ID: r.FileID.Bytes, Mime: r.Mime.String, Size: r.SizeBytes.Int32}
 		}
 		out.Messages = append(out.Messages, m)
 	}

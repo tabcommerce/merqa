@@ -106,7 +106,7 @@ func RunWithRenewal(ctx context.Context, renewal domain.Renewal, ready func(func
 	platformevents.Register(platformevents.Klaviyo)
 	platformevents.Register(platformevents.Channels)
 	jobs = append(jobs, conversionJobs...)
-	mail := notifications.New(notifications.Deps{DB: serviceContext.DB, Key: serviceContext.SealingKey, Sender: &email.Client{HTTP: serviceContext.HTTP}, Logger: serviceContext.Logger})
+	mail := notifications.New(notifications.Deps{AdminOrigin: serviceContext.Config.AdminOrigin, DB: serviceContext.DB, Key: serviceContext.SealingKey, Sender: &email.Client{HTTP: serviceContext.HTTP}, Logger: serviceContext.Logger})
 	// notifications.md "One-click unsubscribe": the review opt-outs the central Storefront recorded, at most five per
 	// store a tick, until the Bridge answers definitively; every sweep publishes Jobs' sealing public keys.
 	oneClick := &unsubscribe.Service{DB: serviceContext.DB, Key: serviceContext.SealingKey, Logger: serviceContext.Logger, Now: serviceContext.Now}

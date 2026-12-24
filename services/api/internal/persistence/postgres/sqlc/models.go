@@ -436,6 +436,26 @@ type CommerceCustomerAddress struct {
 	UpdatedAt   time.Time
 }
 
+type CommerceDigitalFile struct {
+	ID           uuid.UUID
+	Name         string
+	Bytes        int32
+	Digest       string
+	StorageState string
+	CreatedAt    time.Time
+}
+
+type CommerceDigitalOffer struct {
+	ProductID       int64
+	VariantID       int64
+	Files           []uuid.UUID
+	OverrideFiles   bool
+	MaxDownloads    int32
+	LifetimeDays    int32
+	Multiple        bool
+	Acknowledgement string
+}
+
 type CommerceDiscount struct {
 	ID               int64
 	Title            string
@@ -495,6 +515,57 @@ type CommerceDiscountRedemption struct {
 type CommerceDiscountUsage struct {
 	DiscountID int64
 	Used       int32
+}
+
+type CommerceDisputedOrder struct {
+	OrderID pgtype.Int8
+}
+
+type CommerceDownloadAccess struct {
+	ID            uuid.UUID
+	LineID        int64
+	FileID        uuid.UUID
+	MaxDownloads  int32
+	LifetimeDays  int32
+	Used          int32
+	ExtendedUntil pgtype.Timestamptz
+	RevokedAt     pgtype.Timestamptz
+	AcceptedText  string
+	Revision      int64
+	OrderID       int64
+	Title         pgtype.Text
+	ProductID     pgtype.Int8
+	CustomerID    pgtype.Int8
+	Number        pgtype.Text
+	Name          string
+	Bytes         int32
+	Expires       interface{}
+	Eligible      interface{}
+	Available     pgtype.Bool
+}
+
+type CommerceDownloadEvent struct {
+	ID          uuid.UUID
+	GrantID     uuid.UUID
+	FileID      uuid.UUID
+	Kind        string
+	OccurredAt  time.Time
+	Ip          string
+	Agent       string
+	Transferred int32
+}
+
+type CommerceDownloadGrant struct {
+	ID            uuid.UUID
+	LineID        int64
+	FileID        uuid.UUID
+	MaxDownloads  int32
+	LifetimeDays  int32
+	Used          int32
+	ExtendedUntil pgtype.Timestamptz
+	RevokedAt     pgtype.Timestamptz
+	AcceptedText  string
+	Revision      int64
 }
 
 type CommerceExitArchive struct {
@@ -725,6 +796,27 @@ type CommerceOrder struct {
 	CancelledAt            pgtype.Timestamptz
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
+}
+
+type CommerceOrderAttachment struct {
+	ID          uuid.UUID
+	OrderID     int64
+	LineID      int64
+	LineTitle   string
+	Revision    int64
+	Version     int64
+	ObjectID    uuid.UUID
+	Digest      string
+	Bytes       int32
+	Filename    string
+	Mime        string
+	Name        string
+	Visible     bool
+	Action      string
+	Actor       string
+	CreatedAt   time.Time
+	RequestID   uuid.UUID
+	Fingerprint string
 }
 
 type CommerceOrderDiscount struct {
@@ -1479,6 +1571,19 @@ type CommerceReviewRecord struct {
 	Version         int64
 	MerchantReply   bool
 	DraftExpiresAt  pgtype.Timestamptz
+}
+
+type CommerceSharedAttachment struct {
+	ID        uuid.UUID
+	OrderID   int64
+	LineTitle string
+	Revision  int64
+	Version   int64
+	ObjectID  uuid.UUID
+	Digest    string
+	Bytes     int32
+	Mime      string
+	Name      string
 }
 
 type CommerceShippingLabel struct {

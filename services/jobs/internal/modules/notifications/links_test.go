@@ -26,3 +26,16 @@ func TestAdminLinks(t *testing.T) {
 	}
 	domain.AdminLinks(map[string]any{"code": "1"}, "https://admin.merqa.app", store) // no order, no gateway: nothing to point
 }
+
+func TestDigitalReceiptOrigin(t *testing.T) {
+	for _, pair := range [][3]string{
+		{"https://localhost", "http://localhost:18963", "http://localhost:18963"},
+		{"https://shop.example", "https://shop.example:8443", "https://shop.example:8443"},
+		{"https://shop.example", "https://elsewhere.example", "https://shop.example"},
+		{"https://shop.example", "http://shop.example", "https://shop.example"},
+	} {
+		if got := receiptOrigin(pair[0], pair[1]); got != pair[2] {
+			t.Errorf("%v: %s", pair, got)
+		}
+	}
+}

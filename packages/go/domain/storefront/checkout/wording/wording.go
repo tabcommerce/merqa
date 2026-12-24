@@ -75,7 +75,7 @@ var messages = sync.OnceValue(func() catalog {
 			values["order_received."+k] = v
 		}
 		for k, raw := range tree.Customer.Order {
-			if strings.HasPrefix(k, "status_") {
+			if customerOrderWord(k) {
 				var text string
 				if err := json.Unmarshal(raw, &text); err != nil {
 					panic(err)
@@ -221,13 +221,17 @@ func Resolve(ctx context.Context, reader themeproto.Reader, locale, sourceLocale
 	return out, nil
 }
 
+func customerOrderWord(name string) bool {
+	return strings.HasPrefix(name, "status_") || name == "net_payment"
+}
+
 func themeWords(out, local map[string]string) {
 	if local["checkout.cart"] == "" && Valid("checkout.cart", out["checkout.cart"], local["cart.title"]) {
 		out["checkout.cart"] = local["cart.title"]
 	}
 	for key, value := range local {
-		if name, ok := strings.CutPrefix(key, "customer.order.status_"); ok {
-			key = "order_received.status_" + name
+		if name, ok := strings.CutPrefix(key, "customer.order."); ok && customerOrderWord(name) {
+			key = "order_received." + name
 			if local[key] != "" {
 				continue
 			}

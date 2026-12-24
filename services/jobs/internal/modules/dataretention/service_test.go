@@ -1,6 +1,9 @@
 package dataretention
 
 import (
+	"os"
+	"tabcommerce.io/domain/downloads"
+
 	"bytes"
 	"context"
 	"log/slog"
@@ -188,5 +191,44 @@ func TestRetentionDropsSpentHostTicketIDs(t *testing.T) {
 	}
 	if strings.Join(kept, ",") != "boundary-ticket-id-000,current-ticket-id-0000" {
 		t.Fatalf("kept %v", kept)
+	}
+}
+
+func TestDigitalRetention(t *testing.T) {
+	t.Setenv("ASSETS_DIR", t.TempDir()+"/assets")
+	db := pgtest.Pool(t)
+	pgtest.Store(t, db)
+	ctx := t.Context()
+	if _, err := db.Exec(ctx, `INSERT INTO commerce.digital_files(id,name,bytes,digest,created_at)
+ SELECT gen_random_uuid(),n,3,encode(sha256('abc'::bytea),'hex'),CASE WHEN n='fresh' THEN now() ELSE now()-interval '30 days' END
+ FROM unnest(ARRAY['fresh','unused','listed','sold']) n;
+ INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES(1,'Guide','guide','draft','simple');
+ INSERT INTO commerce.digital_offers(product_id,files) SELECT 1,ARRAY[id] FROM commerce.digital_files WHERE name='listed';
+ INSERT INTO commerce.orders(id) VALUES(1);
+ INSERT INTO commerce.order_lines(id,order_id) VALUES(1,1);
+ INSERT INTO commerce.download_grants(line_id,file_id,used) SELECT 1,id,1 FROM commerce.digital_files WHERE name='sold';
+ INSERT INTO commerce.download_events(grant_id,file_id,kind,occurred_at) SELECT id,file_id,'started',now()-interval '2 hours' FROM commerce.download_grants`); err != nil {
+		t.Fatal(err)
+	}
+	var key uuid.UUID
+	var digest string
+	if err := db.QueryRow(ctx, "SELECT id,digest FROM commerce.digital_files WHERE name='unused'").Scan(&key, &digest); err != nil {
+		t.Fatal(err)
+	}
+	if err := downloads.InstallObject(key, digest, 3, strings.NewReader("abc")); err != nil {
+		t.Fatal(err)
+	}
+	s := Service{DB: db, Logger: slog.Default(), Now: time.Now}
+	s.Run(ctx)
+	if _, err := downloads.OpenObject(key, digest, 3); !os.IsNotExist(err) {
+		t.Fatalf("orphan still present: %v", err)
+	}
+	var names string
+	if err := db.QueryRow(ctx, "SELECT string_agg(f.name,',' ORDER BY f.name) FROM commerce.digital_files f").Scan(&names); err != nil || names != "fresh,listed,sold" {
+		t.Fatalf("retained %s %v", names, err)
+	}
+	var n int
+	if err := db.QueryRow(ctx, "SELECT used FROM commerce.download_grants").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("stale reservation %d, %v", n, err)
 	}
 }

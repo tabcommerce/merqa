@@ -6,7 +6,8 @@
 {%- assign body = body | strip -%}
 {%- comment -%} A row made only of blocks that have nothing to show for this product (no description, no specifications) is left out. {%- endcomment -%}
 {%- if body != blank or block.blocks.size == 0 -%}
-<details class="merqa-block accordion" {{ block.editor_attributes }}{% if block.settings.open %} open{% endif %}>
+{%- unless closest.product.file_only and block.id == 'shipping' -%}
+<details class="merqa-block accordion"{% if block.id == 'shipping' %} data-shipping-details{% endif %} {{ block.editor_attributes }}{% if block.settings.open %} open{% endif %}>
   <summary class="cluster" style="--cluster-gap: 0.625rem">
     {%- if block.settings.image_upload -%}
       <span class="icon-block" style="--icon-size: {{ block.settings.width | escape }}px">{{ block.settings.image_upload | image_url: width: 160 | image_tag: loading: 'lazy', alt: '' }}</span>
@@ -18,6 +19,7 @@
   </summary>
   <div class="accordion-body rte">{{ body }}</div>
 </details>
+{%- endunless -%}
 {%- endif -%}
 {% schema %}
 {

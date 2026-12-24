@@ -99,6 +99,8 @@ export function sampleApi(signedIn: boolean): AccountApi {
     purchasePayment: () => Promise.reject(),
     state: () => wait(state),
     // Any six digits sign in on the sample.
+    downloads: () => wait([]),
+    downloadCode: () => wait({ resend_after: 60 }),
     sendCode: () => wait({ resend_after: 60 }),
     signIn: () => wait(signed()),
     logout: () => wait((state = { signed_in: false, customer: null })),

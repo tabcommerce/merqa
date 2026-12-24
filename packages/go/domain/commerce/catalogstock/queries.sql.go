@@ -14,6 +14,9 @@ import (
 
 const cartProducts = `-- name: CartProducts :many
 SELECT c.concrete_id::bigint AS concrete_id, p.id AS product_id, COALESCE(v.id, 0)::bigint AS variant_id,
+       coalesce(cardinality(CASE WHEN dv.override_files THEN dv.files ELSE dp.files || dv.files END)>0,false)::boolean AS digital,
+       coalesce(dv.acknowledgement,dp.acknowledgement,'')::text AS download_notice,
+       coalesce(dv.multiple,dp.multiple,false)::boolean AS multiple,
        coalesce(p.vendor,'')::text AS vendor,
        ARRAY(SELECT t.slug FROM commerce.product_tags t JOIN commerce.product_tag_links l ON l.tag_id=t.id WHERE l.product_id=p.id ORDER BY t.id)::text[] AS product_tags,
        p.title, p.slug, p.product_kind, p.status, COALESCE(p.online_store, true)::boolean AS online_store,
@@ -37,39 +40,44 @@ SELECT c.concrete_id::bigint AS concrete_id, p.id AS product_id, COALESCE(v.id, 
 FROM unnest($1::bigint[]) AS c(concrete_id)
 LEFT JOIN commerce.product_variants v ON v.id = c.concrete_id AND v.status = 'publish'
 JOIN commerce.products p ON p.id = COALESCE(v.product_id, c.concrete_id)
+LEFT JOIN commerce.digital_offers dp ON dp.product_id=p.id AND dp.variant_id=0
+LEFT JOIN commerce.digital_offers dv ON dv.product_id=p.id AND dv.variant_id=v.id
 WHERE NOT EXISTS (SELECT FROM commerce.product_variants hidden
                   WHERE hidden.id = c.concrete_id AND hidden.status <> 'publish')
 ORDER BY c.concrete_id
 `
 
 type CartProductsRow struct {
-	ConcreteID   int64
-	ProductID    int64
-	VariantID    int64
-	Vendor       string
-	ProductTags  []string
-	Title        string
-	Slug         string
-	ProductKind  string
-	Status       string
-	OnlineStore  bool
-	VariantTitle string
-	Sku          string
-	RegularPrice string
-	SalePrice    string
-	OwnerID      int64
-	Backorders   string
-	StockStatus  string
-	Virtual      bool
-	Weight       string
-	TaxStatus    string
-	TaxClass     string
-	Images       []byte
-	VariantImage []byte
-	OptionValues []byte
-	Options      []byte
-	NeedsVariant bool
-	Collections  []int64
+	ConcreteID     int64
+	ProductID      int64
+	VariantID      int64
+	Digital        bool
+	DownloadNotice string
+	Multiple       bool
+	Vendor         string
+	ProductTags    []string
+	Title          string
+	Slug           string
+	ProductKind    string
+	Status         string
+	OnlineStore    bool
+	VariantTitle   string
+	Sku            string
+	RegularPrice   string
+	SalePrice      string
+	OwnerID        int64
+	Backorders     string
+	StockStatus    string
+	Virtual        bool
+	Weight         string
+	TaxStatus      string
+	TaxClass       string
+	Images         []byte
+	VariantImage   []byte
+	OptionValues   []byte
+	Options        []byte
+	NeedsVariant   bool
+	Collections    []int64
 }
 
 // Everything Go needs to price and route the concrete items of a cart: the product, the variant when the
@@ -88,6 +96,9 @@ func (q *Queries) CartProducts(ctx context.Context, ids []int64) ([]CartProducts
 			&i.ConcreteID,
 			&i.ProductID,
 			&i.VariantID,
+			&i.Digital,
+			&i.DownloadNotice,
+			&i.Multiple,
 			&i.Vendor,
 			&i.ProductTags,
 			&i.Title,

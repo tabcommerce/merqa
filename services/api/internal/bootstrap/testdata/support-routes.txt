@@ -455,3 +455,11 @@ deny GET /api/v1/support/conversations
 deny GET /api/v1/support/conversations/{conversation_id}
 deny POST /api/v1/support/conversations/{conversation_id}/actions
 deny GET /api/v1/support/conversations/{conversation_id}/files/{file_id}
+deny GET /api/v1/orders/{order_id}/downloads
+deny POST /api/v1/orders/{order_id}/downloads
+deny POST /api/v1/products/digital-files
+deny GET /api/v1/products/{product_id}/digital-files
+deny GET /api/v1/orders/{order_id}/attachments
+deny POST /api/v1/orders/{order_id}/attachments
+deny POST /api/v1/orders/{order_id}/attachments/{attachment_id}
+deny GET /api/v1/orders/{order_id}/attachments/{attachment_id}/{revision}

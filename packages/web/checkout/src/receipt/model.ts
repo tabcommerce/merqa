@@ -8,6 +8,7 @@ import type { DiscountDisplay } from '../types'
 
 export type Address = Record<string, string>
 export type ReceiptLine = {
+  digital?: boolean; virtual?: boolean
   name: string
   quantity: number
   subtotal?: number
@@ -277,8 +278,12 @@ export function sameAddress(a: Address | undefined, b: Address | undefined): boo
   return x.length > 0 && x.join('\n') === y.join('\n')
 }
 
+export function summaryTotal({ total, refunded }: ReceiptOrder['totals']) {
+  return refunded ? { kind: 'net_payment', amount: total - refunded } : { kind: 'total', amount: total }
+}
+
 export type Row =
-  | { kind: 'subtotal' | 'shipping' | 'tax' | 'tax_included' | 'refunded'; amount: number }
+  | { kind: 'subtotal' | 'shipping' | 'tax' | 'tax_included' | 'total' | 'refunded'; amount: number }
   | { kind: 'discount'; label?: string; amount: number }
 
 /** The amounts under the items: each discount once (as at checkout), shipping when something ships. */
@@ -291,7 +296,7 @@ export function rows(o: Pick<ReceiptOrder, 'totals' | 'discount_display' | 'ship
   if (o.shipping_methods?.length || t.shipping) out.push({ kind: 'shipping', amount: t.shipping })
   // Amounts shown with tax name the tax the total holds (tax_included); it is not one more amount to add.
   if (t.tax) out.push({ kind: o.tax_included ? 'tax_included' : 'tax', amount: t.tax })
-  if (t.refunded) out.push({ kind: 'refunded', amount: -t.refunded })
+  if (t.refunded) out.push({ kind: 'total', amount: t.total }, { kind: 'refunded', amount: -t.refunded })
   return out
 }
 

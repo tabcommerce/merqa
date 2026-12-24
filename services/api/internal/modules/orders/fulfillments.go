@@ -173,7 +173,7 @@ func (o *record) plan(ctx context.Context, q *sqlc.Queries, in ShipmentInput, ex
 			}
 		}
 		elsewhere := map[int64]int{}
-		for _, place := range locations(rows, others) {
+		for _, place := range locations(rows, others, pending) {
 			for _, l := range place.Lines {
 				if place.LocationID > 0 && place.LocationID != out.location.Int64 && !l.Backorder {
 					elsewhere[l.ItemID] += l.Unfulfilled

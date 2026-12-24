@@ -59,7 +59,7 @@ const auxiliaryDecisions = new Map([
   ['purchase_settings', 'operational/ephemeral'],
   ['recurring_bindings', 'secret or credential'],
   ['purchase_attempts', 'secret or credential'],
-  ...['payment_drain_status', 'jobs_payment_refund_history',
+  ...['shared_attachments', 'disputed_orders', 'download_access', 'payment_drain_status', 'jobs_payment_refund_history',
     'payment_grant_status', 'payment_receipt_pairings', 'checkout_review_context', 'checkout_policy_witnesses', 'checkout_recovery_suppressions', 'checkout_recovery_entries', 'checkout_marketing_facts'].map(name => [name, 'derived and rebuildable']),
 ].map(([name, reason]) => [`commerce.${name}`, reason]))
 

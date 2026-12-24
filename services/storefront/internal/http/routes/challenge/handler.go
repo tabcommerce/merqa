@@ -170,7 +170,7 @@ func protectedAction(r *http.Request) (action string, required bool) {
 	}
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	switch path {
-	case "/api/storefront/v1/account/code":
+	case "/api/storefront/v1/account/code", "/api/storefront/v1/account/downloads/code":
 		return pow.AccountCode, true
 	case "/api/storefront/v1/account/sign-in":
 		return pow.SignIn, true

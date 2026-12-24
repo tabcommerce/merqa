@@ -129,6 +129,7 @@ type CheckoutFee struct {
 
 // Checkout is the cart with what a checkout page needs. Amounts are minor units of the cart's currency.
 type Checkout struct {
+	DigitalOnly        bool                      `json:"digital_only,omitempty"`
 	CalculatedShipping bool                      `json:"-"`
 	ShowFinalSummary   bool                      `json:"show_final_summary,omitempty"`
 	Fees               []CheckoutFee             `json:"fees,omitempty"`

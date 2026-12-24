@@ -2,7 +2,7 @@
   assign item = closest.product
   assign current_variant = item.selected_or_first_available_variant
 -%}
-{%- if item -%}
+{%- if item and item.file_only != true -%}
   {% render 'product-inventory', variant: current_variant, attributes: block.editor_attributes %}
 {%- endif -%}
 {% schema %}

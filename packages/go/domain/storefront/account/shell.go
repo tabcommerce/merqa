@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"maps"
 	"strings"
 
 	"tabcommerce.io/domain/storefront/checkout"
+	"tabcommerce.io/domain/storefront/checkout/wording"
 	"tabcommerce.io/themeproto/settings"
 )
 
@@ -95,10 +97,11 @@ type Config struct {
 
 // Config is the page data for the app. preview is set on editor previews and in merqa theme dev; editor only on editor previews.
 func (p Page) Config(preview bool, editor *Preview) Config {
-	strings := p.Strings
-	if strings == nil {
-		strings = map[string]string{}
+	strings := make(map[string]string, len(p.Strings)+18)
+	for _, k := range []string{"attachments", "downloads", "get_file", "find_downloads", "download_failed", "downloading", "download_pending", "download_expired", "download_exhausted", "download_unavailable", "download_revoked", "remaining_downloads", "download_expires", "downloads_sent", "download_email", "downloads_loading", "downloads_empty"} {
+		strings[k] = wording.Default(p.LocaleCode, "order_received."+k)
 	}
+	maps.Copy(strings, p.Strings)
 	links := p.MenuLinks
 	if links == nil {
 		links = []settings.AccountLink{}

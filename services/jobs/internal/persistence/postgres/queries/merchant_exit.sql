@@ -340,6 +340,41 @@ UNION ALL
 )
 UNION ALL
 (
+    SELECT jsonb_build_array(t.request_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_attachments t WHERE @section::text = 'order_attachments'
+      AND (@after_key::jsonb IS NULL OR t.request_id > ((@after_key::jsonb->>0)::uuid))
+    ORDER BY t.request_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.digital_files t WHERE t.storage_state='ready' AND @section::text = 'digital_files'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::uuid))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.product_id, t.variant_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.digital_offers t WHERE @section::text = 'digital_offers'
+      AND (@after_key::jsonb IS NULL OR (t.product_id, t.variant_id) > ((@after_key::jsonb->>0)::bigint, (@after_key::jsonb->>1)::bigint))
+    ORDER BY t.product_id, t.variant_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.download_grants t WHERE @section::text = 'download_grants'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::uuid))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.download_events t WHERE @section::text = 'download_events'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::uuid))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
     SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) - ARRAY['mail_done_at','mail_lease_until']::text[] AS fact
     FROM commerce.purchase_events t
     WHERE @section::text = 'purchase_events'

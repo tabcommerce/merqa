@@ -85,11 +85,17 @@ func RecheckClient(address string, db *pgxpool.Pool) (func(context.Context, Args
 				wake = permit.Wake
 				hash = sha256.Sum256([]byte(wake))
 				raw, err := q.ApplyNativeHold(ctx, sqlc.ApplyNativeHoldParams{EventID: ref.EventID, Digest: ref.Digest, WakeHash: hash[:], Retain: permit.Policy == "retain_dispute"})
-				if err != nil {
+				// An intervening order edit can invalidate the reserved
+				// version. Return the exchanged wake without a witness so
+				// Payments can reserve the current version for the next try.
+				switch {
+				case errors.Is(err, pgx.ErrNoRows):
+				case err != nil:
 					return err
-				}
-				if err = json.Unmarshal(raw, &hold); err != nil {
-					return err
+				default:
+					if err = json.Unmarshal(raw, &hold); err != nil {
+						return err
+					}
 				}
 			} else if !errors.Is(err, pgx.ErrNoRows) {
 				return err

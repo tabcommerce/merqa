@@ -7,7 +7,7 @@ import type { Change, NewCard, Payment, Purchases, Quote, Retry, Schedule } from
 
 export type Customer = { id: number; email: string; first_name: string; last_name: string; display_name: string }
 /** creates_accounts: a first sign-in with a new address creates the account (Woo's store-wide setting). */
-export type Account = { signed_in: boolean; customer: Customer | null; creates_accounts?: boolean }
+export type Account = { has_downloads?: boolean; signed_in: boolean; customer: Customer | null; creates_accounts?: boolean }
 /** CodeSent says how many seconds until another code may be asked for. */
 export type CodeSent = { resend_after: number }
 
@@ -32,6 +32,7 @@ export type Orders = { orders: OrderRow[]; page: number; pages: number; total: n
 
 export type OrderAddress = Partial<Record<'first_name' | 'last_name' | 'company' | 'address_1' | 'address_2' | 'city' | 'state' | 'state_code' | 'postcode' | 'country' | 'country_code' | 'phone', string>>
 export type OrderLine = {
+  digital?: boolean; virtual?: boolean
   id: number; product_id: number; variation_id: number; name: string; sku: string; quantity: number; subtotal: number; total: number; image: string
   attributes: { name: string; value: string }[]; refunded_quantity: number; returned_quantity: number
   /** The review this line can take (customer-account-pages.md "Product review entry"). */
@@ -95,6 +96,8 @@ export class ApiError extends Error {
 export interface AccountApi {
   state(): Promise<Account>
   /** sendCode emails a sign-in code (the same answer for every address). */
+  downloads(input: { email?: string; code?: string }): Promise<import('../../downloads').PurchaseFile[]>
+  downloadCode(email: string): Promise<CodeSent>
   sendCode(email: string): Promise<CodeSent>
   /** signIn signs in with the emailed code; a first sign-in creates the account. */
   signIn(email: string, code: string): Promise<Account>
@@ -194,6 +197,8 @@ export function createApi(config: { market: string; locale_code: string }, optio
     replaceCard: (id, body) => call('POST', contract(id) + '/card', body),
     purchasePayment: (id, body) => call('POST', contract(id) + ('payment_method' in body ? '/retry' : '/payment'), body),
     state: () => call('GET', ''),
+    downloads: (input) => call('POST', '/downloads', input),
+    downloadCode: (email) => call('POST', '/downloads/code', { email }, { challenge: 'account_code' }),
     sendCode: (email) => call('POST', '/code', { email }, { challenge: 'account_code' }),
     signIn: (email, code) => call('POST', '/sign-in', { email, code }, { challenge: 'sign_in' }),
     logout: () => call('POST', '/logout', {}),

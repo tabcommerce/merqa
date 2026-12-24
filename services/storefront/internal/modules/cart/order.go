@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"tabcommerce.io/domain/commerce/pricing"
+	"tabcommerce.io/domain/downloads"
 	policy "tabcommerce.io/domain/storefront"
 	"tabcommerce.io/platform/db"
 	"tabcommerce.io/platform/eventbus"
@@ -309,6 +310,9 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 	if len(lineIDs) != len(lines) {
 		return placed{}, errors.New("cart: the order's lines were not all written")
 	}
+	if err := downloads.Snapshot(ctx, tx, out.id, qt.acceptedText); err != nil {
+		return placed{}, err
+	}
 	slices.Sort(lineIDs)
 	lineOf := map[string]int64{}
 	for i, p := range qt.lines {
@@ -432,14 +436,14 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 		Quantity   int64 `json:"quantity"`
 		Backorder  bool  `json:"backorder"`
 	}
-	var plan []planned
+	plan := make([]planned, 0, len(qt.lines))
 	for _, shipment := range qt.plan {
 		for _, l := range shipment.Lines {
 			plan = append(plan, planned{Position: len(plan), LineID: lineOf[l.Key], OwnerID: l.OwnerID, LocationID: shipment.LocationID, Quantity: l.Quantity, Backorder: l.Backorder})
 		}
 	}
 	for _, p := range qt.lines {
-		if p.owner == 0 {
+		if p.owner == 0 && !p.row.Virtual {
 			plan = append(plan, planned{Position: len(plan), LineID: lineOf[p.Key], Quantity: p.Quantity})
 		}
 	}

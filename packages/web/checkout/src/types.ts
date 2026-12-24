@@ -121,6 +121,7 @@ export type Checkout = {
     total: number
     note?: string
   }
+  digital_only?: boolean
   needs_shipping: boolean
   needs_payment?: boolean
   billing_address: Address

@@ -40,7 +40,7 @@ func (s *Service) BatchEdit(ctx context.Context, actor audit.Actor, items []Batc
 	seen := map[int64]bool{}
 	ids := make([]string, 0, len(items))
 	for _, item := range items {
-		if item.ID < 1 || seen[item.ID] || item.Product.StockQuantity != nil {
+		if item.ID < 1 || seen[item.ID] || item.Product.StockQuantity != nil || item.Product.Digital != nil {
 			return BatchEditResult{}, ErrBatchInvalid
 		}
 		seen[item.ID] = true

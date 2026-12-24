@@ -1,6 +1,7 @@
 // The platform thank-you page (packages/contracts/order-received-page.md): where the order stands
 // and its details beside the same order summary the checkout drew. Every decision is in the store
 // (store.ts) and the model; these components only draw it.
+import { Downloads } from './Downloads'
 import { useSignal, useSignalEffect } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
@@ -9,8 +10,8 @@ import * as M from '../model'
 import { FooterSlot } from '../ui/footer'
 import type { BlockTarget } from '../types'
 import { Blocks } from '../ui/blocks'
-import { Icon } from '../ui/icons'
-import { addressLines, bankAccountRows, date, confirmationRecipient, delivery, heading, orderAccountHref, rows, shownAccounts, shownInstructions, stage, statusName, transferRows, twoColumns, variant, withdrawalHref, type ReceiptOrder, type Stage } from './model'
+import { Icon } from '../ui/shared-icons'
+import { addressLines, bankAccountRows, date, confirmationRecipient, delivery, heading, orderAccountHref, rows, summaryTotal, shownAccounts, shownInstructions, stage, statusName, transferRows, twoColumns, variant, withdrawalHref, type ReceiptOrder, type Stage } from './model'
 import type { Store } from './store'
 
 const wideQuery = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1000px)') : null
@@ -221,9 +222,11 @@ function Details({ store, order }: { store: Store; order: ReceiptOrder }) {
 
 function Summary({ store, order, wide }: { store: Store; order: ReceiptOrder; wide: boolean }) {
   const { t } = store
-  const always = wide
-  const open = useSignal(always)
-  useEffect(() => { if (always) open.value = true }, [always])
+  const summary = summaryTotal(order.totals)
+  const total = store.money(summary.amount)
+  const title = t(summary.kind)
+  const open = useSignal(wide)
+  useEffect(() => { if (wide) open.value = true }, [wide])
   const count = order.line_items.reduce((n, l) => n + l.quantity, 0)
   const items = t('items', { count })
   const label = (r: ReturnType<typeof rows>[number]) => (r.kind === 'discount' ? r.label || t('discount') : t(r.kind))
@@ -234,13 +237,13 @@ function Summary({ store, order, wide }: { store: Store; order: ReceiptOrder; wi
           <span class="merqa-co-summary__head">
             <span class="merqa-co-summary__label"><span class="merqa-co-summary__title">{t('summary')}</span><span class="merqa-co-summary__count">{items}</span></span>
           </span>
-          <span class="merqa-co-summary__end"><span class="merqa-co-summary__total">{store.money(order.totals.total)}</span><span class="merqa-co-summary__chevron"><Icon name="chevron" /></span></span>
+          <span class="merqa-co-summary__end"><span class="merqa-co-summary__total">{total}</span><span class="merqa-co-summary__chevron"><Icon name="chevron" /></span></span>
         </summary>
         <div class="merqa-co-summary__body">
           <h2 class="merqa-co-visually-hidden">{t('summary')}</h2>
           <div class="merqa-co-summary__lead" aria-hidden="true">
-            <span class="merqa-co-summary__lead-label">{t('total')}</span>
-            <span class="merqa-co-summary__lead-amount"><span>{store.money(order.totals.total)}</span><span class="merqa-co-summary__lead-currency">{order.currency}</span></span>
+            <span class="merqa-co-summary__lead-label">{title}</span>
+            <span class="merqa-co-summary__lead-amount"><span>{total}</span><span class="merqa-co-summary__lead-currency">{order.currency}</span></span>
             <span class="merqa-co-summary__lead-note">{items}</span>
           </div>
           <ul class="merqa-co-items">
@@ -277,8 +280,8 @@ function Summary({ store, order, wide }: { store: Store; order: ReceiptOrder; wi
             })}
           </dl>
           <div class="merqa-co-grand">
-            <span class="merqa-co-grand__label">{t('total')}</span>
-            <span class="merqa-co-grand__amount"><span class="merqa-co-grand__currency">{order.currency}</span><span>{store.money(order.totals.total)}</span></span>
+            <span class="merqa-co-grand__label">{title}</span>
+            <span class="merqa-co-grand__amount"><span class="merqa-co-grand__currency">{order.currency}</span><span>{total}</span></span>
           </div>
           <ThankYouBlocks store={store} target="thank_you_order_summary" region="summary" />
         </div>
@@ -295,6 +298,8 @@ function OrderPage({ store, order, wide }: { store: Store; order: ReceiptOrder; 
     <div class="merqa-co-grid">
       <div class="merqa-co-main merqa-co-ty">
         <Hero store={store} order={order} now={now} />
+        {!config.preview && <Downloads store={store} attachments />}
+        {order.line_items.some(l => l.digital) && !config.preview && <Downloads store={store} key={order.payment_state} />}
         <ThankYouBlocks store={store} />
         <Status store={store} order={order} now={now} />
         <Details store={store} order={order} />

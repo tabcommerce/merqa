@@ -23,6 +23,7 @@ func TestPaymentRoleAndCredentialIsolation(t *testing.T) {
 	// These commerce relations belong to other service roles.
 	for _, relation := range []string{
 		"support_conversations", "support_messages", "support_files", "support_wake", "support_settings_receipts",
+		"disputed_orders", "order_attachments", "shared_attachments", "digital_files", "digital_offers", "download_access", "download_events", "download_grants",
 		"withdrawal_receipts", "shipping_labels", "forms", "form_submissions", "analytics_session_buckets", "cdn_purge_outbox", "catalog_prices",
 		"catalog_settings", "collection_publications", "conversion_receipts", "custom_data_commands",
 		"custom_field_definitions", "custom_reference_edges", "custom_reference_targets", "custom_text_index",

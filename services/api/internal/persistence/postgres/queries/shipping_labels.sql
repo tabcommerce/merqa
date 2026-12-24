@@ -21,7 +21,8 @@ SELECT o.shipping_address,o.pickup_point, o.billing_address, o.version, coalesce
  coalesce(s.base_address,'')::text AS street,coalesce(s.base_city,'')::text AS city,coalesce(s.base_postcode,'')::text AS zip,
  coalesce(s.base_country,'')::text AS country,coalesce(s.base_state,'')::text AS state
 FROM commerce.orders o CROSS JOIN commerce.store_settings s
-WHERE o.id=$1 AND o.cancelled_at IS NULL AND cardinality(coalesce(o.fulfillment_holds,'{}'))=0;
+WHERE o.id=$1 AND o.cancelled_at IS NULL AND cardinality(coalesce(o.fulfillment_holds,'{}'))=0
+ AND NOT EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id);
 
 -- name: ClaimLabelPurchase :one
 INSERT INTO commerce.shipping_labels(order_id,fulfillment_id,provider,idempotency_key,attempt,status,carrier,service,amount_minor,currency,receipt)
@@ -29,6 +30,7 @@ SELECT o.id,sqlc.narg(fulfillment_id)::uuid,sqlc.arg(provider),sqlc.arg(idempote
 sqlc.arg(amount_minor)::bigint,sqlc.arg(currency)::text,sqlc.arg(receipt)::jsonb
 FROM commerce.orders o JOIN shipping_provider_connections c ON c.provider=sqlc.arg(provider)
 WHERE o.id=sqlc.arg(order_id) AND (sqlc.narg(fulfillment_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM commerce.order_fulfillments f WHERE f.order_id=o.id AND f.id=sqlc.narg(fulfillment_id))) AND o.version=sqlc.arg(order_version) AND c.verified_at=sqlc.arg(connection_version)
+ AND cardinality(coalesce(o.fulfillment_holds,'{}'))=0 AND NOT EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
 ON CONFLICT DO NOTHING RETURNING *;
 
 -- name: ClaimLabelVoid :one

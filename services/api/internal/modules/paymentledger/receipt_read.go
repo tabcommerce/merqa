@@ -225,9 +225,19 @@ func (s ReceiptReader) detail(ctx context.Context, store, id uuid.UUID, order in
 		}
 		if c.Refunded > 0 {
 			receipt.Funds = "partially_refunded"
-			receipt.FulfillmentEligibility = "shipping_blocked"
-			if c.Refunded == c.CapturedMinor {
+			if c.Refunded >= c.CapturedMinor {
 				receipt.Funds = "refunded"
+				receipt.FulfillmentEligibility = "shipping_blocked"
+			} else if receipt.FulfillmentEligibility != "shipping_blocked" {
+				// Once the partial refund matches, the order determines remaining
+				// quantities. The receipt itself never authorizes shipping.
+				row, err := q.GetReceiptComparison(ctx, id)
+				if err != nil {
+					return err
+				}
+				if compareNative(row).Result != "matches" {
+					receipt.FulfillmentEligibility = "shipping_blocked"
+				}
 			}
 		}
 		review, err := q.ReadCheckoutReviewContext(ctx, id)

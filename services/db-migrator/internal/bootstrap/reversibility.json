@@ -42,9 +42,13 @@
   "41": {"down": true, "down_loses": ["Unreferenced purchase plans, versions and store controls. Downgrade refuses existing contracts, scopes and deliveries."]},
   "42": {"down": true, "down_loses": ["Links between product option values and metaobject entries."]},
   "43": {"down": true, "note": "Downgrade refuses stored checkout wording."},
-  "44": {"down": true, "note": "Downgrade refuses published or accepted translations."},
-  "45": {"down": true, "note": "Downgrade refuses existing conversations, files, subscriptions or grants."},
-  "46": {"down": true, "note": "Refuses configured extensions. Drops support settings idempotency receipts."},
-  "47": {"down": true, "down_loses": ["Short-lived interactive app grants."]},
-  "48": {"down": true, "down_loses": ["Linked visitor access is closed on downgrade."]}
+  "52": {"down": true, "down_loses": ["Linked visitor access is closed on downgrade."]},
+  "51": {"down": true, "down_loses": ["Short-lived interactive app grants."]},
+  "50": {"down": true, "note": "Refuses configured extensions. Drops support settings idempotency receipts."},
+  "49": {"down": true, "note": "Downgrade refuses existing conversations, files, subscriptions or grants."},
+  "48": {"down": true, "note": "Drops the dispute lookup and its index. Payment and order records are unchanged."},
+  "47": {"down": true, "note": "Downgrade refuses stores with order attachment history."},
+  "46": {"down": true, "note": "Restores the blanket download restriction for simulated payments. No grants or files are removed."},
+  "45": {"down": true, "note": "Downgrade refuses stores with private downloads."},
+  "44": {"down": true, "note": "Downgrade refuses published or accepted translations."}
 }

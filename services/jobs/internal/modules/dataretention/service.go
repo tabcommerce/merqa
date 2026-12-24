@@ -7,9 +7,12 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"tabcommerce.io/domain/downloads"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 )
 
@@ -35,6 +38,35 @@ func (s *Service) Run(ctx context.Context) {
 	reviewCutoff := now.Add(-180 * 24 * time.Hour)
 	q := sqlc.New(s.DB)
 	s.purgeApps(ctx, q)
+	if _, err := q.ReleaseLostDownloads(ctx); err != nil {
+		s.Logger.Error("release interrupted downloads", "error", err)
+	}
+	var garbage []sqlc.PruneStagedFilesRow
+	if err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		work := sqlc.New(tx)
+		if err := work.LockDigitalCatalog(ctx); err != nil {
+			return err
+		}
+		var err error
+		garbage, err = work.PruneStagedFiles(ctx)
+		return err
+	}); err != nil {
+		s.Logger.Error("prune staged files", "error", err)
+	} else {
+		var removed []uuid.UUID
+		for _, f := range garbage {
+			if err := downloads.RemoveObject(f.ID, f.Digest); err != nil {
+				s.Logger.Error("remove private file", "error", err)
+				continue
+			}
+			removed = append(removed, f.ID)
+		}
+		if len(removed) > 0 {
+			if err := q.ForgetDigitalFiles(ctx, removed); err != nil {
+				s.Logger.Error("forget private files", "error", err)
+			}
+		}
+	}
 	for _, table := range []struct {
 		name  string
 		prune func() (int64, error)

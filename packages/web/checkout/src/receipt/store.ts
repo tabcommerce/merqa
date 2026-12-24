@@ -4,6 +4,7 @@
 import { computed, signal } from '@preact/signals'
 
 import { makeApi } from '../api'
+import type { PurchaseFile, OrderFile } from '../../../downloads'
 import * as M from '../model'
 import { CHECKOUT_SHELL as SHELL, startLiveRefresh } from '../preview-refresh'
 import type { BlockTarget, ContentBlock } from '../types'
@@ -54,11 +55,6 @@ export function createStore(config: ReceiptConfig, key: string) {
     }
   }
 
-  function verify() {
-    if (busy.value || config.preview) return
-    void read(email.value.trim())
-  }
-
   function retry() {
     if (busy.value || config.preview) return
     void read(email.value.trim())
@@ -92,7 +88,12 @@ export function createStore(config: ReceiptConfig, key: string) {
     else void read()
   }
 
-  return { config, revision, t, prefix, view, busy, email, order, pay, money, verify, retry, start }
+  const access = () => ({ key, email: email.value.trim() })
+  async function files(attachments: boolean) {
+    const res = await api('POST', attachments ? 'account/attachments' : 'account/downloads', access())
+    return res.status === 200 ? res.body?.data as (PurchaseFile | OrderFile)[] : undefined
+  }
+  return { access, files, config, revision, t, prefix, view, busy, email, order, pay, money, verify: retry, retry, start }
 }
 
 export type Store = ReturnType<typeof createStore>

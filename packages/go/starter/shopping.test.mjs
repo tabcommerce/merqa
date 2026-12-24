@@ -49,7 +49,7 @@ test('failed reconciliation keeps writes blocked until an authoritative read suc
   await m.write('cart/items','POST',{id:1,quantity:1});assert.equal(calls,2);
   available=true;await m.read();assert.equal(m.state.needsRead,false);assert.equal(m.state.data.total,0);
 });
-test('line controls stay usable while the cart updates, and focus moves to the replacement row', () => {
+function cartFixture() {
   let change;
   const document={activeElement:null,documentElement:{lang:'en'},body:{dataset:{}},addEventListener(){}};
   class Element {
@@ -72,6 +72,26 @@ test('line controls stay usable while the cart updates, and focus moves to the r
   const window={addEventListener(){},MerqaShopping:{...model(),cart(options){change=options.change;return {state:{busy:false},read(){}};}}};
   runInNewContext(readFileSync(new URL('./theme/assets/cart.js',import.meta.url),'utf8'),{window,document,URLSearchParams,URL,Intl,location:{href:'http://shop.test/'}});
   const data=quantity=>({items:[{key:'a',title:'Shirt',quantity,total:quantity*100}],discounts:[],currency:'USD',currency_decimals:2,total:quantity*100});
+  return {change,document,root,controls,checkout,data,Element};
+}
+
+test('cart shipping messages follow the current cart when physical goods are added or removed', () => {
+  const {change,document,root,data,Element}=cartFixture();
+  const note=new Element(), bar=new Element();
+  bar.dataset={threshold:'5000',currency:'USD'};
+  bar.querySelector=()=>({style:{},append(){},replaceChildren(){}});
+  const query=root.querySelectorAll;
+  root.querySelectorAll=s=>s==='[data-cart-shipping-note]'?[note]:query(s);
+  document.querySelectorAll=s=>s==='[data-free-shipping]'?[bar]:[];
+  for(const needs_shipping of [false,true,false]){
+    change({busy:false,data:{...data(1),needs_shipping,subtotal:100,discount_total:0}});
+    assert.equal(bar.hidden,!needs_shipping);
+    assert.equal(note.hidden,!needs_shipping);
+  }
+});
+
+test('line controls stay usable while the cart updates, and focus moves to the replacement row', () => {
+  const {change,document,controls,checkout,data}=cartFixture();
   change({busy:false,data:data(1)});
   change({busy:false,data:{...data(1),problems:[{code:'gift_shortfall',message:'Gift unavailable'}]}});
   assert.equal(checkout['aria-disabled'],'false');
@@ -426,7 +446,7 @@ test('money prints the shop money_format exactly as the server does (N-4: "70,21
 });
 
 // The cart page with the real controller and model: only the network and the DOM are stand-ins.
-async function cartPage({refuse = () => false, lose = () => false, refuseRead = () => false} = {}) {
+async function cartPage({code = 'out_of_stock', refuse = () => false, lose = () => false, refuseRead = () => false} = {}) {
   const listeners = new Map(), writes = [], visits = [], windowEvents = new Map();
   let quantity = 1, note = '';
   class Node {
@@ -451,7 +471,10 @@ async function cartPage({refuse = () => false, lose = () => false, refuseRead = 
   root.querySelector = part;
   root.querySelectorAll = (s) => s === '[data-cart-key]' ? part('[data-cart-items]').all.filter((c) => c.dataset.cartKey) : ['[data-cart-checkout]', '[data-cart-note]'].includes(s) ? [part(s)] : [];
   const product = new Node(), slot = new Node(), add = new Node();
-  slot.closest = () => product; product.querySelector = () => ({value: '1', checkValidity: () => true});
+  const amount = new Node(); amount.value = '1';
+  slot.closest = () => product; product.querySelector = s => s === '[data-cart-error]' ? slot : amount;
+  product.dispatchEvent = e => product.fire(e.type, {detail:e.detail});
+  amount.matches = () => true; amount.closest = () => product;
   add.dataset = {variantId: '7'}; add.closest = (s) => s === '[data-add-to-cart]' ? add : s === '[data-product]' ? product : null;
   const document = {
     body: {dataset: {}}, documentElement: {lang: 'en'}, activeElement: null, addEventListener: (name, run) => listeners.set(name, run), getElementById: () => null,
@@ -465,20 +488,20 @@ async function cartPage({refuse = () => false, lose = () => false, refuseRead = 
       writes.push([method, path, sent]);
       await new Promise((r) => setTimeout(r, 5));
       if (lose(path)) throw new TypeError('connection lost');
-      if (refuse(path)) return {ok: false, status: 409, json: async () => ({error: {message: 'Only 1 left.', code: 'out_of_stock'}})};
+      if (refuse(path)) return {ok: false, status: 409, json: async () => ({error: {message: 'Only 1 left.', code}})};
       if (path === 'cart/note') note = sent.note; else quantity = method === 'DELETE' ? 0 : sent.quantity;
     }
     const total = quantity * 100;
     return {ok: true, status: 200, json: async () => ({data: {items: quantity ? [{key: 'a', title: 'Jar', quantity, total, subtotal: total, max_quantity: 5}] : [], discounts: [], note, total, subtotal: total, discount_total: 0, currency: 'USD', currency_decimals: 2}})};
   };
   const window = {addEventListener: (name, run) => windowEvents.set(name, run)};
-  const context = {window, document, fetch, URL, URLSearchParams, Intl, AbortController, setTimeout: (run, ms) => setTimeout(run, Math.min(ms, 20)), clearTimeout, location: {href: 'http://shop.test/cart', origin: 'http://shop.test', assign: (url) => visits.push(url)}};
+  const context = {window, document, fetch, URL, URLSearchParams, Intl, AbortController, CustomEvent, setTimeout: (run, ms) => setTimeout(run, Math.min(ms, 20)), clearTimeout, location: {href: 'http://shop.test/cart', origin: 'http://shop.test', assign: (url) => visits.push(url)}};
   for (const file of ['shopping-model.js', 'cart.js']) runInNewContext(readFileSync(new URL(`./theme/assets/${file}`, import.meta.url), 'utf8'), context);
   const rest = (ms = 150) => new Promise((r) => setTimeout(r, ms));
   await rest(10);
   const control = (action) => part('[data-cart-items]').all.find((c) => c.dataset.cartAction === action);
   return {
-    writes, visits, error, slot, rest, add: () => listeners.get('click')({target: add, preventDefault() {}}), windowEvents, server: () => ({quantity, note}),
+    writes, visits, error, slot, rest, product, edit(value, type = 'input') { amount.value = value; listeners.get(type)?.({target: amount}); }, add: () => listeners.get('click')({target: add, preventDefault() {}}), windowEvents, server: () => ({quantity, note}),
     reload: () => listeners.get('click')({target: {closest: (s) => s === '[data-cart-reload]'}, preventDefault() {}}),
     plus: () => control('increase').fire('click'), quantity: () => control('quantity'),
     type(value) { control('quantity').value = value; return control('quantity').fire('change'); },
@@ -549,4 +572,31 @@ test('a failed cart reload after a lost add explains the error on the same form 
   limited = true;
   await page.reload();
   assert.equal(page.slot.hidden, true, 'a later, unrelated read belongs to the cart');
+});
+
+test('a quantity refusal clears on edit and allows a smaller add without a sold-out signal', async () => {
+  let sold = 0, fail = true;
+  const page = await cartPage({refuse: () => fail, code: 'insufficient_stock'});
+  page.product.addEventListener('merqa:sold-out', () => sold++);
+  page.edit('6');
+  await page.add();
+  assert.equal(page.slot.hidden, false);
+  page.edit('2');
+  assert.equal(page.slot.hidden, true);
+  await page.add();
+  page.edit('2', 'change');
+  assert.equal(page.slot.hidden, true);
+  fail = false;
+  await page.add();
+  assert.equal(sold, 0);
+  assert.equal(page.server().quantity, 2);
+  assert.deepEqual(page.visits, ['/cart']);
+});
+
+test('only a sold-out add broadcasts the refused variant', async () => {
+  const page = await cartPage({refuse: () => true});
+  let id;
+  page.product.addEventListener('merqa:sold-out', e => { id = e.detail.id; });
+  await page.add();
+  assert.equal(id, 7);
 });

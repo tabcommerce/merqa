@@ -14,12 +14,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"tabcommerce.io/domain/platformevents"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"tabcommerce.io/domain/downloads"
+	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/domain/storefront"
 	"tabcommerce.io/domain/storefront/data"
 	"tabcommerce.io/storefront/internal/modules/commerceread"
@@ -81,7 +82,8 @@ func (s *Service) resolve(ctx context.Context, v Visit) (call, error) {
 
 // State is the shopper's account state: the signed-in customer, or nil.
 type State struct {
-	Customer *storeapi.Customer
+	HasDownloads bool
+	Customer     *storeapi.Customer
 	// Ended: the browser held a customer cookie whose session has ended.
 	Ended bool
 	// CreatesAccounts: a first sign-in with a new address creates the account.
@@ -93,7 +95,15 @@ func (s *Service) State(ctx context.Context, v Visit) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	return c.native.state(ctx, v.Session)
+	state, err := c.native.state(ctx, v.Session)
+	if err == nil {
+		var buyer int64
+		if state.Customer != nil {
+			buyer = state.Customer.ID
+		}
+		state.HasDownloads, err = downloads.HasPurchases(ctx, c.native.DB, buyer)
+	}
+	return state, err
 }
 
 // SendCode emails a sign-in code when the address may sign in (the answer is the same for every address).

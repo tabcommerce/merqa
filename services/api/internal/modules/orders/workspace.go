@@ -251,24 +251,15 @@ func paymentState(o *record) string {
 // fulfilmentState is the order's fulfilment as the workspace names it.
 func fulfilmentState(o *record) string {
 	f := o.facts()
-	shippable, shipped := 0, 0
-	for _, l := range o.lines {
-		if !l.Virtual {
-			shippable += max(0, int(l.Quantity)-f.refunded[l.ID])
+	for _, line := range o.lines {
+		if !line.Virtual && int(line.Quantity) > f.refunded[line.ID] {
+			if len(o.fulfillments) == 0 {
+				return "unfulfilled"
+			}
+			return fulfillmentStatus(o, f)
 		}
 	}
-	for _, n := range o.shipped(uuid.Nil) {
-		shipped += n
-	}
-	switch {
-	case shippable <= 0:
-		return "not_required"
-	case shipped <= 0:
-		return "unfulfilled"
-	case shipped >= shippable:
-		return "fulfilled"
-	}
-	return "partially_fulfilled"
+	return "not_required"
 }
 
 // Annotations reads the order's workspace state and any linked withdrawal declarations.

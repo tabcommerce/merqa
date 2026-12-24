@@ -31,7 +31,9 @@ See the [host contract](packages/contracts/admin-host.md) for the trust boundary
 ## 2. Store identity and writes
 
 PostgreSQL owns catalog records, custom data, customers, inventory, orders, taxes,
-markets, translations, themes and the financial ledger. Object storage holds media.
+markets, translations, themes and the financial ledger. Object storage holds media. Private download bodies live in the shared
+`<ASSETS_DIR>.private/downloads` directory outside the web root. PostgreSQL
+tracks file identity, integrity, ownership and limits.
 `store init` writes the instance UUID to `public.store_identity`. Startup checks
 `MERQA_STORE_ID` when supplied. The UUID binds export manifests, object prefixes and
 payment identities. Requests cannot select another store.
@@ -62,6 +64,8 @@ For export membership and exclusions see the [migration bundle contract](package
 | Discounts | `commerce.discounts`, `commerce.discount_codes`, `commerce.discount_code_batches`, `commerce.discount_usage`, `commerce.discount_redemptions`, `commerce.order_discount_allocations` |
 | Store settings and taxes | `commerce.store_settings`, `commerce.tax_rates` |
 | Catalog | `commerce.products`, `commerce.product_options`, `commerce.product_option_values`, `commerce.variant_option_values`, `commerce.product_variants`, `commerce.product_brands`, `commerce.product_brand_links`, `commerce.product_tags`, `commerce.product_tag_links`, `commerce.collections`, `commerce.collection_products` |
+| Order attachment history | `commerce.order_attachments` (private objects, customer access through a restricted view) |
+| Private digital delivery | `commerce.digital_files`, `commerce.digital_offers`, `commerce.download_grants`, `commerce.download_events` |
 | Content, media and customers | `commerce.content_entries`, `commerce.menus`, `commerce.media_files`, `media_storage_settings`, `commerce.customers`, `commerce.customer_addresses` |
 | Stock holds and movements | `commerce.stock_holds`, `commerce.stock_movements`, `commerce.stock_documents`, `commerce.stock_document_lines`, `commerce.inventory_operation_receipts` |
 | Orders | `commerce.orders`, `commerce.order_lines`, `commerce.order_shipping_lines`, `commerce.order_discounts`, `commerce.order_fulfillment_plans`, `commerce.order_fulfillments`, `commerce.order_returns`, `commerce.order_refunds`, `commerce.order_notes`, `commerce.order_operation_receipts`, `commerce.order_return_lines`, `commerce.withdrawal_receipts` |

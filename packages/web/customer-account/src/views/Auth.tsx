@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, errorText } from '../api'
 import { ChallengeSlot, CodeField } from '../code'
 import { useApp } from '../context'
-import { parse, safeReturn } from '../routes'
+import { href, parse, safeReturn } from '../routes'
 import { useTitle } from '../ui'
 
 /**
@@ -15,7 +15,7 @@ import { useTitle } from '../ui'
  */
 // createsAccounts: a first sign-in with a new address creates the account; otherwise only existing accounts get a code.
 export function AuthView({ notice, createsAccounts = false }: { notice?: string; createsAccounts?: boolean }) {
-  const { config, t, api, setAccount, navigate, location } = useApp()
+  const { config, t, api, account, setAccount, navigate, location } = useApp()
   const [email, setEmail] = useState('')
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [resendAfter, setResendAfter] = useState(0)
@@ -111,6 +111,7 @@ export function AuthView({ notice, createsAccounts = false }: { notice?: string;
           {!sentTo && createsAccounts && config.registration_notice_html ? (
             <p className="merqa-ac-auth__hint" dangerouslySetInnerHTML={{ __html: config.registration_notice_html }} />
           ) : null}
+          {!sentTo && account.has_downloads && <p><a href={href({ name: 'downloads' }, config.prefix)}>{t('find_downloads')}</a></p>}
           <p className="merqa-ac-auth__back">
             <a href={config.home_url}><ChevronLeft size={14} aria-hidden="true" /><span>{t('signin.back_to_store')}</span></a>
           </p>

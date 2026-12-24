@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	orderhttp "tabcommerce.io/api/internal/http/routes/orders"
+	"tabcommerce.io/api/internal/modules/audit"
 	"tabcommerce.io/api/internal/modules/orders"
 	platformhttp "tabcommerce.io/platform/http"
 )
@@ -20,6 +23,24 @@ func (h *Handler) WithOrders(o *orders.Service) *Handler {
 }
 
 func (h *Handler) registerOrders(api huma.API) {
+	// Order history can contain internal designs. Existing read-only consumers
+	// and installed apps must never gain access as a side effect of this route.
+	files := orderhttp.AttachmentRoutes{
+		Orders: h.orders,
+		Operation: func(id, method, suffix, summary string) huma.Operation {
+			op := h.operation("integration_"+id, method, "/orders/{order_id}/attachments"+suffix, "orders.write", summary)
+			op.Description = "Requires an owner-issued integration key with orders.read and orders.write. App installations are excluded."
+			return op
+		},
+		Authorize: func(ctx context.Context, _ string) (audit.Actor, error) {
+			a := admission(ctx)
+			if a.InstallationID != nil || a.ID == uuid.Nil || !slices.Contains(a.Scopes, "orders.read") || !slices.Contains(a.Scopes, "orders.write") {
+				return audit.Actor{}, huma.Error403Forbidden("Owner key with order read and write access required.")
+			}
+			return actor(ctx), nil
+		},
+	}
+	files.Register(api)
 	huma.Register(api, h.operation("integrationListOrderRefunds", "GET", "/orders/{order_id}/refunds", "orders.read", "List posted order refunds and their allocations"), h.orderRefunds)
 	huma.Register(api, h.operation("integrationListOrders", "GET", "/orders", "orders.read", "List store orders"), h.listOrders)
 	huma.Register(api, h.operation("integrationGetOrder", "GET", "/orders/{order_id}", "orders.read", "Read a store order with shipping, line prices and weights, remaining quantities and shipments"), h.getOrder)

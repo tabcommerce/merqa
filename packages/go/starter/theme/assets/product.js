@@ -282,14 +282,15 @@ function views(root) {
   amount?.addEventListener('input', syncPrice, { signal });
   const sync = () => {
     if (!addButton) return;
+    const selected = variants.find((v) => String(v.id) === addButton.dataset.variantId);
     syncPrice();
     const available = addButton.dataset.available === 'true';
     if (inventory) {
       inventory.querySelector('[data-available]')?.setAttribute('data-available', String(available));
       const text = inventory.querySelector('[data-inventory-text]');
-      const count = variants.find((v) => String(v.id) === addButton.dataset.variantId)?.inventory_quantity;
+      const count = selected?.inventory_quantity;
       if (text) text.textContent = !available ? inventory.dataset.labelSoldOut : Number.isInteger(count) ? inventory.dataset.labelCount.replace('[count]', String(count)) : inventory.dataset.labelInStock;
-      inventory.hidden = !addButton.dataset.variantId;
+      inventory.hidden = !addButton.dataset.variantId || selected?.file_only === true;
     }
     syncSticky();
   };

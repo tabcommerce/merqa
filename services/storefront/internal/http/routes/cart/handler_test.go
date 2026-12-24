@@ -212,6 +212,27 @@ func TestCartLinesChangeByKeyInTheChosenMarket(t *testing.T) {
 	}
 }
 
+func TestReduceExcessQuantityAndRetry(t *testing.T) {
+	a := newAPI(t)
+	parent := a.Variable("Jar", "jar", "Size", "M", "L")
+	jar := a.Variant(parent, "L", "19", "publish")
+	a.TrackVariant(jar, 5)
+	b := &browser{api: a}
+	const items = "/api/storefront/v1/cart/items"
+	add := func(n int) string { return fmt.Sprintf(`{"id":%d,"quantity":%d}`, jar, n) }
+	b.refused(t, "POST", items, add(6), 409, "insufficient_stock")
+	want := 0
+	for _, n := range []int{2, 3} {
+		want += n
+		c := b.cart(t, "POST", items, add(n))
+		if len(c.Items) != 1 || int(c.Items[0].Quantity) != want {
+			t.Fatalf("unexpected cart after retry: %+v", c.Items)
+		}
+	}
+	b.refused(t, "POST", items, add(1), 409, "insufficient_stock")
+	b.refused(t, "POST", items, fmt.Sprintf(`{"id":%d,"quantity":1,"properties":{"Color":"Red"}}`, jar), 409, "insufficient_stock")
+}
+
 // A refused add keeps its status and a code a theme can act on: out_of_stock
 // marks the variant sold out (storefront-shopping.md "Public stock").
 func TestAddRefusals(t *testing.T) {
@@ -230,7 +251,7 @@ func TestAddRefusals(t *testing.T) {
 	}
 	const items = "/api/storefront/v1/cart/items"
 	b.refused(t, "POST", items, add(gone, 1, ""), 409, "out_of_stock")
-	b.refused(t, "POST", items, add(rare, 2, ""), 409, "out_of_stock")
+	b.refused(t, "POST", items, add(rare, 2, ""), 409, "insufficient_stock")
 	b.refused(t, "POST", items, add(1<<40, 1, ""), 404, "product_unavailable")
 	// A private variant is not for sale: it answers like a variant that does not exist.
 	b.refused(t, "POST", items, add(hidden, 1, ""), 404, "product_unavailable")

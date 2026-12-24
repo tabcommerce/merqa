@@ -19,6 +19,7 @@ SELECT o.id,$1::uuid,$2,$3,$4,'requested',$5,$6,
 $7::bigint,$8::text,$9::jsonb
 FROM commerce.orders o JOIN shipping_provider_connections c ON c.provider=$2
 WHERE o.id=$10 AND ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM commerce.order_fulfillments f WHERE f.order_id=o.id AND f.id=$1)) AND o.version=$11 AND c.verified_at=$12
+ AND cardinality(coalesce(o.fulfillment_holds,'{}'))=0 AND NOT EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
 ON CONFLICT DO NOTHING RETURNING id, order_id, fulfillment_id, provider, idempotency_key, attempt, provider_shipment_id, status, carrier, service, tracking_number, amount_minor, currency, failure, receipt, created_at, updated_at
 `
 
@@ -210,6 +211,7 @@ SELECT o.shipping_address,o.pickup_point, o.billing_address, o.version, coalesce
  coalesce(s.base_country,'')::text AS country,coalesce(s.base_state,'')::text AS state
 FROM commerce.orders o CROSS JOIN commerce.store_settings s
 WHERE o.id=$1 AND o.cancelled_at IS NULL AND cardinality(coalesce(o.fulfillment_holds,'{}'))=0
+ AND NOT EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
 `
 
 type LabelShipmentFactsRow struct {

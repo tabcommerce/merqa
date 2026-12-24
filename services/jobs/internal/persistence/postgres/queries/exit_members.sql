@@ -39,4 +39,10 @@ UNION ALL
 SELECT 'support/' || (sqlc.arg(store_id)::uuid)::text||'/'||f.id::text,f.size_bytes::bigint,encode(f.sha256,'hex'),f.mime,3
 FROM commerce.support_files f WHERE f.expires_at> (sqlc.arg(cutoff)::timestamptz)
  AND EXISTS (SELECT FROM commerce.support_messages m WHERE m.file_id=f.id AND m.created_at> (sqlc.arg(cutoff)::timestamptz)-interval '90 days')
+UNION ALL
+SELECT 'downloads/'||id::text||'/'||digest,bytes::bigint,digest,'application/octet-stream',3
+FROM commerce.digital_files WHERE storage_state='ready'
+UNION ALL
+SELECT 'downloads/'||object_id::text||'/'||digest,bytes::bigint,digest,'application/octet-stream',3
+FROM commerce.order_attachments WHERE action='upload'
 ORDER BY kind,object_key,bytes,digest,mime;

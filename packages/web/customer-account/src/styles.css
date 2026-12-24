@@ -692,3 +692,7 @@ body.merqa-ac-body--auth { background: var(--ac-bg); }
 .merqa-ac-choice__option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .merqa-ac-choice__option:has(input:checked) { box-shadow: inset 0 0 0 2px var(--ac-accent); }
 .merqa-ac-choice__option:has(input:focus-visible) { outline: 2px solid var(--ac-accent); outline-offset: 2px; }
+
+.merqa-ac-download { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; justify-content:space-between; padding-block:.75rem; overflow-wrap:anywhere }
+.merqa-ac-download + .merqa-ac-download { border-block-start:1px solid var(--p-color-border) }
+.merqa-ac-download > div { flex: 1 1 10rem; min-width: 0; }

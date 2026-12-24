@@ -1,6 +1,9 @@
 package main
 
 import (
+	"tabcommerce.io/domain/downloads"
+	"tabcommerce.io/jobs/storearchive"
+
 	"archive/zip"
 	"bytes"
 	"context"
@@ -33,6 +36,21 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 	if _, err := src.Exec(t.Context(), "INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES(81,'Tea','tea','active','simple')"); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("ASSETS_DIR", filepath.Join(t.TempDir(), "assets"))
+	fileID := uuid.MustParse("ffffffff-ffff-4fff-8fff-ffffffffffff")
+	payload := []byte{0, 255, 32, 92}
+	sum := fmt.Sprintf("%x", sha256.Sum256(payload))
+	if err := downloads.InstallObject(fileID, sum, 4, bytes.NewReader(payload)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.Exec(t.Context(), `INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES('ffffffff-ffff-4fff-8fff-ffffffffffff','a.pdf',4,encode(sha256(decode('00ff205c','hex')),'hex'));
+ INSERT INTO commerce.digital_offers(product_id,files) SELECT 81,ARRAY[id] FROM commerce.digital_files;
+ INSERT INTO commerce.orders(id,order_state,funds_state,paid_at) VALUES(901,'completed','paid',now());
+ INSERT INTO commerce.order_lines(id,product_id,order_id,quantity) VALUES(902,81,901,1);
+ INSERT INTO commerce.download_grants(line_id,file_id,used) SELECT 902,id,1 FROM commerce.digital_files;
+ INSERT INTO commerce.download_events(grant_id,file_id,kind,transferred) SELECT id,file_id,'sent',4 FROM commerce.download_grants`); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(t.TempDir(), "store.zip")
 	key, err := sealedbox.GenerateKey()
 	if err != nil {
@@ -44,6 +62,7 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 	if err := commands["export"](t.Context(), []string{"--out", path}); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("ASSETS_DIR", filepath.Join(t.TempDir(), "assets"))
 	t.Setenv("POSTGRES_DSN", dst.Config().ConnString())
 	restore := func() error { return commands["restore"](t.Context(), []string{"--in", path}) }
 	if err := commands["restore"](t.Context(), nil); !errors.Is(err, storeidentity.ErrArgument) {
@@ -80,12 +99,28 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 	if err := restore(); err != nil {
 		t.Fatal(err)
 	}
+	var binary string
+	if err := dst.QueryRow(t.Context(), `SELECT c.digest FROM commerce.digital_files c JOIN commerce.download_access a ON c.id=a.file_id JOIN commerce.digital_offers d ON a.file_id=ANY(d.files) JOIN commerce.download_events e ON e.grant_id=a.id WHERE a.available AND a.used=1 AND e.transferred=4`).Scan(&binary); err != nil || binary != sum {
+		t.Fatalf("private file round trip: %q %v", binary, err)
+	}
 	var title string
 	if err := dst.QueryRow(t.Context(), "SELECT title FROM commerce.products WHERE id=81").Scan(&title); err != nil || title != "Tea" {
 		t.Fatalf("product: %q, %v", title, err)
 	}
 	if err := restore(); err != nil {
 		t.Fatalf("replayed restore: %v", err)
+	}
+	if err := storearchive.Open(t.Context(), dst, id.String(), false); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := downloads.OpenObject(fileID, sum, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(restored)
+	restored.Close()
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("private bytes: %x %v", got, err)
 	}
 	if err := os.WriteFile(path, []byte("truncated"), 0600); err != nil {
 		t.Fatal(err)

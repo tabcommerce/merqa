@@ -4,6 +4,11 @@
 
 The store settles a test order locally as paid in the ordinary checkout transaction. No provider, payment credentials, webhook or external charge is involved. Order-pay does not offer this method. These are ordinary Admin orders with real stock effects. Use an address you control. The payment method identifies the simulation and commerce reports exclude the order and its refunds. This exercises the storefront and Admin order flow. Testing a real provider requires its separate sandbox.
 
+Paid simulated orders can download their assigned files only while the store
+still has sample payments enabled and password protection active. Ordinary
+ownership, expiry, usage, refund and revocation checks apply. Turning off
+sample payments disables access even for previous simulated orders.
+
 For a positive total, the checkout renders the test component. Enter a single
 digit as the simulated card number. Use 1 to approve, 2 to decline or 3 to
 simulate an unavailable gateway. Use fictional details only. The name, future

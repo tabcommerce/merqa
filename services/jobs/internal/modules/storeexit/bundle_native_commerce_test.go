@@ -2,6 +2,8 @@ package storeexit
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"testing"
 	"time"
 
@@ -260,5 +262,57 @@ func TestSupportArchive(t *testing.T) {
 	var second bytes.Buffer
 	if _, err = writeNativeCommerce(ctx, sqlc.New(db), store, cutoff, &second); err != nil || !bytes.Equal(out.Bytes(), second.Bytes()) {
 		t.Fatalf("support history changed: %v", err)
+	}
+}
+
+// The two private stores can contain unrelated files with the same UUID.
+func TestPrivateSupportAndDownloadInventory(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.PristinePool(t)
+	store := pgtest.Store(t, db)
+	id := uuid.New()
+	for _, name := range []string{"MERQA_MANAGED_MEDIA", "SUPPORT_S3_ENDPOINT", "SUPPORT_S3_REGION", "SUPPORT_S3_BUCKET", "SUPPORT_S3_ACCESS_KEY_ID", "SUPPORT_S3_SECRET_ACCESS_KEY"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("ASSETS_DIR", t.TempDir()+"/assets")
+	if _, err := db.Exec(ctx, `WITH c AS (
+ INSERT INTO commerce.support_conversations(visitor_hash,version,needs_reply) VALUES (sha256('guest'),1,true) RETURNING id),
+ f AS (INSERT INTO commerce.support_files(id,mime,size_bytes,sha256,expires_at) VALUES ($1,'application/pdf',4,sha256('chat'),now()+interval '1 day') RETURNING id),
+ d AS (INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ($1,'book.pdf',4,encode(sha256('book'),'hex')))
+ INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,file_id,client_key,digest)
+ SELECT c.id,1,'guest',c.id,'message','help',f.id,'key',sha256('msg') FROM c,f`, id); err != nil {
+		t.Fatal(err)
+	}
+	var items []MediaFile
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		var e error
+		items, e = mediaInventory(ctx, tx, store, time.Now().UTC())
+		return e
+	}); err != nil || len(items) != 2 {
+		t.Fatal(items, err)
+	}
+	lib := Library{}
+	payloads := map[string]string{
+		"private/support/" + store.String() + "/" + id.String():                   "chat",
+		fmt.Sprintf("private/downloads/%s/%x", id, sha256.Sum256([]byte("book"))): "book",
+	}
+	for _, item := range items {
+		data, ok := payloads[item.ArchivePath()]
+		if !ok {
+			t.Fatal(item.ArchivePath())
+		}
+		if err := lib.Install(ctx, store, item, []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, item := range items {
+		var buf bytes.Buffer
+		if err := lib.CopyVerified(ctx, store, item, &buf); err != nil {
+			t.Fatal(err)
+		}
+		if buf.String() != payloads[item.ArchivePath()] {
+			t.Fatal("wrong file source")
+		}
+		delete(payloads, item.ArchivePath())
 	}
 }

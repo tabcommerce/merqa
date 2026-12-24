@@ -48,15 +48,15 @@ type Conversation struct {
 }
 
 type Message struct {
-	Seq       int64       `json:"seq"`
-	Actor     string      `json:"actor"`
-	Action    string      `json:"action"`
-	Text      string      `json:"text"`
-	File      *Attachment `json:"file,omitempty"`
-	CreatedAt time.Time   `json:"created_at"`
+	Seq       int64              `json:"seq"`
+	Actor     string             `json:"actor"`
+	Action    string             `json:"action"`
+	Text      string             `json:"text"`
+	File      *SupportAttachment `json:"file,omitempty"`
+	CreatedAt time.Time          `json:"created_at"`
 }
 
-type Attachment struct {
+type SupportAttachment struct {
 	ID   uuid.UUID `json:"id"`
 	Mime string    `json:"mime"`
 	Size int32     `json:"size"`

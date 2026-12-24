@@ -1,11 +1,14 @@
 <!-- subject -->
 {% if order.bank_transfer_state == 'paid' %}[[processing_order.subject]]{% else %}[[processing_order.subject_alternate]]{% endif %}
 <!-- preheader -->
-[[processing_order.preheader]]
+{% if order.digital_only %}Your files are ready to download.{% else %}[[processing_order.preheader]]{% endif %}
 <!-- meta -->
 [[order.header_number]]
 <!-- content -->
-{% if order.bank_transfer_state == 'paid' %}
+{% if order.digital_only %}
+  {% assign heading = 'Your files are ready' %}
+  {% assign intro = 'Thank you for your purchase. Open your order to download your files.' %}
+{% elsif order.bank_transfer_state == 'paid' %}
   {% assign heading = "[[processing_order.heading]]" %}
   {% capture intro -%}
     [[processing_order.intro]]
@@ -17,7 +20,7 @@
   {%- endcapture %}
 {% endif %}
 {% assign button_url = order.url %}
-{% assign button_label = '[[button.view_your_order]]' %}
+{% assign button_label = '[[button.view_your_order]]' %}{% if order.download_url != blank %}{% assign button_url = order.download_url %}{% assign button_label = 'Download files' %}{% endif %}
 {% assign link_url = shop.url %}
 {% assign link_label = '[[link.visit_our_store]]' %}
 <!-- part:hero -->

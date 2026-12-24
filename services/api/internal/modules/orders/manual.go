@@ -23,6 +23,7 @@ import (
 	"tabcommerce.io/domain/commerce/inventory"
 	"tabcommerce.io/domain/commerce/pricing"
 	"tabcommerce.io/domain/commerce/shipping"
+	"tabcommerce.io/domain/downloads"
 	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/platform/db"
 )
@@ -261,8 +262,10 @@ func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder
 	for _, r := range rows {
 		catalog[want{r.WantedProductID, r.WantedVariantID}] = r
 	}
+	single := make(map[want]bool)
 	for _, l := range in.LineItems {
-		row, found := catalog[want{l.ProductID, l.VariationID}]
+		key := want{l.ProductID, l.VariationID}
+		row, found := catalog[key]
 		switch {
 		case !found:
 			return out, failure("Product " + ref(l.ProductID) + " is not in the catalog.")
@@ -272,6 +275,12 @@ func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder
 			return out, failure("Choose a variant of " + row.Title + ".")
 		}
 		it := item{row: row, quantity: int64(l.Quantity)}
+		if row.Virtual && row.SingleDownload {
+			if l.Quantity > 1 || single[key] {
+				return out, failure(it.name() + " is limited to one per order. Set the quantity to 1 and remove duplicate lines.")
+			}
+			single[key] = true
+		}
 		// A sale price below the regular one is what the item sells for.
 		unit := row.RegularPrice
 		if row.SalePrice != "" && (unit == "" || rat(row.SalePrice).Cmp(rat(unit)) < 0) {
@@ -398,7 +407,7 @@ func reserve(ctx context.Context, q *sqlc.Queries, store uuid.UUID, items []item
 	}
 	// Untracked lines have no location yet.
 	for i, it := range items {
-		if it.row.OwnerID == 0 {
+		if it.row.OwnerID == 0 && !it.row.Virtual {
 			plan = append(plan, plannedRow{Quantity: it.quantity, line: i})
 		}
 	}
@@ -688,6 +697,9 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 	}
 	lineIDs, err := q.AdminInsertOrderLines(ctx, sqlc.AdminInsertOrderLinesParams{OrderID: id, Lines: raw})
 	if err != nil {
+		return 0, err
+	}
+	if err := downloads.Snapshot(ctx, tx, id, ""); err != nil {
 		return 0, err
 	}
 	if len(lineIDs) != len(lines) {

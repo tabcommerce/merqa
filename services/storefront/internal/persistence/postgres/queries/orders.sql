@@ -86,7 +86,7 @@ WHERE ((sqlc.arg(id)::bigint > 0 AND o.id = sqlc.arg(id)::bigint) OR (sqlc.arg(i
 ORDER BY o.id LIMIT 1;
 
 -- name: NativeOrderLines :many
-SELECT l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
+SELECT coalesce(l.virtual,false)::boolean AS virtual,EXISTS(SELECT FROM commerce.download_grants g WHERE g.line_id=l.id) AS digital,l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
        COALESCE(l.owner_id, 0)::bigint AS owner_id, COALESCE(l.title, '')::text AS title, COALESCE(l.variant_title, '')::text AS variant_title,
        COALESCE(l.sku, '')::text AS sku, COALESCE(l.image_url, '')::text AS image_url, COALESCE(l.quantity, 0)::int AS quantity,
        COALESCE(l.subtotal_net, 0)::text AS subtotal_net, COALESCE(l.total_net, 0)::text AS total_net,

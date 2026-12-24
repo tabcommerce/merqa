@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"tabcommerce.io/domain/downloads"
 	"tabcommerce.io/jobs/internal/persistence/postgres/exitrestore"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/assetstore"
@@ -45,6 +46,10 @@ func (m MediaFile) Valid(id uuid.UUID) bool {
 	if len(parts) == 3 && parts[0] == "support" {
 		file, err := uuid.Parse(parts[2])
 		return err == nil && file != uuid.Nil && file.String() == parts[2] && parts[1] == id.String() && m.Size > 0 && m.Size <= supportfiles.MaxBytes
+	}
+	if len(parts) == 3 && parts[0] == "downloads" {
+		file, err := uuid.Parse(parts[1])
+		return err == nil && file != uuid.Nil && parts[1] == file.String() && parts[2] == m.SHA256 && m.Size > 0 && m.Size <= downloads.MaxBytes && m.MIME == "application/octet-stream"
 	}
 	if len(parts) == 2 && parts[0] == "fonts" {
 		return parts[1] == m.SHA256 && m.Size > 0 && m.Size <= 30<<20
@@ -89,6 +94,9 @@ func publicMedia() assetstore.R2 {
 	return assetstore.R2{Bucket: os.Getenv("MEDIA_R2_PUBLIC_BUCKET"), Endpoint: os.Getenv("MEDIA_R2_PUBLIC_ENDPOINT"), AccessKeyID: os.Getenv("MEDIA_R2_PUBLIC_ACCESS_KEY_ID"), SecretAccessKey: os.Getenv("MEDIA_R2_PUBLIC_SECRET_ACCESS_KEY")}
 }
 func (m MediaFile) ArchivePath() string {
+	if strings.HasPrefix(m.Key, "downloads/") || strings.HasPrefix(m.Key, "support/") {
+		return "private/" + m.Key
+	}
 	if strings.HasPrefix(m.Key, "media/") {
 		return m.Key
 	}
@@ -161,6 +169,8 @@ func (l Library) CopyVerified(ctx context.Context, id uuid.UUID, m MediaFile, ou
 			return e
 		}
 		r = io.NopCloser(bytes.NewReader(data))
+	} else if strings.HasPrefix(m.Key, "downloads/") {
+		r, err = downloads.OpenObject(uuid.MustParse(strings.Split(m.Key, "/")[1]), m.SHA256, m.Size)
 	} else if strings.HasPrefix(m.Key, "fonts/") {
 		p, e := (assetstore.Dir{Root: os.Getenv("ASSETS_DIR")}).Path(m.SHA256)
 		if e != nil {
@@ -200,6 +210,9 @@ func (l Library) Install(ctx context.Context, id uuid.UUID, m MediaFile, body []
 			return e
 		}
 		return store.Put(ctx, uuid.MustParse(path.Base(m.Key)), body)
+	}
+	if strings.HasPrefix(m.Key, "downloads/") {
+		return downloads.InstallObject(uuid.MustParse(strings.Split(m.Key, "/")[1]), m.SHA256, m.Size, bytes.NewReader(body))
 	}
 	if strings.HasPrefix(m.Key, "fonts/") {
 		return (assetstore.Dir{Root: os.Getenv("ASSETS_DIR")}).Put(sha256.Sum256(body), body)
