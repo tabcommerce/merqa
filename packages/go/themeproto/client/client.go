@@ -27,6 +27,9 @@ func ResultLimit(op string) int {
 	return themeproto.MaxResultBytes
 }
 func (out Response) Check(op string) error {
+	if len(out.RenderedPackages) > 32 || (op != "page" && len(out.RenderedPackages) != 0) {
+		return fmt.Errorf("invalid rendered package list")
+	}
 	if op == "prepare" && out.Prepared == nil {
 		return fmt.Errorf("missing prepare result")
 	}
@@ -178,8 +181,18 @@ func render(ctx context.Context, r themeproto.Reader, op, name, id string, ids [
 	})
 }
 func RenderPage(ctx context.Context, r themeproto.Reader, name string, b values.Bindings, opts ...Options) ([]byte, error) {
+	html, _, err := RenderPageWithPackages(ctx, r, name, b, opts...)
+	return html, err
+}
+
+// RenderPageWithPackages returns the page and the package IDs the worker
+// rendered into it. Workers without extension reporting return no IDs.
+func RenderPageWithPackages(ctx context.Context, r themeproto.Reader, name string, b values.Bindings, opts ...Options) ([]byte, []string, error) {
 	out, err := render(ctx, r, "page", name, "", nil, b, opts)
-	return out.HTML, err
+	if err != nil {
+		return nil, nil, err
+	}
+	return out.HTML, out.RenderedPackages, nil
 }
 func RenderSection(ctx context.Context, r themeproto.Reader, name, id string, b values.Bindings, opts ...Options) ([]byte, error) {
 	out, err := render(ctx, r, "section", name, id, nil, b, opts)

@@ -48,12 +48,13 @@ func Command(handle func([]byte) ([]byte, error)) int {
 
 func extensionDescription() themeproto.Description {
 	d := description()
-	d.AppExtensionsVersion = 1
+	d.AppExtensionsVersion = 2
 	return d
 }
 
 // CommandWithAppExtensions opts in to per-request theme packages. The worker
-// must isolate them from cached theme snapshots and other requests.
+// must isolate them from cached snapshots and report rendered package IDs
+// for completed pages (app extension protocol 2).
 func CommandWithAppExtensions(handle func([]byte) ([]byte, error)) int {
 	return command(handle, extensionDescription())
 }

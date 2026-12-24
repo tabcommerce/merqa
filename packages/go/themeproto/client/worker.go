@@ -95,10 +95,12 @@ type Request struct {
 	Fixtures                      []themeproto.FormPreviewFixture
 }
 type Response struct {
-	Prepared *Prepared              `json:"prepared,omitempty"`
-	Content  []settings.ContentItem `json:"content"`
-	Schemas  map[string]Schema      `json:"schemas,omitempty"`
-	Emails   []EmailResult          `json:"emails,omitempty"`
+	// RenderedPackages contains installation IDs only, never script sources.
+	RenderedPackages []string               `json:"rendered_packages,omitempty"`
+	Prepared         *Prepared              `json:"prepared,omitempty"`
+	Content          []settings.ContentItem `json:"content"`
+	Schemas          map[string]Schema      `json:"schemas,omitempty"`
+	Emails           []EmailResult          `json:"emails,omitempty"`
 
 	HTML   []byte             `json:"html,omitempty"`
 	Parts  map[string][]byte  `json:"parts,omitempty"`
