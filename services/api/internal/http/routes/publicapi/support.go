@@ -36,7 +36,7 @@ func (h *Handler) registerSupport(api huma.API) {
 	// Keep the search text out of the request URL and access logs.
 	huma.Register(api, h.operation(searchSupportOp, "POST", "/support/conversations/search", supportRead, "Find conversations by literal message text, including staff and resolved conversations"), h.searchSupport)
 	huma.Register(api, h.operation(getThreadOp, "GET", item, supportRead, "Read private support messages after a sequence number"), h.supportThread)
-	huma.Register(api, h.operation(manageThreadOp, "POST", item+"/actions", supportReply, "Reply, hand off to staff or resolve a pending conversation"), h.supportAction)
+	huma.Register(api, h.operation(manageThreadOp, "POST", item+"/actions", supportReply, "Reply or resolve, hand off as a bot, or take over and release as a signed-in member"), h.supportAction)
 	file := h.operation("integrationGetSupportFile", "GET", item+"/files/{file_id}", supportRead, "Download one private support attachment")
 	file.Responses = map[string]*huma.Response{"200": {Description: "Private attachment", Content: map[string]*huma.MediaType{"application/octet-stream": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}}}
 	huma.Register(api, file, h.supportFile)
@@ -119,7 +119,7 @@ func (h *Handler) supportThread(ctx context.Context, in *supportThreadInput) (*s
 }
 
 type SupportAction struct {
-	Action          string `json:"action" enum:"reply,handoff,resolve"`
+	Action          string `json:"action" enum:"reply,handoff,resolve,takeover,release"`
 	Text            string `json:"text,omitempty" maxLength:"8192"`
 	ExpectedVersion int64  `json:"expected_version" minimum:"1"`
 	IdempotencyKey  string `json:"idempotency_key" minLength:"1" maxLength:"96" pattern:"^[!-~]+$"`
@@ -142,9 +142,15 @@ func (h *Handler) supportAction(ctx context.Context, in *supportActionInput) (*s
 	if (cmd.Action == "reply") != (cmd.Text != "") {
 		return nil, supportError(support.ErrInvalid)
 	}
-	// The sender is the credential, never its issuing owner. A reply grant
-	// alone must not return a transcript or its state.
-	_, err := h.support.Act(ctx, in.ID, support.Actor{Kind: "bot", ID: admission(ctx).ID}, support.Command{
+	// The credential determines the sender. Only online grants carry a live member.
+	ad := admission(ctx)
+	actor := support.Actor{Kind: "bot", ID: ad.ID}
+	if ad.Online {
+		actor = support.Actor{Kind: "staff", ID: ad.UserID}
+	} else if cmd.Action == "takeover" || cmd.Action == "release" {
+		return nil, supportError(support.ErrInvalid)
+	}
+	_, err := h.support.Act(ctx, in.ID, actor, support.Command{
 		Action: cmd.Action, Text: cmd.Text, ExpectedVersion: cmd.ExpectedVersion, IdempotencyKey: cmd.IdempotencyKey,
 	})
 	return supportResult(SupportAck{OK: true}, err)

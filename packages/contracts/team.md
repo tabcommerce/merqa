@@ -22,7 +22,7 @@ Besides these four built-in roles a store defines its own roles (see Custom role
 
 Owner-only: credentials/OAuth configuration and callbacks that change connections, store name/connection/storefront password, inventory restriction setting, activity log, team and billing. Employees may read public shop display metadata. Theme editing does not grant the storefront password or connection management. Every employee request resolves current membership/grants; changing or removing a member affects their next request, without requiring sign-out. Already-authorized in-flight external work is not revoked retrospectively.
 
-Installed apps (`apps.md`, `app-shell.md`): installing, authorizing and uninstalling an app, and seeing, exporting or deleting the data an uninstalled app left in the store (`app-data.md` "Data left after an uninstall"), are owner-only (`integrations.manage`). Every member may ask which installed apps are theirs to open, pin them in their own menu and open them; which apps those are, and what the member may do inside each, is the member's share of the app's scopes by the table in `app-shell.md` (an employee holds `products.read` in the base set, so an app that reads the catalog is open to every employee; an app that only works with discounts is open to those with a discounts permission). A suspended or removed member gets no app and no session from their next request.
+Only the owner can install, authorize, manage or uninstall an external app. A custom role with `external_apps.use` can list and launch approved entries with at least one shared scope. The [app login contract](app-session.md) defines which scopes a member may use. A suspended or removed member loses access on the next request.
 
 Admin retrieves `/api/v1/team/access` under the selected store, gates routes before mounting data queries, filters navigation, and checks restricted actions. Direct API requests enforce the same policy independently. Store-scoped query caches and access data cannot cross stores. OSS has no Team & permissions or Billing setting, including direct bookmarked sections.
 
@@ -38,6 +38,7 @@ A store's owner defines up to 20 custom roles and assigns them to employees and 
 
 | Permission | Requires | Also includes |
 |---|---|---|
+| `external_apps.use` | | |
 | `products.write` | | |
 | `products.delete` | `products.write` | |
 | `orders.read` | | |

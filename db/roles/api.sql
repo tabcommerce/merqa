@@ -318,3 +318,5 @@ GRANT SELECT, INSERT ON commerce.support_settings_receipts TO :"role";
 GRANT SELECT, INSERT, UPDATE ON :"schema".external_app_placements, :"schema".external_app_releases TO :"role";
 GRANT SELECT ON :"schema".active_app_extensions TO :"role";
 GRANT DELETE ON :"schema".external_app_releases TO :"role";
+GRANT SELECT, INSERT, DELETE ON :"schema".external_app_online_access TO :"role";
+GRANT UPDATE(expires_at) ON :"schema".external_app_online_access TO :"role";

@@ -7,12 +7,21 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"tabcommerce.io/api/internal/modules/integrations"
 	"tabcommerce.io/platform/externalapp"
+	appidentity "tabcommerce.io/platform/externalapp/identity"
+	"tabcommerce.io/platform/sealedbox"
 )
 
 func launchFixture(t *testing.T) (fixture, TokenResponse, LaunchRequest) {
 	t.Helper()
 	f := setup(t)
+	key, err := sealedbox.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WithSealing(key)
 	raw := strings.Replace(body(clientID), `"manifest_version":1`, `"manifest_version":1,"embed":{"url":"https://example.com/admin","protocol":1}`, 1)
 	doc, err := externalapp.ParseManifest(clientID, []byte(raw), []string{"orders.read"}, false)
 	if err != nil {
@@ -25,179 +34,225 @@ func launchFixture(t *testing.T) (fixture, TokenResponse, LaunchRequest) {
 	return f, p, in
 }
 
-func TestAppLogin(t *testing.T) {
+func TestAppIDToken(t *testing.T) {
 	f, p, in := launchFixture(t)
 	ctx := t.Context()
+	out, err := f.Launch(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, _ := sealedbox.GenerateKey()
+	replica := New(f.db, issuer, nil).WithSealing(next.WithPrevious(f.sealing))
+	set, err := replica.JWKS(ctx)
+	if err != nil || len(set.Keys) != 2 {
+		t.Fatalf("rotation %v", err)
+	}
+	now := time.Now()
+	check := func(raw, aud, iss string, at time.Time, want bool) {
+		t.Helper()
+		c, e := appidentity.VerifyIDToken(set, raw, iss, aud, at)
+		if (e == nil) != want || want && (c.Subject != f.owner.String() || c.InstallationID != p.InstallationID || c.Nonce != in.Nonce || c.StoreID != p.StoreID || c.ExpiresAt.Time.Sub(c.IssuedAt.Time) != time.Minute) {
+			t.Fatalf("validation: %v, want %v", e, want)
+		}
+	}
+	check(out.IDToken, clientID, issuer, now, true)
+	check(out.IDToken+"a", clientID, issuer, now, false)
+	check(out.IDToken, clientID+"/other", issuer, now, false)
+	check(out.IDToken, clientID, issuer+"/other", now, false)
+	check(out.IDToken, clientID, issuer, now.Add(time.Minute), false)
+	check(out.IDToken, clientID, issuer, now.Add(-time.Minute), false)
+	set.Keys = set.Keys[:1]
+	check(out.IDToken, clientID, issuer, now, false)
+}
+
+func TestOnlineGrant(t *testing.T) {
+	f, p, in := launchFixture(t)
+	ctx := t.Context()
+	out, err := f.Launch(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replica := New(f.db, issuer, nil).WithSealing(f.sealing)
+	x := OnlineRequest{ClientID: clientID, IDToken: out.IDToken, AccessToken: p.AccessToken}
+	wrong := x
+	wrong.AccessToken = "mq_at_" + randomSecret(32)
+	if _, err := replica.ExchangeOnline(ctx, wrong); !errors.Is(err, ErrInvalidGrant) {
+		t.Fatal(err)
+	}
+	g, err := replica.ExchangeOnline(ctx, x)
+	if err != nil || g.UserID != f.owner || g.ExpiresIn > 3600 || g.Scope != "orders.read" {
+		t.Fatalf("exchange %v", err)
+	}
+	var confirmed bool
+	if err := f.db.QueryRow(ctx, "SELECT confirmed FROM external_apps WHERE id=$1", p.InstallationID).Scan(&confirmed); err != nil || !confirmed {
+		t.Fatal("exchange must confirm the presented offline credential", err)
+	}
+	if _, err := replica.ExchangeOnline(ctx, x); !errors.Is(err, ErrInvalidGrant) {
+		t.Fatal("replay", err)
+	}
+	api := integrations.New(integrations.Deps{DB: f.db})
+	admit := func(raw, scope string, want error) {
+		t.Helper()
+		a, e := api.Begin(ctx, raw, scope, "integrationListOrders", uuid.New())
+		if !errors.Is(e, want) {
+			t.Fatalf("want %v got %v", want, e)
+		}
+		if e == nil {
+			if !a.Online || a.UserID != f.owner || a.InstallationID == nil || *a.InstallationID != p.InstallationID {
+				t.Fatal("lost attribution")
+			}
+			api.Finish(ctx, a, 200)
+		}
+	}
+	admit(out.IDToken, "orders.read", integrations.ErrUnauthorized)
+	admit(g.AccessToken, "orders.read", nil)
+	admit(g.AccessToken, "orders.write", integrations.ErrScope)
+	p = f.issue(t, refresh(p))
+	admit(g.AccessToken, "orders.read", nil)
+	f.exec(t, "DELETE FROM sessions")
+	admit(g.AccessToken, "orders.read", integrations.ErrUnauthorized)
+	f.admit(t, p, nil)
+}
+
+func TestAppIDTokenBinding(t *testing.T) {
+	f, _, in := launchFixture(t)
 	for _, change := range []func(*LaunchRequest){
-		func(r *LaunchRequest) { r.UserID = uuid.New() },
-		func(r *LaunchRequest) { r.StoreID = uuid.New() },
-		func(r *LaunchRequest) { r.InstallationID = uuid.New() },
 		func(r *LaunchRequest) { r.Login = randomSecret(32) },
+		func(r *LaunchRequest) { r.StoreID = uuid.New() },
+		func(r *LaunchRequest) { r.UserID = uuid.New() },
+		func(r *LaunchRequest) { r.InstallationID = uuid.New() },
 		func(r *LaunchRequest) { r.ExpectedRevision++ },
 		func(r *LaunchRequest) { r.Nonce = "" },
 	} {
 		bad := in
 		change(&bad)
-		if _, err := f.Launch(ctx, bad); err == nil {
+		if _, err := f.Launch(t.Context(), bad); err == nil {
 			t.Fatal("invalid launch accepted")
 		}
 	}
 	f.issuer = "https://EXAMPLE.com:443"
-	if _, err := f.Launch(ctx, in); err == nil {
-		t.Fatal("same-origin embed allowed")
+	if _, err := f.Launch(t.Context(), in); !errors.Is(err, ErrEmbed) {
+		t.Fatal("same-origin embed", err)
 	}
 	f.issuer = issuer
-	out, err := f.Launch(ctx, in)
-	if err != nil || out.URL != "https://example.com/admin" || out.Protocol != 1 || out.Nonce != in.Nonce || out.Issuer != issuer {
-		t.Fatal("launch", err)
+	f.WithSealing(nil)
+	if _, err := f.Launch(t.Context(), in); err == nil {
+		t.Fatal("missing key accepted")
 	}
-	ex := AppSessionRequest{Action: "exchange", AccessToken: p.AccessToken, ClientID: clientID, Credential: out.Ticket, Nonce: in.Nonce}
-	for _, change := range []func(*AppSessionRequest){
-		func(r *AppSessionRequest) { r.ClientID += "/other" },
-		func(r *AppSessionRequest) { r.Nonce = randomSecret(32) },
-		func(r *AppSessionRequest) { r.AccessToken = "mq_at_" + randomSecret(32) },
-		func(r *AppSessionRequest) { r.Action = "introspect" },
-	} {
-		bad := ex
-		change(&bad)
-		if _, err := f.AppSession(ctx, bad); !errors.Is(err, ErrInvalidGrant) {
-			t.Fatal("invalid exchange", err)
+}
+
+func TestOnlineEmployee(t *testing.T) {
+	f, p, in := launchFixture(t)
+	ctx := t.Context()
+	in.UserID = uuid.New()
+	role := uuid.New()
+	f.exec(t, "INSERT INTO users(id,email,name,password_hash) VALUES($1,'employee@example.com','employee','hash')", in.UserID)
+	f.exec(t, "INSERT INTO team_roles(id,name,permissions) VALUES($1,'Support','{orders.read}')", role)
+	f.exec(t, "INSERT INTO team_members(user_id,role,role_id) VALUES($1,'custom',$2)", in.UserID, role)
+	f.exec(t, "UPDATE sessions SET user_id=$1,expires_at=now()+interval '3 days'", in.UserID)
+	if _, err := f.Launch(ctx, in); err == nil {
+		t.Fatal("no app permission")
+	}
+	f.exec(t, "UPDATE team_roles SET permissions='{external_apps.use}'")
+	if _, err := f.Launch(ctx, in); err == nil {
+		t.Fatal("no shared scope")
+	}
+	f.exec(t, "UPDATE team_roles SET permissions='{external_apps.use,orders.read}'")
+	f.exec(t, "UPDATE integration_tokens SET scopes='{orders.read,orders.write}'")
+	f.exec(t, "UPDATE external_apps SET scopes='{orders.read,orders.write}'")
+	out, err := f.Launch(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := f.ExchangeOnline(ctx, OnlineRequest{ClientID: clientID, IDToken: out.IDToken, AccessToken: p.AccessToken})
+	if err != nil || g.UserID != in.UserID || g.Scope != "orders.read" || g.ExpiresIn != 86400 {
+		t.Fatal("wrong grant", err)
+	}
+	api := integrations.New(integrations.Deps{DB: f.db})
+	a, err := api.Begin(ctx, g.AccessToken, "orders.read", "integrationListOrders", uuid.New())
+	if err != nil || a.UserID != in.UserID || !a.Online {
+		t.Fatal("member missing", err)
+	}
+	api.Finish(ctx, a, 200)
+	if _, err = api.Begin(ctx, g.AccessToken, "orders.write", "integrationUpdateOrder", uuid.New()); !errors.Is(err, integrations.ErrScope) {
+		t.Fatal("escalation", err)
+	}
+	pending, err := f.Launch(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, "UPDATE team_roles SET revision=revision+1")
+	if _, err := f.ExchangeOnline(ctx, OnlineRequest{ClientID: clientID, IDToken: pending.IDToken, AccessToken: p.AccessToken}); !errors.Is(err, ErrInvalidGrant) {
+		t.Fatal("role changed before exchange", err)
+	}
+	if _, err = api.Begin(ctx, g.AccessToken, "orders.read", "integrationListOrders", uuid.New()); !errors.Is(err, integrations.ErrUnauthorized) {
+		t.Fatal("stale role", err)
+	}
+	f.exec(t, "UPDATE team_members SET suspended_at=now()")
+	if _, err = f.Launch(ctx, in); err == nil {
+		t.Fatal("suspended employee")
+	}
+}
+
+func TestOnlineGrantRevocation(t *testing.T) {
+	f, p, in := launchFixture(t)
+	ctx := t.Context()
+	api := integrations.New(integrations.Deps{DB: f.db})
+	for _, step := range []string{"revoke", "expire", "uninstall"} {
+		out, err := f.Launch(ctx, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x := OnlineRequest{ClientID: clientID, IDToken: out.IDToken, AccessToken: p.AccessToken}
+		g, err := f.ExchangeOnline(ctx, x)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch step {
+		case "revoke":
+			if err := f.Revoke(ctx, clientID, g.AccessToken); err != nil {
+				t.Fatal(err)
+			}
+			f.admit(t, p, nil)
+		case "expire":
+			f.exec(t, "UPDATE external_app_online_access SET expires_at=now()")
+		case "uninstall":
+			if _, err := f.Uninstall(ctx, f.owner, p.InstallationID, 1, "retain"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = f.Launch(ctx, in); err == nil {
+				t.Fatal("uninstalled app launched")
+			}
+		}
+		if _, err := f.ExchangeOnline(ctx, x); !errors.Is(err, ErrInvalidGrant) {
+			t.Fatal("replay after", step, err)
+		}
+		if _, err = api.Begin(ctx, g.AccessToken, "orders.read", "integrationListOrders", uuid.New()); !errors.Is(err, integrations.ErrUnauthorized) {
+			t.Fatal(step, err)
 		}
 	}
-	type result struct {
-		response AppSessionResponse
-		err      error
-	}
-	ch := make(chan result, 2)
-	for range 2 {
-		go func() {
-			reply, err := f.AppSession(ctx, ex)
-			ch <- result{reply, err}
-		}()
-	}
-	a, b := <-ch, <-ch
-	if a.err != nil {
-		a, b = b, a
-	}
-	got := a.response
-	if a.err != nil || !errors.Is(b.err, ErrInvalidGrant) || got.SessionToken == "" ||
-		got.UserID != f.owner || got.Role != "owner" || got.StoreID != p.StoreID || got.InstallationID != p.InstallationID ||
-		got.Nonce != in.Nonce || got.ClientID != clientID || got.Issuer != issuer {
-		t.Fatalf("exchange %v, %v", a.err, b.err)
-	}
-	check := ex
-	check.Action, check.Credential = "introspect", got.SessionToken
-	if _, err := New(f.db, issuer, time.Now).AppSession(ctx, check); !errors.Is(err, ErrInvalidGrant) {
-		t.Fatal("survived restart", err)
-	}
-	next := f.issue(t, refresh(p))
-	if _, err := f.AppSession(ctx, check); !errors.Is(err, ErrInvalidGrant) {
-		t.Fatal("old access token", err)
-	}
-	check.AccessToken = next.AccessToken
-	status, err := f.AppSession(ctx, check)
-	if err != nil || status.SessionToken != "" || status.UserID != f.owner || !got.ExpiresAt.Equal(status.ExpiresAt) {
-		t.Fatal("introspect", err)
-	}
-	f.exec(t, `DELETE FROM sessions WHERE user_id=$1`, f.owner)
-	if _, err := f.AppSession(ctx, check); !errors.Is(err, ErrInvalidGrant) {
-		t.Fatal("survived logout", err)
-	}
 }
 
-func TestAppSessionInvalidation(t *testing.T) {
-	for name, query := range map[string]string{
-		"login expiry":   `UPDATE sessions SET expires_at=now()`,
-		"membership":     `UPDATE memberships SET revision=revision+1`,
-		"suspension":     `UPDATE memberships SET suspended_at=now()`,
-		"installation":   `UPDATE external_apps SET revision=revision+1`,
-		"token family":   `UPDATE external_apps SET family_hash=sha256('other')`,
-		"access expired": `UPDATE integration_tokens SET expires_at=now()`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			f, p, in := launchFixture(t)
-			out, err := f.Launch(t.Context(), in)
-			if err != nil {
-				t.Fatal(err)
-			}
-			ex := AppSessionRequest{Action: "exchange", AccessToken: p.AccessToken, ClientID: clientID, Nonce: in.Nonce, Credential: out.Ticket}
-			f.exec(t, query)
-			if _, err := f.AppSession(t.Context(), ex); !errors.Is(err, ErrInvalidGrant) {
-				t.Fatal(err)
-			}
-		})
-	}
-}
-
-func TestAppSessionLifetime(t *testing.T) {
-	f, p, in := launchFixture(t)
-	now := time.Now()
-	f.now = func() time.Time { return now }
-	check := func(action, credential string) AppSessionRequest {
-		return AppSessionRequest{Action: action, AccessToken: p.AccessToken, ClientID: clientID, Nonce: in.Nonce, Credential: credential}
-	}
-	ticket, err := f.Launch(t.Context(), in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now = now.Add(time.Minute)
-	if _, err := f.AppSession(t.Context(), check("exchange", ticket.Ticket)); !errors.Is(err, ErrInvalidGrant) {
-		t.Fatal(err)
-	}
-	in.Nonce = randomSecret(32)
-	ticket, err = f.Launch(t.Context(), in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := f.AppSession(t.Context(), check("exchange", ticket.Ticket))
-	if err != nil {
-		t.Fatal(err)
-	}
-	now = now.Add(5 * time.Minute)
-	if _, err := f.AppSession(t.Context(), check("introspect", session.SessionToken)); !errors.Is(err, ErrInvalidGrant) {
-		t.Fatal(err)
-	}
-}
-
-func TestAppSessionUninstall(t *testing.T) {
+func TestOnlineExchangeConcurrent(t *testing.T) {
 	f, p, in := launchFixture(t)
 	ctx := t.Context()
 	out, err := f.Launch(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := AppSessionRequest{Action: "exchange", AccessToken: p.AccessToken, ClientID: clientID, Nonce: in.Nonce, Credential: out.Ticket}
-	session, err := f.AppSession(ctx, req)
-	if err != nil {
-		t.Fatal(err)
+	x := OnlineRequest{ClientID: clientID, IDToken: out.IDToken, AccessToken: p.AccessToken}
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := New(f.db, issuer, nil).WithSealing(f.sealing).ExchangeOnline(ctx, x)
+			results <- err
+		}()
 	}
-	req.Action, req.Credential = "introspect", session.SessionToken
-	if _, err := f.Uninstall(ctx, f.owner, p.InstallationID, 1, "retain"); err != nil {
-		t.Fatal(err)
+	a, b := <-results, <-results
+	if a != nil {
+		a, b = b, a
 	}
-	if _, err := f.AppSession(ctx, req); !errors.Is(err, ErrInvalidGrant) {
-		t.Fatal("login survived uninstall", err)
-	}
-	if _, err := f.Launch(ctx, in); err == nil {
-		t.Fatal("uninstalled app opened")
-	}
-}
-
-func TestAppSessionCacheBound(t *testing.T) {
-	now := time.Now()
-	var c launchCache
-	r := launchRecord{identity: AppSessionResponse{ExpiresAt: now.Add(time.Minute)}}
-	for range maxLaunches {
-		if _, err := c.issue(now, r); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := c.issue(now, r); !errors.Is(err, ErrLaunchBusy) {
-		t.Fatal("over capacity", err)
-	}
-	later := now.Add(time.Minute)
-	r.identity.ExpiresAt = later.Add(time.Minute)
-	if _, err := c.issue(later, r); err != nil || len(c.records) != 1 {
-		t.Fatal("expired entries not reclaimed", err)
+	if a != nil || !errors.Is(b, ErrInvalidGrant) {
+		t.Fatal("expected one successful exchange", a, b)
 	}
 }

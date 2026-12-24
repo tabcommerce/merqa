@@ -5727,6 +5727,19 @@ CREATE TABLE public.external_app_directory (
     CONSTRAINT external_app_directory_singleton_check CHECK (singleton)
 );
 
+CREATE TABLE public.external_app_online_access (
+    token_hash bytea NOT NULL,
+    assertion_id uuid NOT NULL,
+    login_hash bytea NOT NULL,
+    installation_id uuid NOT NULL,
+    installation_revision bigint NOT NULL,
+    member_role text NOT NULL,
+    member_revision bigint NOT NULL,
+    role_revision bigint NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    CONSTRAINT external_app_online_access_token_hash_check CHECK ((octet_length(token_hash) = 32))
+);
+
 CREATE TABLE public.external_app_placements (
     slot text NOT NULL,
     theme_id uuid,
@@ -7437,6 +7450,12 @@ ALTER TABLE ONLY public.external_app_codes
 ALTER TABLE ONLY public.external_app_directory
     ADD CONSTRAINT external_app_directory_pkey PRIMARY KEY (singleton);
 
+ALTER TABLE ONLY public.external_app_online_access
+    ADD CONSTRAINT external_app_online_access_assertion_id_key UNIQUE (assertion_id);
+
+ALTER TABLE ONLY public.external_app_online_access
+    ADD CONSTRAINT external_app_online_access_pkey PRIMARY KEY (token_hash);
+
 ALTER TABLE ONLY public.external_app_placements
     ADD CONSTRAINT external_app_placements_pkey PRIMARY KEY (slot);
 
@@ -8118,6 +8137,12 @@ CREATE INDEX event_consumptions_consumed_idx ON public.event_consumptions USING 
 CREATE INDEX event_quarantine_created_idx ON public.event_quarantine USING btree (created_at);
 
 CREATE INDEX event_receipts_received_idx ON public.event_receipts USING btree (received_at);
+
+CREATE INDEX external_app_online_app ON public.external_app_online_access USING btree (installation_id);
+
+CREATE INDEX external_app_online_expiry ON public.external_app_online_access USING btree (expires_at);
+
+CREATE INDEX external_app_online_login ON public.external_app_online_access USING btree (login_hash);
 
 CREATE INDEX external_apps_due ON public.external_apps USING btree (purge_at) WHERE (state = 'uninstalled'::text);
 
@@ -8921,6 +8946,12 @@ ALTER TABLE ONLY public.external_app_codes
 
 ALTER TABLE ONLY public.external_app_codes
     ADD CONSTRAINT external_app_codes_installation_id_fkey FOREIGN KEY (installation_id) REFERENCES public.external_apps(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.external_app_online_access
+    ADD CONSTRAINT external_app_online_access_installation_id_fkey FOREIGN KEY (installation_id) REFERENCES public.external_apps(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.external_app_online_access
+    ADD CONSTRAINT external_app_online_access_login_hash_fkey FOREIGN KEY (login_hash) REFERENCES public.sessions(token_hash) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.external_app_placements
     ADD CONSTRAINT external_app_placements_theme_id_fkey FOREIGN KEY (theme_id) REFERENCES public.themes(id) ON DELETE CASCADE;

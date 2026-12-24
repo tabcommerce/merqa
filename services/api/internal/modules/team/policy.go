@@ -34,7 +34,7 @@ type SelectablePermission struct {
 // integrations.manage) are deliberately absent: no employee input reaches them.
 var catalogue = []SelectablePermission{
 	{Key: "markets.read"}, {Key: "files.write"},
-	{Key: "support.read"}, {Key: "support.reply", Requires: []string{"support.read"}},
+	{Key: "external_apps.use"}, {Key: "support.read"}, {Key: "support.reply", Requires: []string{"support.read"}},
 	{Key: "forms.read"}, {Key: "forms.write", Requires: []string{"forms.read"}},
 	{Key: "products.write"},
 	{Key: "products.delete", Requires: []string{"products.write"}},
@@ -174,6 +174,7 @@ func Permissions(role string, grants []string) ([]string, error) {
 // employees until reviewed. Bootstrap tests enumerate the registered API.
 var operationPermissions = func() map[string]string {
 	groups := map[string]string{
+		"external_apps.use":   "launchExternalApp listAppEntries",
 		"integrations.manage": "getKlaviyoSettings saveKlaviyoSettings disconnectKlaviyo listKlaviyoLists listKlaviyoDeliveries createIntegrationToken listIntegrationTokens getIntegrationToken revokeIntegrationToken deleteIntegrationToken listIntegrationRequests getIntegrationCatalog createIntegration listIntegrations getIntegration updateIntegration rotateIntegration revokeIntegration deleteIntegration commandWebhook getWebhook pauseWebhook resumeWebhook removeWebhook listWebhookDeliveries testWebhook retryWebhookDelivery runWebhookDelivery commandApplication pauseApplication removeApplication listApplications getApplication reconcileApplication listApplicationDeliveries testApplication retryApplicationDelivery runApplicationDelivery",
 		"":                    "reviewDeveloperPublication publishDeveloperTheme getDeveloperPublication createDeveloperRevisionPreview prepareDeveloperUpload putDeveloperUploadBlob commitDeveloperUpload getDeveloperUpload abortDeveloperUpload getDeveloperRuntime inspectDeveloperAuthorization startDeveloperAuthorization exchangeDeveloperAuthorization refreshDeveloperAuthorization getDeveloperPageData getDeveloperMarkets queryDeveloperProducts listDeveloperPublicReviews searchDeveloperResources lookupDeveloperResources uploadDeveloperMedia listDeveloperCustomDataDefinitions getDeveloperCustomDataDefinition listDeveloperCustomDataFields listDeveloperCustomDataEntries getDeveloperCustomDataEntry listDeveloperThemes listDeveloperThemeHistory getDeveloperRevision getDeveloperRevisionFile restoreDeveloperRevision getDeveloperIdentity listDeveloperDevices revokeDeveloperDevice logoutDeveloperDevice getAccount updateAccount requestAccountRecovery resetAccountPassword requestAccountVerification verifyAccountEmail completeWooAuthorization signIn signOut signUp getHealth getInstance listStores createStore getStoreSetup acceptTeamInvitation listDeveloperFonts lookupDeveloperFonts developerFontFaces",
 		"team.access":         "getTeamAccess",
@@ -224,7 +225,7 @@ func Required(operation, kind, ownerType string) (string, bool) {
 	switch operation {
 	case "getSupportSettings", "updateSupportSettings":
 		return "integrations.manage", true
-	case "launchExternalApp", "getAppWorkspace", "getAppRelease", "changeAppRelease", "listAppExtensions", "getAppPlacements", "updateAppPlacements", "previewAppPlacements",
+	case "getAppWorkspace", "getAppRelease", "changeAppRelease", "listAppExtensions", "getAppPlacements", "updateAppPlacements", "previewAppPlacements",
 		"lookupExternalApp", "previewExternalAppAuthorization", "decideExternalAppAuthorization",
 		"browseExternalAppDirectory", "getExternalAppDirectoryIcon",
 		"listExternalApps", "getExternalApp", "reduceExternalAppScopes", "uninstallExternalApp":

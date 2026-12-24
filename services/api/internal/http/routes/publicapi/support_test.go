@@ -245,3 +245,50 @@ func TestSupportAgentApp(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlineSupportTakeover(t *testing.T) {
+	h := newPublicHarness(t, nil)
+	ctx := t.Context()
+	online := "mq_on_" + strings.Repeat("b", 43)
+	offline := "mq_at_" + strings.Repeat("a", 43)
+	_, err := h.db.Exec(ctx, `WITH token AS (
+ INSERT INTO integration_tokens(kind,id,name,token_hash,scopes,created_at,expires_at,quota_window)
+ VALUES('app',gen_random_uuid(),'support',sha256($1),'{support.read,support.reply}',now(),now()+interval '1 hour',now()) RETURNING id),
+ app AS (INSERT INTO external_apps(id,client_id,name,metadata,manifest_digest,scopes,token_id,family_hash,refresh_hash)
+ SELECT gen_random_uuid(),'https://example.org/app','support','{}',sha256('{}'),'{support.read,support.reply}',id,sha256('family'),sha256('refresh') FROM token RETURNING id,revision),
+ login AS (INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(sha256('login'),$2,now()+interval '1 hour') RETURNING token_hash)
+ INSERT INTO external_app_online_access(token_hash,assertion_id,login_hash,installation_id,installation_revision,member_role,member_revision,role_revision,expires_at)
+ SELECT sha256($3),gen_random_uuid(),login.token_hash,app.id,app.revision,'owner',m.revision,0,now()+interval '1 hour'
+ FROM app,login,memberships m WHERE m.user_id=$2`, []byte(offline), h.user, []byte(online))
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread, err := h.support.Send(ctx, strings.Repeat("g", 32), support.Command{Text: "help", IdempotencyKey: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/support/conversations/" + thread.Conversation.ID.String() + "/actions"
+	act := func(key, action string, v, want int) {
+		t.Helper()
+		text := ""
+		if action == "reply" {
+			text = "hello"
+		}
+		body := fmt.Sprintf(`{"action":%q,"text":%q,"expected_version":%d,"idempotency_key":"step-%d-%s"}`, action, text, v, v, action)
+		if w := h.call("POST", path, body, key); w.Code != want {
+			t.Fatalf("%s: got %d want %d", action, w.Code, want)
+		}
+	}
+	act(offline, "takeover", 1, 422)
+	act(online, "takeover", 1, 200)
+	act(offline, "reply", 2, 409)
+	act(online, "reply", 2, 200)
+	act(online, "release", 3, 200)
+	var n int
+	if err := h.db.QueryRow(ctx, "SELECT count(*) FROM commerce.support_messages WHERE actor_kind='staff' AND actor_id=$1 AND conversation_id=$2", h.user, thread.Conversation.ID).Scan(&n); err != nil || n != 3 {
+		t.Fatal("staff attribution", n, err)
+	}
+	if w := h.call("POST", "/support/wakeups", "{}", online); w.Code != 403 {
+		t.Fatal("online wakeup", w.Code)
+	}
+}

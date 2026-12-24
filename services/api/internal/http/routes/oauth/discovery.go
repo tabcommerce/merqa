@@ -14,12 +14,14 @@ const DiscoveryPath = "/.well-known/oauth-authorization-server"
 func Discovery(origin string) http.HandlerFunc {
 	iss := strings.TrimSuffix(origin, "/")
 	doc, err := json.Marshal(map[string]any{
+		"jwks_uri":                                       iss + JWKSPath,
+		"id_token_signing_alg_values_supported":          []string{"EdDSA"},
 		"issuer":                                         iss,
 		"authorization_endpoint":                         iss + "/oauth/authorize",
 		"token_endpoint":                                 iss + "/api/oauth/token",
 		"revocation_endpoint":                            iss + "/api/oauth/revoke",
 		"response_types_supported":                       []string{"code"},
-		"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
+		"grant_types_supported":                          []string{"authorization_code", "refresh_token", TokenExchangeGrant},
 		"code_challenge_methods_supported":               []string{"S256"},
 		"token_endpoint_auth_methods_supported":          []string{"none"},
 		"scopes_supported":                               integrations.OwnerScopes,
@@ -27,10 +29,10 @@ func Discovery(origin string) http.HandlerFunc {
 		"authorization_response_iss_parameter_supported": true,
 		"merqa": map[string]any{
 			"manifest_version": 1,
-			"app_session":      iss + AppSessionPath,
-			"api_base":         iss + "/api/public/v1",
-			"support_pending":  iss + "/api/public/v1/support/pending",
-			"owner_mcp":        iss + "/mcp",
+
+			"api_base":        iss + "/api/public/v1",
+			"support_pending": iss + "/api/public/v1/support/pending",
+			"owner_mcp":       iss + "/mcp",
 		},
 	})
 	return func(w http.ResponseWriter, r *http.Request) {

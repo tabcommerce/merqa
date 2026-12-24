@@ -4801,6 +4801,8 @@ components:
             - reply
             - handoff
             - resolve
+            - takeover
+            - release
           type: string
         expected_version:
           format: int64
@@ -11441,7 +11443,7 @@ paths:
           description: Gateway Timeout
       security:
         - integrationToken: []
-      summary: Reply, hand off to staff or resolve a pending conversation
+      summary: Reply or resolve, hand off as a bot, or take over and release as a signed-in member
       tags:
         - integrations
   /api/public/v1/support/conversations/{conversation_id}/files/{file_id}:

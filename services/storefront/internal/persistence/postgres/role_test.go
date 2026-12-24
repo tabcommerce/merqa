@@ -77,7 +77,7 @@ func TestStorefrontRoleCannotReadAccountsOrSecrets(t *testing.T) {
 		`SELECT admin_key FROM review_settings`,
 		// Custom applications' sealed destinations and billing are read only through the app_event_* views.
 		`SELECT 1 FROM application_installations`, `SELECT config FROM application_installations`,
-		`SELECT actor_id FROM commerce.support_settings_receipts`, `SELECT draft FROM external_app_placements`, `SELECT previous FROM external_app_releases`,
+		`SELECT token_hash FROM external_app_online_access`, `SELECT actor_id FROM commerce.support_settings_receipts`, `SELECT draft FROM external_app_placements`, `SELECT previous FROM external_app_releases`,
 		`SELECT target FROM commerce.support_wake`, `UPDATE commerce.support_wake SET dirty = true`,
 		`SELECT 1 FROM billing_entitlement_observations`, `SELECT 1 FROM integration_tokens`,
 		`INSERT INTO memberships(user_id,role) VALUES (gen_random_uuid(),'owner')`,

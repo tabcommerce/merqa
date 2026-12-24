@@ -109,6 +109,7 @@ type Created struct {
 	Token      string     `json:"token"`
 }
 type Admission struct {
+	Online         bool       `json:"-"`
 	InstallationID *uuid.UUID `json:"-"`
 	ClientID       *string    `json:"-"`
 	Credential
@@ -477,14 +478,15 @@ func (s *Service) Delete(ctx context.Context, user, store, id uuid.UUID) error {
 	return nil
 }
 func (s *Service) Begin(ctx context.Context, raw, scope, operation string, request uuid.UUID) (Admission, error) {
-	app := strings.HasPrefix(raw, "mq_at_") && len(raw) == 49
+	online := strings.HasPrefix(raw, "mq_on_") && len(raw) == 49
+	app := online || strings.HasPrefix(raw, "mq_at_") && len(raw) == 49
 	if !app && (!strings.HasPrefix(raw, "mq_api_") || len(raw) != 50) {
 		return Admission{}, ErrUnauthorized
 	}
 	if request == uuid.Nil || operation == "" || len(operation) > 100 {
 		return Admission{}, ErrInvalid
 	}
-	initial, e := sqlc.New(s.deps.DB).FindIntegrationToken(ctx, digest(raw))
+	initial, e := admissionToken(ctx, sqlc.New(s.deps.DB), digest(raw), online)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return Admission{}, ErrUnauthorized
 	}
@@ -510,7 +512,7 @@ func (s *Service) Begin(ctx context.Context, raw, scope, operation string, reque
 	if _, e = q.LockIntegrationStore(ctx); e != nil {
 		return Admission{}, e
 	}
-	r, e := q.FindIntegrationToken(ctx, digest(raw))
+	r, e := admissionToken(ctx, q, digest(raw), online)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return Admission{}, ErrUnauthorized
 	}
@@ -540,8 +542,16 @@ func (s *Service) Begin(ctx context.Context, raw, scope, operation string, reque
 		}
 		result.InstallationID = &installation.ID
 		result.ClientID = &installation.ClientID
-		r.Scopes = installation.Scopes
-		confirm = !installation.Confirmed
+		if online {
+			if !onlineOperation(scope, operation) {
+				return Admission{}, ErrScope
+			}
+			result.Online = true
+			r.Scopes = slices.DeleteFunc(r.Scopes, func(scope string) bool { return !slices.Contains(installation.Scopes, scope) })
+		} else {
+			r.Scopes = installation.Scopes
+			confirm = !installation.Confirmed
+		}
 	} else if e = owner(ctx, q, r.UserID.Bytes, store, false); errors.Is(e, ErrForbidden) {
 		return Admission{}, ErrUnauthorized
 	} else if e != nil {

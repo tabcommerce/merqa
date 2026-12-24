@@ -1,7 +1,6 @@
 package externalapps
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -9,22 +8,19 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"tabcommerce.io/api/internal/modules/integrations"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/externalapp"
+	appidentity "tabcommerce.io/platform/externalapp/identity"
 )
 
-const maxLaunches = 1024
-
-var (
-	ErrEmbed      = errors.New("app has no approved cross-origin Admin entry")
-	ErrLaunchBusy = errors.New("too many active app logins")
-)
+var ErrEmbed = errors.New("app has no approved cross-origin Admin entry")
 
 type LaunchRequest struct {
 	UserID, StoreID, InstallationID uuid.UUID
@@ -40,56 +36,8 @@ type AppLaunch struct {
 	StoreID        uuid.UUID `json:"store_id"`
 	InstallationID uuid.UUID `json:"installation_id"`
 	Nonce          string    `json:"nonce"`
-	Ticket         string    `json:"ticket"`
+	IDToken        string    `json:"id_token"`
 	ExpiresAt      time.Time `json:"expires_at"`
-}
-
-type AppSessionRequest struct {
-	Action, Credential, Nonce, ClientID, AccessToken string
-}
-
-type AppSessionResponse struct {
-	Issuer         string    `json:"issuer"`
-	ClientID       string    `json:"client_id"`
-	StoreID        uuid.UUID `json:"store_id"`
-	InstallationID uuid.UUID `json:"installation_id"`
-	UserID         uuid.UUID `json:"user_id"`
-	Role           string    `json:"role"`
-	Nonce          string    `json:"nonce"`
-	ExpiresAt      time.Time `json:"expires_at"`
-	SessionToken   string    `json:"session_token,omitempty"`
-}
-
-type launchRecord struct {
-	identity                                 AppSessionResponse
-	loginHash, metadataHash                  [32]byte
-	familyHash                               []byte
-	membershipRevision, installationRevision int64
-	session                                  bool
-}
-
-type launchCache struct {
-	sync.Mutex
-	records map[[32]byte]launchRecord
-}
-
-func (c *launchCache) issue(now time.Time, record launchRecord) (string, error) {
-	c.Lock()
-	defer c.Unlock()
-	if c.records == nil {
-		c.records = make(map[[32]byte]launchRecord)
-	}
-	for k, v := range c.records {
-		if !now.Before(v.identity.ExpiresAt) {
-			delete(c.records, k)
-		}
-	}
-	if len(c.records) >= maxLaunches {
-		return "", ErrLaunchBusy
-	}
-	raw := randomSecret(32)
-	c.records[sha256.Sum256([]byte(raw))] = record
-	return raw, nil
 }
 
 func validSecret(raw string) bool {
@@ -147,7 +95,7 @@ func (s *Service) Launch(ctx context.Context, in LaunchRequest) (AppLaunch, erro
 	}
 	loginHash := sha256.Sum256([]byte(in.Login))
 	row, err := sqlc.New(s.db).ExternalAppLaunchBinding(ctx, sqlc.ExternalAppLaunchBindingParams{
-		InstallationID: in.InstallationID, LoginHash: loginHash[:], OwnerID: in.UserID, StoreID: in.StoreID, Launch: true,
+		InstallationID: in.InstallationID, LoginHash: loginHash[:], UserID: in.UserID, StoreID: in.StoreID, Launch: true,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AppLaunch{}, ErrNotFound
@@ -166,73 +114,155 @@ func (s *Service) Launch(ctx context.Context, in LaunchRequest) (AppLaunch, erro
 	if !now.Before(row.LoginExpiresAt) {
 		return AppLaunch{}, ErrOwner
 	}
-	identity := AppSessionResponse{
-		Issuer: s.issuer, ClientID: row.ClientID, StoreID: in.StoreID, InstallationID: in.InstallationID,
-		UserID: in.UserID, Role: "owner", Nonce: in.Nonce, ExpiresAt: deadline(now, time.Minute, row.LoginExpiresAt),
+	if len(integrations.InteractiveScopes(row.Scopes, row.MemberRole, row.Permissions)) == 0 {
+		return AppLaunch{}, ErrOwner
 	}
-	ticket, err := s.launches.issue(now, launchRecord{
-		identity: identity, loginHash: loginHash, metadataHash: sha256.Sum256(row.Metadata),
-		familyHash: row.FamilyHash, membershipRevision: row.MembershipRevision, installationRevision: row.InstallationRevision,
+	expires := deadline(now, time.Minute, row.LoginExpiresAt).UTC().Truncate(time.Second)
+	if !expires.After(now) {
+		return AppLaunch{}, ErrOwner
+	}
+	key, _, err := s.sealing.AppIdentityKeys(in.StoreID, s.issuer)
+	if err != nil {
+		return AppLaunch{}, err
+	}
+	issued := jwt.NewNumericDate(now)
+	raw, err := appidentity.NewIDToken(key, appidentity.IDTokenClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer: s.issuer, Subject: in.UserID.String(), Audience: jwt.ClaimStrings{row.ClientID},
+			ID: uuid.NewString(), IssuedAt: issued, NotBefore: issued, ExpiresAt: jwt.NewNumericDate(expires),
+		},
+		StoreID: in.StoreID, InstallationID: in.InstallationID, Revision: row.InstallationRevision,
+		Role: row.MemberRole, MemberRevision: row.MemberRevision, RoleRevision: row.RoleRevision,
+		SessionID: encoding.EncodeToString(row.Sid), Nonce: in.Nonce,
 	})
 	if err != nil {
 		return AppLaunch{}, err
 	}
-	return AppLaunch{
-		URL: cfg.Embed.URL, Protocol: cfg.Embed.Protocol, Issuer: s.issuer, ClientID: row.ClientID,
-		StoreID: in.StoreID, InstallationID: in.InstallationID, Nonce: in.Nonce, Ticket: ticket, ExpiresAt: identity.ExpiresAt,
-	}, nil
+	return AppLaunch{URL: cfg.Embed.URL, Protocol: cfg.Embed.Protocol, Issuer: s.issuer, ClientID: row.ClientID, StoreID: in.StoreID, InstallationID: in.InstallationID, Nonce: in.Nonce, IDToken: raw, ExpiresAt: expires}, nil
 }
 
-func (s *Service) ValidAppSessionRequest(in AppSessionRequest) bool {
-	return (in.Action == "exchange" || in.Action == "introspect") && validSecret(in.Credential) && validSecret(in.Nonce) &&
-		strings.HasPrefix(in.AccessToken, "mq_at_") && s.ValidRevocation(in.ClientID, in.AccessToken)
-}
-
-// AppSession checks the live grant on every request. Keep database I/O out
-// of the cache lock, then recheck the ticket under lock before consuming it.
-func (s *Service) AppSession(ctx context.Context, in AppSessionRequest) (AppSessionResponse, error) {
-	var empty AppSessionResponse
-	if !s.ValidAppSessionRequest(in) {
-		return empty, ErrInvalidGrant
-	}
-	key := sha256.Sum256([]byte(in.Credential))
-	c := &s.launches
-	c.Lock()
-	record, ok := c.records[key]
-	c.Unlock()
-	id := record.identity
-	if !ok || record.session != (in.Action == "introspect") || id.ClientID != in.ClientID || id.Nonce != in.Nonce ||
-		id.Issuer != s.issuer || !s.now().Before(id.ExpiresAt) {
-		return empty, ErrInvalidGrant
-	}
-	row, err := sqlc.New(s.db).ExternalAppLaunchBinding(ctx, sqlc.ExternalAppLaunchBindingParams{
-		InstallationID: id.InstallationID, LoginHash: record.loginHash[:], OwnerID: id.UserID, StoreID: id.StoreID, AccessHash: digest(in.AccessToken),
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return empty, ErrInvalidGrant
-	}
+func (s *Service) JWKS(ctx context.Context) (appidentity.KeySet, error) {
+	store, err := sqlc.New(s.db).InstanceID(ctx)
 	if err != nil {
-		return empty, err
+		return appidentity.KeySet{}, err
 	}
-	if row.ClientID != id.ClientID || row.InstallationRevision != record.installationRevision || row.MembershipRevision != record.membershipRevision ||
-		!bytes.Equal(row.FamilyHash, record.familyHash) || sha256.Sum256(row.Metadata) != record.metadataHash {
-		return empty, ErrInvalidGrant
+	_, keys, err := s.sealing.AppIdentityKeys(store, s.issuer)
+	if err != nil {
+		return appidentity.KeySet{}, err
 	}
-	c.Lock()
-	defer c.Unlock()
-	now := s.now()
-	if _, ok := c.records[key]; !ok || !now.Before(id.ExpiresAt) || !now.Before(row.LoginExpiresAt) {
-		return empty, ErrInvalidGrant
+	return appidentity.PublicKeys(keys), nil
+}
+
+type OnlineRequest struct {
+	ClientID, IDToken, AccessToken string
+}
+type OnlineResponse struct {
+	AccessToken     string    `json:"access_token"`
+	TokenType       string    `json:"token_type"`
+	IssuedTokenType string    `json:"issued_token_type"`
+	ExpiresIn       int       `json:"expires_in"`
+	Scope           string    `json:"scope"`
+	StoreID         uuid.UUID `json:"store_id"`
+	InstallationID  uuid.UUID `json:"installation_id"`
+	UserID          uuid.UUID `json:"user_id"`
+}
+
+func (s *Service) ValidOnlineRequest(in OnlineRequest) bool {
+	return strings.HasPrefix(in.AccessToken, "mq_at_") && s.ValidRevocation(in.ClientID, in.AccessToken) && len(in.IDToken) <= 8192 && strings.Count(in.IDToken, ".") == 2
+}
+
+func (s *Service) ExchangeOnline(ctx context.Context, in OnlineRequest) (OnlineResponse, error) {
+	var result OnlineResponse
+	if !s.ValidOnlineRequest(in) {
+		return result, ErrInvalidGrant
 	}
-	if record.session {
-		return id, nil
+	keys, err := s.JWKS(ctx)
+	if err != nil {
+		return result, err
 	}
-	delete(c.records, key)
-	record.session = true
-	record.identity.ExpiresAt = deadline(now, 5*time.Minute, row.LoginExpiresAt)
-	raw := randomSecret(32)
-	c.records[sha256.Sum256([]byte(raw))] = record
-	out := record.identity
-	out.SessionToken = raw
-	return out, nil
+	c, err := appidentity.VerifyIDToken(keys, in.IDToken, s.issuer, in.ClientID, s.now())
+	if err != nil {
+		return result, ErrInvalidGrant
+	}
+	sid, _ := encoding.DecodeString(c.SessionID)
+	user := uuid.MustParse(c.Subject)
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.LockIntegrationStore(ctx); err != nil {
+			return err
+		}
+		row, err := q.ExternalAppLaunchBinding(ctx, sqlc.ExternalAppLaunchBindingParams{UserID: user, StoreID: c.StoreID, InstallationID: c.InstallationID, Sid: sid, AccessHash: digest(in.AccessToken)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInvalidGrant
+		}
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		if !now.Before(c.ExpiresAt.Time) || row.ClientID != in.ClientID || row.MemberRole != c.Role || row.MemberRevision != c.MemberRevision || row.RoleRevision != c.RoleRevision || row.InstallationRevision != c.Revision {
+			return ErrInvalidGrant
+		}
+		scopes := integrations.InteractiveScopes(row.Scopes, row.MemberRole, row.Permissions)
+		expires := deadline(now, 24*time.Hour, row.LoginExpiresAt)
+		ttl := int(expires.Sub(now) / time.Second)
+		if ttl <= 0 || len(scopes) == 0 {
+			return ErrInvalidGrant
+		}
+		if err = q.DeleteExpiredOnlineGrants(ctx); err != nil {
+			return err
+		}
+		token := "mq_on_" + randomSecret(32)
+		n, err := q.SaveOnlineGrant(ctx, sqlc.SaveOnlineGrantParams{
+			TokenHash: digest(token), AssertionID: uuid.MustParse(c.ID), LoginHash: row.LoginHash,
+			InstallationID: c.InstallationID, InstallationRevision: c.Revision,
+			MemberRole: c.Role, MemberRevision: c.MemberRevision, RoleRevision: c.RoleRevision, ExpiresAt: expires,
+		})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrInvalidGrant
+		}
+		// A successful exchange proves receipt of this offline token pair.
+		// Subsequent uses of the online grant cannot confirm later rotations.
+		if err := q.ConfirmExternalAppAccess(ctx, c.InstallationID); err != nil {
+			return err
+		}
+		result = OnlineResponse{
+			AccessToken: token, TokenType: "Bearer", IssuedTokenType: "urn:ietf:params:oauth:token-type:access_token",
+			ExpiresIn: ttl, Scope: strings.Join(scopes, " "),
+			StoreID: c.StoreID, UserID: user, InstallationID: c.InstallationID,
+		}
+		return nil
+	})
+	if err != nil {
+		return OnlineResponse{}, err
+	}
+	return result, nil
+}
+
+type AppEntry struct {
+	ID       uuid.UUID `json:"id"`
+	Name     string    `json:"name"`
+	Revision int64     `json:"revision"`
+}
+
+// Entries exposes only the launch coordinates available to this member.
+// Launch independently rechecks live session, membership and installation.
+func (s *Service) Entries(ctx context.Context, role string, permissions []string) ([]AppEntry, error) {
+	rows, err := sqlc.New(s.db).ActiveAppEntries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]AppEntry, 0, len(rows))
+	for _, r := range rows {
+		if len(integrations.InteractiveScopes(r.Scopes, role, permissions)) == 0 {
+			continue
+		}
+		cfg, e := externalapp.Capabilities(r.ClientID, r.Metadata, s.fetch.development)
+		if e == nil && cfg.Embed != nil && crossOrigin(s.issuer, cfg.Embed.URL) {
+			entries = append(entries, AppEntry{ID: r.ID, Name: r.Name, Revision: r.Revision})
+		}
+	}
+	return entries, nil
 }

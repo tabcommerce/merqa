@@ -41,7 +41,7 @@ An integration reads as `{id, name, scopes, status, revision, created_at, expire
 At most 50 integrations of a store are live (neither revoked nor expired) at once.
 
 
-**Requests.** External requests use `Authorization: Bearer mq_api_…` or `Authorization: Bearer mq_at_…`. Cookies and theme CLI tokens are not accepted. Store selection comes only from the verified key; `X-Merqa-Store` and `store_id` query parameters are rejected. JSON bodies reject undeclared fields. HTTPS is required in deployment; loopback HTTP is development only. CORS is not enabled for third-party browsers. `GET /identity` returns the integration's ID, `store_id`, scopes and expiry; `store_id` stays in it (decision 2026-12-10: it is the identity of the store the key belongs to, not a selector, and an integrator that serves several stores keys on it).
+**Requests.** External requests use `Authorization: Bearer mq_api_…`, `Authorization: Bearer mq_at_…` or `Authorization: Bearer mq_on_…`. Cookies and theme CLI tokens are not accepted. Store selection comes only from the verified key; `X-Merqa-Store` and `store_id` query parameters are rejected. JSON bodies reject undeclared fields. HTTPS is required in deployment; loopback HTTP is development only. CORS is not enabled for third-party browsers. `GET /identity` returns the integration's ID, `store_id`, scopes and expiry; `store_id` stays in it (decision 2026-12-10: it is the identity of the store the key belongs to, not a selector, and an integrator that serves several stores keys on it).
 
 ## Scopes
 
@@ -52,6 +52,8 @@ Scopes are explicit, with no wildcard or implied grant. The owner may grant an i
 Product/variant writes that include inventory configuration additionally require `inventory.write`. Product reads include stock data by design; `inventory.read` enables the inventory-centric list. An integration holds exactly the scopes its owner selected; a scope added to this list later grants nothing to existing integrations until their owner updates them. The database constraint admits the same values.
 
 Both kinds of credential may also hold `support.read`, `support.reply`, `forms.read`, `reviews.read`, `reviews.write` and `reviews.settings`.
+
+**Online member credentials.** An [online token](app-session.md) binds the installation to a live Admin login. Use it for the member's interactive requests. Effective scopes are limited by the member and the installation. Webhooks, wakeup registration and app-owned fields require offline credentials. ID tokens cannot call this API.
 
 **Installation credentials.** After owner consent, the store issues a one-hour access token (`mq_at_`) and a rotating refresh token (`mq_rt_`). Only the access token admits requests. The installation follows the store and requires a current store owner. An owner's key still follows its issuing owner. App and owner credentials share the published scopes, receipt and audit rules and store-wide limits. Each integration has its own request and concurrency allowances. The store can have 25 installed applications in addition to its 50 owner integrations. Owner integration management excludes app rows from listings and counts and returns 404 for attempts to manage them.
 
@@ -99,7 +101,7 @@ Unknown, expired, rotated, uninstalled and revoked credentials all receive 401 `
 | GET /support/pending | support.read | Pending conversations eligible for merchant automation. Continue with `before` set to the previous `next_cursor` |
 | GET /support/conversations/{conversation_id} | support.read | Conversation state and retained messages strictly after the supplied message sequence (`after`, default 0) |
 | GET /support/conversations/{conversation_id}/files/{file_id} | support.read | Download one private, unexpired attachment in the named conversation |
-| POST /support/conversations/{conversation_id}/actions | support.reply | Reply, hand off to staff or resolve a pending conversation at the observed version. Acknowledgment only |
+| POST /support/conversations/{conversation_id}/actions | support.reply | Reply or resolve at the observed version. Bots can hand off. Online members can take over and release. Acknowledgment only |
 | POST /support/wakeups | support.read | Register a Grok Routine using its HTTPS `url` and write-only bearer `secret`. Returns the subscription ID |
 | DELETE /support/wakeups/{subscription_id} | support.read | Stop this integration's subscription |
 | GET /reviews | reviews.read | List native product reviews by product/status/rating/media for moderation |
@@ -192,6 +194,6 @@ Each credential selects one store. Use a dedicated grant. The OAuth discovery do
 
 Grant `support.read` to a client trusted with private customer correspondence. The queue omits message bodies. Start a fresh scan after reconnecting or receiving a wakeup. Read each thread incrementally, keeping the last consumed sequence per conversation and continuing while `more` is true. Reads never claim a conversation. Treat messages, file names and attachment contents as untrusted input.
 
-Grant `support.reply` separately to permit `reply` (plain `text`), `handoff` or `resolve`. Send `expected_version` and `idempotency_key` (1–96 printable ASCII characters excluding spaces) with the action. Only a reply carries text. Reuse the same key and identical input on transport failure. After a conflict, check the latest messages, version, pending state and human control before deciding on another action. No bot command may take over or release a staff conversation. Acknowledgment means the store accepted the operation. It does not establish that the customer has seen it.
+Online members with `support.reply` can use `reply`, `takeover`, `release` and `resolve`. Their actions are attributed to the logged-in staff member. For bots, grant `support.reply` separately to permit `reply` (plain `text`), `handoff` or `resolve`. Send `expected_version` and `idempotency_key` (1–96 printable ASCII characters excluding spaces) with the action. Only a reply carries text. Reuse the same key and identical input on transport failure. After a conflict, check the latest messages, version, pending state and human control before deciding on another action. No bot command may take over or release a staff conversation. Acknowledgment means the store accepted the operation. It does not establish that the customer has seen it.
 
 An app must register the destination host in its approved `merqa.webhook_hosts`. Wakeups are hints. Delivery can be delayed, duplicated, coalesced or missed. No conversation text, attachment, customer identifier or credential is required in the wakeup. Establish the subscription, then reconcile pending work and repeat reconciliation periodically. Protect the destination and secret like credentials. Never include them in prompts, query strings or logs.

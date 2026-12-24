@@ -149,7 +149,6 @@ func mountRouter(serviceContext *svc.ServiceContext, services *modules.Services)
 	// OAuth exchanges authenticate only by grant and never use the browser session.
 	csrf.AddInsecureBypassPattern("POST " + oauth.TokenPath)
 	csrf.AddInsecureBypassPattern("POST " + oauth.RevokePath)
-	csrf.AddInsecureBypassPattern("POST " + oauth.AppSessionPath)
 	router.Use(csrf.Handler)
 	// Dispatch before Chi matches paths so each subrouter sees the original
 	// path and records the actual route pattern. Feeds and CSRF stay outermost.
@@ -182,7 +181,7 @@ func mountRouter(serviceContext *svc.ServiceContext, services *modules.Services)
 	})
 	router.Get(oauth.DiscoveryPath, oauth.Discovery(config.AdminOrigin))
 	router.Post(oauth.TokenPath, oauth.TokenHandler(services.ExternalApps, config.ClientIP))
-	router.Post(oauth.AppSessionPath, oauth.AppSessionHandler(services.ExternalApps, config.ClientIP))
+	router.Get(oauth.JWKSPath, oauth.JWKSHandler(services.ExternalApps))
 	router.Post(oauth.RevokePath, oauth.RevokeHandler(services.ExternalApps, config.ClientIP))
 	router.Method(http.MethodPost, accountroutes.HostSignInPath, accountroutes.NewHandler(services.Accounts, config.SecureCookies).WithClientIP(config.ClientIP).HostSignIn(serviceContext.Logger))
 	// The store's Resend account posts bounces and complaints here, signed with the saved secret

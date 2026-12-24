@@ -10,31 +10,101 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeAppEntries = `-- name: ActiveAppEntries :many
+SELECT a.id,a.name,a.revision,a.client_id,a.metadata,a.scopes
+FROM external_apps a JOIN integration_tokens t ON t.id=a.token_id
+WHERE a.state='installed' AND a.credential_state='active'
+  AND t.kind='app' AND t.revoked_at IS NULL AND t.deleted_at IS NULL
+  AND EXISTS (SELECT FROM memberships WHERE role='owner' AND suspended_at IS NULL)
+  AND NOT EXISTS (SELECT FROM store_exit)
+ORDER BY a.name,a.id
+`
+
+type ActiveAppEntriesRow struct {
+	ID       uuid.UUID
+	Name     string
+	Revision int64
+	ClientID string
+	Metadata []byte
+	Scopes   []string
+}
+
+func (q *Queries) ActiveAppEntries(ctx context.Context) ([]ActiveAppEntriesRow, error) {
+	rows, err := q.db.Query(ctx, activeAppEntries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActiveAppEntriesRow{}
+	for rows.Next() {
+		var i ActiveAppEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Revision,
+			&i.ClientID,
+			&i.Metadata,
+			&i.Scopes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteExpiredOnlineGrants = `-- name: DeleteExpiredOnlineGrants :exec
+DELETE FROM external_app_online_access WHERE token_hash IN (
+ SELECT token_hash FROM external_app_online_access WHERE expires_at<=now()-interval '2 minutes' ORDER BY expires_at LIMIT 128
+)
+`
+
+func (q *Queries) DeleteExpiredOnlineGrants(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredOnlineGrants)
+	return err
+}
+
 const externalAppLaunchBinding = `-- name: ExternalAppLaunchBinding :one
-SELECT a.client_id, a.metadata, a.revision AS installation_revision, a.family_hash,
-       m.revision AS membership_revision, s.expires_at AS login_expires_at
-FROM sessions s
-JOIN memberships m ON m.user_id = s.user_id
-CROSS JOIN public.store_identity i
+SELECT a.client_id, a.metadata, a.revision AS installation_revision, a.scopes,
+       s.token_hash AS login_hash, sha256(s.token_hash || uuid_send(a.id))::bytea AS sid,
+       s.expires_at AS login_expires_at,
+       coalesce(m.role,tm.role)::text AS member_role,
+       coalesce(m.revision,tm.revision)::bigint AS member_revision,
+       coalesce(r.revision,0)::bigint AS role_revision,
+       coalesce(r.permissions,'{}')::text[] AS permissions
+FROM sessions s CROSS JOIN public.store_identity i
 JOIN external_apps a ON a.id = $1::uuid
 JOIN integration_tokens t ON t.id = a.token_id
-WHERE s.token_hash = $2::bytea AND s.expires_at > now()
-  AND s.user_id = $3::uuid AND i.store_id = $4::uuid
-  AND m.role = 'owner' AND m.suspended_at IS NULL
+LEFT JOIN memberships m ON m.user_id=s.user_id
+LEFT JOIN team_members tm ON tm.user_id=s.user_id
+LEFT JOIN team_roles r ON r.id=tm.role_id
+WHERE s.expires_at > now()
+  AND s.user_id = $2::uuid AND i.store_id = $3::uuid
+  AND ((m.role='owner' AND m.suspended_at IS NULL)
+       OR (m.user_id IS NULL AND tm.role='custom' AND tm.suspended_at IS NULL
+           AND 'external_apps.use'=ANY(r.permissions)))
   AND a.state = 'installed' AND a.credential_state = 'active'
   AND t.kind = 'app' AND t.revoked_at IS NULL AND t.deleted_at IS NULL
-  AND ($5::boolean OR (t.token_hash = $6::bytea AND t.expires_at > now()))
+  AND (($4::boolean AND s.token_hash=$5::bytea)
+       OR (NOT $4::boolean AND sha256(s.token_hash || uuid_send(a.id))=$6::bytea
+           AND t.token_hash=$7::bytea AND t.expires_at>now()))
+  AND EXISTS (SELECT FROM memberships WHERE role='owner' AND suspended_at IS NULL)
   AND NOT EXISTS (SELECT FROM store_exit)
 `
 
 type ExternalAppLaunchBindingParams struct {
 	InstallationID uuid.UUID
-	LoginHash      []byte
-	OwnerID        uuid.UUID
+	UserID         uuid.UUID
 	StoreID        uuid.UUID
 	Launch         bool
+	LoginHash      []byte
+	Sid            []byte
 	AccessHash     []byte
 }
 
@@ -42,20 +112,26 @@ type ExternalAppLaunchBindingRow struct {
 	ClientID             string
 	Metadata             []byte
 	InstallationRevision int64
-	FamilyHash           []byte
-	MembershipRevision   int64
+	Scopes               []string
+	LoginHash            []byte
+	Sid                  []byte
 	LoginExpiresAt       time.Time
+	MemberRole           string
+	MemberRevision       int64
+	RoleRevision         int64
+	Permissions          []string
 }
 
-// Read the login, membership, installation and OAuth grant in one snapshot.
-// Only launch can omit the app credential while the app refreshes its access.
+// Resolve either the authenticated Admin cookie digest or the signed,
+// installation-specific session identifier, never a browser supplied user ID.
 func (q *Queries) ExternalAppLaunchBinding(ctx context.Context, arg ExternalAppLaunchBindingParams) (ExternalAppLaunchBindingRow, error) {
 	row := q.db.QueryRow(ctx, externalAppLaunchBinding,
 		arg.InstallationID,
-		arg.LoginHash,
-		arg.OwnerID,
+		arg.UserID,
 		arg.StoreID,
 		arg.Launch,
+		arg.LoginHash,
+		arg.Sid,
 		arg.AccessHash,
 	)
 	var i ExternalAppLaunchBindingRow
@@ -63,9 +139,120 @@ func (q *Queries) ExternalAppLaunchBinding(ctx context.Context, arg ExternalAppL
 		&i.ClientID,
 		&i.Metadata,
 		&i.InstallationRevision,
-		&i.FamilyHash,
-		&i.MembershipRevision,
+		&i.Scopes,
+		&i.LoginHash,
+		&i.Sid,
 		&i.LoginExpiresAt,
+		&i.MemberRole,
+		&i.MemberRevision,
+		&i.RoleRevision,
+		&i.Permissions,
 	)
 	return i, err
+}
+
+const liveOnlineGrant = `-- name: LiveOnlineGrant :one
+SELECT t.id, t.user_id, t.name, t.scopes, t.token_hash, t.created_at, t.expires_at, t.revoked_at, t.last_used_at, t.quota_window, t.quota_used, t.deleted_at, t.revision, t.kind, t.app_token_id, t.access_revoked,s.user_id,least(g.expires_at,s.expires_at)::timestamptz AS expires_at,
+       g.member_role,coalesce(r.permissions,'{}')::text[] AS permissions
+FROM external_app_online_access g
+JOIN sessions s ON s.token_hash=g.login_hash
+JOIN external_apps a ON a.id=g.installation_id AND a.revision=g.installation_revision
+JOIN integration_tokens t ON t.id=a.token_id AND t.kind='app'
+LEFT JOIN memberships m ON m.user_id=s.user_id
+LEFT JOIN team_members tm ON tm.user_id=s.user_id
+LEFT JOIN team_roles r ON r.id=tm.role_id
+WHERE g.token_hash=$1 AND g.expires_at>now() AND s.expires_at>now()
+ AND a.state='installed' AND a.credential_state='active'
+ AND ((g.member_role='owner' AND m.role='owner' AND m.suspended_at IS NULL AND g.member_revision=m.revision)
+   OR (g.member_role='custom' AND m.user_id IS NULL AND tm.role='custom' AND tm.suspended_at IS NULL
+       AND tm.revision=g.member_revision AND r.revision=g.role_revision AND 'external_apps.use'=ANY(r.permissions)))
+ AND NOT EXISTS(SELECT FROM store_exit)
+`
+
+type LiveOnlineGrantRow struct {
+	IntegrationToken IntegrationToken
+	UserID           uuid.UUID
+	ExpiresAt        pgtype.Timestamptz
+	MemberRole       string
+	Permissions      []string
+}
+
+func (q *Queries) LiveOnlineGrant(ctx context.Context, tokenHash []byte) (LiveOnlineGrantRow, error) {
+	row := q.db.QueryRow(ctx, liveOnlineGrant, tokenHash)
+	var i LiveOnlineGrantRow
+	err := row.Scan(
+		&i.IntegrationToken.ID,
+		&i.IntegrationToken.UserID,
+		&i.IntegrationToken.Name,
+		&i.IntegrationToken.Scopes,
+		&i.IntegrationToken.TokenHash,
+		&i.IntegrationToken.CreatedAt,
+		&i.IntegrationToken.ExpiresAt,
+		&i.IntegrationToken.RevokedAt,
+		&i.IntegrationToken.LastUsedAt,
+		&i.IntegrationToken.QuotaWindow,
+		&i.IntegrationToken.QuotaUsed,
+		&i.IntegrationToken.DeletedAt,
+		&i.IntegrationToken.Revision,
+		&i.IntegrationToken.Kind,
+		&i.IntegrationToken.AppTokenID,
+		&i.IntegrationToken.AccessRevoked,
+		&i.UserID,
+		&i.ExpiresAt,
+		&i.MemberRole,
+		&i.Permissions,
+	)
+	return i, err
+}
+
+const revokeOnlineGrant = `-- name: RevokeOnlineGrant :exec
+UPDATE external_app_online_access g SET expires_at=least(g.expires_at,now()) FROM external_apps a
+WHERE g.token_hash=$1 AND a.id=g.installation_id AND a.client_id=$2
+`
+
+type RevokeOnlineGrantParams struct {
+	TokenHash []byte
+	ClientID  string
+}
+
+func (q *Queries) RevokeOnlineGrant(ctx context.Context, arg RevokeOnlineGrantParams) error {
+	_, err := q.db.Exec(ctx, revokeOnlineGrant, arg.TokenHash, arg.ClientID)
+	return err
+}
+
+const saveOnlineGrant = `-- name: SaveOnlineGrant :execrows
+INSERT INTO external_app_online_access(token_hash,assertion_id,login_hash,installation_id,
+ installation_revision,member_role,member_revision,role_revision,expires_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+ON CONFLICT DO NOTHING
+`
+
+type SaveOnlineGrantParams struct {
+	TokenHash            []byte
+	AssertionID          uuid.UUID
+	LoginHash            []byte
+	InstallationID       uuid.UUID
+	InstallationRevision int64
+	MemberRole           string
+	MemberRevision       int64
+	RoleRevision         int64
+	ExpiresAt            time.Time
+}
+
+func (q *Queries) SaveOnlineGrant(ctx context.Context, arg SaveOnlineGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveOnlineGrant,
+		arg.TokenHash,
+		arg.AssertionID,
+		arg.LoginHash,
+		arg.InstallationID,
+		arg.InstallationRevision,
+		arg.MemberRole,
+		arg.MemberRevision,
+		arg.RoleRevision,
+		arg.ExpiresAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

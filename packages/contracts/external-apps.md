@@ -18,7 +18,7 @@ remain tied to their creator. App grants use ordinary scopes, quotas and audit
 rules. Directory membership grants no privileges. The engine performs no app
 billing, subscription or entitlement checks.
 
-Use server-to-server calls. Never pass tokens to browser code. The engine runs
+Use server-to-server calls. Keep access and refresh tokens off the browser. The engine runs
 no app process. A shared release task checks owner-approved registries. Only
 the app server holds store OAuth credentials. The catalog is optional, and an
 independent publisher can use the same installation and update protocols.
@@ -113,13 +113,15 @@ Include any fallback Admin port in `issuer`. The storefront returns 404.
   "token_endpoint": "https://admin.example.com/api/oauth/token",
   "revocation_endpoint": "https://admin.example.com/api/oauth/revoke",
   "response_types_supported": ["code"],
-  "grant_types_supported": ["authorization_code", "refresh_token"],
+  "grant_types_supported": ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:token-exchange"],
+  "jwks_uri": "https://admin.example.com/api/oauth/jwks",
+  "id_token_signing_alg_values_supported": ["EdDSA"],
   "code_challenge_methods_supported": ["S256"],
   "token_endpoint_auth_methods_supported": ["none"],
   "scopes_supported": ["…"],
   "client_id_metadata_document_supported": true,
   "authorization_response_iss_parameter_supported": true,
-  "merqa": { "manifest_version": 1, "api_base": "https://admin.example.com/api/public/v1", "app_session": "https://admin.example.com/api/oauth/app-session" }
+  "merqa": { "manifest_version": 1, "api_base": "https://admin.example.com/api/public/v1" }
 }
 ```
 
@@ -197,6 +199,9 @@ memory to 30 per source address and 120 per store per minute (429 with
 `Retry-After`). Look up hashes only after admission. Use `invalid_grant` without
 distinguishing unknown, expired and used credentials.
 
+For a signed member ID token use the [online exchange](app-session.md#online-access).
+Only this grant accepts the installation access token in the Authorization header.
+
 ### 5.2 Exchange
 
 For `grant_type=authorization_code` supply `code`, `redirect_uri`, `client_id` and
@@ -251,8 +256,8 @@ Only a new owner-approved exchange creates a fresh family.
 
 ### 5.6 App revocation
 
-Send `token` and `client_id` to `/api/oauth/revoke`. A valid matching access or
-refresh token uninstalls with retention. Return 200 regardless of token validity.
+Send `token` and `client_id` to `/api/oauth/revoke`. A valid matching offline access or
+refresh token uninstalls with retention. An online token revokes only its own grant. Return 200 regardless of token validity.
 
 ## 6 Scopes and quotas
 
@@ -452,12 +457,13 @@ hints are untrusted. Legacy apps authenticate visitors independently.
 
 ## 12 Admin API
 
-Owner sessions only under `/api/v1/external-apps`. Only the launch operation returns a short-lived ticket. Keep all grant secrets server-side.
+Routes under `/api/v1/external-apps` require an owner session except for entries and launch, which also accept [authorized team members](app-session.md). Keep grant secrets server-side.
 
 | Relative route | Behavior |
 |---|---|
 | `GET /workspace` | Local installations, built-in connection status, settings links and optional directory path |
-| `POST /{id}/launch` | Issue a single-use owner ticket |
+| `GET /entries` | List the current member's available app IDs, names and revisions |
+| `POST /{id}/launch` | Issue a signed member ID token valid for up to 60 seconds |
 | `GET /{id}/release` and `POST /{id}/release` | [Version and update controls](app-extensions.md#local-activation) |
 | `GET /extensions` and `/placements/{slot}` operations | [Theme and checkout placements](app-placements.md) |
 | `POST /lookup` | Resolve `client_id` to name, host, verification and revocation flags, icon, installation ID and open URL |

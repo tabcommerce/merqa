@@ -45,11 +45,6 @@
     "service": "api"
   },
   {
-    "code": "app_launch_busy",
-    "status": 429,
-    "service": "api"
-  },
-  {
     "code": "app_limit",
     "status": 409,
     "service": "api"

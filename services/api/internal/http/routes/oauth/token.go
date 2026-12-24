@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"tabcommerce.io/api/internal/modules/externalapps"
 	"tabcommerce.io/platform/clientip"
@@ -15,12 +16,19 @@ import (
 
 const TokenPath = "/api/oauth/token"
 
-// Parse the body alone. No cookie, URL parameter or Authorization header can
-// supply or override a credential. The bound allows percent-encoded metadata.
-func tokenForm(w http.ResponseWriter, r *http.Request) (externalapps.TokenRequest, bool) {
-	var in externalapps.TokenRequest
+const TokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange"
+
+type tokenInput struct {
+	externalapps.TokenRequest
+	online *externalapps.OnlineRequest
+}
+
+// Only token exchange accepts an Authorization header. Cookies and query
+// parameters never supply credentials.
+func tokenForm(w http.ResponseWriter, r *http.Request) (tokenInput, bool) {
+	var in tokenInput
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/x-www-form-urlencoded" || r.URL.RawQuery != "" || r.Header.Get("Authorization") != "" {
+	if err != nil || media != "application/x-www-form-urlencoded" || r.URL.RawQuery != "" {
 		return in, false
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 128<<10))
@@ -36,7 +44,22 @@ func tokenForm(w http.ResponseWriter, r *http.Request) (externalapps.TokenReques
 			return in, false
 		}
 	}
-	in = externalapps.TokenRequest{GrantType: fields.Get("grant_type"), ClientID: fields.Get("client_id"), Code: fields.Get("code"), CodeVerifier: fields.Get("code_verifier"), RedirectURI: fields.Get("redirect_uri"), RefreshToken: fields.Get("refresh_token")}
+	auth := r.Header.Values("Authorization")
+	if fields.Get("grant_type") == TokenExchangeGrant {
+		if len(fields) != 5 || len(auth) != 1 || fields.Get("subject_token_type") != "urn:ietf:params:oauth:token-type:id_token" || fields.Get("requested_token_type") != "urn:ietf:params:oauth:token-type:access_token" {
+			return in, false
+		}
+		scheme, token, ok := strings.Cut(auth[0], " ")
+		if !ok || !strings.EqualFold(scheme, "Bearer") {
+			return in, false
+		}
+		in.online = &externalapps.OnlineRequest{ClientID: fields.Get("client_id"), IDToken: fields.Get("subject_token"), AccessToken: token}
+		return in, true
+	}
+	if len(auth) > 1 || r.Header.Get("Authorization") != "" {
+		return in, false
+	}
+	in.TokenRequest = externalapps.TokenRequest{GrantType: fields.Get("grant_type"), ClientID: fields.Get("client_id"), Code: fields.Get("code"), CodeVerifier: fields.Get("code_verifier"), RedirectURI: fields.Get("redirect_uri"), RefreshToken: fields.Get("refresh_token")}
 	return in, in.GrantType == "authorization_code" && len(fields) == 5 || in.GrantType == "refresh_token" && len(fields) == 3
 }
 
@@ -51,7 +74,7 @@ func TokenHandler(s *externalapps.Service, ip clientip.Resolver) http.HandlerFun
 		w.Header().Set("Pragma", "no-cache")
 		w.Header().Set("Content-Type", "application/json")
 		in, ok := tokenForm(w, r)
-		if !ok || !s.ValidTokenRequest(in) {
+		if !ok || (in.online == nil && !s.ValidTokenRequest(in.TokenRequest)) || (in.online != nil && !s.ValidOnlineRequest(*in.online)) {
 			oauthError(w, 400, "invalid_request", "Invalid token request.")
 			return
 		}
@@ -60,7 +83,13 @@ func TokenHandler(s *externalapps.Service, ip clientip.Resolver) http.HandlerFun
 			oauthError(w, 429, "temporarily_unavailable", "Too many requests.")
 			return
 		}
-		p, err := s.Token(r.Context(), in)
+		var p any
+		var err error
+		if in.online != nil {
+			p, err = s.ExchangeOnline(r.Context(), *in.online)
+		} else {
+			p, err = s.Token(r.Context(), in.TokenRequest)
+		}
 		switch {
 		case errors.Is(err, externalapps.ErrInvalidGrant):
 			oauthError(w, 400, "invalid_grant", "Invalid grant.")

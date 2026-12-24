@@ -18,8 +18,9 @@ Additional shop domains serve shoppers only. Review media uses its dedicated hos
 |---|---|
 | `GET /.well-known/oauth-authorization-server` | The store's OAuth discovery document. Built from configuration alone: no cookie, no store data, no database query. `Cache-Control: public` |
 | `GET /oauth/authorize` | Redirects to `/admin/oauth/authorize` for consent. The console refuses framing. |
-| `POST /api/oauth/token`, `POST /api/oauth/revoke`, `POST /api/oauth/app-session` | Anonymous, server-to-server. No cookie is read and no CORS header is sent. Rate-limited in the process before any database lookup |
-| `/api/v1/external-apps…` | Admin API for the Apps page; the owner's session, the same cross-origin write refusal as every Admin API route |
+| `GET /api/oauth/jwks` | Public Ed25519 verification keys for embedded app login. Cache for up to 60 seconds. |
+| `POST /api/oauth/token`, `POST /api/oauth/revoke` | Server-to-server. Online exchange requires the current offline bearer. No cookie is read and no CORS header is sent. Rate-limited in the process before any database lookup |
+| `/api/v1/external-apps…` | Owner session required for management. Authorized employees can list entries and launch apps. Normal Admin origin checks apply. |
 
 Rules that come with them:
 

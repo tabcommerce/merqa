@@ -228,6 +228,21 @@ components:
         - enabled
         - settings_path
       type: object
+    AppEntry:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        revision:
+          format: int64
+          type: integer
+      required:
+        - id
+        - name
+        - revision
+      type: object
     AppLaunch:
       additionalProperties: false
       properties:
@@ -235,6 +250,8 @@ components:
           type: string
         expires_at:
           format: date-time
+          type: string
+        id_token:
           type: string
         installation_id:
           type: string
@@ -247,8 +264,6 @@ components:
           type: integer
         store_id:
           type: string
-        ticket:
-          type: string
         url:
           type: string
       required:
@@ -259,7 +274,7 @@ components:
         - store_id
         - installation_id
         - nonce
-        - ticket
+        - id_token
         - expires_at
       type: object
     AppLookup:
@@ -9388,6 +9403,16 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/List"
+      required:
+        - data
+      type: object
+    EnvelopeListAppEntry:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/AppEntry"
+          type: array
       required:
         - data
       type: object
@@ -32437,6 +32462,47 @@ paths:
       summary: Read a sanitized app icon from the current directory
       tags:
         - external-apps
+  /api/v1/external-apps/entries:
+    get:
+      operationId: listAppEntries
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeListAppEntry"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+      summary: List embedded app entries available to the signed-in member
+      tags:
+        - external-apps
   /api/v1/external-apps/extensions:
     get:
       operationId: listAppExtensions
@@ -32993,12 +33059,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Unprocessable Entity
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Too Many Requests
         "500":
           content:
             application/json:
@@ -33011,7 +33071,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Service Unavailable
-      summary: Issue a one-time owner login for an approved embedded app
+      summary: Issue a short-lived signed ID token for an approved embedded app
       tags:
         - external-apps
   /api/v1/external-apps/{id}/release:

@@ -1969,6 +1969,18 @@ type ExternalAppDirectory struct {
 	AcceptedAt time.Time
 }
 
+type ExternalAppOnlineAccess struct {
+	TokenHash            []byte
+	AssertionID          uuid.UUID
+	LoginHash            []byte
+	InstallationID       uuid.UUID
+	InstallationRevision int64
+	MemberRole           string
+	MemberRevision       int64
+	RoleRevision         int64
+	ExpiresAt            time.Time
+}
+
 type ExternalAppPlacement struct {
 	Slot          string
 	ThemeID       pgtype.UUID

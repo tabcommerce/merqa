@@ -442,6 +442,7 @@ deny GET /api/v1/system-updates
 deny POST /api/v1/system-updates
 deny GET /api/v1/support/settings
 deny PUT /api/v1/support/settings
+deny GET /api/v1/external-apps/entries
 deny POST /api/v1/external-apps/{id}/launch
 deny GET /api/v1/external-apps/workspace
 deny GET /api/v1/external-apps/{id}/release

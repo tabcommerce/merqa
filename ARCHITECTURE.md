@@ -84,7 +84,7 @@ For export membership and exclusions see the [migration bundle contract](package
 | Marketing and Klaviyo | `marketing_subscriptions`, `klaviyo_settings`, `klaviyo_deliveries` |
 | Webhooks | `application_installations`, `app_event_deliveries` |
 | Integration API | `integration_tokens`, `integration_limits`, `integration_requests` |
-| External apps | `external_apps`, `external_app_codes`, `external_app_directory`, `external_app_releases`, `external_app_placements` |
+| External apps | `external_apps`, `external_app_codes`, `external_app_directory`, `external_app_releases`, `external_app_placements`, `external_app_online_access` |
 | Notifications | `notification_settings`, `notification_templates`, `notification_template_texts`, `notification_deliveries`, `email_feedback_settings`, `email_suppressions` |
 | Feeds and tracking | `commerce.product_feed_id_claims`, `product_feed_reclaims`, `google_tag_containers`, `feed_id_rules`, `feed_id_reports`, `tracking_import_reports` |
 | Meta conversions | `meta_conversion_settings`, `meta_conversion_deliveries`, `meta_funnel_events`, `meta_funnel_receipts`, `meta_funnel_daily` |

@@ -255,6 +255,7 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `external_app_placements` | operational/ephemeral | Theme and checkout slots refer to local installations. | `instance-public-external_app_placements.json` |
 | `external_app_releases` | derived and rebuildable | Local template cache, rollback and publisher sequence floor. | `instance-public-external_app_releases.json` |
 | `commerce.support_settings_receipts` | operational/ephemeral | Settings retry keys are local to the acting member. | operational/ephemeral |
+| `external_app_online_access` | secret or credential | Session-bound interactive grants expire or disappear on sign-out. | secret or credential |
 | `external_app_codes` | operational/ephemeral | Single-use authorization codes expire after five minutes. | operational/ephemeral |
 | `external_app_directory` | operational/ephemeral | Local replay protection for the signed directory. The destination maintains its own sequence floor. | operational/ephemeral |
 | `memberships` | `staff.json` | membership — user_id, name, email, role, created_at, suspended_at. | `instance-public-memberships.json` |

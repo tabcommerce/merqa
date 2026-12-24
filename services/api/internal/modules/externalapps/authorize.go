@@ -43,7 +43,6 @@ type Service struct {
 	directory   *directoryCache
 	sealing     *sealedbox.PrivateKey
 	oauth       oauthWindow
-	launches    launchCache
 	db          *pgxpool.Pool
 	issuer      string
 	now         func() time.Time
@@ -368,5 +367,5 @@ func (s *Service) Decide(ctx context.Context, user uuid.UUID, in AuthorizationDe
 	return AuthorizationResult{s.redirect(r, "code", code)}, nil
 }
 
-// WithSealing enables destination checks when an app replaces its metadata.
+// WithSealing enables app identity signing and destination checks during metadata replacement.
 func (s *Service) WithSealing(key *sealedbox.PrivateKey) *Service { s.sealing = key; return s }

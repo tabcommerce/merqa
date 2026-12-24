@@ -6,7 +6,7 @@ An external app is a service you run on your own server. A store owner approves 
 
 There is no developer account and nothing to register. Your app is identified by the address of a JSON file you publish, its `client_id`. Each store is its own OAuth 2.0 authorization server, and your app talks to each store directly.
 
-Merqa never runs your code and never shows your pages inside the Admin. Merqa never checks whether an app is paid for, either: if you charge for yours, your own server decides who may use it.
+You host the app server. The store can sign a short-lived identity for an approved Admin entry. Merqa never checks whether an app is paid for, either: if you charge for yours, your own server decides who may use it.
 
 ## Before you start: what is not supported
 
@@ -373,6 +373,12 @@ To ask for more scopes, or fewer, send the owner through the authorization again
 
 An owner can also take scopes away in their Admin, at any time. The API then answers `403` for what they removed.
 
+## Authenticate an Admin member
+
+For an approved embedded entry, follow the [app login protocol](../../packages/contracts/app-session.md). The store signs a member ID token for up to 60 seconds. Verify it on your server with the shop's published keys. Check the shop, app, installation and launch challenge before exchanging it at the token endpoint. The Admin interface for launching embedded apps is pending.
+
+Use the resulting `mq_on_` token for interactive API calls. For example, a support representative can take over a conversation and reply under their own identity. On refusal, get a new launch or tell the member they lack access. Keep your installation tokens for background jobs. Signing out of Admin ends the member's access and leaves background jobs running.
+
 ## Receive events
 
 Create webhooks with your access token, through the API:
@@ -644,7 +650,7 @@ After 30 days, or as soon as the owner chooses to delete it, nobody can read the
 
 ## Uninstalling
 
-An owner can uninstall your app in Settings › Apps. Your app can also end the installation: post `token` (either one) and `client_id` to the store's `revocation_endpoint`. It answers `200` whether or not the token was still good.
+An owner can uninstall your app in Settings › Apps. Your app can also end the installation: post `token` (the current offline access or refresh token) and `client_id` to the store's `revocation_endpoint`. It answers `200` whether or not the token was still good.
 
 When the app is uninstalled, its tokens stop working at once and its webhooks are removed. If it had an active webhook, the oldest one gets a last event, `app.uninstalled`, signed like any other, with `{"id": 0}` as its resource. It is retried like any other event, but it is not guaranteed to arrive. **The `401` on your next request is what counts.** When either one comes, delete the tokens.
 

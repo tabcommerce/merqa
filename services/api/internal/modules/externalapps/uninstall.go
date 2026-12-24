@@ -66,7 +66,7 @@ func (s *Service) ValidRevocation(client, token string) bool {
 	if _, err := externalapp.ParseClientID(client, s.fetch.development); err != nil {
 		return false
 	}
-	if strings.HasPrefix(token, "mq_at_") && len(token) == 49 {
+	if (strings.HasPrefix(token, "mq_at_") || strings.HasPrefix(token, "mq_on_")) && len(token) == 49 {
 		b, err := encoding.DecodeString(token[6:])
 		return err == nil && len(b) == 32
 	}
@@ -83,6 +83,9 @@ func (s *Service) Revoke(ctx context.Context, client, token string) error {
 		q := sqlc.New(tx)
 		if _, err := q.LockIntegrationStore(ctx); err != nil {
 			return err
+		}
+		if strings.HasPrefix(token, "mq_on_") {
+			return q.RevokeOnlineGrant(ctx, sqlc.RevokeOnlineGrantParams{TokenHash: digest(token), ClientID: client})
 		}
 		a, err := q.LockExternalAppByClient(ctx, client)
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -20,8 +20,8 @@ func TestDiscoveryDocumentNeedsNoDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	merqa, _ := doc["merqa"].(map[string]any)
-	if merqa["app_session"] != iss+"/api/oauth/app-session" {
-		t.Fatal("missing app session endpoint")
+	if doc["jwks_uri"] != iss+JWKSPath || !strings.Contains(w.Body.String(), TokenExchangeGrant) {
+		t.Fatal("missing key set or token exchange")
 	}
 	if merqa["support_pending"] != iss+"/api/public/v1/support/pending" || merqa["owner_mcp"] != iss+"/mcp" || !strings.Contains(w.Body.String(), "support.read") || !strings.Contains(w.Body.String(), "support.reply") {
 		t.Fatal("missing support discovery", w.Body.String())
