@@ -585,6 +585,8 @@ type OrderTotals struct {
 }
 
 type OrderLine struct {
+	Virtual     bool              `json:"virtual,omitempty"`
+	Digital     bool              `json:"digital,omitempty"`
 	FeedIDs     map[string]string `json:"feed_ids,omitempty"`
 	ProductID   int64             `json:"product_id"`
 	VariationID int64             `json:"variation_id"`

@@ -4,6 +4,14 @@
   if block.settings.source == 'short'
     assign copy = item.short_description | default: item.description
   endif
+  if item.download_summary != blank
+    for sibling in section.blocks
+      if sibling.type == '_product-buy-buttons'
+        assign copy = copy | remove_first: item.download_summary
+        break
+      endif
+    endfor
+  endif
 -%}
 {%- if copy != blank -%}
   {%- if block.settings.collapsed -%}

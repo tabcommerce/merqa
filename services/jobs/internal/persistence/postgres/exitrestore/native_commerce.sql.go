@@ -337,6 +337,36 @@ insert_purchase_cycles AS (
     WHERE r.section = 'purchase_cycles'
     RETURNING 1
 ),
+insert_order_attachments AS (
+    INSERT INTO commerce.order_attachments (id, order_id, line_id, line_title, revision, version, object_id, digest, bytes, filename, mime, name, visible, action, actor, created_at, request_id, fingerprint)
+    SELECT v.id, v.order_id, v.line_id, v.line_title, v.revision, v.version, v.object_id, v.digest, v.bytes, v.filename, v.mime, v.name, v.visible, v.action, v.actor, v.created_at, v.request_id, v.fingerprint FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_attachments, r.fact) v
+    WHERE r.section = 'order_attachments'
+    RETURNING 1
+),
+insert_digital_files AS (
+    INSERT INTO commerce.digital_files (id, name, bytes, digest, created_at)
+    SELECT v.id, v.name, v.bytes, v.digest, v.created_at FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.digital_files, r.fact) v
+    WHERE r.section = 'digital_files'
+    RETURNING 1
+),
+insert_digital_offers AS (
+    INSERT INTO commerce.digital_offers (product_id, variant_id, files, override_files, max_downloads, lifetime_days, multiple, acknowledgement)
+    SELECT v.product_id, v.variant_id, v.files, v.override_files, v.max_downloads, v.lifetime_days, v.multiple, v.acknowledgement FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.digital_offers, r.fact) v
+    WHERE r.section = 'digital_offers'
+    RETURNING 1
+),
+insert_download_grants AS (
+    INSERT INTO commerce.download_grants (id, line_id, file_id, max_downloads, lifetime_days, used, extended_until, revoked_at, accepted_text, revision)
+    SELECT v.id, v.line_id, v.file_id, v.max_downloads, v.lifetime_days, v.used, v.extended_until, v.revoked_at, v.accepted_text, v.revision FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.download_grants, r.fact) v
+    WHERE r.section = 'download_grants'
+    RETURNING 1
+),
+insert_download_events AS (
+    INSERT INTO commerce.download_events (id, grant_id, file_id, kind, occurred_at, ip, agent, transferred)
+    SELECT v.id, v.grant_id, v.file_id, v.kind, v.occurred_at, v.ip, v.agent, v.transferred FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.download_events, r.fact) v
+    WHERE r.section = 'download_events'
+    RETURNING 1
+),
 insert_purchase_events AS (
     INSERT INTO commerce.purchase_events(id, contract_id, version, cycle, kind, actor, reason, created_at, published_at)
     SELECT v.id, v.contract_id, v.version, v.cycle, v.kind, v.actor, v.reason, v.created_at, v.published_at
@@ -381,6 +411,11 @@ SELECT (
     + (SELECT count(*) FROM insert_purchase_contracts)
     + (SELECT count(*) FROM insert_recurring_authorizations)
     + (SELECT count(*) FROM insert_purchase_cycles)
+    + (SELECT count(*) FROM insert_order_attachments)
+    + (SELECT count(*) FROM insert_digital_files)
+    + (SELECT count(*) FROM insert_digital_offers)
+    + (SELECT count(*) FROM insert_download_grants)
+    + (SELECT count(*) FROM insert_download_events)
     + (SELECT count(*) FROM insert_purchase_events)
 )::bigint
 `

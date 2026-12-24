@@ -1,6 +1,90 @@
 openapi: 3.1.0
 info: { title: Project W Storefront API, version: 1.0.0 }
 paths:
+  /api/storefront/v1/account/attachments:
+    post:
+      operationId: listOrderAttachmentsForBuyer
+      summary: Current shared order attachments for the signed-in owner or verified receipt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttachmentAccess' }
+      responses:
+        '200': {description: Current shared attachment IDs, revisions, names, line titles, sizes and media types}
+        '404': {description: Order not accessible}
+  /api/storefront/v1/account/attachments/file:
+    post:
+      operationId: downloadOrderAttachmentForBuyer
+      summary: Recheck order ownership and download the current shared revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/AttachmentAccess' }
+                - type: object
+                  required: [id, revision]
+                  properties:
+                    id: {type: string, format: uuid}
+                    revision: {type: integer, minimum: 1}
+      responses:
+        '200': {description: Private attachment, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        '404': {description: Order or file not accessible}
+  /api/storefront/v1/account/downloads/code:
+    post:
+      operationId: requestDownloadCode
+      summary: Send a recovery code to the order address without creating an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email}
+      responses:
+        '200': {description: Same acknowledgement for known and unknown addresses}
+  /api/storefront/v1/account/downloads:
+    post:
+      operationId: listPurchasedFiles
+      summary: List purchases by authenticated session, receipt key or recovery code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                key: {type: string}
+                email: {type: string}
+                code: {type: string}
+      responses:
+        '200': {description: File metadata and short-lived grant proofs for available files}
+  /api/storefront/v1/downloads:
+    post:
+      operationId: downloadPurchase
+      summary: Download one purchased attachment from the receipt or customer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grant, attempt, proof]
+              properties:
+                grant: {type: string, format: uuid}
+                attempt: {type: string, format: uuid}
+                proof: {type: string}
+      responses:
+        '200':
+          description: Private attachment
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '404': {description: No matching available purchase}
   /__merqa/marketing:
     post:
       operationId: storefrontMarketingObservation
@@ -1801,11 +1885,18 @@ components:
                     type: array
                     items: { type: object, required: [message], properties: { field: { type: string }, message: { type: string } } }
   schemas:
+    AttachmentAccess:
+      type: object
+      properties:
+        order: {type: string, description: Account order ID}
+        key: {type: string, description: Guest receipt key}
+        email: {type: string, description: Billing email when required}
     Account:
       type: object
       required: [signed_in, customer, creates_accounts]
       properties:
         signed_in: { type: boolean }
+        has_downloads: { type: boolean, description: "Signed-in customer has purchased files, or guests can recover file orders here." }
         creates_accounts: { type: boolean, description: "A first sign-in with a new address creates the account (Woo store-wide setting). False when the Bridge does not say." }
         customer:
           nullable: true
@@ -1876,6 +1967,8 @@ components:
             additionalProperties: true
             properties:
               id: { type: integer, format: int64 }
+              digital: { type: boolean }
+              virtual: { type: boolean }
               refunded_quantity: { type: integer }
               returned_quantity: { type: integer }
               review:
@@ -2387,6 +2480,7 @@ components:
         billing_address: { $ref: '#/components/schemas/Address' }
         shipping_address: { $ref: '#/components/schemas/Address' }
         needs_shipping: { type: boolean }
+        digital_only: { type: boolean }
         needs_payment: { type: boolean }
         shipping_packages:
           type: array
@@ -3092,6 +3186,8 @@ components:
               - subtotal
               - total
             properties:
+              digital: { type: boolean }
+              virtual: { type: boolean }
               product_id:
                 type: integer
               variation_id:

@@ -1,5 +1,7 @@
 package products
 
+import "tabcommerce.io/domain/downloads"
+
 // ProductTerm is a brand or tag.
 type ProductTerm struct {
 	ID    int64  `json:"id"`
@@ -160,12 +162,13 @@ type Variation struct {
 
 // ProductInput is a create or a partial update: omitted fields are left as they are.
 type ProductInput struct {
-	Category        *string             `json:"category,omitempty" pattern:"^([a-z][a-z0-9_]{0,63})?$"`
-	DeliveryPeriods *[]DeliveryPeriod   `json:"delivery_periods,omitempty" maxItems:"32"`
-	UnitMeasurement *UnitMeasurement    `json:"unit_measurement,omitempty"`
-	Vendor          *string             `json:"vendor,omitempty" maxLength:"200"`
-	ProductType     *string             `json:"product_type,omitempty" maxLength:"200"`
-	Publication     *ProductPublication `json:"publication,omitempty"`
+	Digital         *downloads.DigitalAssignment `json:"digital,omitempty"`
+	Category        *string                      `json:"category,omitempty" pattern:"^([a-z][a-z0-9_]{0,63})?$"`
+	DeliveryPeriods *[]DeliveryPeriod            `json:"delivery_periods,omitempty" maxItems:"32"`
+	UnitMeasurement *UnitMeasurement             `json:"unit_measurement,omitempty"`
+	Vendor          *string                      `json:"vendor,omitempty" maxLength:"200"`
+	ProductType     *string                      `json:"product_type,omitempty" maxLength:"200"`
+	Publication     *ProductPublication          `json:"publication,omitempty"`
 
 	CustomizationFields *[]ProductCustomizationField `json:"customization_fields,omitempty" maxItems:"20"`
 	Name                *string                      `json:"name,omitempty" minLength:"1" maxLength:"200"`

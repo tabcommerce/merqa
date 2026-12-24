@@ -474,3 +474,15 @@ func TestPreviewShowsTheTransferBlock(t *testing.T) {
 		}
 	}
 }
+
+func TestDigitalConfirmation(t *testing.T) {
+	tpl, _ := Default("customer_processing_order")
+	vars := Sample()
+	order := vars["order"].(map[string]any)
+	order["download_url"] = "https://store.test/checkouts/thank-you?key=demo"
+	order["digital_only"] = true
+	out, err := Render(t.Context(), tpl, vars)
+	if err != nil || !strings.Contains(out.HTML, "thank-you?key=demo") || strings.Contains(out.HTML, "when it ships") {
+		t.Fatalf("missing delivery or inaccurate shipping advice: %v", err)
+	}
+}

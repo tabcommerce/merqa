@@ -595,3 +595,57 @@ func TestVariantOfferParity(t *testing.T) {
 		}
 	}
 }
+
+func TestSingleFileCart(t *testing.T) {
+	s := newShop(t)
+	id := s.Product("Book", "book", "19")
+	s.Exec("UPDATE commerce.products SET virtual=true WHERE id=$1", id)
+	s.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
+	s.Exec("INSERT INTO commerce.digital_offers(product_id,files) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}')", id)
+	reject := func(token string, c Change) {
+		t.Helper()
+		if _, _, err := s.svc.Cart(t.Context(), s.visit(token), c); refused(err) != "invalid_quantity" {
+			t.Fatalf("expected single item limit: %v", err)
+		}
+	}
+	reject("", Change{Add: id, Quantity: 2})
+	c, token := s.add(t, "", id, 1)
+	if c.NeedsShipping || c.Items[0].MaxQuantity != 1 {
+		t.Fatalf("single file: %+v", c)
+	}
+	reject(token, Change{Add: id, Quantity: 1})
+	reject(token, Change{Add: id, Quantity: 1, Properties: map[string]string{"name": "extra"}})
+	reject(token, Change{Update: c.Items[0].Key, Quantity: 2})
+	s.Exec("UPDATE commerce.digital_offers SET multiple=true")
+	c, _ = s.add(t, token, id, 1)
+	if c.Items[0].Quantity != 2 {
+		t.Fatal(c)
+	}
+	// A merchant may change the policy while a shopper has checkout open.
+	total := s.addressed(t, token).Cart.Total
+	s.Exec("UPDATE commerce.digital_offers SET multiple=false")
+	if _, err := s.submit(t, s.visit(token), total, "cod"); refused(err) != "cart_changed" {
+		t.Fatalf("stale checkout must request a cart review, got %v", err)
+	}
+	if s.Count("SELECT count(*) FROM commerce.orders") != 0 {
+		t.Fatal("order created at the stale quantity")
+	}
+}
+
+func TestMixedFulfillment(t *testing.T) {
+	s := newShop(t)
+	book := s.Product("Book", "book", "19")
+	shirt := s.Product("Shirt", "shirt", "39")
+	s.Exec("UPDATE commerce.products SET virtual=true WHERE id=$1", book)
+	_, token := s.add(t, "", book, 1)
+	s.add(t, token, shirt, 2)
+	total := s.addressed(t, token).Cart.Total
+	if _, err := s.submit(t, s.visit(token), total, "cod"); err != nil {
+		t.Fatal(err)
+	}
+	var virtual, physical int
+	err := s.DB.QueryRow(t.Context(), `SELECT coalesce(sum(p.quantity) FILTER (WHERE l.virtual),0),coalesce(sum(p.quantity) FILTER (WHERE NOT coalesce(l.virtual,false)),0) FROM commerce.order_fulfillment_plans p JOIN commerce.order_lines l ON p.line_id=l.id`).Scan(&virtual, &physical)
+	if err != nil || virtual != 0 || physical != 2 {
+		t.Fatalf("planned virtual=%d physical=%d err=%v", virtual, physical, err)
+	}
+}

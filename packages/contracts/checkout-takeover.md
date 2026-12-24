@@ -34,6 +34,10 @@ Connect also offers EPS (EUR, Austria), Przelewy24 (EUR or PLN, Poland), TWINT (
 
 Mollie (`merqa_mollie`, [payments-mollie.md](payments-mollie.md)) exposes the shopper's choices through `config.methods`, each with its Mollie method ID, title, amount bounds and currency. A submit carries `merqa_mollie_method` and `merqa_mollie_generation`; every Mollie method pays on Mollie's hosted page through the generic `redirect` next action. A bank transfer settles as `awaiting_payment` after the shopper has seen the hosted bank details, with the order on hold and stock reduced until Mollie reports it paid or expired.
 
+## Retrying a declined card
+
+After Stripe confirms a decline, the order records the failure and stock is released, the same cart session can review its selection again. A checkout address refresh with unchanged details preserves the original order. A new card retries that order at the same total. Editing the basket starts a new checkout. A pending payment never restores the selection as a second purchase.
+
 ## The theme's page
 
 Rendered in the theme's layout like any page, with the globals every page has

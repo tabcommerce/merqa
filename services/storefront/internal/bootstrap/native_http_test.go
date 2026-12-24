@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"tabcommerce.io/domain/downloads"
 	"tabcommerce.io/platform/pgtest"
 	"tabcommerce.io/platform/sealedbox"
 	"tabcommerce.io/storefront/internal/svc"
@@ -82,6 +83,7 @@ func (s *shopper) page(path string, status int) string {
 // every market, the sitemap, the cart, a checkout that writes the order with
 // its stock, the receipt, and the account of the customer who signs in.
 func TestStoreSellsFromItsOwnTablesOverHTTP(t *testing.T) {
+	t.Setenv("ASSETS_DIR", t.TempDir()+"/assets")
 	t.Setenv("EDGE_ORIGIN_SECRET", "")
 	db := pgtest.Pool(t)
 	key, err := sealedbox.GenerateKey()
@@ -97,6 +99,12 @@ func TestStoreSellsFromItsOwnTablesOverHTTP(t *testing.T) {
 	store.Exec(`INSERT INTO commerce.store_settings(checkout_settings) VALUES ('{"checkout":{"registration_account":"yes"}}')`)
 	tee := store.Product("Linen Tee", "linen-tee", "10")
 	store.TrackProduct(tee, 3)
+	const guide = "%PDF-1.4\nfixture\n%%EOF"
+	asset, err := downloads.Upload(t.Context(), db, uuid.New(), "Guide.pdf", strings.NewReader(guide), int64(len(guide)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.Exec("INSERT INTO commerce.digital_offers(product_id,files,max_downloads) VALUES($1,ARRAY[$2::uuid],1)", tee, asset.ID)
 	shirt := store.Variable("Oxford Shirt", "oxford-shirt", "Size", "Compact", "Roomy")
 	published := store.Variant(shirt, "Compact", "12", "publish")
 	hidden := store.Variant(shirt, "Roomy", "12", "private")
@@ -295,6 +303,38 @@ func TestStoreSellsFromItsOwnTablesOverHTTP(t *testing.T) {
 		t.Fatalf("receipt: %+v, want order %s", receipt, placed.Order.Number)
 	}
 
+	var grants []struct{ ID, Proof, Status string }
+	keyBody := `{"key":"` + received.Query().Get("key") + `"}`
+	s.data("POST", "/api/storefront/v1/account/downloads", keyBody, "", &grants)
+	if len(grants) != 1 || grants[0].Proof != "" || grants[0].Status != "pending" {
+		t.Fatalf("premature delivery %+v", grants)
+	}
+	store.Exec("UPDATE commerce.orders SET paid_at=now(),funds_state='paid',order_state='processing' WHERE number=$1", placed.Order.Number)
+	s.data("POST", "/api/storefront/v1/account/downloads", keyBody, "", &grants)
+	if len(grants) != 1 || grants[0].Proof == "" {
+		t.Fatal("missing delivery")
+	}
+	attempt := uuid.NewString()
+	transfer := func(id string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"grant": id, "proof": grants[0].Proof, "attempt": attempt})
+		return s.send("POST", "/api/storefront/v1/downloads", string(body), "")
+	}
+	if got := transfer(uuid.NewString()); got.Code != 404 {
+		t.Fatalf("different grant %d", got.Code)
+	}
+	for range 2 {
+		got := transfer(grants[0].ID)
+		if got.Code != 200 || got.Body.String() != guide || !strings.Contains(got.Header().Get("Cache-Control"), "no-store") {
+			t.Fatalf("file response %d %s", got.Code, got.Body)
+		}
+	}
+	if store.Count("SELECT count(*) FROM commerce.download_events WHERE kind='sent' AND ip='192.0.2.7'") != 1 {
+		t.Fatal("missing transfer audit")
+	}
+	store.Exec("UPDATE commerce.orders SET funds_state='refunded' WHERE number=$1", placed.Order.Number)
+	if got := transfer(grants[0].ID); got.Code != 404 {
+		t.Fatalf("refunded %d", got.Code)
+	}
 	// The account shows the order to its customer, and to nobody else.
 	var history struct {
 		Orders []struct {

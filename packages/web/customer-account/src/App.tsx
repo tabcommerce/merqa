@@ -10,6 +10,7 @@ import { sampleApi } from './sample'
 import { kitWords, translator } from './strings'
 import { PageSkeleton } from './skeletons'
 import { useNarrow } from './ui'
+import { DownloadsPage } from './views/Downloads'
 import { AuthView } from './views/Auth'
 import { OrdersView } from './views/Orders'
 import { OrderView } from './views/Order'
@@ -132,7 +133,8 @@ function skeletonFor(view: View): 'auth' | 'orders' | 'order' | 'profile' | 'wis
 }
 
 /** The section a view belongs to, for the navigation's current link. */
-function section(view: View): 'subscriptions' | 'orders' | 'wishlist' | 'profile' | null {
+function section(view: View): 'downloads' | 'subscriptions' | 'orders' | 'wishlist' | 'profile' | null {
+  if (view.name === 'downloads') return 'downloads'
   if (view.name === 'subscriptions') return 'subscriptions'
   if (view.name === 'home' || view.name === 'orders' || view.name === 'order') return 'orders'
   if (view.name === 'wishlist') return 'wishlist'
@@ -176,6 +178,7 @@ function Navigation() {
       { content: t('account.nav_shop'), url: config.home_url },
       { content: t('account.orders'), onAction: go(href({ name: 'orders', page: 1 }, config.prefix)), active: current === 'orders' },
     ] : []),
+    ...(account.has_downloads ? [{ content: t('downloads'), onAction: go(href({ name: 'downloads' }, config.prefix)), active: current === 'downloads' }] : []),
     { content: t('subscriptions.title'), onAction: go(href({ name: 'subscriptions' }, config.prefix)), active: narrow && current === 'subscriptions' },
     { content: t('account.profile_nav'), onAction: go(href({ name: 'profile' }, config.prefix)), active: narrow && current === 'profile' },
     { content: t('account.wishlist'), onAction: go(href({ name: 'wishlist' }, config.prefix)), active: narrow && current === 'wishlist' },
@@ -187,6 +190,7 @@ function Navigation() {
       <div className="merqa-ac-nav__links">
         {link(config.home_url, t('account.nav_shop'), false)}
         {account.signed_in ? link(href({ name: 'orders', page: 1 }, config.prefix), t('account.orders'), current === 'orders') : null}
+        {account.signed_in && account.has_downloads ? link(href({ name: 'downloads' }, config.prefix), t('downloads'), current === 'downloads') : null}
         {account.signed_in ? link(href({ name: 'subscriptions' }, config.prefix), t('subscriptions.title'), current === 'subscriptions') : null}
         {account.signed_in ? link(href({ name: 'wishlist' }, config.prefix), t('account.wishlist'), current === 'wishlist') : null}
         {account.signed_in ? link(href({ name: 'profile' }, config.prefix), t('account.profile_nav'), current === 'profile') : null}
@@ -250,6 +254,7 @@ function Router({ signedOutNotice }: { signedOutNotice: boolean }) {
       </main>
     )
   }
+  if (view.name === 'downloads') return <DownloadsPage key={account.customer?.id ?? 'guest'} />
   if (!account.signed_in) return <AuthView createsAccounts={account.creates_accounts === true} notice={signedOutNotice && signedInOnly(view) ? t('account.signed_out') : undefined} />
   // A new key per address replays the page's entrance on every navigation.
   return (

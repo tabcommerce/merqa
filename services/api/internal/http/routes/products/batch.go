@@ -12,6 +12,13 @@ import (
 
 // Distinct route DTO: nested value objects retain the product field validation.
 type BatchProductPatch products.ProductInput
+
+// File assignment is confined to individual Admin product writes.
+func (BatchProductPatch) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	delete(s.Properties, "digital")
+	return s
+}
+
 type batchEditInput struct {
 	Body struct {
 		Items []struct {

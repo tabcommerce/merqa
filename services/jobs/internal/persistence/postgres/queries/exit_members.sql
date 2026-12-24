@@ -35,4 +35,10 @@ FROM public.font_faces f JOIN public.font_families a ON a.id=f.family_id WHERE a
 UNION ALL
 SELECT public_key,1::bigint,''::text,content_type,2
 FROM public.merchant_media_uploads WHERE state='ready' AND @full_instance::boolean
+UNION ALL
+SELECT 'downloads/'||id::text||'/'||digest,bytes::bigint,digest,'application/octet-stream',3
+FROM commerce.digital_files WHERE storage_state='ready'
+UNION ALL
+SELECT 'downloads/'||object_id::text||'/'||digest,bytes::bigint,digest,'application/octet-stream',3
+FROM commerce.order_attachments WHERE action='upload'
 ORDER BY kind,object_key,bytes,digest,mime;

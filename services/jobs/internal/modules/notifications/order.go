@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -140,6 +142,26 @@ func (s *Service) Work(ctx context.Context, job *river.Job[domain.JobArgs]) erro
 		}
 		format := domain.FormatOrderVariables(vars, cmp.Or(order.Locale, locale, "en"))
 		switch row.Template {
+		case "customer_processing_order":
+			delivery, e := q.DigitalDeliveryMail(ctx, row.OrderID)
+			if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+				return e
+			}
+			if e == nil {
+				orderVars, _ := vars["order"].(map[string]any)
+				shop, _ := vars["shop"].(map[string]any)
+				origin, _ := shop["url"].(string)
+				origin = receiptOrigin(origin, s.deps.AdminOrigin)
+				if origin != "" && orderVars != nil {
+					var files []map[string]any
+					if err := json.Unmarshal(delivery.Files, &files); err != nil {
+						return err
+					}
+					orderVars["downloads"] = files
+					orderVars["download_url"] = origin + "/checkouts/thank-you?key=" + url.QueryEscape(delivery.Receipt)
+					orderVars["digital_only"] = delivery.DigitalOnly
+				}
+			}
 		case "customer_refunded_order":
 			refund, err := q.NativeNotificationRefund(ctx, sqlc.NativeNotificationRefundParams{OrderID: row.OrderID, RefundID: row.RefundID})
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -226,4 +248,17 @@ func (s *Service) deliver(ctx context.Context, job *river.Job[domain.JobArgs], q
 	default:
 		return finish("sending", "unknown", "send_unconfirmed", "")
 	}
+}
+
+// Only use a configured port when the primary storefront shares the Admin
+// hostname. A custom domain must never send an order key to a different host.
+func receiptOrigin(primary, configured string) string {
+	u, err := url.Parse(configured)
+	if err != nil || u.User != nil || u.Host == "" || !strings.EqualFold(primary, "https://"+u.Hostname()) {
+		return primary
+	}
+	if u.Scheme == "https" || (u.Scheme == "http" && (u.Hostname() == "localhost" || strings.HasSuffix(u.Hostname(), ".localhost") || u.Hostname() == "127.0.0.1")) {
+		return u.Scheme + "://" + u.Host
+	}
+	return primary
 }

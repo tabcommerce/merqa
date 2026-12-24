@@ -168,6 +168,48 @@ components:
       required:
         - expected_revision
       type: object
+    Attachment:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        actor:
+          type: string
+        bytes:
+          format: int32
+          type: integer
+        created_at:
+          type: string
+        filename:
+          type: string
+        id:
+          type: string
+        line_id:
+          format: int64
+          type: integer
+        line_title:
+          type: string
+        mime:
+          type: string
+        name:
+          type: string
+        revision:
+          format: int64
+          type: integer
+        version:
+          format: int64
+          type: integer
+        visible:
+          type: boolean
+      required:
+        - id
+        - revision
+        - version
+        - name
+        - mime
+        - bytes
+        - line_title
+      type: object
     BatchRequest:
       additionalProperties: false
       properties:
@@ -1370,6 +1412,14 @@ components:
       required:
         - data
       type: object
+    EnvelopeAttachment:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/Attachment"
+      required:
+        - data
+      type: object
     EnvelopeBool:
       additionalProperties: false
       properties:
@@ -1536,6 +1586,16 @@ components:
         data:
           items:
             $ref: "#/components/schemas/AppField"
+          type: array
+      required:
+        - data
+      type: object
+    EnvelopeListAttachment:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/Attachment"
           type: array
       required:
         - data
@@ -2029,6 +2089,32 @@ components:
         - body
         - author
         - date
+      type: object
+    Integration_changeOrderAttachmentRequest:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - edit
+            - remove
+          type: string
+        key:
+          format: uuid
+          type: string
+        name:
+          maxLength: 180
+          type: string
+        revision:
+          format: int64
+          minimum: 1
+          type: integer
+        visible:
+          type: boolean
+      required:
+        - key
+        - revision
+        - action
+        - visible
       type: object
     InventoryItem:
       additionalProperties: false
@@ -8572,6 +8658,404 @@ paths:
       security:
         - integrationToken: []
       summary: Read a store order with shipping, line prices and weights, remaining quantities and shipments
+      tags:
+        - integrations
+  /api/public/v1/orders/{order_id}/attachments:
+    get:
+      description: Requires an owner-issued integration key with orders.read and orders.write. App installations are excluded.
+      operationId: integration_listOrderAttachments
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeListAttachment"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Payment Required
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      security:
+        - integrationToken: []
+      summary: Order attachment history, including withdrawn revisions
+      tags:
+        - integrations
+    post:
+      description: Requires an owner-issued integration key with orders.read and orders.write. App installations are excluded.
+      operationId: integration_uploadOrderAttachment
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+        - in: header
+          name: X-Merqa-Idempotency-Key
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - explode: false
+          in: query
+          name: line_id
+          schema:
+            format: int64
+            minimum: 0
+            type: integer
+        - explode: false
+          in: query
+          name: replace
+          schema:
+            format: uuid
+            type: string
+        - explode: false
+          in: query
+          name: revision
+          schema:
+            format: int64
+            minimum: 0
+            type: integer
+      requestBody:
+        content:
+          multipart/form-data:
+            encoding:
+              file:
+                contentType: image/png,image/jpeg,application/pdf,application/octet-stream
+            schema:
+              properties:
+                file:
+                  contentEncoding: binary
+                  contentMediaType: application/octet-stream
+                  format: binary
+                  type: string
+              required:
+                - file
+              type: object
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeAttachment"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Payment Required
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      security:
+        - integrationToken: []
+      summary: Upload an internal order file or append a private version to an existing attachment
+      tags:
+        - integrations
+  /api/public/v1/orders/{order_id}/attachments/{attachment_id}:
+    post:
+      description: Requires an owner-issued integration key with orders.read and orders.write. App installations are excluded.
+      operationId: integration_changeOrderAttachment
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+        - in: path
+          name: attachment_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Integration_changeOrderAttachmentRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeAttachment"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Payment Required
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      security:
+        - integrationToken: []
+      summary: Rename, change visibility or withdraw the current revision
+      tags:
+        - integrations
+  /api/public/v1/orders/{order_id}/attachments/{attachment_id}/{revision}:
+    get:
+      description: Requires an owner-issued integration key with orders.read and orders.write. App installations are excluded.
+      operationId: integration_getOrderAttachmentFile
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+        - in: path
+          name: attachment_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: path
+          name: revision
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Payment Required
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      security:
+        - integrationToken: []
+      summary: Download a specific archived attachment revision
       tags:
         - integrations
   /api/public/v1/orders/{order_id}/discount-allocations:

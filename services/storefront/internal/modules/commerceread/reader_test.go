@@ -1,6 +1,8 @@
 package commerceread
 
 import (
+	"strings"
+
 	"errors"
 	"strconv"
 	"testing"
@@ -239,6 +241,55 @@ func TestContentNamespacesAndSitemap(t *testing.T) {
 		got, err := reader.Page(t.Context(), shop.ID, sel.Context(), data.PageDataRequest{Route: data.Route{Kind: "page", Path: p}, RequestPath: "/" + p})
 		if err != nil || got.Route.Found || got.Route.Redirect != "" {
 			t.Fatalf("unexpected match for %s: %+v %v", p, got, err)
+		}
+	}
+}
+
+func TestDigitalCatalogSummary(t *testing.T) {
+	db := pgtest.Pool(t)
+	s := nativefixture.New(t, db)
+	id := s.Product("Course", "course", "10")
+	s.Exec("INSERT INTO store_markets(markets) VALUES ($1::jsonb)", twoMarkets)
+	s.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','<book>.pdf',2048,repeat('0',64))")
+	s.Exec("INSERT INTO commerce.digital_offers(product_id,files,max_downloads,lifetime_days) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}',3,7)", id)
+	reader := Reader{DB: db}
+	page, err := reader.Page(t.Context(), s.ID, data.Context{Market: "us", Locale: "en_US"}, data.PageDataRequest{Route: data.Route{Kind: "product", Path: "course"}, RequestPath: "/products/course"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	desc := page.Product.DescriptionHTML
+	if !strings.Contains(desc, "&lt;book&gt;.pdf") || !strings.Contains(desc, "2 KB") || !strings.Contains(desc, "7 days") || strings.Contains(desc, "aaaaaaaa-") {
+		t.Fatalf("summary: %s", desc)
+	}
+}
+
+func TestDigitalVariantSummary(t *testing.T) {
+	got, _ := digitalSummary([]byte(`[{"variant":"Print","file":"a.pdf","replace":true},{"variant":"Kit","file":"b.zip"}]`), "en_US")
+	if !strings.Contains(got, "Print · Replaces shared files") || !strings.Contains(got, "Kit · Additional file") {
+		t.Fatalf("ambiguous variant delivery: %s", got)
+	}
+}
+
+func TestDigitalVariantControls(t *testing.T) {
+	s := nativefixture.New(t, pgtest.Pool(t))
+	s.Exec("INSERT INTO store_markets(markets) VALUES ($1::jsonb)", twoMarkets)
+	id := s.Variable("Guide", "guide", "Format", "PDF", "Bundle")
+	a := s.Variant(id, "PDF", "19", "publish")
+	b := s.Variant(id, "Bundle", "30", "publish")
+	s.Exec("UPDATE commerce.product_variants SET virtual=true WHERE product_id=$1", id)
+	s.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
+	s.Exec("INSERT INTO commerce.digital_offers(product_id,files) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}')", id)
+	s.Exec("INSERT INTO commerce.digital_offers(product_id,variant_id,files,multiple) VALUES ($1,$2,'{}',true)", id, b)
+	reader := Reader{DB: s.DB}
+	page, err := reader.Page(t.Context(), s.ID, data.Context{Market: "us", Locale: "en_US"}, data.PageDataRequest{Route: data.Route{Kind: "product", Path: "guide"}, RequestPath: "/products/guide"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for v, single := range map[int64]bool{a: true, b: false} {
+		drop := storefront.ProductDrop(*page.Product, strconv.FormatInt(v, 10))
+		selected := drop["selected_or_first_available_variant"].(map[string]any)
+		if drop["file_only"] != true || selected["single_download"] != single {
+			t.Errorf("variant %d: file_only=%v single=%v", v, drop["file_only"], selected["single_download"])
 		}
 	}
 }

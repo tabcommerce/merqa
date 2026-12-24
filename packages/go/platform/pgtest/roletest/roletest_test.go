@@ -137,6 +137,7 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 	db := pgtest.Pool(t)
 	for role, refused := range map[string][]string{
 		"storefront": {
+			"order_attachments",
 			"discount_code_batches",
 			"form_submissions",
 			"shipping_labels",
@@ -150,9 +151,10 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 			"extension_usage", "exit_archives", "exit_archive_objects", "privacy_erasures",
 			"metaobject_definitions", "custom_field_definitions", "metaobject_entries", "custom_data_commands", "custom_reference_targets", "custom_reference_edges", "custom_text_index",
 			"analytics_session_buckets", "product_feed_id_claims", "recovery_generations", "recovery_sessions", "storefront_redirect_receipts", "storefront_redirect_versions"},
-		"api": {"price_intervals",
+		"api": {"shared_attachments", "price_intervals",
 			"review_public_media", "product_feed_id_claims", "public_metaobject_types"},
 		"jobs": {
+			"shared_attachments",
 			"payment_reconciliation_runs", "metafield_filter_values",
 			"review_public_records", "review_public_media", "public_metaobjects", "public_metaobject_edges", "public_metaobject_types", "public_metaobject_fields", "custom_reference_edges", "custom_text_index",
 			"recovery_sessions", "storefront_redirect_receipts", "translation_search_texts"},
@@ -179,7 +181,7 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 				p.Refuses("INSERT INTO commerce.payment_outbox DEFAULT VALUES", "UPDATE commerce.payment_outbox SET business_key='wrong'", "DELETE FROM commerce.payment_outbox")
 			}
 			if role != "api" {
-				refused = append(refused, "payment_receipt_pairings", "checkout_review_context", "checkout_recovery_suppressions", "checkout_recovery_entries", "payment_grant_status")
+				refused = append(refused, "disputed_orders", "payment_receipt_pairings", "checkout_review_context", "checkout_recovery_suppressions", "checkout_recovery_entries", "payment_grant_status")
 				if role != "jobs" {
 					refused = append(refused, "payment_capture_history", "payment_refund_history")
 				} else {

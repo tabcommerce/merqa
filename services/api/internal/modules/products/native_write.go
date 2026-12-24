@@ -16,6 +16,7 @@ import (
 	"tabcommerce.io/api/internal/modules/content"
 	"tabcommerce.io/api/internal/modules/content/command"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
+	"tabcommerce.io/domain/downloads"
 	"tabcommerce.io/domain/platformevents"
 )
 
@@ -164,6 +165,9 @@ func (s *Service) writeProduct(ctx context.Context, a audit.Actor, id int64, in 
 	action := "product.update"
 	if id == 0 {
 		action = "product.create"
+	}
+	if a.SupportName != "" && in.Digital != nil {
+		return Product{}, &adminerr.Error{Status: 403, Message: "File delivery requires a merchant account."}
 	}
 	event := audit.Write{Action: action, ResourceType: "product", ResourceID: strconv.FormatInt(id, 10), Request: in}
 	var out Product
@@ -397,9 +401,24 @@ func applyProductAt(ctx context.Context, tx pgx.Tx, store uuid.UUID, id int64, i
 				return err
 			}
 		}
+		if err := downloads.Save(ctx, tx, id, in.Digital); err != nil {
+			if errors.Is(err, downloads.ErrInvalid) {
+				return catalogInvalid("Check the files and variants assigned to this product.")
+			}
+			return err
+		}
 		out, err = nativeProduct(ctx, q, store, id)
 		if err != nil {
 			return err
+		}
+		if out.Publication.Status == "active" {
+			incomplete, err := downloads.Incomplete(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if incomplete {
+				return catalogInvalid("Attach a file before publishing or turn off file delivery.")
+			}
 		}
 		if err := platformevents.Publish(ctx, tx, "product.changed", 0, id); err != nil {
 			return err

@@ -346,3 +346,56 @@ func TestResolveReceiptByOrder(t *testing.T) {
 	}
 	f.get(t, path, f.access, 409)
 }
+
+// A refund of one unit is not a shipping hold on the remaining units.
+// Until the order agrees with the payment, the warning must stay in place.
+func TestReceiptPartialRefundShippingWarning(t *testing.T) {
+	f := setupReceipt(t)
+	id := uuid.New()
+	f.capture(t, f.access.StoreID, id)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := f.db.Exec(t.Context(), query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE commerce.payment_captures SET woo_order_id=71,original_lines='{"42":{"quantity":2,"net":1088,"taxes":{}}}' WHERE id=$1`, id)
+	exec(`INSERT INTO commerce.orders(id,checkout_id,provider_reference,currency,price_decimals,total_amount,refunded_total,funds_state,order_state)
+ VALUES(71,$1,$2,'USD',2,10.88,0,'paid','processing')`, id, "pi_"+id.String())
+	exec(`INSERT INTO commerce.payment_refunds(command_id,receipt_id,actor_id,intent_digest,amount_minor,prior_refunded,lines,kind,state,refund_reference)
+ VALUES(gen_random_uuid(),$1,$2,sha256('first'),544,0,'{"42":{"quantity":1,"net":544,"taxes":{}}}','online','confirmed','re_first')`, id, f.access.UserID)
+	check := func(funds, eligibility string) {
+		t.Helper()
+		for _, path := range []string{"/by-order/71", "/" + id.String()} {
+			var response struct {
+				Data struct {
+					Funds       string `json:"funds"`
+					Eligibility string `json:"fulfillment_eligibility"`
+				}
+			}
+			if err := json.Unmarshal(f.get(t, path, f.access, 200), &response); err != nil {
+				t.Fatal(err)
+			}
+			if got := response.Data; got.Funds != funds || got.Eligibility != eligibility {
+				t.Fatalf("%s: got %+v, want %s / %s", path, got, funds, eligibility)
+			}
+		}
+	}
+	check("partially_refunded", "shipping_blocked")
+	exec(`UPDATE commerce.payment_refunds SET state='projected',woo_refund_id=61 WHERE receipt_id=$1`, id)
+	check("partially_refunded", "shipping_blocked")
+	exec(`UPDATE commerce.orders SET refunded_total=5.44,funds_state='partially_refunded' WHERE id=71`)
+	check("partially_refunded", "unknown")
+	exec(`UPDATE commerce.orders SET fulfillment_holds='{manual_review}' WHERE id=71`)
+	check("partially_refunded", "shipping_blocked")
+	exec(`UPDATE commerce.orders SET fulfillment_holds='{}',order_state='completed' WHERE id=71`)
+	check("partially_refunded", "unknown")
+	exec(`UPDATE commerce.payment_captures SET disputes='{"dp":"open"}',dispute_revision=1 WHERE id=$1`, id)
+	check("partially_refunded", "shipping_blocked")
+	exec(`UPDATE commerce.payment_captures SET disputes='{"dp":"cleared"}',dispute_revision=2 WHERE id=$1`, id)
+	check("partially_refunded", "unknown")
+	exec(`INSERT INTO commerce.payment_refunds(command_id,receipt_id,actor_id,intent_digest,amount_minor,prior_refunded,lines,kind,state,refund_reference,woo_refund_id)
+ VALUES(gen_random_uuid(),$1,$2,sha256('second'),544,544,'{"42":{"quantity":1,"net":544,"taxes":{}}}','online','projected','re_second',62)`, id, f.access.UserID)
+	exec(`UPDATE commerce.orders SET refunded_total=10.88,funds_state='refunded' WHERE id=71`)
+	check("refunded", "shipping_blocked")
+}

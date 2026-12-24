@@ -109,3 +109,11 @@ SELECT s.name, coalesce(t.checkout_settings #>> '{general,contact_email}', '')::
  coalesce(t.checkout_settings -> 'mail_sender','{}')::jsonb AS profile,
  coalesce((t.checkout_settings #>> '{mail_sender,revision}')::bigint,0)::bigint AS revision
 FROM stores s LEFT JOIN commerce.store_settings t ON t.singleton WHERE s.singleton;
+
+-- name: DigitalDeliveryMail :one
+SELECT o.order_key::text AS receipt,
+ NOT EXISTS(SELECT FROM commerce.order_lines l WHERE l.order_id=o.id AND NOT coalesce(l.virtual,false)) AS digital_only,
+ (SELECT jsonb_agg(jsonb_build_object('name',a.name,'bytes',a.bytes) ORDER BY a.name)
+ FROM commerce.download_access a WHERE a.order_id=o.id AND a.available)::jsonb AS files
+FROM commerce.orders o WHERE o.id=$1 AND coalesce(o.order_key,'')<>''
+ AND EXISTS(SELECT FROM commerce.download_access a WHERE a.order_id=o.id AND a.available);

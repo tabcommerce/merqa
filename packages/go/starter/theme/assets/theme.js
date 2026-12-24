@@ -18,8 +18,15 @@ window.MerqaProduct = (product) => {
   // Minor units, as the server printed them (MerqaShopping.money).
   const money = minor => window.MerqaShopping.money(minor, json.dataset.currency || 'USD', decimals, document.documentElement.lang);
 
-  const showQuantityPrices = variant => window.MerqaQuantityPrices?.(product,variant,money,1);
-  showQuantityPrices(variants.find(v=>String(v.id)===button?.dataset.variantId));
+  const showPurchaseOptions = variant => {
+    const single = variant?.single_download === true;
+    const amount = product.querySelector('[data-quantity]');
+    if (single && amount) amount.value = '1';
+    product.querySelectorAll('[data-qty], [data-qty-label]').forEach(el => { el.hidden = single; });
+    product.querySelectorAll('[data-shipping-details]').forEach(el => { el.hidden = variant?.file_only === true; });
+    window.MerqaQuantityPrices?.(product, single ? null : variant, money, 1);
+  };
+  showPurchaseOptions(variants.find(v=>String(v.id)===button?.dataset.variantId));
   // Options by position. A position without inputs (sibling products shown
   // as links) matches any value: every variant of this product shares it.
   const selected = () => {
@@ -50,7 +57,7 @@ window.MerqaProduct = (product) => {
     const compare = product.querySelector('[data-product-price] [data-compare-price]');
     const priceBox = product.querySelector('[data-product-price]');
     const priceStyle = product.querySelector('[data-product-price] .price');
-    showQuantityPrices(variant);
+    showPurchaseOptions(variant);
     const url = new URL(window.location.href);
     const priced = variant?.price != null; // Without a price the line stays empty, as Liquid draws it; zero is a price.
     const onSale = priced && variant.compare_at_price > variant.price;

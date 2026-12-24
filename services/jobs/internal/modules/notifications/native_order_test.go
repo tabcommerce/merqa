@@ -59,6 +59,12 @@ func TestNativeOrderEventsDeliverOnce(t *testing.T) {
  SELECT $1,'product',id,'','de_DE','title','Hemd',repeat('a',64),gen_random_uuid() FROM p`, store); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = db.Exec(ctx, `INSERT INTO domains(host,kind,is_primary) VALUES('shop.example.test','platform',true);
+ UPDATE commerce.orders SET order_key='digital-receipt',order_state='processing',funds_state='paid',paid_at=now() WHERE id=9;
+ INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES(gen_random_uuid(),'guide.pdf',3,repeat('0',64));
+ INSERT INTO commerce.download_grants(line_id,file_id) SELECT 31,id FROM commerce.digital_files`); err != nil {
+		t.Fatal(err)
+	}
 	var recipients []string
 	var html string
 	svc := New(Deps{DB: db, Queue: queue, Key: key, Sender: &email.Client{HTTP: &http.Client{Transport: mailFixture(func(r *http.Request) (*http.Response, error) {
@@ -128,6 +134,9 @@ func TestNativeOrderEventsDeliverOnce(t *testing.T) {
 			if err := svc.Work(ctx, &river.Job[domain.JobArgs]{Args: domain.JobArgs{StoreID: store, EventID: id}}); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if strings.Contains(html, "https://shop.example.test/checkouts/thank-you?key=digital-receipt") != (tc.topic == "order.paid") {
+			t.Fatalf("wrong download audience: %s", tc.topic)
 		}
 		if tc.topic == "order.paid" && (!strings.Contains(html, "10115 Berlin") || !strings.Contains(html, "1.234,56") || !strings.Contains(html, "€")) {
 			t.Fatal("missing localized order total or address")

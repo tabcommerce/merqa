@@ -44,6 +44,28 @@ func (q *Queries) CountWaitingNotifications(ctx context.Context, lim int32) (int
 	return count, err
 }
 
+const digitalDeliveryMail = `-- name: DigitalDeliveryMail :one
+SELECT o.order_key::text AS receipt,
+ NOT EXISTS(SELECT FROM commerce.order_lines l WHERE l.order_id=o.id AND NOT coalesce(l.virtual,false)) AS digital_only,
+ (SELECT jsonb_agg(jsonb_build_object('name',a.name,'bytes',a.bytes) ORDER BY a.name)
+ FROM commerce.download_access a WHERE a.order_id=o.id AND a.available)::jsonb AS files
+FROM commerce.orders o WHERE o.id=$1 AND coalesce(o.order_key,'')<>''
+ AND EXISTS(SELECT FROM commerce.download_access a WHERE a.order_id=o.id AND a.available)
+`
+
+type DigitalDeliveryMailRow struct {
+	Receipt     string
+	DigitalOnly bool
+	Files       []byte
+}
+
+func (q *Queries) DigitalDeliveryMail(ctx context.Context, id int64) (DigitalDeliveryMailRow, error) {
+	row := q.db.QueryRow(ctx, digitalDeliveryMail, id)
+	var i DigitalDeliveryMailRow
+	err := row.Scan(&i.Receipt, &i.DigitalOnly, &i.Files)
+	return i, err
+}
+
 const eventDestination = `-- name: EventDestination :one
 SELECT p.host AS platform, COALESCE(m.host, p.host)::text AS primary_host,
  COALESCE(m.kind = 'custom', false)::boolean AS primary_custom,

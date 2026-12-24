@@ -611,7 +611,7 @@ func (q *Queries) NativeOrderFulfillments(ctx context.Context, orderID int64) ([
 }
 
 const nativeOrderLines = `-- name: NativeOrderLines :many
-SELECT l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
+SELECT coalesce(l.virtual,false)::boolean AS virtual,EXISTS(SELECT FROM commerce.download_grants g WHERE g.line_id=l.id) AS digital,l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
        COALESCE(l.owner_id, 0)::bigint AS owner_id, COALESCE(l.title, '')::text AS title, COALESCE(l.variant_title, '')::text AS variant_title,
        COALESCE(l.sku, '')::text AS sku, COALESCE(l.image_url, '')::text AS image_url, COALESCE(l.quantity, 0)::int AS quantity,
        COALESCE(l.subtotal_net, 0)::text AS subtotal_net, COALESCE(l.total_net, 0)::text AS total_net,
@@ -623,6 +623,8 @@ ORDER BY l.order_id, l.id
 `
 
 type NativeOrderLinesRow struct {
+	Virtual      bool
+	Digital      bool
 	OrderID      int64
 	ID           int64
 	ProductID    int64
@@ -651,6 +653,8 @@ func (q *Queries) NativeOrderLines(ctx context.Context, orderIds []int64) ([]Nat
 	for rows.Next() {
 		var i NativeOrderLinesRow
 		if err := rows.Scan(
+			&i.Virtual,
+			&i.Digital,
 			&i.OrderID,
 			&i.ID,
 			&i.ProductID,

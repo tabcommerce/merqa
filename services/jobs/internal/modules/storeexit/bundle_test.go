@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"tabcommerce.io/domain/downloads"
 	model "tabcommerce.io/domain/reviews"
 	"tabcommerce.io/jobs/internal/persistence/postgres/exitrestore"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
@@ -84,7 +85,7 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 		exec(`INSERT INTO commerce.stock_movements(id,delta) VALUES (1, 10)`)
 		exec(`INSERT INTO commerce.stock_documents(id,kind) VALUES (1, 'purchase_order')`)
 		exec(`INSERT INTO commerce.stock_document_lines(document_id,owner_id,ordered_qty) VALUES (1, 1, 10)`)
-		exec(`INSERT INTO commerce.orders(id,number,total_amount) VALUES (1, 'Order 1', 12.22)`)
+		exec(`INSERT INTO commerce.orders(id,number,total_amount,order_state) VALUES (1, 'Order 1', 12.22,'processing')`)
 		exec(`INSERT INTO commerce.order_lines(id,order_id,quantity) VALUES (1, 1, 2)`)
 		exec(`INSERT INTO commerce.order_shipping_lines(id,order_id,amount) VALUES (1, 1, 1.22)`)
 		exec(`INSERT INTO commerce.order_discounts(id,order_id,code) VALUES (1, 1, 'discount')`)
@@ -194,13 +195,14 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 		full := WithExportMetadata(WithInstance(t.Context()), meta)
-		original, err := WriteBundle(full, db, a, t.TempDir(), privateReviewDir(inputObjects))
+		t.Setenv("ASSETS_DIR", filepath.Join(t.TempDir(), "assets"))
+		file, err := downloads.SaveAttachment(ctx, db, 1, "staff", downloads.AttachmentChange{Key: uuid.New(), Action: "upload", Filename: "spec.pdf", Body: []byte("%PDF-1.7\nproof\n%%EOF")})
 		if err != nil {
 			t.Fatal(err)
 		}
-		dst := pgtest.PristinePool(t)
-		objects := filepath.Join(t.TempDir(), "restored")
-		if err = RestoreBundle(WithRestoreKeys(full, storageKey, storageKey.Public()), dst, a, original, objects); err != nil {
+		defer exec("DELETE FROM commerce.order_attachments WHERE id=$1", file.ID)
+		original, err := WriteBundle(full, db, a, t.TempDir(), privateReviewDir(inputObjects))
+		if err != nil {
 			t.Fatal(err)
 		}
 		manifest := func(b Bundle) bundleManifest {
@@ -215,6 +217,42 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 			return m
 		}
 		m := manifest(original)
+		// The outer store archive carries private media alongside the logical bundle.
+		if len(m.Media) != 1 || !strings.HasPrefix(m.Media[0].ArchivePath(), "private/downloads/") {
+			t.Fatal(m.Media)
+		}
+		var payload bytes.Buffer
+		lib := Library{}
+		if err = lib.CopyVerified(ctx, a, m.Media[0], &payload); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(original.Directory, "library")
+		if err = os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(dir, "0"), payload.Bytes(), 0600); err != nil {
+			t.Fatal(err)
+		}
+		dst := pgtest.PristinePool(t)
+		t.Setenv("ASSETS_DIR", filepath.Join(t.TempDir(), "assets"))
+		objects := filepath.Join(t.TempDir(), "restored")
+		if err = RestoreBundle(WithRestoreKeys(full, storageKey, storageKey.Public()), dst, a, original, objects); err != nil {
+			t.Fatal(err)
+		}
+		restored, err := os.ReadFile(filepath.Join(objects, "library", "0"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = lib.Install(ctx, a, m.Media[0], restored); err != nil {
+			t.Fatal(err)
+		}
+		if err = lib.CopyVerified(ctx, a, m.Media[0], io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		history, err := downloads.Attachments(ctx, dst, 1, false)
+		if err != nil || len(history) != 1 || history[0] != file {
+			t.Fatalf("restored order attachment: %v %v", history, err)
+		}
 		after, err := writeBundle(full, dst, a, t.TempDir(), m.PartBytes, m.Cutoff, privateReviewDir(objects), offlineThemeSource(objects))
 		if err != nil {
 			t.Fatal(err)

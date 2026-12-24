@@ -150,3 +150,11 @@ func TestShellConsentHostCarriesThemeWords(t *testing.T) {
 		t.Fatalf("host: %s", host)
 	}
 }
+
+func TestDownloadWords(t *testing.T) {
+	p := Page{LocaleCode: "zh_CN", Strings: map[string]string{"downloads": "资源"}}
+	got := p.Config(false, nil).Strings
+	if got["downloads"] != "资源" || got["get_file"] != "下载" || got["downloads_sent"] == "" || len(p.Strings) != 1 {
+		t.Fatal("missing or overwritten download words")
+	}
+}

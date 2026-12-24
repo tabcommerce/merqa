@@ -321,3 +321,11 @@ GRANT SELECT, INSERT(contract_id,cycle,due_at,contract_version,authorization_ver
  UPDATE(status,notice_quote,notice_at,notice_receipt,notice_deadline,quote,intent,order_id,checkout_id,block_reason,lease_id,lease_until,next_check_at,updated_at) ON commerce.purchase_cycles TO :"role";
 GRANT SELECT, INSERT(id,contract_id,version,cycle,kind,actor,reason), UPDATE(published_at,mail_done_at,mail_lease_until) ON commerce.purchase_events TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.checkout_session_payment(uuid,text),commerce.publish_native_order(text,bigint,uuid,timestamptz,text) TO :"role";
+GRANT SELECT ON commerce.digital_offers, commerce.digital_files, commerce.download_access, commerce.download_grants, commerce.download_events TO :"role";
+GRANT DELETE ON commerce.digital_files TO :"role";
+GRANT UPDATE(kind,ip,agent) ON commerce.download_events TO :"role";
+GRANT UPDATE(used) ON commerce.download_grants TO :"role";
+-- Renewals freeze the same file assignments as orders placed at checkout.
+GRANT INSERT(line_id,file_id,max_downloads,lifetime_days,accepted_text) ON commerce.download_grants TO :"role";
+GRANT UPDATE(storage_state) ON commerce.digital_files TO :"role";
+GRANT SELECT ON commerce.order_attachments TO :"role";

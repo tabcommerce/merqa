@@ -1,3 +1,4 @@
+import { Attachments } from './Attachments'
 import { Badge, Banner, Button, Card, CopyButton, Empty, FormLayout, Input, Layout, useToast } from '@project-w/storefront-ui'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -11,6 +12,7 @@ import { href } from '../routes'
 import { type Stage, requestStatus, shownInstructions, stage, statusLabel, transferRows, unshipped, updateText } from '../order-state'
 import { OrderSkeleton } from '../skeletons'
 import { LoadError, ParcelState, ReturnState, Thumb, useLoad, useNarrow, useTitle } from '../ui'
+import { DownloadsView } from './Downloads'
 import { BuyAgain } from './Orders'
 
 /** OrderView is the order status page: where the order stands, its parcels and returns, its items and the money. */
@@ -93,8 +95,10 @@ export function OrderView({ id }: { id: string }) {
             <OrderStatusBlocks blocks={config.order_status_blocks} />
             {/* The editor's Order status section (customer-account-pages.md "Editor"), marked only in a preview. */}
             <div data-merqa-section={config.preview ? ORDER_STATUS_REGION : undefined}>
-              <StatusCard order={o} stage={st} money={m} />
+              {o.line_items.some(l => l.digital) && <DownloadsView order={o.number} />}
+              {!(o.line_items.some(l => l.digital) && o.line_items.every(l => l.virtual) && st.kind === 'progress') && <StatusCard order={o} stage={st} money={m} />}
             </div>
+            {!config.preview && <Attachments key={o.id} order={o.id} />}
             {narrow ? facts : null}
             {o.shipments.length ? <Shipments order={o} stage={st} /> : null}
             {o.returns.length ? <Returns order={o} /> : null}

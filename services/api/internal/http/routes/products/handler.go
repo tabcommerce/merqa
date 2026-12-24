@@ -24,6 +24,7 @@ func NewHandler(svc *products.Service) *Handler {
 const wooErrors = "Woo errors: 503 woo_not_connected, 504 woo_unreachable, 422 woo_rejected."
 
 func (h *Handler) Register(api huma.API) {
+	h.registerDownloads(api)
 	h.registerDiscovery(api)
 	h.registerOrganization(api)
 	h.registerQuery(api)

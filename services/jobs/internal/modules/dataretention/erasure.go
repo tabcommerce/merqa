@@ -191,6 +191,9 @@ const erasureRecoveryWindow = 256
 // whether or not anything matched, so every archive volume that could hold an
 // erased row was recorded before the scanned_at this transaction stamps.
 func (s *Erasures) eraseAccounts(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, store uuid.UUID, subject PrivacySubject, next *sqlc.AdvancePrivacyErasureParams) error {
+	if err := q.EraseDownloadNetworkDetails(ctx, sqlc.EraseDownloadNetworkDetailsParams{Customer: subject.Customer, Source: subject.Source, Email: privacyEmail(subject.Email)}); err != nil {
+		return err
+	}
 	if subject.Customer > 0 && subject.Source != uuid.Nil {
 		deleted, err := q.ErasePrivacyCustomerMetafields(ctx, sqlc.ErasePrivacyCustomerMetafieldsParams{SourceID: subject.Source, CustomerID: subject.Customer})
 		if err != nil {

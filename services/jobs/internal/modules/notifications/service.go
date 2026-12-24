@@ -21,11 +21,12 @@ import (
 )
 
 type Deps struct {
-	Key    *sealedbox.PrivateKey
-	Sender *email.Client
-	DB     *pgxpool.Pool
-	Queue  *riverqueue.Client
-	Logger *slog.Logger
+	AdminOrigin string
+	Key         *sealedbox.PrivateKey
+	Sender      *email.Client
+	DB          *pgxpool.Pool
+	Queue       *riverqueue.Client
+	Logger      *slog.Logger
 }
 
 // A store's burst of emails (a bulk order import) must not hold back every other store's: River works the

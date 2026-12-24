@@ -295,6 +295,9 @@ func (s *Service) SetStatusAt(ctx context.Context, actor audit.Actor, id int64, 
 		if !allowed(o.OrderState, status) {
 			return refuse(409, "status_transition_refused", "An order that is "+o.OrderState+" cannot be set to "+status+".")
 		}
+		if status == "completed" && len(o.FulfillmentHolds) > 0 {
+			return shippable(o)
+		}
 		if status == "cancelled" {
 			if o.holdsFunds() {
 				return refuse(409, "order_paid", "This order holds a payment. Refund it, or cancel it with the cancel operation, before closing it.")

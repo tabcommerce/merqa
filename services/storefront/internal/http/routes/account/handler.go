@@ -7,8 +7,11 @@ package account
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
+	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +19,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
+	"tabcommerce.io/domain/downloads"
 	platformhttp "tabcommerce.io/platform/http"
 	"tabcommerce.io/storefront/internal/http/routes/cart"
 	"tabcommerce.io/storefront/internal/modules/account"
@@ -50,8 +54,9 @@ type customerData struct {
 }
 
 type stateData struct {
-	SignedIn bool          `json:"signed_in"`
-	Customer *customerData `json:"customer"`
+	HasDownloads bool          `json:"has_downloads,omitempty"`
+	SignedIn     bool          `json:"signed_in"`
+	Customer     *customerData `json:"customer"`
 	// CreatesAccounts: a first sign-in with a new address creates the account (store-wide).
 	CreatesAccounts bool `json:"creates_accounts"`
 }
@@ -262,7 +267,7 @@ func Register(r chi.Router, svc *account.Service, logger *slog.Logger, secure bo
 		return nil
 	}
 	state := func(s account.State) *stateOutput {
-		out := stateData{SignedIn: s.Customer != nil, CreatesAccounts: s.CreatesAccounts}
+		out := stateData{HasDownloads: s.HasDownloads, SignedIn: s.Customer != nil, CreatesAccounts: s.CreatesAccounts}
 		if c := s.Customer; c != nil {
 			out.Customer = &customerData{ID: c.ID, Email: c.Email, FirstName: c.FirstName, LastName: c.LastName, DisplayName: c.DisplayName}
 		}
@@ -276,6 +281,9 @@ func Register(r chi.Router, svc *account.Service, logger *slog.Logger, secure bo
 			s = account.State{}
 		}
 		s.Customer = signedIn
+		if signedIn != nil {
+			s.HasDownloads = svc.HasDownloads(ctx, req.visit, signedIn.ID)
+		}
 		return state(s)
 	}
 	op := func(id, method, path string) huma.Operation {
@@ -320,6 +328,100 @@ func Register(r chi.Router, svc *account.Service, logger *slog.Logger, secure bo
 	sent := func(c *storeapi.CodeSent) *codeOutput {
 		return &codeOutput{Body: platformhttp.Data(codeData{ResendAfter: c.ResendAfter})}
 	}
+	huma.Register(api, op("requestDownloadCode", "POST", "/downloads/code"), func(ctx context.Context, in *codeInput) (*codeOutput, error) {
+		req := from(ctx, in.Selection)
+		if err := svc.SendDownloadCode(ctx, req.visit, in.Body.Email); err != nil {
+			if r := codeRefused(err); r != nil {
+				return nil, r
+			}
+			return nil, failure(ctx, req, err)
+		}
+		return sent(&storeapi.CodeSent{ResendAfter: 60}), nil
+	})
+	type attachmentOutput struct {
+		Body platformhttp.Envelope[[]downloads.Attachment]
+	}
+	huma.Register(api, op("listOrderAttachmentsForBuyer", "POST", "/attachments"), func(ctx context.Context, in *struct {
+		Selection
+		Body account.AttachmentAccess
+	}) (*attachmentOutput, error) {
+		req := from(ctx, in.Selection)
+		list, err := svc.Attachments(ctx, req.visit, in.Body)
+		if err != nil {
+			return nil, failure(ctx, req, err)
+		}
+		return &attachmentOutput{Body: platformhttp.Data(list)}, nil
+	})
+	huma.Register(api, op("downloadOrderAttachmentForBuyer", "POST", "/attachments/file"), func(ctx context.Context, in *struct {
+		Selection
+		Body account.AttachmentFile
+	}) (*huma.StreamResponse, error) {
+		req := from(ctx, in.Selection)
+		f, data, err := svc.Attachment(ctx, req.visit, in.Body)
+		if errors.Is(err, downloads.ErrDenied) {
+			err = account.ErrNoOrder
+		}
+		if err != nil {
+			return nil, failure(ctx, req, err)
+		}
+		return &huma.StreamResponse{Body: func(c huma.Context) {
+			c.SetHeader("Cache-Control", "private, no-store")
+			c.SetHeader("Content-Type", "application/octet-stream")
+			c.SetHeader("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.DownloadName()}))
+			c.SetHeader("Content-Security-Policy", "default-src 'none'; sandbox")
+			c.SetHeader("X-Content-Type-Options", "nosniff")
+			defer data.Close()
+			c.SetHeader("Content-Length", strconv.Itoa(int(f.Bytes)))
+			if _, e := io.CopyN(c.BodyWriter(), data, int64(f.Bytes)); e != nil {
+				logger.WarnContext(ctx, "attachment download interrupted")
+			}
+		}}, nil
+	})
+	type purchaseOutput struct {
+		Body platformhttp.Envelope[[]account.PurchaseFile]
+	}
+	huma.Register(api, op("listPurchasedFiles", "POST", "/downloads"), func(ctx context.Context, in *struct {
+		Selection
+		Body account.DownloadRequest
+	}) (*purchaseOutput, error) {
+		req := from(ctx, in.Selection)
+		files, err := svc.Downloads(ctx, req.visit, in.Body)
+		if err != nil {
+			if r := codeRefused(err); r != nil {
+				return nil, r
+			}
+			return nil, failure(ctx, req, err)
+		}
+		return &purchaseOutput{Body: platformhttp.Data(files)}, nil
+	})
+	huma.Register(api, huma.Operation{OperationID: "downloadPurchase", Method: "POST", Path: "/api/storefront/v1/downloads", MaxBodyBytes: 2048}, func(ctx context.Context, in *struct {
+		Selection
+		Body struct {
+			Grant   string `json:"grant" format:"uuid"`
+			Attempt string `json:"attempt" format:"uuid"`
+			Proof   string `json:"proof" maxLength:"120"`
+		}
+	}) (*huma.StreamResponse, error) {
+		req := from(ctx, in.Selection)
+		f, err := svc.OpenDownload(ctx, req.visit, in.Body.Grant, in.Body.Proof, in.Body.Attempt)
+		if errors.Is(err, downloads.ErrDenied) {
+			return nil, huma.Error404NotFound("This download is unavailable.")
+		}
+		if err != nil {
+			return nil, failure(ctx, req, err)
+		}
+		return &huma.StreamResponse{Body: func(c huma.Context) {
+			c.SetHeader("Cache-Control", "private, no-store")
+			c.SetHeader("Content-Type", "application/octet-stream")
+			c.SetHeader("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
+			c.SetHeader("Content-Length", strconv.Itoa(int(f.Size)))
+			c.SetHeader("Content-Security-Policy", "default-src 'none'; sandbox")
+			c.SetHeader("X-Content-Type-Options", "nosniff")
+			if _, e := f.WriteTo(c.BodyWriter()); e != nil {
+				logger.WarnContext(ctx, "download interrupted")
+			}
+		}}, nil
+	})
 	huma.Register(api, op("accountSampleSession", http.MethodPost, "/sample-session"), func(ctx context.Context, in *struct {
 		Selection
 		Body struct{}

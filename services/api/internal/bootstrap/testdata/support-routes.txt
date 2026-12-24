@@ -440,3 +440,11 @@ view GET /api/v1/translations/{object_type}/{object_id}
 edit PUT /api/v1/translations/{object_type}/{object_id}
 deny GET /api/v1/system-updates
 deny POST /api/v1/system-updates
+deny GET /api/v1/orders/{order_id}/downloads
+deny POST /api/v1/orders/{order_id}/downloads
+deny POST /api/v1/products/digital-files
+deny GET /api/v1/products/{product_id}/digital-files
+deny GET /api/v1/orders/{order_id}/attachments
+deny POST /api/v1/orders/{order_id}/attachments
+deny POST /api/v1/orders/{order_id}/attachments/{attachment_id}
+deny GET /api/v1/orders/{order_id}/attachments/{attachment_id}/{revision}

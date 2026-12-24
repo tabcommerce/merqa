@@ -34,3 +34,38 @@ WITH expired AS MATERIALIZED (
 )
 DELETE FROM review_deliveries d USING expired e
 WHERE (d.operation_id) = (e.operation_id);
+
+-- name: LockDigitalCatalog :exec
+-- Same lock as the product writer. The following statement sees offers
+-- committed while we were waiting, including those that attach staged files.
+SELECT pg_advisory_xact_lock(hashtextextended('catalog:'||(SELECT store_id FROM public.store_identity)::uuid::text,0));
+
+-- name: PruneStagedFiles :many
+-- Bound a sweep to four files. Preserve every sold version and history row.
+UPDATE commerce.digital_files f SET storage_state='deleting' WHERE f.id IN (
+ SELECT d.id FROM commerce.digital_files d
+ WHERE d.created_at < now()-interval '7 days'
+ AND NOT EXISTS(SELECT FROM commerce.digital_offers p WHERE d.id=ANY(p.files))
+ AND NOT EXISTS(SELECT FROM commerce.download_grants g WHERE g.file_id=d.id)
+ AND NOT EXISTS(SELECT FROM commerce.download_events e WHERE e.file_id=d.id)
+ ORDER BY d.created_at LIMIT 4
+) RETURNING f.id,f.digest;
+
+-- name: ForgetDigitalFiles :exec
+DELETE FROM commerce.digital_files WHERE id=ANY($1::uuid[]) AND storage_state='deleting';
+
+-- name: ReleaseLostDownloads :execrows
+-- Finish normally returns the slot on a short write. Also recover a process
+-- that disappeared while holding it, without undoing a later manual reset.
+WITH lost AS (
+ UPDATE commerce.download_events e SET kind='failed'
+ WHERE e.kind='started' AND e.occurred_at<now()-interval '1 hour'
+ RETURNING e.grant_id,e.occurred_at
+), released AS (
+ SELECT l.grant_id, count(*)::integer AS n FROM lost l
+ WHERE NOT EXISTS(SELECT FROM commerce.download_events r
+  WHERE r.grant_id=l.grant_id AND r.kind='reset' AND r.occurred_at>=l.occurred_at)
+ GROUP BY l.grant_id
+)
+UPDATE commerce.download_grants g SET used=greatest(0,g.used-r.n)
+FROM released r WHERE g.id=r.grant_id;

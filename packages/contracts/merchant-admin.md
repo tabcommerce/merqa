@@ -4,6 +4,17 @@ The owner and staff operations of the Admin that are not specific to one resourc
 
 Every operation here writes the engine's own PostgreSQL. None of them calls another system to learn what a product, an order or a stock level is.
 
+## Order attachments
+
+Staff use `/api/v1/orders/{order_id}/attachments` with order read or write permission as appropriate. Agents use `/api/public/v1/orders/{order_id}/attachments` with an owner integration key granted both `orders.read` and `orders.write`. Installed apps cannot read these files.
+
+- POST a multipart `file` (PDF, JPEG or PNG up to 10 MiB, images up to 16 megapixels) and UUID `X-Merqa-Idempotency-Key`. Omit `line_id` for the whole order. Supply a line ID from the same order to bind the file to that line.
+- GET lists immutable revisions. The largest revision for each ID is current. GET `/{attachment_id}/{revision}` downloads its bytes. Removed files remain in merchant history.
+- POST `/{attachment_id}` with `key` (UUID), current `revision`, `action` (`edit` or `remove`), `visible` and the display `name` for edits. To upload a correction, POST another multipart file at the collection with `replace` set to the ID and `revision` set to the current revision. Each upload starts internal and increments the file version. Old customer downloads stop working immediately.
+- Replay the same key and input after an uncertain result. Conflicting reuse and stale revisions return 409. Refresh history before another change.
+
+Customers can list and download only the current explicitly shared revision using authenticated order or verified receipt access. Attachments do not alter payment, inventory, notes, fulfillment, purchased download grants or email delivery.
+
 ## Bulk writes
 
 All bulk operations share these rules.
@@ -26,6 +37,10 @@ Preview is bounded to 100 records and 1 MiB of UTF-8. Columns are `id`, `name`, 
 ### Manual orders and drafts
 
 A staff member builds an order from products, quantities, a customer, addresses, a note and discount codes. The request never carries a payment method, a transaction id, a paid flag, arbitrary metadata or totals: the engine prices the order with the same pricing, discount and tax rules as checkout. No payment is charged. A draft is editable with an expected version and a stale edit is refused; promoting it creates an unpaid order whose stock and payment follow the order ledger ([commerce-v2-ledger.md](commerce-v2-ledger.md)). Collecting payment and later edits: [order-operations.md](order-operations.md).
+
+### Disputed payments
+
+An unresolved or lost dispute on any payment for an order blocks shipment creation and editing, batch fulfillment, manual completion and new shipping labels. The API checks the recorded payment disputes even while the order hold is still syncing. A cleared dispute cannot override a remaining hold. A refused shipment creates no parcel or customer notification.
 
 ### Fulfilling orders in batches
 
@@ -155,6 +170,14 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.purchase_settings` | operational/ephemeral | Target controls default off and remain quarantined after the store reopens. | operational/ephemeral |
 | `commerce.purchase_plans` | `native-commerce.json` | Product, variant, market, currency and enrollment controls. | `native-commerce.json` |
 | `commerce.purchase_plan_versions` | `native-commerce.json` | Immutable cadence, discount, delivery method and terms. | `native-commerce.json` |
+| `commerce.order_attachments` | `native-commerce.json` | Order file history and private object references. | `native-commerce.json` |
+| `commerce.shared_attachments` | derived and rebuildable | Latest shared revisions only. | derived and rebuildable |
+| `commerce.digital_files` | `native-commerce.json` | Private immutable ZIP and PDF metadata. | `native-commerce.json` |
+| `commerce.digital_offers` | `native-commerce.json` | Product and variant file assignments. | `native-commerce.json` |
+| `commerce.download_grants` | `native-commerce.json` | Purchased file versions and limits. | `native-commerce.json` |
+| `commerce.download_events` | `native-commerce.json` | Download audit trail. | `native-commerce.json` |
+| `commerce.disputed_orders` | derived and rebuildable | Order IDs with unresolved payment disputes, derived from payment captures. | derived and rebuildable |
+| `commerce.download_access` | derived and rebuildable | Current payment and grant eligibility. | derived and rebuildable |
 | `commerce.purchase_contracts` | `native-commerce.json` | Customer agreement, address and local schedule. Restore pauses all outstanding contracts. | `native-commerce.json` |
 | `commerce.recurring_authorizations` | `native-commerce.json` | Versioned consent evidence and price ceilings. | `native-commerce.json` |
 | `commerce.purchase_cycles` | `native-commerce.json` | Schedule, quotes, notice times and order links. Excludes executable intents, leases, retry times and provider notice references. | `native-commerce.json` |

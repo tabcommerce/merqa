@@ -18,10 +18,12 @@
 {%- if show_price and variant.price != nil and tiers == 0 and extras == 0 -%}{%- assign button_price = variant.price | money | strip_html -%}{%- endif -%}
 {%- if layout == 'paired' and show_buy_now -%}{%- assign paired = true -%}{%- endif -%}
 <div class="stack buy-buttons" data-layout="{% if paired %}paired{% else %}inline{% endif %}" style="--stack-gap: 0.75rem;{% if button_background != blank %} --cart-btn-bg: {{ button_background }};{% endif %}{% if button_text != blank %} --cart-btn-fg: {{ button_text }};{% endif %}" {{ attributes }}>
+  {%- if product.download_summary != blank -%}<div class="rte" data-download-summary>{{ product.download_summary }}</div>{%- endif -%}
+  {%- if product.single_download -%}{%- assign show_quantity = false -%}{%- endif -%}
   <span data-customization-anchor hidden></span>
   {%- unless has_volume_block -%}{% render 'quantity-prices', variant: variant %}{%- endunless -%}
   {% render 'purchase-options', product: product %}
-  {%- if paired and show_quantity -%}<p class="t-small buy-qty-label">{{ 'products.quantity' | t }}:</p>{%- endif -%}
+  {%- if paired and show_quantity -%}<p class="t-small buy-qty-label" data-qty-label>{{ 'products.quantity' | t }}:</p>{%- endif -%}
   <div class="flex gap-2 buy-row"{% if paired %}{% unless show_quantity %} hidden{% endunless %}{% endif %}>
     {%- if show_quantity and quantity_block != nil -%}
       {{ quantity_block }}

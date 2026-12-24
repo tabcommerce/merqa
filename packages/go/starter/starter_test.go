@@ -2692,3 +2692,17 @@ func TestStarterDefaultsHaveNoEyebrows(t *testing.T) {
 		t.Error("a saved eyebrow is no longer drawn")
 	}
 }
+
+func TestDigitalPurchasePanel(t *testing.T) {
+	b := bindings()
+	p := b["product"].(map[string]interface{})
+	p["download_summary"] = "<p>Patterns.zip</p>"
+	p["description"] = "<p>Patterns.zip</p><p>Original details</p>"
+	p["file_only"] = true
+	p["single_download"] = true
+	html := renderWith(t, nil, "product", b)
+	buy := between(html, `class="stack buy-buttons"`, `data-add-to-cart`)
+	if !strings.Contains(buy, "Patterns.zip") || strings.Contains(buy, "data-qty-step") || strings.Contains(html, "data-inventory-text>") || !strings.Contains(html, "Original details") || strings.Contains(html, ">Shipping and returns</span>") {
+		t.Fatalf("digital product must show file without shipping or quantity: %.260s", buy)
+	}
+}

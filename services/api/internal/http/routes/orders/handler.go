@@ -41,6 +41,8 @@ func (h *Handler) WithCustomerIDs(id func(email string) string) *Handler {
 
 func (h *Handler) Register(api huma.API) {
 	h.registerWorkspace(api)
+	h.registerDownloads(api)
+	h.registerAttachments(api)
 	h.registerWithdrawals(api)
 	h.registerManual(api)
 	h.registerEmails(api)

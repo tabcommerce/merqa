@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { addressLines, confirmationRecipient, answerView, heading, orderAccountHref, payURL, rows, sameAddress, sampleOrder, shownInstructions, stage, statusName, translator, twoColumns, variant, withdrawalHref } from './model'
+import { addressLines, confirmationRecipient, answerView, heading, orderAccountHref, payURL, rows, summaryTotal, sameAddress, sampleOrder, shownInstructions, stage, statusName, translator, twoColumns, variant, withdrawalHref } from './model'
 import type { ReceiptOrder } from './model'
-import { words } from '../test-words'
+import { languages, words } from '../test-words'
 
 const t = translator(words(), 'en')
 
@@ -152,6 +152,21 @@ describe('addressLines', () => {
 })
 
 describe('rows', () => {
+  it.each([
+    [9700, 0, 9700],
+    [9700, 3900, 5800],
+    [1900, 1900, 0],
+  ] as const)('shows the balance of %i after refunding %i without changing the payment', (total, refunded, net) => {
+    const totals = { subtotal: total, discount: 0, shipping: 0, tax: 0, total, refunded }
+    expect(summaryTotal(totals)).toEqual({ kind: refunded ? 'net_payment' : 'total', amount: net })
+    expect(rows(order({ totals, shipping_methods: [] })).slice(1)).toEqual(refunded ? [
+      { kind: 'total', amount: total }, { kind: 'refunded', amount: -refunded },
+    ] : [])
+    expect(totals.total).toBe(total)
+  })
+  it('uses the account net payment label in every receipt language', () => {
+    for (const lang of languages) expect(words(lang).receipt_net_payment).toBeTruthy()
+  })
   it('lists subtotal, each discount once, shipping, tax and refunds', () => {
     const o = order({
       totals: { subtotal: 9000, discount: 1000, shipping: 0, tax: 720, total: 8720, refunded: 500 },
@@ -163,6 +178,7 @@ describe('rows', () => {
       { kind: 'discount', label: 'SAVE10', amount: -1000 },
       { kind: 'shipping', amount: 0 },
       { kind: 'tax', amount: 720 },
+      { kind: 'total', amount: 8720 },
       { kind: 'refunded', amount: -500 },
     ])
   })

@@ -9,14 +9,48 @@
 -- so neither grows with the orders behind them. Item counts and shipments are read for the page's orders
 -- only, and for every candidate only when the fulfilment filter needs them. The plan depends on which
 -- filters are set: the caller runs this unprepared so that it is planned for them.
-WITH matched AS MATERIALIZED (
+-- Keep the page and its filter on the same per-line calculation as record.pending.
+-- Inline it so unfiltered counts do not read lines, refunds, returns or shipments.
+WITH shipping AS NOT MATERIALIZED (
+    SELECT l.order_id, COALESCE(sum(l.quantity), 0)::int AS item_count,
+           (CASE WHEN NOT bool_or(units.required > 0) THEN 'not_required'
+                 WHEN NOT bool_or(sent.qty > 0) THEN 'unfulfilled'
+                 WHEN bool_or(units.required > sent.qty + received.qty) THEN 'partially_fulfilled'
+                 ELSE 'fulfilled' END)::text AS fulfillment
+    FROM commerce.order_lines l
+    -- Manual refunds are already in refunded_qty. Only ledger refunds add units
+    -- here, either keyed by line ID or recorded as a list of allocations.
+    CROSS JOIN LATERAL (
+        SELECT COALESCE(sum(CASE jsonb_typeof(r.lines)
+            WHEN 'object' THEN (r.lines -> l.id::text ->> 'quantity')::int
+            WHEN 'array' THEN (SELECT sum((a->>'quantity')::int) FROM jsonb_array_elements(r.lines) a
+                               WHERE a->>'line_id' = l.id::text)
+            END), 0) AS qty
+        FROM commerce.order_refunds r
+        WHERE r.order_id = l.order_id AND r.ledger_refund_id IS NOT NULL
+    ) ledger
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN l.virtual THEN 0 ELSE COALESCE(l.quantity, 0) - COALESCE(l.refunded_qty, 0) - ledger.qty END AS required
+    ) units
+    CROSS JOIN LATERAL (
+        SELECT COALESCE(sum(rl.received_qty), 0) AS qty
+        FROM commerce.order_returns r JOIN commerce.order_return_lines rl ON rl.return_id = r.id
+        WHERE r.order_id = l.order_id AND rl.line_id = l.id
+    ) received
+    CROSS JOIN LATERAL (
+        SELECT COALESCE(sum((i->>'quantity')::int), 0) AS qty
+        FROM commerce.order_fulfillments f CROSS JOIN LATERAL jsonb_array_elements(f.items) i
+        WHERE f.order_id = l.order_id AND i->>'line_id' = l.id::text
+    ) sent
+    GROUP BY l.order_id
+), matched AS MATERIALIZED (
     SELECT o.id, o.created_at
     FROM commerce.orders o
     WHERE ((sqlc.arg(status)::text = '' AND o.order_state IS DISTINCT FROM 'checkout-draft') OR o.order_state = sqlc.arg(status)::text)
       AND (sqlc.arg(customer_id)::bigint = 0 OR o.customer_id = sqlc.arg(customer_id)::bigint)
       AND (sqlc.narg(created_from)::timestamptz IS NULL OR o.created_at >= sqlc.narg(created_from)::timestamptz)
       AND (sqlc.narg(created_before)::timestamptz IS NULL OR o.created_at < sqlc.narg(created_before)::timestamptz)
-      AND (NOT sqlc.arg(disputed)::boolean OR 'dispute' = ANY(o.fulfillment_holds))
+      AND (NOT sqlc.arg(disputed)::boolean OR ('dispute' = ANY(o.fulfillment_holds) OR EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
       AND (sqlc.arg(search)::text = '' OR o.number = sqlc.arg(search)::text OR o.id::text = sqlc.arg(search)::text
            OR lower(concat_ws(' ', o.billing_address->>'first_name', o.billing_address->>'last_name', o.billing_address->>'email',
                               o.billing_address->>'company')) LIKE sqlc.arg(search_pattern)::text)
@@ -26,16 +60,8 @@ WITH matched AS MATERIALIZED (
                  WHEN o.funds_state IN ('partially_refunded', 'refunded') THEN o.funds_state
                  WHEN o.order_state = 'on-hold' THEN 'pending'
                  ELSE 'unpaid' END))
-      AND (sqlc.arg(fulfillment)::text = '' OR sqlc.arg(fulfillment)::text = (
-           SELECT CASE WHEN n.shippable <= 0 THEN 'not_required'
-                       WHEN s.shipped <= 0 THEN 'unfulfilled'
-                       WHEN s.shipped >= n.shippable THEN 'fulfilled'
-                       ELSE 'partially_fulfilled' END
-           FROM (SELECT COALESCE(sum(GREATEST(COALESCE(l.quantity, 0) - COALESCE(l.refunded_qty, 0), 0)) FILTER (WHERE NOT COALESCE(l.virtual, false)), 0)::int AS shippable
-                 FROM commerce.order_lines l WHERE l.order_id = o.id) n
-           CROSS JOIN (SELECT COALESCE(sum((i->>'quantity')::int), 0)::int AS shipped
-                       FROM commerce.order_fulfillments f CROSS JOIN LATERAL jsonb_array_elements(COALESCE(f.items, '[]'::jsonb)) i
-                       WHERE f.order_id = o.id) s))
+      AND (sqlc.arg(fulfillment)::text = '' OR sqlc.arg(fulfillment)::text =
+           COALESCE((SELECT sh.fulfillment FROM shipping sh WHERE sh.order_id = o.id), 'not_required'))
     ORDER BY o.created_at DESC, o.id DESC
     LIMIT sqlc.arg(count_limit)::int
 ), page AS (
@@ -48,35 +74,30 @@ SELECT o.id, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_st
        COALESCE(o.total_amount, 0)::text AS total_amount,
        COALESCE(o.billing_address, '{}'::jsonb)::jsonb AS billing_address,
        COALESCE(o.payment_method_title, '')::text AS payment_method_title,
-       COALESCE(o.fulfillment_holds, '{}')::text[] AS fulfillment_holds,
-       o.version, o.created_at, o.updated_at, n.item_count,
+       (CASE WHEN EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
+             AND NOT ('dispute' = ANY(COALESCE(o.fulfillment_holds, '{}')))
+             THEN array_append(o.fulfillment_holds, 'dispute')
+             ELSE COALESCE(o.fulfillment_holds, '{}') END)::text[] AS fulfillment_holds,
+       o.version, o.created_at, o.updated_at, COALESCE(sh.item_count, 0)::int AS item_count,
        (CASE WHEN o.order_state = 'failed' THEN 'failed'
              WHEN o.funds_state IN ('paid', 'captured') THEN 'paid'
              WHEN o.funds_state IN ('partially_refunded', 'refunded') THEN o.funds_state
              WHEN o.order_state = 'on-hold' THEN 'pending'
              ELSE 'unpaid' END)::text AS payment,
-       (CASE WHEN n.shippable <= 0 THEN 'not_required'
-             WHEN s.shipped <= 0 THEN 'unfulfilled'
-             WHEN s.shipped >= n.shippable THEN 'fulfilled'
-             ELSE 'partially_fulfilled' END)::text AS fulfillment,
+       COALESCE(sh.fulfillment, 'not_required')::text AS fulfillment,
        (SELECT count(*) FROM matched) AS total
 FROM page
 JOIN commerce.orders o ON o.id = page.id
-CROSS JOIN LATERAL (
-    SELECT COALESCE(sum(l.quantity), 0)::int AS item_count,
-           COALESCE(sum(GREATEST(COALESCE(l.quantity, 0) - COALESCE(l.refunded_qty, 0), 0)) FILTER (WHERE NOT COALESCE(l.virtual, false)), 0)::int AS shippable
-    FROM commerce.order_lines l WHERE l.order_id = o.id) n
-CROSS JOIN LATERAL (
-    SELECT COALESCE(sum((i->>'quantity')::int), 0)::int AS shipped
-    FROM commerce.order_fulfillments f CROSS JOIN LATERAL jsonb_array_elements(COALESCE(f.items, '[]'::jsonb)) i
-    WHERE f.order_id = o.id) s
+-- Keep the aggregate correlated to the page, even when the planner would
+-- otherwise flatten this join and aggregate the whole order history.
+LEFT JOIN LATERAL (SELECT item_count, fulfillment FROM shipping WHERE order_id = o.id LIMIT 1) sh ON true
 ORDER BY o.created_at DESC, o.id DESC;
 
 -- name: AdminDisputedOrders :many
 -- The newest orders a payment dispute holds, and how many there are.
 SELECT o.id, COALESCE(o.number, o.id::text)::text AS number, o.updated_at, count(*) OVER () AS total
 FROM commerce.orders o
-WHERE 'dispute' = ANY(o.fulfillment_holds) AND o.order_state IS DISTINCT FROM 'checkout-draft'
+WHERE ('dispute' = ANY(o.fulfillment_holds) OR EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)) AND o.order_state IS DISTINCT FROM 'checkout-draft'
 ORDER BY o.created_at DESC, o.id DESC
 LIMIT sqlc.arg(page_size)::int;
 
@@ -85,7 +106,10 @@ LIMIT sqlc.arg(page_size)::int;
 SELECT o.id, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
        COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.source, '')::text AS source,
        COALESCE(o.order_state, '')::text AS order_state, COALESCE(o.funds_state, '')::text AS funds_state,
-       COALESCE(o.stock_state, '')::text AS stock_state, COALESCE(o.fulfillment_holds, '{}')::text[] AS fulfillment_holds,
+       COALESCE(o.stock_state, '')::text AS stock_state, (CASE WHEN EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
+             AND NOT ('dispute' = ANY(COALESCE(o.fulfillment_holds, '{}')))
+             THEN array_append(o.fulfillment_holds, 'dispute')
+             ELSE COALESCE(o.fulfillment_holds, '{}') END)::text[] AS fulfillment_holds,
        COALESCE(o.market_id, '')::text AS market_id, COALESCE(o.currency, '')::text AS currency,
        COALESCE(o.price_decimals, 2)::int AS price_decimals, COALESCE(o.prices_include_tax, false)::boolean AS prices_include_tax,
        COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(o.payment_method_title, '')::text AS payment_method_title,
@@ -390,6 +414,8 @@ ORDER BY r.priority, r.position, r.id LIMIT 5001;
 -- name: AdminOrderProducts :many
 -- What a manual order needs of the items it names: the product, and the variant when one is named.
 SELECT w.product_id::bigint AS wanted_product_id, w.variant_id::bigint AS wanted_variant_id, p.title, p.product_kind,
+       (COALESCE(cardinality(CASE WHEN dv.override_files THEN dv.files ELSE dp.files || dv.files END),0)>0
+        AND NOT coalesce(dv.multiple,dp.multiple,false))::boolean AS single_download,
        (v.id IS NOT NULL)::boolean AS variant_found, COALESCE(v.title, '')::text AS variant_title,
        COALESCE(NULLIF(v.sku, ''), p.sku, '')::text AS sku,
        COALESCE(CASE WHEN v.id IS NULL THEN p.regular_price ELSE v.regular_price END::text, '')::text AS regular_price,
@@ -402,6 +428,8 @@ SELECT w.product_id::bigint AS wanted_product_id, w.variant_id::bigint AS wanted
 FROM jsonb_to_recordset(sqlc.arg(wanted)::jsonb) AS w(product_id bigint, variant_id bigint)
 JOIN commerce.products p ON p.id = w.product_id
 LEFT JOIN commerce.product_variants v ON v.product_id = p.id AND v.id = w.variant_id AND w.variant_id > 0
+LEFT JOIN commerce.digital_offers dp ON dp.product_id=p.id AND dp.variant_id=0
+LEFT JOIN commerce.digital_offers dv ON dv.product_id=p.id AND dv.variant_id=v.id
 WHERE p.status <> 'archived';
 
 -- name: AdminOrderCustomer :one

@@ -14,6 +14,7 @@ function browser(variants, decimals = 2, quick = false, position = '1', disclosu
   const price = { textContent: '$10.00' };
   const compare = { textContent: '$12.00', hidden: false };
   const button = { disabled: false, dataset: { variantId: '1', labelAvailable: 'Add', labelSoldOut: 'Sold out', labelUnavailable: 'Unavailable' } };
+  const quantity = { value: '3' }, stepper = { hidden: false };
   const buyNow = { disabled: false, textContent: 'Buy it now', dataset: { variantId: '1', available: 'true' } };
   const options = [{ value: 'Blue', dataset: { optionPosition: position } }];
   const classes = new Set();
@@ -21,8 +22,8 @@ function browser(variants, decimals = 2, quick = false, position = '1', disclosu
   const json = { textContent: JSON.stringify(variants), dataset: { currency: 'USD', currencyDecimals: String(decimals) } };
   const product = {
     dataset: quick ? {quickProduct: 'true'} : {},
-    querySelector: s => ({ '[data-product-image]': image, '[data-product-price] [data-price]': price, '[data-product-price] [data-compare-price]': compare, '[data-product-price]': priceBox, '[data-product-price] .price': priceBox, '[data-add-to-cart]': button, '[data-buy-now]': buyNow })[s],
-    querySelectorAll: s => s.includes(':checked') ? options : s === '[data-product-price]' && disclosure ? [disclosure.box] : [],
+    querySelector: s => ({ '[data-quantity]': quantity, '[data-product-image]': image, '[data-product-price] [data-price]': price, '[data-product-price] [data-compare-price]': compare, '[data-product-price]': priceBox, '[data-product-price] .price': priceBox, '[data-add-to-cart]': button, '[data-buy-now]': buyNow })[s],
+    querySelectorAll: s => s.includes(':checked') ? options : s.includes('[data-qty]') ? [stepper] : s === '[data-product-price]' && disclosure ? [disclosure.box] : [],
     parentElement: { querySelector: () => json },
     // The product page's form sits in its main section ([data-product-root][data-product-main]); quick view has no root.
     closest: sel => sel === '[data-product-root]' && !quick ? { hasAttribute: name => name === 'data-product-main', querySelector: q => q === '[data-product-json]' ? json : q === '[data-product-image]' ? image : null } : null,
@@ -33,7 +34,7 @@ function browser(variants, decimals = 2, quick = false, position = '1', disclosu
   const document = { documentElement: { lang: 'en' }, querySelector: s => s === '[data-product]' ? product : null, querySelectorAll: s => s === '[data-product]' ? [product] : [], addEventListener() {}, body: { append() {} }, createElement: () => ({ setAttribute() {} }) };
   let url = 'http://shop.localhost/products/tee?variant=1';
   runInNewContext(source, { document, CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } }, Intl, URL, URLSearchParams, AbortController, window: { ...disclosure?.window, MerqaShopping: shopping(), location: { href: url }, history: { replaceState: (_,__,v) => { url = String(v); } } }, location: { search: '', pathname: '/' }, localStorage: { getItem: () => null }, fetch: async () => ({ ok: false, status: 503, json: async () => ({}) }) });
-  return { events, image, attrs, price, compare, button, buyNow, priceBox, classes, url: () => url, select(value) { options[0].value = value; change({ target: { matches: () => true } }); }, soldOut(id) { soldOut({ detail: { id } }); } };
+  return { quantity, stepper, events, image, attrs, price, compare, button, buyNow, priceBox, classes, url: () => url, select(value) { options[0].value = value; change({ target: { matches: () => true } }); }, soldOut(id) { soldOut({ detail: { id } }); } };
 }
 
 // The gallery is the product's media in a fixed order; a variant only moves
@@ -573,4 +574,19 @@ test('the saving label is hidden from screen readers, which get a sentence in ev
   const chinese = JSON.parse(readFileSync(new URL('zh-CN.json', dir), 'utf8'));
   assert.equal(chinese.products.recurring, chinese.checkout.purchase_title);
   assert.doesNotMatch(JSON.stringify([chinese.products.recurring, chinese.products.review_plan, chinese.products.subscription_note, chinese.products.next_charge]), /定期购/);
+});
+
+test('a single download resets quantity on the product page and in quick view', () => {
+  for (const quick of [false, true]) {
+    const page = browser([
+      {id: '2', options: ['Blue'], price: 4900, available: true},
+      {id: '3', options: ['Red'], price: 1900, available: true, file_only: true, single_download: true},
+    ], 2, quick);
+    page.select('Red');
+    assert.equal(page.quantity.value, '1');
+    assert.equal(page.stepper.hidden, true);
+    page.select('Blue');
+    assert.equal(page.stepper.hidden, false);
+    assert.equal(page.quantity.value, '1');
+  }
 });

@@ -71,8 +71,8 @@ func TestOrderLifecycleOnNativeTables(t *testing.T) {
 		o.LineItems[0].PendingQuantity != 2 || o.LineItems[1].PendingQuantity != 0 {
 		t.Fatalf("lines: %+v", o.LineItems)
 	}
-	if len(o.FulfillmentLocations) != 2 || o.FulfillmentLocations[0].LocationID != 12 || o.FulfillmentLocations[0].Name != "Berlin" || o.FulfillmentLocations[0].CountryCode != "DE" ||
-		o.FulfillmentLocations[0].Lines[0].Unfulfilled != 2 || o.FulfillmentLocations[1].LocationID != 0 {
+	if len(o.FulfillmentLocations) != 1 || o.FulfillmentLocations[0].LocationID != 12 || o.FulfillmentLocations[0].Name != "Berlin" || o.FulfillmentLocations[0].CountryCode != "DE" ||
+		o.FulfillmentLocations[0].Lines[0].Unfulfilled != 2 {
 		t.Fatalf("locations: %+v", o.FulfillmentLocations)
 	}
 	if len(o.Notes) != 1 || o.Notes[0].Text != "Order created by the merchant." || o.Notes[0].CustomerNote {
@@ -411,5 +411,31 @@ func TestPickupPostNumberInOrderDetail(t *testing.T) {
 	point := pickupPoint([]byte(`{"id":"123","post_number":"0123456789"}`))
 	if point == nil || point.PostNumber != "0123456789" {
 		t.Fatal(point)
+	}
+}
+
+func TestDisputeBlocksShipmentBeforeHoldProjection(t *testing.T) {
+	s := newShop(t)
+	id := s.place(ManualLine{ProductID: s.shirt, Quantity: 1})
+	s.paid(id)
+	o := s.order(id)
+	s.exec(`INSERT INTO commerce.payment_captures(id,source,checkout_id,quote_revision,attempt_id,provider,mode,merchant,connection_generation,payment_reference,currency,captured_minor,woo_order_id,disputes)
+ VALUES(gen_random_uuid(),'native',gen_random_uuid()::text,1,1,'stripe','test','account',1,'paid','EUR',1000,$1,'{"a":"cleared","b":"open"}')`, id)
+	in := ShipmentInput{Items: []ShipmentItem{{LineItemID: o.LineItems[0].ID, Quantity: 1}}, NotifyCustomer: true, MarkCompleted: true, IdempotencyKey: uuid.NewString()}
+	for _, decision := range []string{"open", "lost"} {
+		if decision == "lost" {
+			s.exec(`UPDATE commerce.payment_captures SET disputes='{"b":"lost"}',dispute_revision=dispute_revision+1 WHERE woo_order_id=$1`, id)
+		}
+		_, err := s.svc.CreateShipment(t.Context(), s.actor, id, in)
+		refused(t, err, 409, "fulfillment_held")
+		_, err = s.svc.SetStatus(t.Context(), s.actor, id, "completed")
+		refused(t, err, 409, "fulfillment_held")
+		if current := s.order(id); len(current.PaymentAttention) != 1 || len(current.Shipments) != 0 || current.Status != o.Status {
+			t.Fatal("dispute missing or shipment changed the order")
+		}
+	}
+	s.exec(`UPDATE commerce.payment_captures SET disputes='{"b":"cleared"}',dispute_revision=dispute_revision+1 WHERE woo_order_id=$1`, id)
+	if _, err := s.svc.CreateShipment(t.Context(), s.actor, id, in); err != nil {
+		t.Fatal(err)
 	}
 }

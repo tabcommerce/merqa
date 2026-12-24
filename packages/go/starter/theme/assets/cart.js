@@ -59,6 +59,17 @@
   // Every failed request counts, so a checkout waiting for edits stops even when a later request succeeds. A refused
   // line stays on show until the shopper's next cart action.
   let failures = 0, lastError = null, refusedLine = null;
+  // Only the rejected selection's message is stale. A lost response still needs a cart read.
+  const clearStockError = event => {
+    if (!event.target.matches?.('[data-quantity], [data-option-position]')) return;
+    const slot = event.target.closest('[data-product]')?.querySelector('[data-cart-error]');
+    if (!slot?.dataset.stockError) return;
+    slot.textContent = '';
+    slot.hidden = true;
+    delete slot.dataset.stockError;
+  };
+  document.addEventListener('input', clearStockError);
+  document.addEventListener('change', clearStockError);
   function renderState(state) {
     if (state.busy) {
       pendingFocus = document.activeElement?.dataset.cartKey ? {...document.activeElement.dataset} : null;
@@ -93,6 +104,8 @@
       // A product form's slot answers only its own add; cart-wide notices stay in the cart.
       const product = el.closest?.('[data-product]');
       const text = product ? (preview ? labels.preview || '' : own === product ? problem : '') : note;
+      if (product && text && (failure?.code === 'insufficient_stock' || failure?.code === 'out_of_stock')) el.dataset.stockError = 'true';
+      else delete el.dataset.stockError;
       el.textContent = text; el.hidden = !text; el.dataset.tone = failure ? 'error' : problem ? 'warning' : 'info'; el.setAttribute('role', problem ? 'alert' : 'status');
     });
     document.querySelectorAll('[data-coupon-error]').forEach(el => {
@@ -162,7 +175,7 @@
     // Tax-inclusive prices (cart tax_included): the total already holds the tax, so it is named, never added.
     const taxIncluded = data.tax_included === true && data.tax_total > 0;
     root.querySelectorAll('[data-cart-tax-included]').forEach(el => {el.textContent = taxIncluded ? (el.dataset.label || '').replace('%amount%', money(data.tax_total)) : ''; el.hidden = !taxIncluded;});
-    root.querySelectorAll('[data-cart-shipping-note]').forEach(el => {el.hidden = taxIncluded;});
+    root.querySelectorAll('[data-cart-shipping-note]').forEach(el => {el.hidden = taxIncluded || data.needs_shipping === false;});
     root.querySelectorAll('[data-cart-discount-row]').forEach(row => {row.hidden = !summarySaving;});
     const tag = () => { const icon = document.createElementNS('http://www.w3.org/2000/svg','svg'); icon.setAttribute('viewBox','0 0 24 24'); icon.setAttribute('aria-hidden','true'); icon.classList.add('icon-tag'); icon.innerHTML='<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7.5" cy="7.5" r="1.5" fill="currentColor"/>'; return icon; };
     // An automatic discount is named by its title, never by an internal code; only typed codes can be removed.
@@ -268,7 +281,7 @@
     });
     document.querySelectorAll('[data-free-shipping]').forEach(bar=>{
       const threshold=Number(bar.dataset.threshold);
-      if(!(threshold>0) || bar.dataset.currency!==data.currency || !data.items.length){bar.hidden=true;return;}
+      if(data.needs_shipping === false || !(threshold>0) || bar.dataset.currency!==data.currency || !data.items.length){bar.hidden=true;return;}
       const spent=Math.max(0,data.subtotal-data.discount_total), remaining=threshold-spent, text=bar.querySelector('[data-free-shipping-text]');
       text.replaceChildren();
       if(remaining>0){const [before,after='']=(bar.dataset.labelRemaining||'').split('%amount%');text.append(before,element('strong',money(remaining)),after);}
@@ -357,7 +370,7 @@
     const had=new Map((cart.state.data?.items||[]).map(item=>[item.key,item.quantity]));
     const added=await cart.write('cart/items','POST',{id,quantity:Number(quantity.value),...(Object.keys(customization).length?{customization}:{}),...(Object.keys(properties).length?{properties}:{})});
     if(!(added && 'buyNow' in add.dataset))add.removeAttribute('aria-busy');
-    // Woo refused it as sold out: the page data was older than the stock (storefront-shopping.md "Public stock"), so the form stops offering it.
+    // Only a sold-out response invalidates the cached variant. Excess quantity is recoverable.
     if(!added && cart.state.error?.code==='out_of_stock') product?.dispatchEvent(new CustomEvent('merqa:sold-out',{detail:{id}}));
     if(added){
       if('buyNow' in add.dataset){location.assign(add.dataset.checkoutUrl || '/checkout');return;}

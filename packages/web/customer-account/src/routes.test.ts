@@ -8,6 +8,7 @@ describe('routes', () => {
       ['/account', '', { name: 'home' }],
       ['/account/orders', '', { name: 'orders', page: 1 }],
       ['/account/orders', '?page=3', { name: 'orders', page: 3 }],
+      ['/account/orders', '?view=downloads', { name: 'downloads' }],
       ['/account/orders', '?view=subscriptions', { name: 'subscriptions' }],
       // One subscription's page stays on the subscriptions document, which alone allows the card field.
       ['/account/orders', '?view=subscriptions&subscription=0b7e5f8a-1c2d-4e3f-8a9b-0c1d2e3f4a5b', { name: 'subscriptions', id: '0b7e5f8a-1c2d-4e3f-8a9b-0c1d2e3f4a5b' }],

@@ -65,6 +65,11 @@
     "service": "api"
   },
   {
+    "code": "attachment_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "authorization_busy",
     "status": 429,
     "service": "api"
@@ -656,6 +661,11 @@
   },
   {
     "code": "invalid_api_key",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "invalid_attachment",
     "status": 422,
     "service": "api"
   },

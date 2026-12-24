@@ -91,6 +91,11 @@ profile and only allows direct requests to the preview origin and the origin
 of an absolute `ASSETS_BASE_URL`. Without a browser the
 Admin can still show saved snapshots and sample covers.
 
+For digital products, mount the same persistent `<ASSETS_DIR>.private/downloads`
+directory for the API, storefront and Jobs. Keep it outside public web mappings.
+Back it up with the database or use the store archive. A database-only restore
+does not include purchased files.
+
 For review attachments route a distinct HTTPS `MERQA_UGC_HOST` to the main listener.
 Use the same private `REVIEW_R2_ENDPOINT`, `REVIEW_R2_BUCKET`,
 `REVIEW_R2_ACCESS_KEY_ID` and `REVIEW_R2_SECRET_ACCESS_KEY` as the API and Jobs.

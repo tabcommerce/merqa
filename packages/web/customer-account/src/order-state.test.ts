@@ -14,6 +14,17 @@ const shipment = (status: Shipment['status'], items: [number, number][]): Shipme
 const order = (status: string, shipments: Shipment[] = [], lines = [line(1, 2), line(2, 1)]) => ({ status, needs_payment: status === 'pending', shipments, line_items: lines })
 
 describe('order stage', () => {
+  it('counts only physical items after a split shipment and partial refund', () => {
+    const digital = { ...line(2, 1), digital: true, virtual: true }
+    const parcel = shipment('shipped', [[1, 1]])
+    const mixed = order('processing', [parcel], [line(1, 2), digital])
+    expect(shipping(mixed)).toBe('partial')
+    expect(unshipped(mixed)).toEqual([{ line: mixed.line_items[0], quantity: 1 }])
+    const refunded = order('processing', [parcel], [line(1, 2, 1), digital])
+    expect(shipping(refunded)).toBe('shipped')
+    expect(unshipped(refunded)).toEqual([])
+  })
+
   it('reads every Woo status', () => {
     expect(stage(order('pending'))).toEqual({ kind: 'unpaid' })
     expect(stage(order('failed'))).toEqual({ kind: 'failed' })

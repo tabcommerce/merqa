@@ -18,9 +18,9 @@ export const languages = Object.keys(files)
 export function words(lang = 'en'): Record<string, string> {
   const { checkout, order_received, customer } = read(join(locales, files[lang]!))
   const prefixed = (prefix: string, list: Record<string, string>) => Object.fromEntries(Object.entries(list).map(([key, text]) => [prefix + key, text]))
-  const status = Object.fromEntries(Object.entries<string>(customer.order).filter(([key]) => key.startsWith('status_')))
+  const orderWords = Object.fromEntries(Object.entries<string>(customer.order).filter(([key]) => key.startsWith('status_') || key === 'net_payment'))
   return {
-    ...checkout, ...prefixed('receipt_', order_received), ...prefixed('receipt_', status),
+    ...checkout, ...prefixed('receipt_', order_received), ...prefixed('receipt_', orderWords),
     ...Object.fromEntries(Object.entries(supplement[lang]!).map(([key, text]) => [key.replace('checkout.', '').replace('order_received.', 'receipt_'), text])),
   }
 }

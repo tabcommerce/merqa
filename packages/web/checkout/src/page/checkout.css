@@ -738,3 +738,12 @@ html:has(.merqa-co-sheet[open], .merqa-co-policy-dialog[open]) { overflow: hidde
 .merqa-co-methods .merqa-co-tile:has(.merqa-co-tile__input:checked) { background: var(--co-tint); }
 .merqa-co-methods .merqa-co-tile__mark { display: block; }
 .merqa-co-methods .merqa-co-tile__title { font-weight: inherit; }
+
+.merqa-co-file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-block: 8px; overflow-wrap: anywhere; }
+.merqa-co-file + .merqa-co-file { border-block-start: 1px solid var(--co-line); padding-block-start: 14px; }
+.merqa-co-file > div { display: grid; gap: 4px; flex: 1 1 10rem; min-width: 0; }
+.merqa-co-file > div small, .merqa-co-file > p { color: var(--co-ink-2); font-size: 13px; }
+.merqa-co-file > button { max-width: 100%; min-height: 44px; padding: 8px 14px; border: 1px solid var(--co-line); border-radius: var(--co-r); background: transparent; color: var(--co-link); font: inherit; font-weight: 500; cursor: pointer; }
+.merqa-co-file > button:hover:not(:disabled) { background: var(--co-tint); }
+.merqa-co-file > button:disabled { opacity: .6; cursor: progress; }
+.merqa-co-ty-box__part > .merqa-co-link-button { align-self: flex-start; min-height: 44px; }

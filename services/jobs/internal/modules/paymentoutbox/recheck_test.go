@@ -103,7 +103,7 @@ func TestNativeHoldConsumesVersionedWorkAndReplaysWitness(t *testing.T) {
 	wake := uuid.NewString()
 	f.exec(t, `INSERT INTO commerce.orders(id,checkout_id,provider_reference,version,fulfillment_holds) VALUES(51,$1,'paid',8,ARRAY['manual_review','dispute'])`, checkout)
 	f.exec(t, `INSERT INTO commerce.payment_captures(id,source,checkout_id,quote_revision,attempt_id,provider,mode,merchant,connection_generation,payment_reference,currency,captured_minor) VALUES($1,'native',$2,1,1,'test','test','account',1,'paid','EUR',1000)`, capture, checkout.String())
-	if err := db.QueryRow(ctx, `INSERT INTO commerce.payment_outbox(event_id,topic,business_key,body,state,due_at,job_id,wake_hash,hold_receipt,hold_required,hold_version) VALUES($1,'payment.recheck','hold:one','fact','working',now()+interval '1 minute',4,sha256(convert_to($2,'UTF8')),$3,false,8) RETURNING digest`, ref.EventID, wake, capture).Scan(&ref.Digest); err != nil {
+	if err := db.QueryRow(ctx, `INSERT INTO commerce.payment_outbox(event_id,topic,business_key,body,state,due_at,job_id,wake_hash,hold_receipt,hold_required,hold_version) VALUES($1,'payment.recheck','hold:one','fact','working',now()+interval '1 minute',4,sha256(convert_to($2,'UTF8')),$3,false,7) RETURNING digest`, ref.EventID, wake, capture).Scan(&ref.Digest); err != nil {
 		t.Fatal(err)
 	}
 	var attempts int
@@ -129,6 +129,15 @@ func TestNativeHoldConsumesVersionedWorkAndReplaysWitness(t *testing.T) {
 			json.NewEncoder(w).Encode(checkoutwire.HoldPermit{Policy: "retain_dispute", Wake: next})
 			return
 		}
+		if e.Hold == nil {
+			// The order moved after the version was reserved. Only Payments
+			// can reserve the new version. No write was witnessed.
+			if _, err := db.Exec(ctx, `UPDATE commerce.payment_outbox SET hold_version=8 WHERE event_id=$1 AND hold_version=7`, ref.EventID); err != nil {
+				t.Error(err)
+			}
+			w.WriteHeader(503)
+			return
+		}
 		if e.Hold == nil || !e.Hold.Retained || e.Hold.Command != ref.EventID.String() || e.Hold.Version != 9 || strings.Join(e.Hold.Reasons, ",") != "dispute,manual_review" {
 			t.Error("wrong hold witness", e.Hold)
 		}
@@ -144,6 +153,11 @@ func TestNativeHoldConsumesVersionedWorkAndReplaysWitness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := drive(ctx, ref, wake); err == nil {
+		t.Fatal("stale version completed")
+	}
+	f.count(t, 1, `SELECT count(*) FROM commerce.payment_outbox WHERE hold_version=8`)
+	f.count(t, 1, `SELECT count(*) FROM commerce.orders WHERE id=51 AND version=8`)
 	if err := drive(ctx, ref, wake); err == nil {
 		t.Fatal("lost acknowledgement accepted")
 	}

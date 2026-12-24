@@ -6,8 +6,10 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"math"
 	"math/big"
+	"slices"
 	"strings"
 	"time"
 
@@ -312,7 +314,8 @@ func fulfillmentStatus(o *record, f facts) string {
 }
 
 // locations groups the order's plan by location, in plan order, with what is still to ship from each.
-func locations(plan []sqlc.AdminOrderPlanRow, fulfillments []sqlc.AdminOrderFulfillmentsRow) []FulfillmentLocation {
+func locations(plan []sqlc.AdminOrderPlanRow, fulfillments []sqlc.AdminOrderFulfillmentsRow, pending map[int64]int) []FulfillmentLocation {
+	remaining := maps.Clone(pending)
 	out := []FulfillmentLocation{}
 	type at struct{ location, line int64 }
 	located, anywhere := map[at]int{}, map[int64]int{}
@@ -343,7 +346,10 @@ func locations(plan []sqlc.AdminOrderPlanRow, fulfillments []sqlc.AdminOrderFulf
 		located[at{p.LocationID, p.LineID}] -= here
 		loose := min(quantity-here, anywhere[p.LineID])
 		anywhere[p.LineID] -= loose
-		out[i].Lines = append(out[i].Lines, FulfillmentLocationLine{ItemID: p.LineID, Quantity: quantity, Unfulfilled: quantity - here - loose, Backorder: p.Backorder})
+		// Refunds and returns reduce the open units across all locations of this line.
+		open := min(quantity-here-loose, remaining[p.LineID])
+		remaining[p.LineID] -= open
+		out[i].Lines = append(out[i].Lines, FulfillmentLocationLine{ItemID: p.LineID, Quantity: quantity, Unfulfilled: open, Backorder: p.Backorder})
 	}
 	return out
 }
@@ -363,10 +369,17 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 	if err != nil {
 		return Order{}, err
 	}
+	// Earlier orders can have virtual lines in the plan. Keep stock records
+	// for restocking, but only expose lines eligible for physical shipment.
+	pending := o.pending(f, uuid.Nil)
+	plan = slices.DeleteFunc(plan, func(p sqlc.AdminOrderPlanRow) bool {
+		_, shippable := pending[p.LineID]
+		return !shippable
+	})
 	d := o.decimals()
 	out := Order{
 		PaymentAttention: attention(o.FulfillmentHolds, o.ID, o.ProviderReference, o.Currency, o.UpdatedAt), PickupPoint: pickupPoint(o.PickupPoint),
-		MarketID: o.MarketID, LocationNeeded: o.LocationNeeded, FulfillmentLocations: locations(plan, o.fulfillments), LocationVersion: o.token(),
+		MarketID: o.MarketID, LocationNeeded: o.LocationNeeded, FulfillmentLocations: locations(plan, o.fulfillments, pending), LocationVersion: o.token(),
 		ManualDraft: o.draft(), ID: o.ID, Number: o.Number, Status: o.OrderState, Currency: o.Currency, CurrencySymbol: symbol(o.Currency),
 		PricesIncludeTax: o.PricesIncludeTax, CustomerID: o.CustomerID, CustomerNote: o.CustomerNote, Billing: address(o.BillingAddress),
 		Shipping: address(o.ShippingAddress), PaymentMethod: o.PaymentMethod, PaymentMethodTitle: o.PaymentMethodTitle, TransactionID: o.ProviderReference,
@@ -379,7 +392,6 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 	for _, p := range plan {
 		out.FulfillmentPlan = append(out.FulfillmentPlan, FulfillmentLine{ItemID: p.LineID, OwnerID: p.OwnerID, LocationID: p.LocationID, Quantity: int(p.Quantity), Backorder: p.Backorder})
 	}
-	pending := o.pending(f, uuid.Nil)
 	subtotal := new(big.Rat)
 	for _, l := range o.lines {
 		subtotal.Add(subtotal, rat(l.SubtotalNet))

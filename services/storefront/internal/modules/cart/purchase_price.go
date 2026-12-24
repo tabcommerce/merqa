@@ -121,7 +121,7 @@ func purchasePrice(ctx context.Context, q *sqlc.Queries, v visit, plan PurchaseP
 // A standing authorization only covers the exact original selection.
 func validatePurchaseQuote(qt *quote, plan PurchasePlan, quantity int64) error {
 	key := lineKey(cmp.Or(plan.VariantID, plan.ProductID), nil)
-	if qt.refused[key] == "out_of_stock" || len(qt.lines) == 1 && !qt.routed {
+	if code := qt.refused[key]; code == "out_of_stock" || code == "insufficient_stock" || len(qt.lines) == 1 && !qt.routed {
 		return replenishment.ErrStock
 	}
 	if len(qt.lines) != 1 || len(qt.refused) != 0 || len(qt.promos) != 0 || len(qt.problems) != 0 || len(qt.plan) != 1 || qt.total <= 0 || qt.market.Money.Currency != plan.Currency {

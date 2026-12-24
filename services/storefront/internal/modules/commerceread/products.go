@@ -2,11 +2,15 @@ package commerceread
 
 import (
 	"encoding/json"
+	"fmt"
+	"html"
 	"slices"
 	"strconv"
+	"strings"
 
 	"tabcommerce.io/domain/commerce/catalogstock"
 	"tabcommerce.io/domain/commerce/pricing"
+	"tabcommerce.io/domain/storefront/checkout/wording"
 	"tabcommerce.io/domain/storefront/data"
 	"tabcommerce.io/storefront/internal/modules/sites"
 	"tabcommerce.io/storefront/internal/persistence/postgres/sqlc"
@@ -63,6 +67,9 @@ func decodeImage(raw []byte) image {
 }
 
 type variantRow struct {
+	Virtual      bool            `json:"virtual"`
+	Digital      bool            `json:"digital"`
+	Multiple     bool            `json:"multiple"`
 	ID           int64           `json:"id"`
 	Title        string          `json:"title"`
 	SKU          string          `json:"sku"`
@@ -224,6 +231,16 @@ func (s *snapshot) product(r sqlc.NativeProductsRow, text map[string]string, sou
 		Vendor:               pick(r.Vendor, r.Brand), TemplateSuffix: r.TemplateSuffix, Images: []data.Image{}, Options: []data.Option{}, Variants: []data.Variant{},
 		Collections: []data.CollectionRef{}, Complementary: []data.Product{}, Related: []data.Product{}, CustomizationFields: []data.CustomizationField{},
 	}
+	if len(r.DigitalFiles) > 0 {
+		summary, single := digitalSummary(r.DigitalFiles, s.locale())
+		p.DownloadSummary = summary
+		p.FileOnly = r.Virtual && summary != ""
+		p.SingleDownload = p.FileOnly && single && r.ProductKind == "simple"
+		p.DescriptionHTML = summary + p.DescriptionHTML
+		if p.ShortDescriptionHTML != "" {
+			p.ShortDescriptionHTML = summary + p.ShortDescriptionHTML
+		}
+	}
 	p.SEOTitle, p.SEODescription = s.searchListing(text, p.Title, r.SeoTitle, r.SeoDescription)
 	var images []image
 	_ = json.Unmarshal(r.Images, &images)
@@ -279,11 +296,17 @@ func (s *snapshot) product(r sqlc.NativeProductsRow, text map[string]string, sou
 		}
 		if v.ID != 0 {
 			item.ID = strconv.FormatInt(v.ID, 10)
+			item.FileOnly = v.Virtual && v.Digital
+			item.SingleDownload = item.FileOnly && !v.Multiple
+		} else {
+			item.FileOnly, item.SingleDownload = p.FileOnly, p.SingleDownload
 		}
 		item.Unpriced = !price.Visible
 		p.AppendVariant(item)
 	}
 	if r.ProductKind == "variable" {
+		p.FileOnly = len(p.Variants) > 0 && !slices.ContainsFunc(p.Variants, func(v data.Variant) bool { return !v.FileOnly })
+		p.SingleDownload = p.FileOnly && !slices.ContainsFunc(p.Variants, func(v data.Variant) bool { return !v.SingleDownload })
 		// An option value that only variants a shopper cannot see have (private ones, or ones the market hides) is not offered.
 		for i := range p.Options {
 			p.Options[i].Values = slices.DeleteFunc(p.Options[i].Values, func(value string) bool {
@@ -335,4 +358,39 @@ func (s *snapshot) translations(kind string, ids []int64) (map[int64]map[string]
 		out[r.ObjectID][r.Field] = r.Value
 	}
 	return out, nil
+}
+
+func digitalSummary(raw []byte, locale string) (string, bool) {
+	var rows []struct {
+		Variant, File      string
+		Bytes, Days, Limit int
+		Replace, Multiple  bool
+	}
+	if json.Unmarshal(raw, &rows) != nil || len(rows) == 0 {
+		return "", false
+	}
+	single := true
+	var b strings.Builder
+	b.WriteString("<p><strong>" + html.EscapeString(wording.Default(locale, "order_received.downloads")) + "</strong></p><ul>")
+	for _, r := range rows {
+		single = single && !r.Multiple
+		b.WriteString("<li>")
+		if r.Variant != "" {
+			key := "checkout.download_extra"
+			if r.Replace {
+				key = "checkout.download_replaces"
+			}
+			b.WriteString(html.EscapeString(r.Variant) + " · " + html.EscapeString(wording.Default(locale, key)) + " · ")
+		}
+		fmt.Fprintf(&b, "%s · %d KB", html.EscapeString(r.File), (r.Bytes+1023)/1024)
+		if r.Limit > 0 {
+			fmt.Fprintf(&b, " · ×%d", r.Limit)
+		}
+		if r.Days > 0 {
+			b.WriteString(" · " + html.EscapeString(strings.ReplaceAll(wording.Default(locale, "checkout.download_days"), "{{ count }}", strconv.Itoa(r.Days))))
+		}
+		b.WriteString("</li>")
+	}
+	b.WriteString("</ul>")
+	return b.String(), single
 }

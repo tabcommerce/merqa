@@ -1,7 +1,12 @@
 // English defaults for the theme's customer.* translations: a theme's own
 // string wins (starter ships them in six languages). Placeholders are
 // {{ name }}, {{ email }}, {{ date }}, {{ number }}.
+import { downloadWords } from '../../downloads'
 export const defaults: Record<string, string> = {
+  ...downloadWords,
+  downloads_sent: 'If you purchased files with {{ email }}, enter the six-digit code we sent there.',
+  download_email: 'Use the email address from checkout. No account needed.',
+  downloads_loading: 'Loading downloads…', downloads_empty: 'No files found for this purchase.',
   'signin.title': 'Sign in',
   'signin.text': 'We’ll email you a code to sign in.',
   'signin.email': 'Email',

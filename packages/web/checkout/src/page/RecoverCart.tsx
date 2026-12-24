@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks'
 import { pageApi } from '../api'
 import { shownMessage } from '../model'
 import { translator } from '../strings'
-import { Icon } from '../ui/icons'
+import { Icon } from '../ui/shared-icons'
 
 type RecoveryConfig = {
   recovery_id?: string

@@ -133,7 +133,12 @@ export function createStore(config: PageConfig, own?: Own) {
   const countryOf = (group: 'shipping_address' | 'billing_address') => values.value[group].country || firstCountry(group === 'shipping_address' ? 'shipping' : 'billing')
   const contactFields = form.fields.contact.filter((f) => !f.hidden)
   const orderFields = form.fields.order.filter((f) => !f.hidden)
-  const addressFields = (group: 'shipping_address' | 'billing_address'): Field[] => M.addressFields(form, countryOf(group)).filter((f) => f.key !== 'email')
+  const addressFields = (group: 'shipping_address' | 'billing_address'): Field[] => M.addressFields(form, countryOf(group)).filter((f) => {
+    if (f.key === 'email') return false
+    const c = checkout.value
+    const simple = c?.digital_only && (!c.needs_payment || ['cod', 'bacs', 'cheque', 'merqa_test'].includes(payment.value))
+    return !simple || !['first_name', 'last_name', 'company', 'address_1', 'address_2', 'phone'].includes(f.key)
+  })
 
   /** The inputs on screen now, as [group, field] pairs (contact email lives in billing). */
   function visibleFields(): [Group, Field][] {

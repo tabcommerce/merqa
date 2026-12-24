@@ -4,8 +4,8 @@
 
 ```json
 {
-  "version": "2.20.2",
-  "fingerprint": "ada9a12a7edc477e3a7bed942dfe7779c3beef9b7beb94eb973c73b0a72bc424",
+  "version": "2.21.2",
+  "fingerprint": "86494292f6e429aa96262000bb8c64ab213612101d6bc110a7884cb6d8419a16",
   "bytes": ["assets/consent.js", "snippets/consent.liquid", "assets/price-information.js", "templates/withdrawal.liquid", "assets/shopping-model.js", "assets/video.js"],
   "regions": {"assets/cart.js": {
     "market": ["const query = new URLSearchParams();", " : '';"],

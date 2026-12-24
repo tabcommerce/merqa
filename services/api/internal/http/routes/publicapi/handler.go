@@ -282,6 +282,13 @@ func (h *Handler) identity(ctx context.Context, _ *struct{}) (*identityOutput, e
 // existing normalized value objects rather than raw Woo fields.
 type Product products.Product
 type ProductInput products.ProductInput
+
+// File assignment is confined to individual Admin product writes.
+func (ProductInput) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	delete(s.Properties, "digital")
+	return s
+}
+
 type ProductSummary products.ProductSummary
 type Variation products.Variation
 type VariationInput products.VariationInput
@@ -361,6 +368,9 @@ func inventoryFields(p ProductInput) bool {
 	return p.ManageStock != nil || p.StockQuantity != nil || p.StockStatus != nil || p.Backorders != nil
 }
 func (h *Handler) createProduct(ctx context.Context, in *createProductInput) (*productOutput, error) {
+	if in.Body.Digital != nil {
+		return nil, platformhttp.NewHumaError(403, "permission_required", "Use the product editor for private files.")
+	}
 	if in.Body.Name == nil {
 		return nil, platformhttp.NewHumaError(422, "name_required", "product name is required")
 	}
@@ -374,6 +384,9 @@ func (h *Handler) createProduct(ctx context.Context, in *createProductInput) (*p
 	return &productOutput{Body: platformhttp.Data(Product(r))}, nil
 }
 func (h *Handler) updateProduct(ctx context.Context, in *updateProductInput) (*productOutput, error) {
+	if in.Body.Product.Digital != nil {
+		return nil, platformhttp.NewHumaError(403, "permission_required", "Use the product editor for private files.")
+	}
 	if e := stockScope(ctx, inventoryFields(in.Body.Product)); e != nil {
 		return nil, e
 	}

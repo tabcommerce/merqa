@@ -342,6 +342,18 @@ func TestDeclinedCardIsPaidAgainWithAnotherCard(t *testing.T) {
 		t.Fatalf("status after the decline: %+v %v", status, err)
 	}
 
+	// The checkout page refreshes the address before collecting a new card.
+	for range 2 {
+		if c, kept, err := svc.Cart(ctx, v, Change{}); err != nil || kept != token || c.Total != total {
+			t.Fatalf("cart after decline: %+v %q %v", c, kept, err)
+		}
+		if next := s.addressed(t, token); next.Cart.Total != total {
+			t.Fatal("retry lost the original selection")
+		}
+	}
+	if _, _, err := svc.Submit(ctx, v, card(total+1, "pm_good")); err == nil || gateway.creates != 1 {
+		t.Fatal("stale total reached the provider")
+	}
 	var paid *storeapi.Result
 	for range 2 {
 		out, kept, err := svc.Submit(ctx, v, card(total, "pm_good"))
@@ -363,6 +375,10 @@ func TestDeclinedCardIsPaidAgainWithAnotherCard(t *testing.T) {
 	if left, held := s.Count(`SELECT quantity FROM commerce.stock_balances WHERE owner_id = $1`, tee), s.Count(`SELECT count(*) FROM commerce.stock_holds`); left != 3 || held != 0 {
 		t.Fatalf("after the second card: %d units left, %d holds", left, held)
 	}
+	if c, _, err := svc.Cart(ctx, v, Change{}); err != nil || len(c.Items) != 0 {
+		t.Fatal("paid selection reappeared")
+	}
+
 }
 
 type shopperWallet struct {

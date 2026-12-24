@@ -52,6 +52,7 @@ export function stage(o: Pick<Order, 'status' | 'needs_payment' | 'shipments' | 
 
 /** Units of a line still owed to the customer: refunded and returned units are not. */
 export function owed(line: OrderLine): number {
+  if (line.virtual) return 0
   return Math.max(0, line.quantity - (line.refunded_quantity ?? 0) - (line.returned_quantity ?? 0))
 }
 

@@ -100,6 +100,26 @@ func (q *Queries) CompletePrivacyErasure(ctx context.Context, arg CompletePrivac
 	return result.RowsAffected(), nil
 }
 
+const eraseDownloadNetworkDetails = `-- name: EraseDownloadNetworkDetails :exec
+UPDATE commerce.download_events e SET ip='',agent=''
+FROM commerce.download_access a JOIN commerce.orders o ON o.id=a.order_id
+WHERE a.id=e.grant_id AND (e.ip<>'' OR e.agent<>'') AND
+ (($1::bigint>0 AND o.customer_id= $1 AND $2::uuid=(SELECT store_id FROM public.store_identity))
+  OR (coalesce(o.customer_id,0)=0 AND $3::text<>'' AND lower(btrim(o.billing_address->>'email'))= $3))
+`
+
+type EraseDownloadNetworkDetailsParams struct {
+	Customer int64
+	Source   uuid.UUID
+	Email    string
+}
+
+// Keep the order's counters and delivery state, not identifying network data.
+func (q *Queries) EraseDownloadNetworkDetails(ctx context.Context, arg EraseDownloadNetworkDetailsParams) error {
+	_, err := q.db.Exec(ctx, eraseDownloadNetworkDetails, arg.Customer, arg.Source, arg.Email)
+	return err
+}
+
 const erasePrivacyAccount = `-- name: ErasePrivacyAccount :one
 WITH binding AS (
     DELETE FROM customer_account_bindings b

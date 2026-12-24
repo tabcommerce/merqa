@@ -1,5 +1,6 @@
 export type View =
   | { name: 'home' }
+  | { name: 'downloads' }
   /** id: one subscription's own page (its purchase contract), or the list without one. */
   | { name: 'subscriptions'; id?: string }
   | { name: 'orders'; page: number }
@@ -21,6 +22,7 @@ export function parse(pathname: string, search: string, prefix: string): View {
     case 'orders': {
       if (value) return /^[A-Za-z0-9-]{0,10}[0-9]{1,20}[A-Za-z0-9-]{0,10}$/.test(value) ? { name: 'order', id: value } : { name: 'unknown' }
       const params = new URLSearchParams(search)
+      if (params.get('view') === 'downloads') return { name: 'downloads' }
       if (params.get('view') === 'subscriptions') {
         const id = params.get('subscription')
         if (id === null) return { name: 'subscriptions' }
@@ -43,6 +45,7 @@ export function parse(pathname: string, search: string, prefix: string): View {
 export function href(view: View, prefix: string): string {
   const base = prefix + '/account'
   switch (view.name) {
+    case 'downloads': return base + '/orders?view=downloads'
     case 'subscriptions':
       return `${base}/orders?view=subscriptions` + (view.id ? `&subscription=${encodeURIComponent(view.id)}` : '')
     case 'orders':
