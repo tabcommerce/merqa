@@ -25,11 +25,11 @@ import (
 const path = "/api/storefront/v1/support"
 
 type message struct {
-	Seq       int64             `json:"seq"`
-	Actor     string            `json:"actor"`
-	Text      string            `json:"text"`
-	File      *model.Attachment `json:"file,omitempty"`
-	CreatedAt time.Time         `json:"created_at"`
+	Seq       int64                    `json:"seq"`
+	Actor     string                   `json:"actor"`
+	Text      string                   `json:"text"`
+	File      *model.SupportAttachment `json:"file,omitempty"`
+	CreatedAt time.Time                `json:"created_at"`
 }
 type thread struct {
 	Messages []message `json:"messages"`
