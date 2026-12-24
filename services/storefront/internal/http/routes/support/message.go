@@ -50,8 +50,9 @@ func send(s *model.Service, clientKey func(*http.Request) string) func(http.Resp
 				return
 			}
 			var input struct {
-				Text string `json:"text"`
-				Key  string `json:"idempotency_key"`
+				Order string `json:"order_id"`
+				Text  string `json:"text"`
+				Key   string `json:"idempotency_key"`
 			}
 			decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSON))
 			decoder.DisallowUnknownFields()
@@ -61,6 +62,9 @@ func send(s *model.Service, clientKey func(*http.Request) string) func(http.Resp
 				} else if err == nil {
 					err = model.ErrInvalid
 				}
+			}
+			if err == nil && input.Order != "" {
+				in.OrderID, err = parseOrder(input.Order)
 			}
 			in.Text, in.IdempotencyKey = input.Text, input.Key
 		case "multipart/form-data":
@@ -97,11 +101,19 @@ func send(s *model.Service, clientKey func(*http.Request) string) func(http.Resp
 			}
 			return
 		}
+		in.CustomerID, _ = r.Context().Value(customerKey{}).(int64)
 		out, err := s.Send(r.Context(), c.Value, in)
 		respond(w, out, err)
 	}
 }
 
+func parseOrder(v string) (int64, error) {
+	id, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || id < 1 || strconv.FormatInt(id, 10) != v {
+		return 0, model.ErrInvalid
+	}
+	return id, nil
+}
 func tooLarge(w http.ResponseWriter) {
 	platformhttp.WriteError(w, 413, "support_message_too_large", "Support message exceeds the upload limit.")
 }
@@ -114,7 +126,7 @@ func attachment(r *http.Request) (model.Command, error) {
 	if err != nil {
 		return in, err
 	}
-	limits := map[string]int64{"text": 8192, "idempotency_key": 96, "file": supportfiles.MaxBytes}
+	limits := map[string]int64{"order_id": 19, "text": 8192, "idempotency_key": 96, "file": supportfiles.MaxBytes}
 	for {
 		p, err := reader.NextPart()
 		if err == io.EOF {
@@ -137,6 +149,12 @@ func attachment(r *http.Request) (model.Command, error) {
 			return in, &http.MaxBytesError{Limit: n}
 		}
 		switch field {
+		case "order_id":
+			id, e := parseOrder(string(data))
+			if e != nil {
+				return in, e
+			}
+			in.OrderID = id
 		case "text":
 			in.Text = string(data)
 		case "idempotency_key":

@@ -45,3 +45,18 @@ func Discovery(origin string) http.HandlerFunc {
 		w.Write(doc)
 	}
 }
+
+const ProtectedPath = "/.well-known/oauth-protected-resource/mcp"
+
+func ProtectedResource(origin string) http.HandlerFunc {
+	iss := strings.TrimSuffix(origin, "/")
+	return func(w http.ResponseWriter, r *http.Request) {
+		if iss == "" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		_ = json.NewEncoder(w).Encode(map[string]any{"resource": iss + "/mcp", "authorization_servers": []string{iss}, "bearer_methods_supported": []string{"header"}, "scopes_supported": integrations.OwnerScopes})
+	}
+}

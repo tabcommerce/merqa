@@ -214,3 +214,47 @@ func TestConcurrentRefresh(t *testing.T) {
 	f.invalid(t, refresh(p))
 	f.revoked(t, b.p, "refresh_token_reuse")
 }
+
+func TestMCPResource(t *testing.T) {
+	f := setup(t)
+	f.request.Resource = issuer + "/mcp"
+	in := f.grant(t)
+	f.invalid(t, in)
+	in.Resource = "https://other.example.org/mcp"
+	f.invalid(t, in)
+	in.Resource = f.request.Resource
+	p := f.issue(t, in)
+	if !strings.HasPrefix(p.AccessToken, "mq_mc_") {
+		t.Fatal("unbound token")
+	}
+	f.admit(t, p, integrations.ErrUnauthorized)
+	api := integrations.New(integrations.Deps{DB: f.db})
+	admit := func(p TokenResponse, want error) {
+		t.Helper()
+		a, err := api.BeginMCP(t.Context(), p.AccessToken, "orders.read", "orders", uuid.New(), issuer)
+		if !errors.Is(err, want) {
+			t.Fatal(err, want)
+		}
+		if err == nil {
+			api.Finish(t.Context(), a, 200)
+		}
+	}
+	if _, err := api.BeginMCP(t.Context(), p.AccessToken, "orders.read", "orders", uuid.New(), "https://other.example.org"); !errors.Is(err, integrations.ErrUnauthorized) {
+		t.Fatal("MCP access token from a different issuer", err)
+	}
+	admit(p, nil)
+	r := refresh(p)
+	r.Resource = "https://other.example.org/mcp"
+	f.invalid(t, r)
+	r.Resource = in.Resource
+	next := f.issue(t, r)
+	admit(p, integrations.ErrUnauthorized)
+	admit(next, nil)
+	if err := f.Revoke(t.Context(), clientID, next.AccessToken); err != nil {
+		t.Fatal(err)
+	}
+	admit(next, integrations.ErrUnauthorized)
+	f.request.Resource = ""
+	normal := f.issue(t, f.grant(t))
+	admit(normal, integrations.ErrUnauthorized)
+}

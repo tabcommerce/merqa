@@ -665,6 +665,9 @@ components:
         redirect_uri:
           maxLength: 4096
           type: string
+        resource:
+          maxLength: 4096
+          type: string
         response_type:
           maxLength: 4096
           type: string
@@ -734,6 +737,9 @@ components:
           maxLength: 4096
           type: string
         redirect_uri:
+          maxLength: 4096
+          type: string
+        resource:
           maxLength: 4096
           type: string
         response_type:
@@ -14991,8 +14997,12 @@ components:
         created_at:
           format: date-time
           type: string
+        customer_id:
+          type: string
         file:
           $ref: "#/components/schemas/SupportAttachment"
+        order_id:
+          type: string
         seq:
           format: int64
           type: integer

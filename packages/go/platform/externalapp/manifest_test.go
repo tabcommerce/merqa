@@ -161,3 +161,17 @@ func TestManifestDepth(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPClientMetadata(t *testing.T) {
+	const id = "https://example.com/oauth/client.json"
+	const raw = `{"client_id":"https://example.com/oauth/client.json","client_name":"Client","redirect_uris":["https://example.com/callback"],"grant_types":["authorization_code","refresh_token","urn:ietf:params:oauth:grant-type:jwt-bearer"],"token_endpoint_auth_method":"private_key_jwt","token_endpoint_auth_methods_supported":["none","private_key_jwt"]}`
+	d, err := ParseClient(id, []byte(raw), scopes, false)
+	if err != nil || d.Resource != "mcp" || d.TokenEndpointAuthMethod != "none" || d.Scope != "products.read orders.read" || len(d.Merqa.WebhookHosts) != 1 || d.Merqa.WebhookHosts[0] != "example.com" {
+		t.Fatal(d, err)
+	}
+	for _, invalid := range []string{strings.Replace(raw, `"none"`, `"secret"`, 1), strings.Replace(raw, "example.com/callback", "other.com/callback", 1), strings.Replace(raw, `"client_name"`, `"merqa":{},"client_name"`, 1)} {
+		if _, err := ParseClient(id, []byte(invalid), scopes, false); err == nil {
+			t.Fatal("accepted invalid client")
+		}
+	}
+}

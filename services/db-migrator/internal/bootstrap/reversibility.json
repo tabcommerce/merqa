@@ -42,6 +42,7 @@
   "41": {"down": true, "down_loses": ["Unreferenced purchase plans, versions and store controls. Downgrade refuses existing contracts, scopes and deliveries."]},
   "42": {"down": true, "down_loses": ["Links between product option values and metaobject entries."]},
   "43": {"down": true, "note": "Downgrade refuses stored checkout wording."},
+  "53": {"down": true, "down_loses": ["Support message links to signed-in customers and orders."]},
   "52": {"down": true, "down_loses": ["Linked visitor access is closed on downgrade."]},
   "51": {"down": true, "down_loses": ["Short-lived interactive app grants."]},
   "50": {"down": true, "note": "Refuses configured extensions. Drops support settings idempotency receipts."},

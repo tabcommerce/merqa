@@ -34,7 +34,7 @@ func (s *Service) exchange(ctx context.Context, q *sqlc.Queries, r TokenRequest,
 	}
 	// Consume only the validated consent snapshot. No network I/O under the store lock.
 	var m externalapp.Manifest
-	if json.Unmarshal(c.Metadata, &m) != nil || m.ClientID != r.ClientID {
+	if json.Unmarshal(c.Metadata, &m) != nil || m.ClientID != r.ClientID || m.Resource != r.Resource {
 		return empty, ErrInvalidGrant
 	}
 	ns := namespace(m.Merqa.Handle)
@@ -48,7 +48,7 @@ func (s *Service) exchange(ctx context.Context, q *sqlc.Queries, r TokenRequest,
 
 	var family [16]byte
 	rand.Read(family[:])
-	p := newPair(family[:], c.Scopes)
+	p := newPair(family[:], c.Scopes, r.Resource)
 	owner := pgtype.UUID{Bytes: c.ConsentedBy, Valid: true}
 	in := sqlc.CreateExternalAppParams{
 		ClientID: c.ClientID, Name: m.ClientName, Metadata: c.Metadata, ManifestDigest: c.ManifestDigest, Scopes: c.Scopes,

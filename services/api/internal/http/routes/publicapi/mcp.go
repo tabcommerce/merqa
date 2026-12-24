@@ -48,8 +48,8 @@ func (h *Handler) MCP(adminOrigin string) http.Handler {
 			return
 		}
 		raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || len(r.Header.Values("Authorization")) != 1 || !strings.HasPrefix(raw, "mq_api_") || len(raw) != 50 {
-			mcpUnauthorized(w)
+		if !ok || len(r.Header.Values("Authorization")) != 1 || !(strings.HasPrefix(raw, "mq_api_") && len(raw) == 50 || strings.HasPrefix(raw, "mq_mc_") && len(raw) == 49) {
+			mcpChallenge(w, adminOrigin, "")
 			return
 		}
 		if typ, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || typ != "application/json" {
@@ -94,14 +94,14 @@ func (h *Handler) MCP(adminOrigin string) http.Handler {
 		} else if tool, known := tools[op]; known {
 			required = h.scopes[tool.operation]
 		}
-		a, err := h.tokens.Begin(ctx, raw, required, "mcp."+op, id)
+		a, err := h.tokens.BeginMCP(ctx, raw, required, op, id, adminOrigin)
 		if err != nil {
 			var rate *integrations.RateError
 			switch {
 			case errors.Is(err, integrations.ErrUnauthorized):
-				mcpUnauthorized(w)
+				mcpChallenge(w, adminOrigin, "")
 			case errors.Is(err, integrations.ErrScope):
-				w.WriteHeader(http.StatusForbidden)
+				mcpChallenge(w, adminOrigin, required)
 			case errors.As(err, &rate):
 				w.Header().Set("Retry-After", strconv.Itoa(rate.RetryAfter))
 				w.WriteHeader(429)
@@ -172,9 +172,18 @@ func (h *Handler) MCP(adminOrigin string) http.Handler {
 	})
 }
 
-func mcpUnauthorized(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", `Bearer realm="Merqa"`)
-	w.WriteHeader(http.StatusUnauthorized)
+func mcpChallenge(w http.ResponseWriter, origin, scope string) {
+	challenge := `Bearer realm="Merqa"`
+	if origin != "" {
+		challenge += `, resource_metadata="` + strings.TrimSuffix(origin, "/") + `/.well-known/oauth-protected-resource/mcp"`
+	}
+	status := http.StatusUnauthorized
+	if scope != "" {
+		status = http.StatusForbidden
+		challenge += `, error="insufficient_scope", scope="` + scope + `"`
+	}
+	w.Header().Set("WWW-Authenticate", challenge)
+	w.WriteHeader(status)
 }
 
 type mcpWriter struct {

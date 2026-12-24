@@ -705,3 +705,13 @@ func PayURL(prefix, key string) string {
 	}
 	return prefix + "/checkouts/pay?key=" + url.QueryEscape(key)
 }
+
+// SupportCustomer checks the session against the already resolved storefront.
+// A support request needs no second host or market lookup.
+func (s *Service) SupportCustomer(ctx context.Context, store uuid.UUID, session string) (int64, error) {
+	customer, err := s.deps.Native.Customer(ctx, store, session)
+	if err != nil || customer == nil {
+		return 0, err
+	}
+	return customer.ID, nil
+}

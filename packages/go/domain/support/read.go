@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -60,6 +61,14 @@ func history(ctx context.Context, q *db.Queries, row db.CommerceSupportConversat
 		if guest && m.Actor != "guest" {
 			m.Actor = "store"
 		}
+		if !guest {
+			if r.CustomerID.Valid {
+				m.CustomerID = strconv.FormatInt(r.CustomerID.Int64, 10)
+			}
+			if r.OrderID.Valid {
+				m.OrderID = strconv.FormatInt(r.OrderID.Int64, 10)
+			}
+		}
 		if r.FileID.Valid {
 			m.File = &SupportAttachment{ID: r.FileID.Bytes, Mime: r.Mime.String, Size: r.SizeBytes.Int32}
 		}
@@ -75,7 +84,15 @@ func (s *Service) List(ctx context.Context, in ListInput) (Page, error) {
 	if in.Limit < 1 || in.Limit > 100 || len(in.Search) > 128 || len(in.Before) > 128 || strings.ContainsRune(in.Search, 0) {
 		return Page{}, ErrInvalid
 	}
-	p := db.InboxParams{PageSize: in.Limit + 1, Term: strings.TrimSpace(in.Search), BeforeAt: pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}}
+	if len(in.Since) > 128 || in.Activity && (in.Before != "" || in.Search != "" || in.Pending) || !in.Activity && in.Since != "" {
+		return Page{}, ErrInvalid
+	}
+	term := strings.TrimSpace(in.Search)
+	p := db.InboxParams{PageSize: in.Limit + 1, BeforeAt: pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}}
+	if in.Activity {
+		in.Before = in.Since
+		p.BeforeAt.InfinityModifier = pgtype.NegativeInfinity
+	}
 	if in.Before != "" {
 		decoded, err := base64.RawURLEncoding.DecodeString(in.Before)
 		if err != nil || len(decoded) <= 16 {
@@ -88,7 +105,7 @@ func (s *Service) List(ctx context.Context, in ListInput) (Page, error) {
 		}
 		p.BeforeAt = pgtype.Timestamptz{Time: stamp, Valid: true}
 	}
-	if p.Term != "" {
+	if term != "" {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
@@ -97,10 +114,15 @@ func (s *Service) List(ctx context.Context, in ListInput) (Page, error) {
 	var rows []db.CommerceSupportConversation
 	var err error
 	if in.Pending {
-		if p.Term != "" {
+		if term != "" {
 			return Page{}, ErrInvalid
 		}
 		rows, err = q.Pending(ctx, db.PendingParams{BeforeAt: p.BeforeAt, BeforeID: p.BeforeID, PageSize: p.PageSize})
+	} else if term != "" {
+		pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(term) + "%"
+		rows, err = q.Search(ctx, db.SearchParams{BeforeAt: p.BeforeAt, BeforeID: p.BeforeID, PageSize: p.PageSize, Pattern: pattern})
+	} else if in.Activity {
+		rows, err = q.Activity(ctx, db.ActivityParams{SinceAt: p.BeforeAt, SinceID: p.BeforeID, PageSize: p.PageSize})
 	} else {
 		rows, err = q.Inbox(ctx, p)
 	}
@@ -116,5 +138,42 @@ func (s *Service) List(ctx context.Context, in ListInput) (Page, error) {
 		}
 		page.Items = append(page.Items, conversation(r))
 	}
+	if in.Activity {
+		page.NextCursor = in.Since
+		if len(page.Items) > 0 {
+			last := page.Items[len(page.Items)-1]
+			page.NextCursor = base64.RawURLEncoding.EncodeToString(append(last.ID[:], last.LastAt.UTC().Format(time.RFC3339Nano)...))
+		}
+	}
 	return page, nil
+}
+
+// Metrics covers the trailing days, clipped to the store's retained history.
+type Metrics struct {
+	Start           time.Time `json:"start"`
+	End             time.Time `json:"end"`
+	Conversations   int64     `json:"conversations"`
+	Inbound         int64     `json:"inbound"`
+	StaffReplies    int64     `json:"staff_replies"`
+	BotReplies      int64     `json:"bot_replies"`
+	Handoffs        int64     `json:"handoffs"`
+	Resolutions     int64     `json:"resolutions"`
+	Attachments     int64     `json:"attachments"`
+	TextBytes       int64     `json:"text_bytes"`
+	AttachmentBytes int64     `json:"attachment_bytes"`
+}
+
+func (s *Service) Metrics(ctx context.Context, days int) (Metrics, error) {
+	if days < 1 || days > 90 {
+		return Metrics{}, ErrInvalid
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	end := time.Now().UTC()
+	start := end.AddDate(0, 0, -days)
+	r, err := db.New(s.db).Metrics(ctx, db.MetricsParams{StartAt: pgtype.Timestamptz{Time: start, Valid: true}, EndAt: pgtype.Timestamptz{Time: end, Valid: true}})
+	if err != nil {
+		return Metrics{}, err
+	}
+	return Metrics{Start: start, End: end, Conversations: r.Conversations, Inbound: r.Inbound, StaffReplies: r.StaffReplies, BotReplies: r.BotReplies, Handoffs: r.Handoffs, Resolutions: r.Resolutions, Attachments: r.Attachments, TextBytes: r.TextBytes, AttachmentBytes: r.AttachmentBytes}, nil
 }

@@ -471,9 +471,14 @@ Order metafields are private. Erasing a native customer by ID clears the associa
 
 ## Customer support
 
-A browser credential owns a single anonymous thread. It grants no account or order access.
-GET /api/storefront/v1/support establishes this credential without writing a conversation.
-POST to the same path accepts text and/or an attachment with an idempotency_key.
+Use `GET /api/storefront/v1/support` on the shop origin to establish a private browser cookie without creating a conversation. A signed-in customer uses a separate thread for that account in the same browser. Signing out returns to the anonymous thread. Switching accounts, losing the cookie or using a different browser changes the visible history. The cookie alone grants no access to an account or order.
+
+Send `POST` to the same path with the exact shop Origin. JSON accepts `text` and `idempotency_key`. Multipart form data accepts one `file`, the key and optional `text`. Both can include `order_id` as a positive decimal string. Only a valid account session can associate a message with a customer. Only that customer's order can be linked. The server derives the customer ID and rejects a caller-supplied `customer_id`. These identifiers stay out of visitor responses. Staff and bot replies both appear as `store`.
+
+Use `GET /api/storefront/v1/support?after=<sequence>` to read visible messages. Continue while `more` is true. Fetch files from `/api/storefront/v1/support/files/{file_id}` with the same cookie and account context. `DELETE /api/storefront/v1/support` erases the current thread and preserves the random browser credential used by other account partitions. If the customer session has expired, writes and erasure return 401 and clear the expired login cookie. Reload account state before retrying.
+
+After creating a thread, open `GET /api/storefront/v1/support/events?after=<sequence>` with the last sequence actually read. The server-sent event stream sends at most one `changed` hint with an empty JSON object and closes. With no conversation it returns 204. Reconnect after a timeout or network interruption and use the regular read endpoint to catch up. Advance the cursor only after consuming the messages. Sequence numbers may skip internal actions.
+
 The staff inbox lists conversations in descending activity order with an opaque cursor.
 Thread reads accept an exclusive after sequence. Writes require the observed expected_version
 and a unique idempotency_key. Staff reply takes control, takeover fences pending Bot responses,

@@ -179,6 +179,7 @@ func mountRouter(serviceContext *svc.ServiceContext, services *modules.Services)
 			}
 		})
 	})
+	router.Get(oauth.ProtectedPath, oauth.ProtectedResource(config.AdminOrigin))
 	router.Get(oauth.DiscoveryPath, oauth.Discovery(config.AdminOrigin))
 	router.Post(oauth.TokenPath, oauth.TokenHandler(services.ExternalApps, config.ClientIP))
 	router.Get(oauth.JWKSPath, oauth.JWKSHandler(services.ExternalApps))

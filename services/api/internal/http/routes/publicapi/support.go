@@ -2,7 +2,11 @@ package publicapi
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"io"
+	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
@@ -22,6 +26,8 @@ func (h *Handler) WithSupportWake(s *supportwake.Service) *Handler {
 }
 
 const (
+	activityOp      = "integrationSupportActivity"
+	metricsOp       = "integrationSupportMetrics"
 	supportRead     = "support.read"
 	supportReply    = "support.reply"
 	searchSupportOp = "integrationSearchSupportConversations"
@@ -32,11 +38,18 @@ const (
 
 func (h *Handler) registerSupport(api huma.API) {
 	const item = "/support/conversations/{conversation_id}"
+	stream := h.operation("integrationSupportEvents", "GET", "/support/events", supportRead, "Receive a bounded server-sent hint to read activity after since")
+	stream.Responses = map[string]*huma.Response{"200": {Description: "Inbox change hint", Content: map[string]*huma.MediaType{"text/event-stream": {Schema: &huma.Schema{Type: "string"}}}}}
+	huma.Register(api, stream, h.events)
+	huma.Register(api, h.operation(activityOp, "GET", "/support/activity", supportRead, "List retained threads changed after an activity cursor"), h.activity)
+	huma.Register(api, h.operation(metricsOp, "GET", "/support/metrics", supportRead, "Summarize retained support activity over a trailing period"), h.metrics)
 	huma.Register(api, h.operation(listPendingOp, "GET", "/support/pending", supportRead, "List pending conversations eligible for automated replies"), h.pendingSupport)
 	// Keep the search text out of the request URL and access logs.
 	huma.Register(api, h.operation(searchSupportOp, "POST", "/support/conversations/search", supportRead, "Find conversations by literal message text, including staff and resolved conversations"), h.searchSupport)
 	huma.Register(api, h.operation(getThreadOp, "GET", item, supportRead, "Read private support messages after a sequence number"), h.supportThread)
-	huma.Register(api, h.operation(manageThreadOp, "POST", item+"/actions", supportReply, "Reply or resolve, hand off as a bot, or take over and release as a signed-in member"), h.supportAction)
+	action := h.operation(manageThreadOp, "POST", item+"/actions", supportReply, "Reply or resolve, hand off as a bot, or take over and release as a signed-in member")
+	action.MaxBodyBytes = 7 << 20
+	huma.Register(api, action, h.supportAction)
 	file := h.operation("integrationGetSupportFile", "GET", item+"/files/{file_id}", supportRead, "Download one private support attachment")
 	file.Responses = map[string]*huma.Response{"200": {Description: "Private attachment", Content: map[string]*huma.MediaType{"application/octet-stream": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}}}
 	huma.Register(api, file, h.supportFile)
@@ -119,6 +132,8 @@ func (h *Handler) supportThread(ctx context.Context, in *supportThreadInput) (*s
 }
 
 type SupportAction struct {
+	Filename        string `json:"filename,omitempty" maxLength:"255"`
+	Attachment      string `json:"attachment,omitempty" maxLength:"6990508" writeOnly:"true"`
 	Action          string `json:"action" enum:"reply,handoff,resolve,takeover,release"`
 	Text            string `json:"text,omitempty" maxLength:"8192"`
 	ExpectedVersion int64  `json:"expected_version" minimum:"1"`
@@ -139,7 +154,11 @@ func (h *Handler) supportAction(ctx context.Context, in *supportActionInput) (*s
 		return nil, supportError(nil)
 	}
 	cmd := in.Body
-	if (cmd.Action == "reply") != (cmd.Text != "") {
+	if (cmd.Action == "reply") != (cmd.Text != "" || cmd.Attachment != "") || (cmd.Attachment == "") != (cmd.Filename == "") {
+		return nil, supportError(support.ErrInvalid)
+	}
+	data, decodeErr := base64.StdEncoding.Strict().DecodeString(cmd.Attachment)
+	if decodeErr != nil || cmd.Attachment != "" && len(data) == 0 {
 		return nil, supportError(support.ErrInvalid)
 	}
 	// The credential determines the sender. Only online grants carry a live member.
@@ -151,7 +170,7 @@ func (h *Handler) supportAction(ctx context.Context, in *supportActionInput) (*s
 		return nil, supportError(support.ErrInvalid)
 	}
 	_, err := h.support.Act(ctx, in.ID, actor, support.Command{
-		Action: cmd.Action, Text: cmd.Text, ExpectedVersion: cmd.ExpectedVersion, IdempotencyKey: cmd.IdempotencyKey,
+		Name: cmd.Filename, Data: data, Action: cmd.Action, Text: cmd.Text, ExpectedVersion: cmd.ExpectedVersion, IdempotencyKey: cmd.IdempotencyKey,
 	})
 	return supportResult(SupportAck{OK: true}, err)
 }
@@ -206,4 +225,71 @@ func (h *Handler) unsubscribeSupport(ctx context.Context, in *supportUnsubscribe
 		return nil, supportError(nil)
 	}
 	return supportResult(SupportAck{OK: true}, h.wake.Unsubscribe(ctx, admission(ctx).ID, in.ID))
+}
+
+type SupportActivity struct {
+	Since string `query:"since" json:"since,omitempty" maxLength:"128"`
+	Limit int32  `query:"limit" json:"limit,omitempty" minimum:"1" maximum:"50"`
+}
+type SupportPeriod struct {
+	Days int `query:"days" json:"days,omitempty" minimum:"1" maximum:"90"`
+}
+
+func (h *Handler) activity(ctx context.Context, in *SupportActivity) (*supportOutput[SupportPage], error) {
+	return h.supportPage(ctx, support.ListInput{Activity: true, Since: in.Since, Limit: in.Limit})
+}
+func (h *Handler) metrics(ctx context.Context, in *SupportPeriod) (*supportOutput[support.Metrics], error) {
+	if h.support == nil {
+		return nil, supportError(nil)
+	}
+	if in.Days == 0 {
+		in.Days = 7
+	}
+	return supportResult(h.support.Metrics(ctx, in.Days))
+}
+
+type supportEventInput struct {
+	Since string `query:"since" maxLength:"128"`
+}
+
+// A bounded stream carries no transcript or IDs. Each reconnect repeats
+// admission. Subscribe before checking the cursor to catch concurrent writes.
+func (h *Handler) events(ctx context.Context, in *supportEventInput) (*huma.StreamResponse, error) {
+	if h.support == nil {
+		return nil, supportError(nil)
+	}
+	changes, stop, err := h.support.Watch(ctx, uuid.Nil)
+	if err != nil {
+		return nil, supportError(err)
+	}
+	page, err := h.support.List(ctx, support.ListInput{Activity: true, Since: in.Since, Limit: 1})
+	if err != nil {
+		stop()
+		return nil, supportError(err)
+	}
+	return &huma.StreamResponse{Body: func(c huma.Context) {
+		defer stop()
+		c.SetHeader("Content-Type", "text/event-stream")
+		c.SetHeader("X-Accel-Buffering", "no")
+		out := c.BodyWriter()
+		if _, err := io.WriteString(out, "retry: 1500\n\n"); err != nil {
+			return
+		}
+		if f, ok := out.(http.Flusher); ok {
+			f.Flush()
+		}
+		if len(page.Items) == 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(7 * time.Second):
+				return
+			case _, ok := <-changes:
+				if !ok {
+					return
+				}
+			}
+		}
+		_, _ = io.WriteString(out, "event: changed\ndata: {}\n\n")
+	}}, nil
 }

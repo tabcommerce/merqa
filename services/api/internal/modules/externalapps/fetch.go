@@ -196,5 +196,5 @@ func (f *Fetcher) request(ctx context.Context, id string, loopback bool) (extern
 	if len(raw) > externalapp.MaxMetadataBytes {
 		return empty, ErrSize
 	}
-	return externalapp.ParseManifest(id, raw, integrations.OwnerScopes, f.development)
+	return externalapp.ParseClient(id, raw, integrations.OwnerScopes, f.development)
 }

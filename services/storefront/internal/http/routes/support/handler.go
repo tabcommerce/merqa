@@ -2,6 +2,7 @@
 package support
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"tabcommerce.io/platform/clientip"
 	platformhttp "tabcommerce.io/platform/http"
 	"tabcommerce.io/storefront/internal/http/routes/cart"
+	"tabcommerce.io/storefront/internal/modules/account"
 	"tabcommerce.io/storefront/internal/modules/sites"
 )
 
@@ -36,7 +38,9 @@ type thread struct {
 	More     bool      `json:"more"`
 }
 
-func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure bool, clientIPHeader string) {
+type customerKey struct{}
+
+func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure bool, clientIPHeader string, accounts *account.Service) {
 	scheme, name := "http", "merqa_support"
 	if secure {
 		scheme, name = "https", "__Host-merqa_support"
@@ -98,6 +102,28 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 				fail(w, model.ErrForbidden)
 				return
 			}
+			if token := cookies.AccountSession(r); token != "" {
+				id, e := accounts.SupportCustomer(r.Context(), site.StoreID, token)
+				if errors.Is(e, account.ErrSignedOut) {
+					w.Header().Add("Set-Cookie", cookies.CustomerCookie("", 0, false, time.Now()))
+					// Never silently retarget a write or erasure to the guest thread.
+					if r.Method != http.MethodGet {
+						platformhttp.WriteError(w, http.StatusUnauthorized, "sign_in_required", "Sign in to continue.")
+						return
+					}
+				} else if e != nil {
+					fail(w, e)
+					return
+				}
+				if id > 0 {
+					r = r.WithContext(context.WithValue(r.Context(), customerKey{}, id))
+				}
+			}
+			// Keep the browser secret opaque. Never reuse a signed-in conversation
+			// after logout, or when another customer signs into the same browser.
+			if !open {
+				visitor.Value = partition(r, visitor.Value)
+			}
 			next(w, r, visitor)
 		}
 	}
@@ -117,20 +143,21 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 			rand.Read(token[:])
 			c.Value = hex.EncodeToString(token[:])
 		}
-		out, err := s.Visit(r.Context(), c.Value, after)
+		out, err := s.Visit(r.Context(), partition(r, c.Value), after)
 		if err == nil && fresh {
 			http.SetCookie(w, c)
 		}
 		respond(w, out, err)
 	}))
+	router.Get(path+"/events", protect(reads, false, events(s)))
 	router.Post(path, protect(writes, false, send(s, clientKey)))
 	router.Delete(path, protect(writes, false, func(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
 		if err := s.Erase(r.Context(), c.Value); err != nil {
 			fail(w, err)
 			return
 		}
-		c.Value, c.MaxAge = "", -1
-		http.SetCookie(w, c)
+		// Erase removed this partition. Expiring the shared browser secret
+		// would strand the other accounts' and guest's retained conversations.
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	router.Get(path+"/files/{file_id}", protect(downloads, false, func(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
@@ -151,6 +178,12 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 	}))
 }
 
+func partition(r *http.Request, secret string) string {
+	if id, ok := r.Context().Value(customerKey{}).(int64); ok {
+		return secret + "." + strconv.FormatInt(id, 10)
+	}
+	return secret
+}
 func limited(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", "60")
 	platformhttp.WriteError(w, 429, "rate_limited", "Please wait before retrying.")

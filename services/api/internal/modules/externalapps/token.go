@@ -27,6 +27,7 @@ var (
 )
 
 type TokenRequest struct {
+	Resource                                                           string
 	GrantType, ClientID, Code, CodeVerifier, RedirectURI, RefreshToken string
 }
 
@@ -44,6 +45,9 @@ type TokenResponse struct {
 var encoding = base64.RawURLEncoding.Strict()
 
 func (s *Service) ValidTokenRequest(r TokenRequest) bool {
+	if r.Resource != "" && r.Resource != s.issuer+"/mcp" {
+		return false
+	}
 	if _, err := externalapp.ParseClientID(r.ClientID, s.fetch.development); err != nil {
 		return false
 	}
@@ -99,7 +103,7 @@ func (s *Service) Token(ctx context.Context, r TokenRequest) (TokenResponse, err
 	if r.GrantType == "authorization_code" {
 		pair, err = s.exchange(ctx, q, r, clock)
 	} else {
-		pair, err = rotate(ctx, q, r, clock)
+		pair, err = s.rotate(ctx, q, r, clock)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TokenResponse{}, ErrInvalidGrant
@@ -128,11 +132,15 @@ func (s *Service) Token(ctx context.Context, r TokenRequest) (TokenResponse, err
 	return pair, nil
 }
 
-func newPair(family []byte, scopes []string) TokenResponse {
+func newPair(family []byte, scopes []string, resource string) TokenResponse {
+	prefix := "mq_at_"
+	if resource != "" {
+		prefix = "mq_mc_"
+	}
 	var raw [48]byte
 	copy(raw[:16], family)
 	rand.Read(raw[16:])
-	return TokenResponse{AccessToken: "mq_at_" + randomSecret(32), RefreshToken: "mq_rt_" + encoding.EncodeToString(raw[:]), TokenType: "Bearer", ExpiresIn: 3600, Scope: strings.Join(scopes, " ")}
+	return TokenResponse{AccessToken: prefix + randomSecret(32), RefreshToken: "mq_rt_" + encoding.EncodeToString(raw[:]), TokenType: "Bearer", ExpiresIn: 3600, Scope: strings.Join(scopes, " ")}
 }
 
 func replaceAccess(ctx context.Context, q *sqlc.Queries, a sqlc.ExternalApp, p TokenResponse, now time.Time) error {
@@ -143,7 +151,7 @@ func replaceAccess(ctx context.Context, q *sqlc.Queries, a sqlc.ExternalApp, p T
 	return err
 }
 
-func rotate(ctx context.Context, q *sqlc.Queries, r TokenRequest, now pgtype.Timestamptz) (TokenResponse, error) {
+func (s *Service) rotate(ctx context.Context, q *sqlc.Queries, r TokenRequest, now pgtype.Timestamptz) (TokenResponse, error) {
 	raw, _ := encoding.DecodeString(r.RefreshToken[6:])
 	family := raw[:16]
 	a, err := q.LockExternalAppByFamily(ctx, digest(string(family)))
@@ -151,6 +159,12 @@ func rotate(ctx context.Context, q *sqlc.Queries, r TokenRequest, now pgtype.Tim
 		return TokenResponse{}, err
 	}
 	if a.ClientID != r.ClientID || a.State != "installed" || a.CredentialState != "active" {
+		return TokenResponse{}, ErrInvalidGrant
+	}
+	var manifest externalapp.Manifest
+	// An omitted refresh resource inherits the approved audience, even
+	// when the client uses a generic OAuth library. Never switch channels.
+	if json.Unmarshal(a.Metadata, &manifest) != nil || (r.Resource != "" && manifest.Resource != r.Resource) || (manifest.Resource != "" && manifest.Resource != s.issuer+"/mcp") {
 		return TokenResponse{}, ErrInvalidGrant
 	}
 	hash := digest(r.RefreshToken)
@@ -163,7 +177,7 @@ func rotate(ctx context.Context, q *sqlc.Queries, r TokenRequest, now pgtype.Tim
 	default:
 		return TokenResponse{}, revoke(ctx, q, a.ID, now, "refresh_token_reuse")
 	}
-	p := newPair(family, a.Scopes)
+	p := newPair(family, a.Scopes, manifest.Resource)
 	p.InstallationID = a.ID
 	if err = replaceAccess(ctx, q, a, p, now.Time); err != nil {
 		return TokenResponse{}, err

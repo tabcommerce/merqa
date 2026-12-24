@@ -342,8 +342,8 @@ insert_support_files AS (
     WHERE r.section='support_files' RETURNING 1
 ),
 insert_support_messages AS (
-    INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,file_id,client_key,digest,created_at)
-    SELECT v.conversation_id,v.seq,v.actor_kind,v.actor_id,v.action,v.body,v.file_id,v.client_key,v.digest,v.created_at
+    INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,file_id,client_key,digest,created_at,customer_id,order_id)
+    SELECT v.conversation_id,v.seq,v.actor_kind,v.actor_id,v.action,v.body,v.file_id,v.client_key,v.digest,v.created_at,v.customer_id,v.order_id
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.support_messages,r.fact) v
     WHERE r.section='support_messages' RETURNING 1
 ),

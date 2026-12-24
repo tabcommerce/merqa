@@ -59,8 +59,12 @@ func tokenForm(w http.ResponseWriter, r *http.Request) (tokenInput, bool) {
 	if len(auth) > 1 || r.Header.Get("Authorization") != "" {
 		return in, false
 	}
-	in.TokenRequest = externalapps.TokenRequest{GrantType: fields.Get("grant_type"), ClientID: fields.Get("client_id"), Code: fields.Get("code"), CodeVerifier: fields.Get("code_verifier"), RedirectURI: fields.Get("redirect_uri"), RefreshToken: fields.Get("refresh_token")}
-	return in, in.GrantType == "authorization_code" && len(fields) == 5 || in.GrantType == "refresh_token" && len(fields) == 3
+	count := len(fields)
+	if fields.Has("resource") {
+		count--
+	}
+	in.TokenRequest = externalapps.TokenRequest{Resource: fields.Get("resource"), GrantType: fields.Get("grant_type"), ClientID: fields.Get("client_id"), Code: fields.Get("code"), CodeVerifier: fields.Get("code_verifier"), RedirectURI: fields.Get("redirect_uri"), RefreshToken: fields.Get("refresh_token")}
+	return in, in.GrantType == "authorization_code" && count == 5 || in.GrantType == "refresh_token" && count == 3
 }
 
 func oauthError(w http.ResponseWriter, status int, code, description string) {

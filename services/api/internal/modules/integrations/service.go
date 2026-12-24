@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"slices"
@@ -478,8 +479,24 @@ func (s *Service) Delete(ctx context.Context, user, store, id uuid.UUID) error {
 	return nil
 }
 func (s *Service) Begin(ctx context.Context, raw, scope, operation string, request uuid.UUID) (Admission, error) {
+	return s.begin(ctx, raw, scope, operation, request, "")
+}
+
+// BeginMCP takes its origin from the server configuration, never a request
+// header. Existing owner keys remain valid on both transports.
+func (s *Service) BeginMCP(ctx context.Context, raw, scope, operation string, request uuid.UUID, origin string) (Admission, error) {
+	if origin == "" && !strings.HasPrefix(raw, "mq_api_") {
+		return Admission{}, ErrUnauthorized
+	}
+	return s.begin(ctx, raw, scope, "mcp."+operation, request, strings.TrimSuffix(origin, "/")+"/mcp")
+}
+
+func (s *Service) begin(ctx context.Context, raw, scope, operation string, request uuid.UUID, resource string) (Admission, error) {
 	online := strings.HasPrefix(raw, "mq_on_") && len(raw) == 49
 	app := online || strings.HasPrefix(raw, "mq_at_") && len(raw) == 49
+	if resource != "" {
+		app = strings.HasPrefix(raw, "mq_mc_") && len(raw) == 49
+	}
 	if !app && (!strings.HasPrefix(raw, "mq_api_") || len(raw) != 50) {
 		return Admission{}, ErrUnauthorized
 	}
@@ -539,6 +556,20 @@ func (s *Service) Begin(ctx context.Context, raw, scope, operation string, reque
 		}
 		if err != nil {
 			return Admission{}, err
+		}
+		if resource != "" {
+			// The same database can move to another Admin origin. Verify the
+			// grant's exact resource before recording quota use or confirming it.
+			a, err := q.ExternalAppByClient(ctx, installation.ClientID)
+			if err != nil {
+				return Admission{}, err
+			}
+			var approved struct {
+				Resource string `json:"resource"`
+			}
+			if a.TokenID != r.ID || json.Unmarshal(a.Metadata, &approved) != nil || approved.Resource != resource {
+				return Admission{}, ErrUnauthorized
+			}
 		}
 		result.InstallationID = &installation.ID
 		result.ClientID = &installation.ClientID

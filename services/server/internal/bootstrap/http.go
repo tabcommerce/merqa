@@ -117,7 +117,7 @@ func adminHandler(console http.Handler, api *http.Server) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		if r.URL.Path == "/mcp" || r.URL.Path == discoveryPath || r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/media/") || wooPath(r.URL.Path) || r.URL.Path == hostSignInPath {
+		if r.URL.Path == "/mcp" || r.URL.Path == discoveryPath || r.URL.Path == protectedPath || r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/media/") || wooPath(r.URL.Path) || r.URL.Path == hostSignInPath {
 			serveWith(api, w, r)
 			return
 		}
@@ -132,12 +132,13 @@ func wooPath(path string) bool {
 // hostSignInPath is where the Merqa Host console posts its sign-in ticket (host-sso.md); the API
 // answers it, with 404 on an instance that trusts no control plane.
 const hostSignInPath = "/auth/host"
+const protectedPath = "/.well-known/oauth-protected-resource/mcp"
 const discoveryPath = "/.well-known/oauth-authorization-server"
 
 // adminPath reports a path that belongs to the Admin surface: the console's old /admin mount,
 // the Host sign-in and every API but the storefront's own.
 func adminPath(path string) bool {
-	if path == "/mcp" || path == discoveryPath || strings.HasPrefix(path, "/oauth/") || wooPath(path) || path == "/admin" || strings.HasPrefix(path, "/admin/") || path == hostSignInPath {
+	if path == "/mcp" || path == discoveryPath || path == protectedPath || strings.HasPrefix(path, "/oauth/") || wooPath(path) || path == "/admin" || strings.HasPrefix(path, "/admin/") || path == hostSignInPath {
 		return true
 	}
 	return (path == "/api" || strings.HasPrefix(path, "/api/")) && !strings.HasPrefix(path, "/api/storefront/")

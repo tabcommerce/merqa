@@ -12,16 +12,24 @@ SELECT seq,digest FROM commerce.support_messages
 WHERE conversation_id=$1 AND actor_kind=$2 AND actor_id=$3 AND client_key=$4;
 
 -- name: AppendMessage :exec
-INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,file_id,client_key,digest,created_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10);
+INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,file_id,client_key,digest,created_at,customer_id,order_id)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12);
+
+-- name: CustomerOrder :one
+SELECT EXISTS(SELECT FROM commerce.orders WHERE id=$1 AND customer_id=$2 FOR SHARE);
+
+-- name: LockActivity :exec
+-- One database per store. Obtain a fresh READ COMMITTED snapshot in Advance
+-- after the previous writer has committed, even on different conversations.
+SELECT pg_advisory_xact_lock(hashtextextended('merqa.support.activity',0));
 
 -- name: Advance :one
-UPDATE commerce.support_conversations SET version=version+1,mode=$2,needs_reply=$3,resolved=$4,
-last_at=greatest(clock_timestamp(),last_at+interval '1 microsecond')
-WHERE id=$1 RETURNING *;
+UPDATE commerce.support_conversations AS current_thread SET version=version+1,mode=$2,needs_reply=$3,resolved=$4,
+last_at=greatest(clock_timestamp(),(SELECT newest.last_at FROM commerce.support_conversations newest ORDER BY newest.last_at DESC LIMIT 1)+interval '1 microsecond')
+WHERE current_thread.id=$1 RETURNING current_thread.*;
 
 -- name: History :many
-SELECT m.seq,m.actor_kind,m.action,m.body,m.created_at,f.id AS file_id,f.mime,f.size_bytes
+SELECT m.seq,m.actor_kind,m.action,m.body,m.created_at,m.customer_id,m.order_id,f.id AS file_id,f.mime,f.size_bytes
 FROM commerce.support_messages m LEFT JOIN commerce.support_files f ON f.id=m.file_id AND f.expires_at>now()
 WHERE m.conversation_id=$1 AND m.seq>$2 AND m.seq<=sqlc.arg(through)
 AND m.created_at>now()-interval '90 days' AND (NOT sqlc.arg(guest)::boolean OR m.action IN ('message','reply'))

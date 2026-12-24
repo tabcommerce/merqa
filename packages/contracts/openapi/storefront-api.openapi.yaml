@@ -25,7 +25,7 @@ paths:
     get:
       operationId: visitStorefrontSupport
       summary: Open or continue this browser's private support conversation
-      description: Support is off by default. A first visit sets an opaque HttpOnly, host-only cookie. Keep that cookie for all subsequent operations. Poll with the last received sequence and drain pages while more is true. Live storefronts only. Responses are private and never cached.
+      description: Support is off by default. A first visit sets an opaque HttpOnly, host-only cookie. Keep that cookie for all subsequent operations. Signed-in conversations are isolated by customer on the same browser. Read with the last received sequence and drain pages while more is true. Live storefronts only. Responses are private and never cached.
       parameters:
         - {name: after, in: query, schema: {type: integer, format: int64, minimum: 0, default: 0}}
       responses:
@@ -42,7 +42,7 @@ paths:
     post:
       operationId: sendStorefrontSupport
       summary: Send a message or one attachment from the current visitor
-      description: Requires the visitor cookie from GET and an exact same-origin Origin header. Retry with the same idempotency key and content. Text is limited to 8192 UTF-8 bytes. Uploads accept one JPEG, PNG or PDF up to 5 MiB. All visitors share an in-memory budget of 512 MiB of uploaded files per storefront process per UTC day.
+      description: Requires the visitor cookie from GET and an exact same-origin Origin header. Retry with the same idempotency key and content. Optional order_id requires an active account that owns the order. Text is limited to 8192 UTF-8 bytes. Uploads accept one JPEG, PNG or PDF up to 5 MiB. All visitors share an in-memory budget of 512 MiB of uploaded files per storefront process per UTC day.
       requestBody:
         required: true
         content:
@@ -52,6 +52,7 @@ paths:
               additionalProperties: false
               required: [idempotency_key, text]
               properties:
+                order_id: {type: string, pattern: '^[1-9][0-9]{0,18}$', description: An order owned by the signed-in customer}
                 idempotency_key: {type: string, minLength: 1, maxLength: 96}
                 text: {type: string, minLength: 1, maxLength: 8192}
           multipart/form-data:
@@ -60,6 +61,7 @@ paths:
               additionalProperties: false
               required: [idempotency_key, file]
               properties:
+                order_id: {type: string, pattern: '^[1-9][0-9]{0,18}$', description: An order owned by the signed-in customer}
                 idempotency_key: {type: string, minLength: 1, maxLength: 96}
                 text: {type: string, maxLength: 8192}
                 file: {type: string, format: binary}
@@ -70,7 +72,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/SupportThread'}
         '400': {description: Invalid message or attachment}
-        '403': {description: Missing cookie or invalid origin}
+        '401': {description: Expired customer session on write or erase. Refresh account state before retrying.}
+        '403': {description: Missing cookie, invalid origin or unowned order}
         '404': {description: Unknown store, preview or support disabled}
         '409': {description: Idempotency key reused with different content}
         '413': {description: Request too large}
@@ -79,12 +82,32 @@ paths:
         '503': {description: Support unavailable}
     delete:
       operationId: eraseStorefrontSupport
-      summary: Erase the current visitor's conversation and clear the cookie
-      description: Requires the visitor cookie and an exact same-origin Origin header. Attachment access ends before asynchronous byte removal. Visitors can still erase their conversation when support is disabled.
+      summary: Erase only the current visitor or signed-in account conversation
+      description: Requires the visitor cookie and an exact same-origin Origin header. Attachment access ends before asynchronous byte removal. Visitors can still erase their conversation when support is disabled. The browser credential remains usable for other account partitions.
       responses:
         '204': {description: Conversation erased}
+        '401': {description: Expired customer session. Refresh account state before retrying.}
         '403': {description: Missing cookie or invalid origin}
         '404': {description: Conversation or live store not found}
+        '429': {description: Too many requests}
+        '503': {description: Support unavailable}
+  /api/storefront/v1/support/events:
+    get:
+      operationId: watchStorefrontSupport
+      summary: Wait for a visible message in this browser's conversation
+      description: Open after sending a first message. Reconnect with the last sequence read from the conversation. A changed event carries an empty object. Read messages after a hint or reconnect.
+      parameters:
+        - {name: after, in: query, schema: {type: integer, format: int64, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: A bounded stream of change hints without customer data
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '204': {description: No current conversation}
+        '400': {description: Invalid cursor}
+        '403': {description: Missing cookie or invalid origin}
+        '404': {description: Unknown store or support disabled}
         '429': {description: Too many requests}
         '503': {description: Support unavailable}
   /api/storefront/v1/support/files/{file_id}:

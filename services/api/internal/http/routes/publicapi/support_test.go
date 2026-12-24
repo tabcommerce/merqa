@@ -2,6 +2,7 @@ package publicapi_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -290,5 +291,82 @@ func TestOnlineSupportTakeover(t *testing.T) {
 	}
 	if w := h.call("POST", "/support/wakeups", "{}", online); w.Code != 403 {
 		t.Fatal("online wakeup", w.Code)
+	}
+}
+
+func TestSupportOperations(t *testing.T) {
+	for _, v := range []string{"SUPPORT_S3_ENDPOINT", "SUPPORT_S3_BUCKET", "SUPPORT_S3_ACCESS_KEY_ID", "SUPPORT_S3_SECRET_ACCESS_KEY", "SUPPORT_S3_REGION", "MERQA_MANAGED_MEDIA"} {
+		t.Setenv(v, "")
+	}
+	h := newPublicHarness(t, nil)
+	key := h.token("support.read", "support.reply")
+	guest := strings.Repeat("u", 32)
+	first, err := h.support.Send(t.Context(), guest, support.Command{Text: "test_100%!", IdempotencyKey: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := first.Conversation.ID.String()
+	var photo bytes.Buffer
+	if err = png.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	p := "/support/conversations/" + id + "/actions"
+	in := fmt.Sprintf(`{"action":"reply","expected_version":1,"idempotency_key":"file","filename":"small.png","attachment":%q}`, base64.StdEncoding.EncodeToString(photo.Bytes()))
+	if got := h.call("POST", p, in, key); got.Code != 200 {
+		t.Fatal(got.Code, got.Body.String())
+	}
+	h.tool(key, "manage_support_conversation", `{"conversation_id":"`+id+`",`+in[1:], true)
+	th, e := h.support.Visit(t.Context(), guest, 1)
+	if e != nil || len(th.Messages) != 1 || th.Messages[0].File == nil {
+		t.Fatal(e, th)
+	}
+	f, e := h.support.Download(t.Context(), guest, th.Messages[0].File.ID)
+	if e != nil || !bytes.Equal(f.Data, photo.Bytes()) {
+		t.Fatal(e)
+	}
+	for _, term := range []string{"T_100%!", "%!"} {
+		if !strings.Contains(h.tool(key, "search_support_conversations", fmt.Sprintf(`{"q":%q}`, term), true), id) {
+			t.Fatal(term)
+		}
+	}
+	if strings.Contains(h.tool(key, "search_support_conversations", `{"q":"%%"}`, true), id) {
+		t.Fatal("wildcard")
+	}
+	metrics := h.tool(key, "support_metrics", `{"days":1}`, true)
+	if !strings.Contains(metrics, `"bot_replies":1`) || !strings.Contains(metrics, fmt.Sprintf(`"attachment_bytes":%d`, photo.Len())) || !strings.Contains(metrics, `"text_bytes":10`) {
+		t.Fatal("metrics")
+	}
+	if got := h.call("GET", "/support/metrics?days=1", "", h.token("support.reply")); got.Code != 403 {
+		t.Fatal("metrics scope", got.Code)
+	}
+	page := h.call("GET", "/support/activity?limit=1", "", key)
+	var delta struct{ Data support.Page }
+	if page.Code != 200 || json.Unmarshal(page.Body.Bytes(), &delta) != nil || delta.Data.NextCursor == "" || !strings.Contains(page.Body.String(), id) {
+		t.Fatal("delta", page.Body.String())
+	}
+	args := fmt.Sprintf(`{"since":%q}`, delta.Data.NextCursor)
+	if strings.Contains(h.tool(key, "support_activity", args, true), id) {
+		t.Fatal("duplicate")
+	}
+	if _, err = h.support.Send(t.Context(), guest, support.Command{Text: "more", IdempotencyKey: "follow"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.tool(key, "support_activity", args, true), id) {
+		t.Fatal("lost activity")
+	}
+}
+
+func TestSupportEventStream(t *testing.T) {
+	h := newPublicHarness(t, nil)
+	key := h.token("support.read")
+	if _, e := h.support.Send(t.Context(), strings.Repeat("s", 64), support.Command{Text: "confidential", IdempotencyKey: "first"}); e != nil {
+		t.Fatal(e)
+	}
+	w := h.call("GET", "/support/events", "", key)
+	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/event-stream") || !strings.Contains(w.Body.String(), "event: changed") || strings.Contains(w.Body.String(), "confidential") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w = h.call("GET", "/support/events", "", h.token("support.reply")); w.Code != 403 {
+		t.Fatal(w.Code)
 	}
 }

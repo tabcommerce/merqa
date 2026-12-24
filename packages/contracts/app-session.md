@@ -89,7 +89,8 @@ fall back to the offline token for a denied member operation.
   require their corresponding permissions. Support replies require both
   support permissions. Other employee operations are denied.
 - Online calls share installation quotas. Webhooks, app metafields and
-  wakeup registration require offline authority. MCP requires an owner key.
+  wakeup registration require offline authority. MCP requires an owner key
+  or a separate [MCP OAuth grant](admin-mcp.md#oauth-for-mcp).
   Online support actions record the actual member and can take over or
   release a conversation.
 - Revoke a single online grant with `token` and `client_id` at

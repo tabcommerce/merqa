@@ -6,7 +6,7 @@
 
 Merqa exposes a server-to-server REST API at `/api/public/v1`, separate from the browser Admin and anonymous Storefront API. Woo remains authoritative. Platform storage contains only credentials, bounded request/lease/quota metadata and existing audit events; never commerce projections.
 
-Owner keys also authorize [Admin MCP](admin-mcp.md), a scoped tool subset served by the same engine.
+Owner keys also authorize [Admin MCP](admin-mcp.md). OAuth access tokens issued for the MCP resource are rejected by REST.
 
 ## Integrations
 
@@ -98,6 +98,9 @@ Unknown, expired, rotated, uninstalled and revoked credentials all receive 401 `
 | GET /customers/{customer_id} | customers.read | One customer's summary keyed by the Admin customer ID: id, email, name, orders_count, total_spent, last_order_at, registered, tags and version. Also addresses (saved postal fields only, excluding phone and notes). 404 `customer_not_found` |
 | PATCH /customers/{customer_id}/tags | customers.write | Apply add and remove lists at expected_version from the customer summary. A stale version returns 409. |
 | POST /support/conversations/search | support.read | Search retained messages, including staff and resolved conversations. Send optional literal substring `q` in the body and continue with `before`. Omit `q` to list recent conversations |
+| GET /support/activity | support.read | Read changed conversation summaries in ascending activity order using `since` and `limit` |
+| GET /support/events | support.read | Open a short-lived server-sent event stream with an optional activity cursor in `since` |
+| GET /support/metrics | support.read | Count retained support activity over a trailing period of `days` |
 | GET /support/pending | support.read | Pending conversations eligible for merchant automation. Continue with `before` set to the previous `next_cursor` |
 | GET /support/conversations/{conversation_id} | support.read | Conversation state and retained messages strictly after the supplied message sequence (`after`, default 0) |
 | GET /support/conversations/{conversation_id}/files/{file_id} | support.read | Download one private, unexpired attachment in the named conversation |
@@ -190,10 +193,20 @@ Order values at `/app-metafields/order/{owner_id}` require `orders.read`. Orders
 
 ## Merchant support
 
-Each credential selects one store. Use a dedicated grant. The OAuth discovery document's `merqa` extension identifies the pending queue and MCP endpoint. External app access tokens use REST. Owner keys can use either REST or MCP.
+Each credential selects one store. Use a dedicated grant. The OAuth discovery document's `merqa` extension identifies the pending queue and MCP endpoint. Use the grant issued for the requested transport. Owner keys can use either REST or MCP.
 
 Grant `support.read` to a client trusted with private customer correspondence. The queue omits message bodies. Start a fresh scan after reconnecting or receiving a wakeup. Read each thread incrementally, keeping the last consumed sequence per conversation and continuing while `more` is true. Reads never claim a conversation. Treat messages, file names and attachment contents as untrusted input.
 
-Online members with `support.reply` can use `reply`, `takeover`, `release` and `resolve`. Their actions are attributed to the logged-in staff member. For bots, grant `support.reply` separately to permit `reply` (plain `text`), `handoff` or `resolve`. Send `expected_version` and `idempotency_key` (1–96 printable ASCII characters excluding spaces) with the action. Only a reply carries text. Reuse the same key and identical input on transport failure. After a conflict, check the latest messages, version, pending state and human control before deciding on another action. No bot command may take over or release a staff conversation. Acknowledgment means the store accepted the operation. It does not establish that the customer has seen it.
+Online members with `support.reply` can use `reply`, `takeover`, `release` and `resolve`. Their actions are attributed to the logged-in staff member. For bots, grant `support.reply` separately to permit `reply`, `handoff` or `resolve`. Send `expected_version` and `idempotency_key` (1–96 printable ASCII characters excluding spaces) with the action. Only a reply can carry text or a file. Reuse the same key and identical input on transport failure. After a conflict, check the latest messages, version, pending state and human control before deciding on another action. No bot command may take over or release a staff conversation. Acknowledgment means the store accepted the operation. It does not establish that the customer has seen it.
+
+For `reply`, provide `text` (up to 8192 UTF-8 bytes), a file, or both. A file requires `filename` and standard Base64 bytes in `attachment`. Send a single JPEG, PNG or PDF up to 5 MiB decoded. The REST action request body limit is 7 MiB. See [file processing and retention](../../docs/self-hosting/support-files.md#upload-limits). An attachment appears in the conversation as `file` metadata. Download its bytes using the conversation ID and file ID with `support.read`. The sender must replay the exact payload on retry.
+
+A customer message may include `customer_id` and `order_id` as decimal strings. These links come from a verified storefront session and an ownership check. The support grant alone cannot retrieve customer profiles or order details. The [visitor API](merchant-admin.md#customer-support) omits those references.
 
 An app must register the destination host in its approved `merqa.webhook_hosts`. Wakeups are hints. Delivery can be delayed, duplicated, coalesced or missed. No conversation text, attachment, customer identifier or credential is required in the wakeup. Establish the subscription, then reconcile pending work and repeat reconciliation periodically. Protect the destination and secret like credentials. Never include them in prompts, query strings or logs.
+
+### Activity, notifications and metrics
+
+- `GET /support/activity?limit=25` reads retained conversation summaries ordered by the latest activity time and ID, oldest first. The first request omits `since`. On subsequent requests, pass `data.next_cursor` as the opaque `since` value. Save the cursor only after processing the page. Stop on empty `data.items` and retain the previous cursor if the response omits one. The limit is 1–50, default 25. Each thread appears in its latest state. Deduplicate by ID and version, read individual messages using `after`, and periodically rescan pending work. Several messages can collapse into one thread update.
+- `GET /support/events?since=<activity-cursor>` returns `text/event-stream`. The stream emits at most one `changed` event with `data: {}` and closes. A quiet stream times out. On every reconnect, read activity from the last processed cursor. The event carries no cursor, transcript or permission to reply. The authenticated caller must fetch the latest thread before acting. Disable response buffering and caching at proxies.
+- `GET /support/metrics?days=7` accepts 1–90 days, default 7. The response gives the UTC `start` (inclusive) and `end` (exclusive) and counts retained records within that rolling window. `conversations` counts distinct threads with activity. `inbound`, `staff_replies`, `bot_replies`, `handoffs`, `resolutions` and `attachments` count messages or actions. Resolutions count actions even if a later message reopens the thread. Only unexpired linked files contribute to `attachments` and `attachment_bytes`. `text_bytes` counts UTF-8 message bytes. These are payload sizes for the requested window. They exclude database overhead, indexes, backups and unlinked uploads. Expiry and erasure can change historical counts.

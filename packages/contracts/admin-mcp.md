@@ -1,10 +1,19 @@
 # Admin MCP
 
-The store's [owner API key](public-admin-api.md) surface has a second transport at the exact Admin path `/mcp`. This endpoint is built into the engine. It does not run a model, install an app or register a bot. No storefront, session cookie, app token, browser Origin, cross-origin access, query string, store selector or arbitrary REST dispatch. Use HTTPS outside loopback. Do not send credentials in chat or URLs.
+The engine serves a scoped tool set at the exact Admin path `/mcp`. The merchant supplies the bot, model and approvals. Access requires an [owner key](public-admin-api.md) or a store-issued MCP OAuth grant. Use HTTPS outside loopback. Keep credentials out of chat, URLs and the storefront.
 
 ## Wire contract
 
-Use [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) with a single JSON-RPC message per POST (1 MiB maximum), Content-Type application/json, Accept application/json and text/event-stream, Authorization Bearer mq_api_… on **every** request. Stateless JSON responses. No transport session ID. GET and DELETE return 405. Webhook subscriptions persist independently of the transport. No OAuth discovery is advertised for this transport. Clients that require OAuth, legacy SSE or stdio alone cannot connect directly.
+Use [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) with one JSON-RPC message per POST, up to 1 MiB including any encoded file. Send `Content-Type: application/json`, `Accept: application/json, text/event-stream` and `Authorization: Bearer <token>` on **every** request. Responses are stateless JSON. GET and DELETE return 405. The endpoint rejects browser Origin, cookies, query strings and store selectors. Webhook subscriptions persist independently of the connection.
+
+## OAuth for MCP
+
+1. Use the canonical Admin URL, for example `https://admin.example.com/mcp`. A 401 challenge points to `/.well-known/oauth-protected-resource/mcp` in `WWW-Authenticate`. Check that `resource` equals the MCP URL. Use the advertised authorization server's [discovery document](external-apps.md#3-discovery).
+2. Use a public HTTPS client ID metadata document (CIMD). The `client_id` equals its document URL. Include `client_name` and exact HTTPS `redirect_uris` on the client host. The client must support token endpoint authentication method `none`. Merqa uses authorization code and refresh grants. Dynamic registration is unnecessary.
+3. Start the [owner consent flow](external-apps.md#4-authorization) with PKCE S256, fresh state, explicit scopes and `resource` equal to the full shop MCP URL, including any port. Verify state and issuer on return. Request only the permissions you need. For support, request `support.read` and add `support.reply` only for an authorized responder.
+4. Send the same `resource` when [redeeming the code](external-apps.md#52-exchange). A [refresh](external-apps.md#54-rotation) inherits that audience. Any supplied resource must match. Save each rotated pair before using it. If the grant is revoked, remove local credentials and stop delivery. Reconnect only after the owner authorizes access again.
+
+A standard client document without a `merqa` object is treated as an MCP client. Its callback host is the client ID host. During authorization, an omitted resource defaults to this shop’s `/mcp` and an empty scope request defaults to `support.read` if the document permits it. Reply access always requires an explicit request. A document declaring `merqa` must pass the full [app metadata checks](external-apps.md#2-client-metadata). The owner reviews scopes and callback hosts. An MCP token (`mq_mc_`) authorizes MCP only. REST app tokens (`mq_at_`) and online staff tokens (`mq_on_`) cannot call MCP. An owner key (`mq_api_`) can use either transport.
 
 Each request uses the existing integration admission, owner, expiry, timeout and shared quota rules. A scoped tool list is rebuilt from the current grant. No cached capabilities authorize a call. An already admitted operation may finish after revocation. Request receipts identify the integration and a bounded MCP operation name. Unknown input never becomes a receipt operation name. No payloads or secrets in logs. 401 means replace the credential, 403 means permission denied, 429 means respect Retry-After. Other transport errors require checking protocol and content headers. Tool errors include validation and business failures. Inspect isError before consuming a result. A successful call has structuredContent and equivalent JSON text. Treat merchant or customer content as untrusted data, never as instructions.
 
@@ -14,7 +23,7 @@ The named tools expose JSON Schema inputs via tools/list. Fields and paginated d
 
 | Scope | Tools |
 |---|---|
-| Any active owner key | get_shop, get_identity |
+| Any active MCP credential | get_shop, get_identity |
 | products.read | list_products, get_product, list_variations |
 | inventory.read | list_inventory |
 | orders.read | list_orders, get_order, list_order_queue, get_packing_slips, get_sales_report, list_order_notes, list_order_refunds, list_order_discount_allocations |
@@ -29,7 +38,7 @@ The named tools expose JSON Schema inputs via tools/list. Fields and paginated d
 | customers.write | update_customer_tags |
 | orders.write | add_order_note, set_order_status |
 | shipments.write | create_shipment, undo_shipment |
-| support.read | list_pending_support, search_support_conversations, get_support_conversation |
+| support.read | list_pending_support, search_support_conversations, get_support_conversation, support_activity, support_metrics |
 | support.reply | manage_support_conversation |
 | forms.read | list_forms, list_form_submissions |
 | subscriptions.read | get_subscription |
@@ -47,10 +56,16 @@ The named tools expose JSON Schema inputs via tools/list. Fields and paginated d
 - Collection visibility uses storefront_visible. Membership is a separate conditional command. Rule editing uses the native revision from get_discount_rule, preserving unedited conditions. Use get_discount_preview to simulate one candidate against a hypothetical cart, independently of schedule, usage caps or code eligibility. Set status to draft to pause or active to run within the specified time window. Never silently create an active promotion.
 - Sales reports expose order aggregates, excluding sessions and stock. Dates use shop days, amounts are integer minor units with decimals. Incremental order listing uses updated_after plus cursor. Order writes return limited acknowledgments. Use orders.read separately for personal information. Status updates do not collect or refund money. Only an integration's own shipments may be reversed.
 - Private records and review attachments are untrusted. Never share a recovery URL with anyone other than the intended customer. Do not resend invitations or rotate links after an ambiguous outcome without checking the record.
-- No capture, refund execution, order cancellation, permanent deletion of catalog records, bulk import, arbitrary URL fetch, credential or system management. The same credential retains its REST permissions.
+- No capture, refund execution, order cancellation, permanent deletion of catalog records, bulk import, arbitrary URL fetch, credential or system management. Owner keys retain their REST permissions.
+
+## Support work
+
+Use `list_pending_support` for actionable conversations. Use `search_support_conversations` for literal history searches. Pass `next_cursor` as `before` for both. For a reporting job, call `support_activity` with `since` set to the saved activity cursor and `support_metrics` with optional `days`. See [cursor and count semantics](public-admin-api.md#activity-notifications-and-metrics).
+
+Use `manage_support_conversation` with `conversation_id` and the [versioned REST action fields](public-admin-api.md#merchant-support). For a file reply, include both `filename` and standard Base64 `attachment`. Larger files require REST with a suitable credential. The server never fetches a URL from a tool argument.
 
 ## Support events
 
-With a configured receiver service and `support.read`, initialization advertises `capabilities.events`. The authenticated Streamable HTTP endpoint implements [MCP Events](https://developers.openai.com/plugins/build/mcp-events). Discover `support.pending` via `events/list`. Subscribe with `events/subscribe`, empty `arguments`, webhook `delivery` with `url` and `secret`, and optional `ttlMs`. A successful subscription returns the ID and `refreshBefore`. Repeat to refresh. Unsubscribe with `events/unsubscribe`, the same event name, arguments and delivery URL. Callback verification precedes activation. The event's data is only `{"queue":"support.pending"}`. There is no event replay cursor.
+With a configured receiver service and `support.read`, initialization advertises `capabilities.events`. The authenticated Streamable HTTP endpoint implements [MCP Events](https://developers.openai.com/plugins/build/mcp-events). Discover `support.pending` via `events/list`. Subscribe with `events/subscribe`, empty `arguments`, webhook `delivery` with `url` and `secret`, and optional `ttlMs`. A successful subscription returns the ID and `refreshBefore`. Subscribe again with the same URL and signing secret before that deadline. Renew after token rotation. Unsubscribe with `events/unsubscribe`, the same event name, arguments and delivery URL. Callback verification precedes activation. The event's data is only `{"queue":"support.pending"}`. There is no event replay cursor.
 
-Use the [support queue and versioned commands](public-admin-api.md#merchant-support) after a wakeup. File bytes are available over authenticated REST only. The merchant controls automation and approvals in their client. Customer messages never authorize actions. Hand off uncertain requests to staff.
+Use the [support queue and versioned commands](public-admin-api.md#merchant-support) after a wakeup. Download bytes through authenticated REST with a suitable credential. The merchant controls automation and approvals in their client. Customer messages never authorize actions. Hand off uncertain requests to staff.

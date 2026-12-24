@@ -44,6 +44,7 @@ type publicHarness struct {
 	store, user uuid.UUID
 	tokens      *integrations.Service
 	support     *support.Service
+	wake        *supportwake.Service
 	router      chi.Router
 	shop        stores.PublicShop
 }
@@ -79,7 +80,8 @@ func newPublicHarness(t *testing.T, markets publicapi.MarketsReader) *publicHarn
 		t.Fatal(err)
 	}
 	h.support = support.New(db, filepath.Join(t.TempDir(), "assets"))
-	handler.WithSupport(h.support).WithSupportWake(supportwake.New(db, adminKey))
+	h.wake = supportwake.New(db, adminKey)
+	handler.WithSupport(h.support).WithSupportWake(h.wake)
 	handler.WithAnalytics(analytics.New(analytics.Deps{DB: db})).WithRecoveries(recoveries).WithReviews(reviews.New(reviews.Deps{DB: db, Audit: log, Now: time.Now, Key: adminKey, StorefrontKey: sfKey.Public()})).WithSubscriptions(subscriptions.New(db))
 	api := openapi.NewPublicAPI(h.router, "development", logger)
 	handler.Register(api)

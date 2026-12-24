@@ -30,3 +30,16 @@ func TestDiscoveryDocumentNeedsNoDatabase(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 }
+
+func TestProtectedMCP(t *testing.T) {
+	const origin = "https://admin.example.org"
+	w := httptest.NewRecorder()
+	ProtectedResource(origin)(w, httptest.NewRequest("GET", ProtectedPath, nil))
+	var doc struct {
+		Resource             string
+		AuthorizationServers []string `json:"authorization_servers"`
+	}
+	if json.Unmarshal(w.Body.Bytes(), &doc) != nil || doc.Resource != origin+"/mcp" || len(doc.AuthorizationServers) != 1 || doc.AuthorizationServers[0] != origin {
+		t.Fatal(w.Body.String())
+	}
+}

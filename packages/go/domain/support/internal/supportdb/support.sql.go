@@ -13,9 +13,9 @@ import (
 )
 
 const advance = `-- name: Advance :one
-UPDATE commerce.support_conversations SET version=version+1,mode=$2,needs_reply=$3,resolved=$4,
-last_at=greatest(clock_timestamp(),last_at+interval '1 microsecond')
-WHERE id=$1 RETURNING id, visitor_hash, version, last_seq, mode, needs_reply, resolved, last_at
+UPDATE commerce.support_conversations AS current_thread SET version=version+1,mode=$2,needs_reply=$3,resolved=$4,
+last_at=greatest(clock_timestamp(),(SELECT newest.last_at FROM commerce.support_conversations newest ORDER BY newest.last_at DESC LIMIT 1)+interval '1 microsecond')
+WHERE current_thread.id=$1 RETURNING current_thread.id, current_thread.visitor_hash, current_thread.version, current_thread.last_seq, current_thread.mode, current_thread.needs_reply, current_thread.resolved, current_thread.last_at
 `
 
 type AdvanceParams struct {
@@ -47,8 +47,8 @@ func (q *Queries) Advance(ctx context.Context, arg AdvanceParams) (CommerceSuppo
 }
 
 const appendMessage = `-- name: AppendMessage :exec
-INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,file_id,client_key,digest,created_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,file_id,client_key,digest,created_at,customer_id,order_id)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 `
 
 type AppendMessageParams struct {
@@ -62,6 +62,8 @@ type AppendMessageParams struct {
 	ClientKey      string
 	Digest         []byte
 	CreatedAt      pgtype.Timestamptz
+	CustomerID     pgtype.Int8
+	OrderID        pgtype.Int8
 }
 
 func (q *Queries) AppendMessage(ctx context.Context, arg AppendMessageParams) error {
@@ -76,6 +78,8 @@ func (q *Queries) AppendMessage(ctx context.Context, arg AppendMessageParams) er
 		arg.ClientKey,
 		arg.Digest,
 		arg.CreatedAt,
+		arg.CustomerID,
+		arg.OrderID,
 	)
 	return err
 }
@@ -112,6 +116,22 @@ func (q *Queries) Conversation(ctx context.Context, id uuid.UUID) (CommerceSuppo
 	return i, err
 }
 
+const customerOrder = `-- name: CustomerOrder :one
+SELECT EXISTS(SELECT FROM commerce.orders WHERE id=$1 AND customer_id=$2 FOR SHARE)
+`
+
+type CustomerOrderParams struct {
+	ID         int64
+	CustomerID pgtype.Int8
+}
+
+func (q *Queries) CustomerOrder(ctx context.Context, arg CustomerOrderParams) (bool, error) {
+	row := q.db.QueryRow(ctx, customerOrder, arg.ID, arg.CustomerID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const download = `-- name: Download :one
 SELECT f.mime,f.sha256 FROM commerce.support_files f JOIN commerce.support_messages m ON m.file_id=f.id
 WHERE m.conversation_id=$1 AND f.id=$2 AND f.expires_at>now() AND m.created_at>now()-interval '90 days'
@@ -146,7 +166,7 @@ func (q *Queries) Enabled(ctx context.Context) (bool, error) {
 }
 
 const history = `-- name: History :many
-SELECT m.seq,m.actor_kind,m.action,m.body,m.created_at,f.id AS file_id,f.mime,f.size_bytes
+SELECT m.seq,m.actor_kind,m.action,m.body,m.created_at,m.customer_id,m.order_id,f.id AS file_id,f.mime,f.size_bytes
 FROM commerce.support_messages m LEFT JOIN commerce.support_files f ON f.id=m.file_id AND f.expires_at>now()
 WHERE m.conversation_id=$1 AND m.seq>$2 AND m.seq<=$3
 AND m.created_at>now()-interval '90 days' AND (NOT $4::boolean OR m.action IN ('message','reply'))
@@ -161,14 +181,16 @@ type HistoryParams struct {
 }
 
 type HistoryRow struct {
-	Seq       int64
-	ActorKind string
-	Action    string
-	Body      string
-	CreatedAt pgtype.Timestamptz
-	FileID    pgtype.UUID
-	Mime      pgtype.Text
-	SizeBytes pgtype.Int4
+	Seq        int64
+	ActorKind  string
+	Action     string
+	Body       string
+	CreatedAt  pgtype.Timestamptz
+	CustomerID pgtype.Int8
+	OrderID    pgtype.Int8
+	FileID     pgtype.UUID
+	Mime       pgtype.Text
+	SizeBytes  pgtype.Int4
 }
 
 func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow, error) {
@@ -191,6 +213,8 @@ func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow,
 			&i.Action,
 			&i.Body,
 			&i.CreatedAt,
+			&i.CustomerID,
+			&i.OrderID,
 			&i.FileID,
 			&i.Mime,
 			&i.SizeBytes,
@@ -214,6 +238,17 @@ func (q *Queries) Identity(ctx context.Context) (uuid.UUID, error) {
 	var store_id uuid.UUID
 	err := row.Scan(&store_id)
 	return store_id, err
+}
+
+const lockActivity = `-- name: LockActivity :exec
+SELECT pg_advisory_xact_lock(hashtextextended('merqa.support.activity',0))
+`
+
+// One database per store. Obtain a fresh READ COMMITTED snapshot in Advance
+// after the previous writer has committed, even on different conversations.
+func (q *Queries) LockActivity(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockActivity)
+	return err
 }
 
 const lockConversation = `-- name: LockConversation :one

@@ -2305,6 +2305,16 @@ BEGIN
  RETURN receipt;
 END $$;
 
+CREATE FUNCTION commerce.support_changed() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+ PERFORM pg_notify('merqa_support',NEW.conversation_id::text);
+ RETURN NULL;
+END;
+$$;
+
 CREATE FUNCTION commerce.suppress_purchase_notice() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -5249,6 +5259,9 @@ CREATE TABLE commerce.support_messages (
     client_key text NOT NULL,
     digest bytea NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    customer_id bigint,
+    order_id bigint,
+    CONSTRAINT support_guest_context CHECK (((actor_kind = 'guest'::text) OR ((customer_id IS NULL) AND (order_id IS NULL)))),
     CONSTRAINT support_messages_action_check CHECK ((action = ANY (ARRAY['message'::text, 'reply'::text, 'takeover'::text, 'release'::text, 'resolve'::text, 'handoff'::text]))),
     CONSTRAINT support_messages_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['guest'::text, 'bot'::text, 'staff'::text]))),
     CONSTRAINT support_messages_body_check CHECK ((octet_length(body) <= 8192)),
@@ -8274,13 +8287,19 @@ CREATE INDEX storefront_redirect_receipts_expiry ON commerce.storefront_redirect
 
 CREATE INDEX storefront_redirects_incoming ON commerce.storefront_redirects USING btree (source_id, split_part(target, '?'::text, 1)) WHERE (kind = 'manual'::text);
 
+CREATE INDEX support_customer ON commerce.support_messages USING btree (customer_id) WHERE (customer_id IS NOT NULL);
+
 CREATE INDEX support_files_expiry ON commerce.support_files USING btree (GREATEST(expires_at, retry_at));
 
 CREATE INDEX support_inbox ON commerce.support_conversations USING btree (last_at DESC, id DESC);
 
+CREATE INDEX support_literal ON commerce.support_messages USING gin (lower(body) public.gin_trgm_ops) WHERE (body <> ''::text);
+
 CREATE INDEX support_message_age ON commerce.support_messages USING btree (created_at);
 
 CREATE INDEX support_message_file ON commerce.support_messages USING btree (file_id) WHERE (file_id IS NOT NULL);
+
+CREATE INDEX support_order ON commerce.support_messages USING btree (order_id) WHERE (order_id IS NOT NULL);
 
 CREATE INDEX support_pending ON commerce.support_conversations USING btree (last_at DESC, id DESC) WHERE (needs_reply AND (mode = 'bot'::text));
 
@@ -8752,6 +8771,8 @@ CREATE TRIGGER store_work AFTER INSERT ON commerce.support_messages FOR EACH ROW
 
 CREATE TRIGGER store_work AFTER INSERT OR UPDATE OF due_at ON commerce.support_wake FOR EACH ROW WHEN ((new.due_at IS NOT NULL)) EXECUTE FUNCTION public.hint_store_work();
 
+CREATE TRIGGER support_changed AFTER INSERT ON commerce.support_messages FOR EACH ROW EXECUTE FUNCTION commerce.support_changed();
+
 CREATE CONSTRAINT TRIGGER validate_option_variants AFTER INSERT OR UPDATE OF product_id ON commerce.product_options DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commerce.validate_variant_options();
 
 CREATE CONSTRAINT TRIGGER validate_selected_values AFTER INSERT OR DELETE OR UPDATE ON commerce.variant_option_values DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commerce.validate_variant_options();
@@ -9130,7 +9151,13 @@ ALTER TABLE ONLY commerce.support_messages
     ADD CONSTRAINT support_messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES commerce.support_conversations(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY commerce.support_messages
+    ADD CONSTRAINT support_messages_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES commerce.customers(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.support_messages
     ADD CONSTRAINT support_messages_file_id_fkey FOREIGN KEY (file_id) REFERENCES commerce.support_files(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY commerce.support_messages
+    ADD CONSTRAINT support_messages_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.support_wake
     ADD CONSTRAINT support_wake_token_id_fkey FOREIGN KEY (token_id) REFERENCES public.integration_tokens(id) ON DELETE CASCADE;

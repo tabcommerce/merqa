@@ -22,6 +22,8 @@ var ErrManifest = errors.New("invalid external app metadata")
 var handle = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
 
 type Manifest struct {
+	// Resource is set by the authorizing store, never by a remote manifest.
+	Resource                string   `json:"resource,omitempty"`
 	ClientID                string   `json:"client_id"`
 	ClientName              string   `json:"client_name"`
 	ClientURI               string   `json:"client_uri,omitempty"`
@@ -396,4 +398,53 @@ func validDisplayName(name string) bool {
 		}
 	}
 	return visible && !joining
+}
+
+// ParseClient accepts standard public OAuth client metadata for MCP only.
+// A document that claims Merqa capabilities must pass full manifest validation.
+func ParseClient(id string, raw []byte, scopes []string, development bool) (Document, error) {
+	u, obj, err := manifestObject(id, raw, development)
+	if err != nil {
+		return Document{}, err
+	}
+	if _, declared := obj["merqa"]; declared {
+		return ParseManifest(id, raw, scopes, development)
+	}
+	if _, err := stringField(obj, "client_name", "client_name"); err != nil {
+		return Document{}, err
+	}
+	if !dnsName(u.Hostname()) {
+		return Document{}, invalid("client_id", "invalid_host")
+	}
+	if method, present := obj["token_endpoint_auth_method"]; present && method != "none" {
+		methods, ok := list(obj["token_endpoint_auth_methods_supported"])
+		if !ok || !slices.Contains(methods, "none") {
+			return Document{}, invalid("token_endpoint_auth_method", "unsupported")
+		}
+	}
+	obj["token_endpoint_auth_method"] = "none"
+	if g, present := obj["grant_types"]; present {
+		grants, ok := list(g)
+		if !ok || !slices.Contains(grants, "authorization_code") || !slices.Contains(grants, "refresh_token") {
+			return Document{}, invalid("grant_types", "unsupported")
+		}
+		obj["grant_types"] = []string{"authorization_code", "refresh_token"}
+	}
+	// The published scope is a ceiling. Only the explicitly approved subset
+	// is placed in the grant. No remote metadata can introduce Merqa features.
+	if _, present := obj["scope"]; !present {
+		obj["scope"] = strings.Join(scopes, " ")
+	}
+	obj["merqa"] = map[string]any{"manifest_version": 1, "webhook_hosts": []string{u.Hostname()}}
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return Document{}, err
+	}
+	d, err := ParseManifest(id, b, scopes, development)
+	if err != nil {
+		return Document{}, err
+	}
+	d.Resource = "mcp"
+	d.Digest = sha256.Sum256(raw)
+	return d, nil
 }

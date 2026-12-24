@@ -160,3 +160,32 @@ func TestDenyWritesNothing(t *testing.T) {
 	}
 	f.assertCodes(t, 0)
 }
+
+func TestCIMDConsentDefaults(t *testing.T) {
+	f := setup(t)
+	d, err := externalapp.ParseClient(clientID, []byte(fmt.Sprintf(`{"client_id":%q,"client_name":"MCP Client","redirect_uris":["https://example.com/cb"]}`, clientID)), []string{"support.read", "support.reply"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.fetch.cache[clientID].doc = d
+	f.request.Scope = ""
+	p, err := f.Preview(t.Context(), f.owner, f.request)
+	if err != nil || p.Consent == nil || len(p.Consent.Scopes) != 1 || p.Consent.Scopes[0] != "support.read" {
+		t.Fatal("CIMD default scope", err)
+	}
+	in := f.grant(t)
+	f.invalid(t, in)
+	in.Resource = issuer + "/mcp"
+	pair := f.issue(t, in)
+	next := f.issue(t, refresh(pair))
+	if next.Scope != "support.read" || !strings.HasPrefix(next.AccessToken, "mq_mc_") {
+		t.Fatal("implicit refresh changed resource or scope")
+	}
+	f.issuer = "https://other.example.test"
+	f.invalid(t, refresh(next))
+	f.request.Resource = "https://other.example.org/mcp"
+	p, err = f.Preview(t.Context(), f.owner, f.request)
+	if err != nil || p.Rejection == nil || p.Rejection.Error != "invalid_request" {
+		t.Fatal("foreign resource")
+	}
+}

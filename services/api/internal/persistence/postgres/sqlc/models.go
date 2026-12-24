@@ -1772,6 +1772,8 @@ type CommerceSupportMessage struct {
 	ClientKey      string
 	Digest         []byte
 	CreatedAt      time.Time
+	CustomerID     pgtype.Int8
+	OrderID        pgtype.Int8
 }
 
 type CommerceSupportSettingsReceipt struct {

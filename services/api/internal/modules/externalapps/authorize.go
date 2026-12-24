@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"regexp"
@@ -57,6 +58,7 @@ func New(db *pgxpool.Pool, origin string, now func() time.Time) *Service {
 }
 
 type AuthorizationRequest struct {
+	Resource            string `json:"resource,omitempty" maxLength:"4096"`
 	ResponseType        string `json:"response_type" maxLength:"4096"`
 	ClientID            string `json:"client_id" maxLength:"4096"`
 	RedirectURI         string `json:"redirect_uri" maxLength:"4096"`
@@ -272,6 +274,28 @@ func (s *Service) preview(ctx context.Context, user uuid.UUID, r AuthorizationRe
 		return p, d, err
 	}
 	host := displayHost(r.RedirectURI)
+	if d.Resource == "mcp" {
+		// A public CIMD client never gets the full scope catalog by omission.
+		// Normal validation still checks this against its declared ceiling.
+		if r.Scope == "" {
+			r.Scope = "support.read"
+		}
+		if r.Resource == "" {
+			r.Resource = s.issuer + "/mcp"
+		}
+	}
+	if r.Resource != "" {
+		if r.Resource != s.issuer+"/mcp" || s.issuer == "" {
+			p.Rejection = &AuthorizationRejection{"invalid_request", s.redirect(r, "error", "invalid_request"), host}
+			return p, d, nil
+		}
+		d.Resource = r.Resource
+		d.Snapshot, err = json.Marshal(d.Manifest)
+		if err != nil || len(d.Snapshot) > externalapp.MaxMetadataBytes {
+			return p, d, externalapp.ErrManifest
+		}
+		d.Digest = sha256.Sum256(d.Snapshot)
+	}
 	scopes, problem := r.validate(d.Scope)
 	if problem != "" {
 		p.Rejection = &AuthorizationRejection{problem, s.redirect(r, "error", problem), host}

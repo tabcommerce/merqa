@@ -108,6 +108,22 @@ func transition(row db.CommerceSupportConversation, a Actor, c Command) (db.Adva
 }
 
 func (s *Service) write(ctx context.Context, id uuid.UUID, hash []byte, a Actor, c Command) (Thread, error) {
+	if c.CustomerID < 0 || c.OrderID < 0 || (c.CustomerID != 0 || c.OrderID != 0) && a.Kind != "guest" {
+		return Thread{}, ErrInvalid
+	}
+	customer := pgtype.Int8{Int64: c.CustomerID, Valid: c.CustomerID > 0}
+	if c.OrderID != 0 && len(c.Data) > 0 {
+		if !customer.Valid {
+			return Thread{}, ErrForbidden
+		}
+		owned, err := db.New(s.db).CustomerOrder(ctx, db.CustomerOrderParams{ID: c.OrderID, CustomerID: customer})
+		if err != nil {
+			return Thread{}, err
+		}
+		if !owned {
+			return Thread{}, ErrForbidden
+		}
+	}
 	c.Text = strings.TrimSpace(c.Text)
 	if !c.valid() {
 		return Thread{}, ErrInvalid
@@ -168,6 +184,19 @@ func (s *Service) write(ctx context.Context, id uuid.UUID, hash []byte, a Actor,
 		if err != nil {
 			return Thread{}, err
 		}
+		// Repeat the ownership check under a row lock after any external upload.
+		if c.OrderID != 0 {
+			if !customer.Valid {
+				return Thread{}, ErrForbidden
+			}
+			owned, err := q.CustomerOrder(ctx, db.CustomerOrderParams{ID: c.OrderID, CustomerID: customer})
+			if err != nil {
+				return Thread{}, err
+			}
+			if !owned {
+				return Thread{}, ErrForbidden
+			}
+		}
 		if file.Valid {
 			n, err := q.Attach(ctx, uuid.UUID(file.Bytes))
 			if err != nil {
@@ -177,12 +206,16 @@ func (s *Service) write(ctx context.Context, id uuid.UUID, hash []byte, a Actor,
 				return Thread{}, ErrConflict
 			}
 		}
+		// Only the final log append uses the store-wide activity ordering lock.
+		if err = q.LockActivity(ctx); err != nil {
+			return Thread{}, err
+		}
 		row, err = q.Advance(ctx, next)
 		if err != nil {
 			return Thread{}, err
 		}
 		seq = row.Version
-		err = q.AppendMessage(ctx, db.AppendMessageParams{ConversationID: row.ID, Seq: seq, ActorKind: a.Kind, ActorID: a.ID, Action: c.Action, Body: c.Text, FileID: file, ClientKey: c.IdempotencyKey, Digest: digest, CreatedAt: row.LastAt})
+		err = q.AppendMessage(ctx, db.AppendMessageParams{CustomerID: customer, OrderID: pgtype.Int8{Int64: c.OrderID, Valid: c.OrderID > 0}, ConversationID: row.ID, Seq: seq, ActorKind: a.Kind, ActorID: a.ID, Action: c.Action, Body: c.Text, FileID: file, ClientKey: c.IdempotencyKey, Digest: digest, CreatedAt: row.LastAt})
 		if err != nil {
 			return Thread{}, err
 		}

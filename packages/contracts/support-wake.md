@@ -6,7 +6,9 @@ replies. The merchant runs the client and supplies any model. Merqa never sends
 customer text, files, identities, conversation IDs or access tokens in a wake-up.
 
 External applications must use a callback host listed in their installed
-manifest's `merqa.webhook_hosts`. The store rechecks this list before delivery.
+manifest's `merqa.webhook_hosts`. For a [standard MCP client](admin-mcp.md#oauth-for-mcp),
+the approved host comes from its client ID URL. The store rechecks the host
+before delivery.
 One callback per integration token and delivery kind is active. Registering a
 different callback for that kind replaces the old one. Removing a subscription
 is idempotent and scoped to its token. Callback URLs and credentials are sealed
@@ -43,14 +45,15 @@ the pending inbox even if no event arrived. No event replay is offered.
   Echo the challenge as JSON with 2xx status. Successful verification for
   identical credentials is cached for five minutes. The default and maximum
   subscription duration is seven days, bounded by the grant lifetime.
-  Refresh by subscribing again before expiry. Signature headers are
+  Renew before `refreshBefore` with the same URL and secret. After access
+  token rotation, subscribe with the new token to extend the deadline. Signature headers are
   `X-MCP-Subscription-Id`, `webhook-id`, `webhook-timestamp` (Unix seconds)
   and `webhook-signature` (the prefix `v1,` and base64 HMAC-SHA256 of
   `id.timestamp.body` using the decoded key and exact POST bytes).
   Event receipt requires 2xx.
 * [Grok Bot routine triggers](https://docs.grok.com/grok-bot/routine-triggers)
   receive `Authorization: Bearer <routine key>`. Supply the raw key. The
-  subscription lasts until token expiry unless a shorter duration is requested.
+  subscription lasts until token expiry. Register again after rotation.
   Only HTTP 200 acknowledges the trigger. Acknowledgment does not confirm
   execution or a reply.
 

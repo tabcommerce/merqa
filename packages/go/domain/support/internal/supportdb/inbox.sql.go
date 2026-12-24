@@ -12,30 +12,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const inbox = `-- name: Inbox :many
+const activity = `-- name: Activity :many
 SELECT c.id, c.visitor_hash, c.version, c.last_seq, c.mode, c.needs_reply, c.resolved, c.last_at FROM commerce.support_conversations c
-WHERE (c.last_at,c.id)<($1::timestamptz,$2::uuid)
+WHERE (c.last_at,c.id)>($1::timestamptz,$2::uuid)
 AND c.last_at>now()-interval '90 days'
-AND ($3::text='' OR EXISTS (
- SELECT FROM commerce.support_messages m WHERE m.conversation_id=c.id
- AND m.created_at>now()-interval '90 days' AND strpos(lower(m.body),lower($3))>0))
-ORDER BY c.last_at DESC,c.id DESC LIMIT $4
+ORDER BY c.last_at,c.id LIMIT $3
 `
 
-type InboxParams struct {
-	BeforeAt pgtype.Timestamptz
-	BeforeID uuid.UUID
-	Term     string
+type ActivityParams struct {
+	SinceAt  pgtype.Timestamptz
+	SinceID  uuid.UUID
 	PageSize int32
 }
 
-func (q *Queries) Inbox(ctx context.Context, arg InboxParams) ([]CommerceSupportConversation, error) {
-	rows, err := q.db.Query(ctx, inbox,
-		arg.BeforeAt,
-		arg.BeforeID,
-		arg.Term,
-		arg.PageSize,
-	)
+func (q *Queries) Activity(ctx context.Context, arg ActivityParams) ([]CommerceSupportConversation, error) {
+	rows, err := q.db.Query(ctx, activity, arg.SinceAt, arg.SinceID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +54,98 @@ func (q *Queries) Inbox(ctx context.Context, arg InboxParams) ([]CommerceSupport
 	return items, nil
 }
 
+const inbox = `-- name: Inbox :many
+SELECT c.id, c.visitor_hash, c.version, c.last_seq, c.mode, c.needs_reply, c.resolved, c.last_at FROM commerce.support_conversations c
+WHERE (c.last_at,c.id)<($1::timestamptz,$2::uuid)
+AND c.last_at>now()-interval '90 days'
+ORDER BY c.last_at DESC,c.id DESC LIMIT $3
+`
+
+type InboxParams struct {
+	BeforeAt pgtype.Timestamptz
+	BeforeID uuid.UUID
+	PageSize int32
+}
+
+func (q *Queries) Inbox(ctx context.Context, arg InboxParams) ([]CommerceSupportConversation, error) {
+	rows, err := q.db.Query(ctx, inbox, arg.BeforeAt, arg.BeforeID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommerceSupportConversation
+	for rows.Next() {
+		var i CommerceSupportConversation
+		if err := rows.Scan(
+			&i.ID,
+			&i.VisitorHash,
+			&i.Version,
+			&i.LastSeq,
+			&i.Mode,
+			&i.NeedsReply,
+			&i.Resolved,
+			&i.LastAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const metrics = `-- name: Metrics :one
+SELECT count(DISTINCT conversation_id)::bigint AS conversations,
+ count(*) FILTER (WHERE actor_kind='guest') AS inbound,
+ count(*) FILTER (WHERE actor_kind='staff' AND action='reply') AS staff_replies,
+ count(*) FILTER (WHERE actor_kind='bot' AND action='reply') AS bot_replies,
+ count(*) FILTER (WHERE action='handoff') AS handoffs,
+ count(*) FILTER (WHERE action='resolve') AS resolutions,
+ count(f.id) AS attachments,
+ coalesce(sum(octet_length(m.body)),0)::bigint AS text_bytes,
+ coalesce(sum(f.size_bytes),0)::bigint AS attachment_bytes
+FROM commerce.support_messages m
+LEFT JOIN commerce.support_files f ON f.id=m.file_id AND f.expires_at>now()
+WHERE created_at>=$1::timestamptz
+ AND created_at>now()-interval '90 days' AND created_at<$2::timestamptz
+`
+
+type MetricsParams struct {
+	StartAt pgtype.Timestamptz
+	EndAt   pgtype.Timestamptz
+}
+
+type MetricsRow struct {
+	Conversations   int64
+	Inbound         int64
+	StaffReplies    int64
+	BotReplies      int64
+	Handoffs        int64
+	Resolutions     int64
+	Attachments     int64
+	TextBytes       int64
+	AttachmentBytes int64
+}
+
+func (q *Queries) Metrics(ctx context.Context, arg MetricsParams) (MetricsRow, error) {
+	row := q.db.QueryRow(ctx, metrics, arg.StartAt, arg.EndAt)
+	var i MetricsRow
+	err := row.Scan(
+		&i.Conversations,
+		&i.Inbound,
+		&i.StaffReplies,
+		&i.BotReplies,
+		&i.Handoffs,
+		&i.Resolutions,
+		&i.Attachments,
+		&i.TextBytes,
+		&i.AttachmentBytes,
+	)
+	return i, err
+}
+
 const pending = `-- name: Pending :many
 SELECT c.id, c.visitor_hash, c.version, c.last_seq, c.mode, c.needs_reply, c.resolved, c.last_at FROM commerce.support_conversations c
 WHERE (c.last_at,c.id)<($1::timestamptz,$2::uuid)
@@ -79,6 +162,56 @@ type PendingParams struct {
 // Keep the partial index usable even after PostgreSQL switches to generic plans.
 func (q *Queries) Pending(ctx context.Context, arg PendingParams) ([]CommerceSupportConversation, error) {
 	rows, err := q.db.Query(ctx, pending, arg.BeforeAt, arg.BeforeID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommerceSupportConversation
+	for rows.Next() {
+		var i CommerceSupportConversation
+		if err := rows.Scan(
+			&i.ID,
+			&i.VisitorHash,
+			&i.Version,
+			&i.LastSeq,
+			&i.Mode,
+			&i.NeedsReply,
+			&i.Resolved,
+			&i.LastAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const search = `-- name: Search :many
+SELECT c.id, c.visitor_hash, c.version, c.last_seq, c.mode, c.needs_reply, c.resolved, c.last_at FROM commerce.support_conversations c
+WHERE (c.last_at,c.id)<($1::timestamptz,$2::uuid)
+AND c.last_at>now()-interval '90 days'
+AND EXISTS (SELECT FROM commerce.support_messages m WHERE m.conversation_id=c.id
+ AND m.created_at>now()-interval '90 days' AND m.body<>'' AND lower(m.body) LIKE lower($3::text) ESCAPE '!')
+ORDER BY c.last_at DESC,c.id DESC LIMIT $4
+`
+
+type SearchParams struct {
+	BeforeAt pgtype.Timestamptz
+	BeforeID uuid.UUID
+	Pattern  string
+	PageSize int32
+}
+
+func (q *Queries) Search(ctx context.Context, arg SearchParams) ([]CommerceSupportConversation, error) {
+	rows, err := q.db.Query(ctx, search,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Pattern,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

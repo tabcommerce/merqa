@@ -2,14 +2,19 @@ package support
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	"image/png"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"tabcommerce.io/platform/pgtest"
 )
 
@@ -148,5 +153,180 @@ func TestSupportRetention(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM commerce.support_conversations)+(SELECT count(*) FROM commerce.support_files)+(SELECT count(*) FROM commerce.support_messages)`).Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
+	}
+}
+
+func TestInboxSignal(t *testing.T) {
+	pool := pgtest.Pool(t)
+	pgtest.Store(t, pool)
+	s := New(pool, t.TempDir())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	visitor := strings.Repeat("j", 64)
+	thread, err := s.Send(ctx, visitor, Command{Text: "hi", IdempotencyKey: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes, stop, err := s.Watch(ctx, thread.Conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if _, err = s.Send(ctx, strings.Repeat("b", 64), Command{Text: "not mine", IdempotencyKey: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-changes:
+		t.Fatal("another conversation woke visitor")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if _, err = s.Act(ctx, thread.Conversation.ID, Actor{"bot", uuid.New()}, Command{Action: "reply", Text: "ok", ExpectedVersion: 1, IdempotencyKey: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-changes:
+	case <-ctx.Done():
+		t.Fatal("lost notification")
+	}
+}
+
+func TestOrderContext(t *testing.T) {
+	db := pgtest.Pool(t)
+	pgtest.Store(t, db)
+	ctx := t.Context()
+	s := New(db, t.TempDir())
+	_, err := db.Exec(ctx, "INSERT INTO commerce.customers(id,email) VALUES (71,'test@example.org'),(72,'test2@example.org');INSERT INTO commerce.orders(id,customer_id) VALUES (91,71)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	visitor := strings.Repeat("x", 64)
+	cmd := Command{Text: "about order", IdempotencyKey: "context", OrderID: 91}
+	for _, id := range []int64{0, 72} {
+		cmd.CustomerID = id
+		if _, err = s.Send(ctx, visitor, cmd); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("unowned order %d: %v", id, err)
+		}
+	}
+	cmd.CustomerID = 71
+	th, err := s.Send(ctx, visitor, cmd)
+	if err != nil || len(th.Messages) != 1 || th.Messages[0].OrderID != "" || th.Messages[0].CustomerID != "" {
+		t.Fatal(th, err)
+	}
+	read, err := s.Read(ctx, th.Conversation.ID, 0)
+	if err != nil || len(read.Messages) != 1 || read.Messages[0].OrderID != "91" || read.Messages[0].CustomerID != "71" {
+		t.Fatal(read, err)
+	}
+}
+
+func TestWatchUsesStorePoolHooks(t *testing.T) {
+	pool := pgtest.Pool(t)
+	cfg := pool.Config()
+	cfg.MinConns = 0
+	cfg.MaxConns = 1
+	var checks atomic.Int32
+	cfg.PrepareConn = func(_ context.Context, _ *pgx.Conn) (bool, error) {
+		checks.Add(1)
+		return true, nil
+	}
+	scoped, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer scoped.Close()
+	s := New(scoped, t.TempDir())
+	for range 3 {
+		_, stop, err := s.Watch(t.Context(), uuid.New())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stop()
+	}
+	if checks.Load() != 1 {
+		t.Fatalf("pool admissions for three watchers = %d", checks.Load())
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if err := scoped.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestActivityOrdering(t *testing.T) {
+	pool := pgtest.Pool(t)
+	pgtest.Store(t, pool)
+	s := New(pool, t.TempDir())
+	ctx := t.Context()
+	seed, err := s.Send(ctx, strings.Repeat("p", 64), Command{Text: "earlier", IdempotencyKey: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A previously committed watermark must survive clock changes.
+	if _, err := pool.Exec(ctx, "UPDATE commerce.support_conversations SET last_at=clock_timestamp()+interval '2 seconds' WHERE id=$1", seed.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.List(ctx, ListInput{Activity: true})
+	if err != nil || first.NextCursor == "" {
+		t.Fatal(err)
+	}
+	next, err := s.Send(ctx, strings.Repeat("q", 64), Command{Text: "later", IdempotencyKey: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.List(ctx, ListInput{Activity: true, Since: first.NextCursor})
+	if err != nil || len(page.Items) != 1 || page.Items[0].ID != next.Conversation.ID {
+		t.Fatalf("lost activity after cursor: %v, %v", page, err)
+	}
+}
+
+func TestRecheckOrderBeforeAppend(t *testing.T) {
+	db := pgtest.Pool(t)
+	pgtest.Store(t, db)
+	ctx := t.Context()
+	s := New(db, t.TempDir())
+	guest := strings.Repeat("m", 64)
+	_, err := db.Exec(ctx, "INSERT INTO commerce.customers(id,email) VALUES (71,'test@example.org'),(72,'test2@example.org');INSERT INTO commerce.orders(id,customer_id) VALUES (91,71)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	th, err := s.Send(ctx, guest, Command{Text: "start", IdempotencyKey: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Hold the visitor lock until the writer has completed its preflight.
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "SELECT id FROM commerce.support_conversations WHERE id=$1 FOR UPDATE", th.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, e := s.Send(ctx, guest, Command{Text: "order", IdempotencyKey: "2", CustomerID: 71, OrderID: 91})
+		done <- e
+	}()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		var blocked bool
+		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))").Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no waiting writer")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err = tx.Exec(ctx, "UPDATE commerce.orders SET customer_id=72 WHERE id=91"); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e := <-done; !errors.Is(e, ErrForbidden) {
+		t.Fatalf("reassigned order accepted: %v", e)
 	}
 }

@@ -61,6 +61,19 @@ func (h *publicHarness) tool(key, name, args string, ok bool) string {
 	return string(b.Result.StructuredContent)
 }
 
+func TestMCPChallenge(t *testing.T) {
+	h := newPublicHarness(t, nil)
+	w := h.rpc("", discover)
+	if w.Code != 401 || !strings.Contains(w.Header().Get("WWW-Authenticate"), `resource_metadata="https://admin.example.test/.well-known/oauth-protected-resource/mcp"`) {
+		t.Fatal("missing configured resource metadata")
+	}
+	w = h.rpc(h.token("products.read"), invoke("list_pending_support", "{}"))
+	challenge := w.Header().Get("WWW-Authenticate")
+	if w.Code != 403 || !strings.Contains(challenge, `error="insufficient_scope"`) || !strings.Contains(challenge, `scope="support.read"`) {
+		t.Fatal("missing scope challenge", w.Code, challenge)
+	}
+}
+
 func TestMCPAccess(t *testing.T) {
 	h := newPublicHarness(t, nil)
 	key := h.token("products.read")
@@ -158,11 +171,11 @@ func TestMCPReadTools(t *testing.T) {
 	if err := json.Unmarshal(h.rpc(key, discover).Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Result.Tools) != 65 {
+	if len(list.Result.Tools) != 67 {
 		t.Fatalf("incomplete catalog: %d", len(list.Result.Tools))
 	}
 	for _, tool := range list.Result.Tools {
-		if tool.Annotations.ReadOnlyHint != (strings.HasPrefix(tool.Name, "list_") || strings.HasPrefix(tool.Name, "get_") || strings.HasPrefix(tool.Name, "search_")) {
+		if tool.Annotations.ReadOnlyHint != (strings.HasPrefix(tool.Name, "list_") || strings.HasPrefix(tool.Name, "get_") || strings.HasPrefix(tool.Name, "search_") || tool.Name == "support_metrics" || tool.Name == "support_activity") {
 			t.Fatal(tool.Name)
 		}
 	}

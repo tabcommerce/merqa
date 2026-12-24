@@ -25,6 +25,8 @@ independent publisher can use the same installation and update protocols.
 
 ## 2 Client metadata
 
+The schema below applies to Merqa app manifests. Standard public clients can also use [MCP client metadata](admin-mcp.md#oauth-for-mcp) for an MCP authorization. Keep separate client IDs for independent REST and MCP grants. Reauthorizing an existing installation replaces its credentials.
+
 Optional `merqa.embed` and `merqa.registry` are defined in
 [external app capabilities](app-extensions.md).
 
@@ -121,7 +123,12 @@ Include any fallback Admin port in `issuer`. The storefront returns 404.
   "scopes_supported": ["…"],
   "client_id_metadata_document_supported": true,
   "authorization_response_iss_parameter_supported": true,
-  "merqa": { "manifest_version": 1, "api_base": "https://admin.example.com/api/public/v1" }
+  "merqa": {
+    "manifest_version": 1,
+    "api_base": "https://admin.example.com/api/public/v1",
+    "support_pending": "https://admin.example.com/api/public/v1/support/pending",
+    "owner_mcp": "https://admin.example.com/mcp"
+  }
 }
 ```
 
@@ -134,6 +141,8 @@ Navigate at top level to `GET <iss>/oauth/authorize`. Send `response_type=code`,
 scopes in `scope`, printable ASCII `state` (1–512 characters), a 43-character
 base64url `code_challenge` and `code_challenge_method=S256`. Sign-in may resume
 only at a same-origin path. Nonowners cannot trigger outbound requests.
+
+For MCP include `resource=<iss>/mcp` in the request and code exchange. The store binds the approved resource to the installation. The refresh request may omit the resource or repeat it unchanged. A different audience requires new consent. The REST flow omits `resource`.
 
 ### 4.2 Consent
 
