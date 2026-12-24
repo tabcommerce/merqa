@@ -208,6 +208,11 @@ func fail(w http.ResponseWriter, err error) {
 		platformhttp.WriteError(w, 404, "not_found", "Support item not found.")
 	case errors.Is(err, model.ErrForbidden):
 		platformhttp.WriteError(w, 403, "forbidden", "Access denied.")
+	case errors.Is(err, model.ErrDailyQuota):
+		now := time.Now().UTC()
+		next := now.Truncate(24 * time.Hour).Add(24 * time.Hour)
+		w.Header().Set("Retry-After", strconv.Itoa(int((next.Sub(now)+time.Second-1)/time.Second)))
+		platformhttp.WriteError(w, 429, "rate_limited", "Daily upload limit reached. You can still send a text message.")
 	case errors.Is(err, model.ErrConflict):
 		platformhttp.WriteError(w, 409, "conflict", "Message key already used.")
 	case errors.Is(err, model.ErrInvalid):

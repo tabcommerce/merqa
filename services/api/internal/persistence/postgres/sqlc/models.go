@@ -1741,6 +1741,23 @@ type CommerceStorefrontRedirectVersion struct {
 	LastID   int64
 }
 
+type CommerceSupportCapacity struct {
+	Singleton        bool
+	Version          int64
+	RetentionDays    int32
+	RetainedAfter    time.Time
+	DailyUploadBytes int64
+}
+
+type CommerceSupportCapacityReceipt struct {
+	ActorID          uuid.UUID
+	ClientKey        string
+	Version          int64
+	RetentionDays    int32
+	DailyUploadBytes int64
+	ConfirmExpiry    bool
+}
+
 type CommerceSupportConversation struct {
 	ID          uuid.UUID
 	VisitorHash []byte
@@ -1750,6 +1767,37 @@ type CommerceSupportConversation struct {
 	NeedsReply  bool
 	Resolved    bool
 	LastAt      time.Time
+}
+
+type CommerceSupportDaily struct {
+	Day               pgtype.Date
+	Inquiries         int64
+	Replied           int64
+	Resolved          int64
+	FirstReplySeconds int64
+	HandlingSeconds   int64
+}
+
+type CommerceSupportDuty struct {
+	Singleton bool
+	Paused    bool
+	Version   int64
+}
+
+type CommerceSupportDutyReceipt struct {
+	ActorID   uuid.UUID
+	ClientKey string
+	Paused    bool
+	Version   int64
+}
+
+type CommerceSupportDutyToken struct {
+	TokenID      uuid.UUID
+	StartedAt    time.Time
+	LastSyncAt   pgtype.Timestamptz
+	OfflineAt    pgtype.Timestamptz
+	WarnedExpiry pgtype.Timestamptz
+	ExpiredAt    pgtype.Timestamptz
 }
 
 type CommerceSupportFile struct {
@@ -1776,6 +1824,34 @@ type CommerceSupportMessage struct {
 	OrderID        pgtype.Int8
 }
 
+type CommerceSupportOrigin struct {
+	ConversationID uuid.UUID
+	Seq            int64
+	ProductID      int64
+	VariantID      int64
+	Market         string
+	Language       string
+}
+
+type CommerceSupportRecord struct {
+	ConversationID uuid.UUID
+	SourceSeq      int64
+	Revision       int64
+	ActorKind      string
+	ActorID        uuid.UUID
+	ClientKey      string
+	Digest         []byte
+	Reason         string
+	Outcome        string
+	Tags           []string
+	Summary        string
+	Owner          string
+	DueAt          pgtype.Timestamptz
+	Status         string
+	Task           string
+	UpdatedAt      time.Time
+}
+
 type CommerceSupportSettingsReceipt struct {
 	ActorID         uuid.UUID
 	ClientKey       string
@@ -1783,6 +1859,20 @@ type CommerceSupportSettingsReceipt struct {
 	Enabled         bool
 	Version         int64
 	InstallationID  pgtype.UUID
+}
+
+type CommerceSupportUsage struct {
+	Day             pgtype.Date
+	UploadedBytes   int64
+	SampledAt       pgtype.Timestamptz
+	TextBytes       int64
+	AttachmentBytes int64
+}
+
+type CommerceSupportWaiting struct {
+	ConversationID uuid.UUID
+	Since          time.Time
+	AlertedAt      pgtype.Timestamptz
 }
 
 type CommerceSupportWake struct {

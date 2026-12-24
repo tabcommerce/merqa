@@ -37,6 +37,7 @@ const (
 )
 
 func (h *Handler) registerSupport(api huma.API) {
+	h.registerSupportOperations(api)
 	const item = "/support/conversations/{conversation_id}"
 	stream := h.operation("integrationSupportEvents", "GET", "/support/events", supportRead, "Receive a bounded server-sent hint to read activity after since")
 	stream.Responses = map[string]*huma.Response{"200": {Description: "Inbox change hint", Content: map[string]*huma.MediaType{"text/event-stream": {Schema: &huma.Schema{Type: "string"}}}}}
@@ -76,6 +77,8 @@ func supportResult[T any](out T, err error) (*supportOutput[T], error) {
 
 func supportError(err error) error {
 	switch {
+	case errors.Is(err, support.ErrDailyQuota):
+		return platformhttp.NewHumaError(429, "support_daily_quota", "Daily file limit reached. Text replies are still available.")
 	case errors.Is(err, support.ErrNotFound):
 		return platformhttp.NewHumaError(404, "support_not_found", "Support item not found.")
 	case errors.Is(err, support.ErrConflict):
@@ -109,6 +112,11 @@ func (h *Handler) supportPage(ctx context.Context, in support.ListInput) (*suppo
 		return nil, supportError(nil)
 	}
 	page, err := h.support.List(ctx, in)
+	if err == nil && in.Pending {
+		if a := admission(ctx); !a.Online {
+			err = h.support.RecordSync(ctx, a.ID)
+		}
+	}
 	if page.Items == nil {
 		page.Items = []support.Conversation{}
 	}

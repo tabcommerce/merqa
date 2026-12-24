@@ -1,26 +1,18 @@
 package support
 
 import (
+	"net/http/httptest"
+	"strconv"
 	"testing"
-	"time"
+
+	model "tabcommerce.io/domain/support"
 )
 
 func TestVisitorUploadBudget(t *testing.T) {
-	var budget uploadBudget
-	now := time.Date(2026, 12, 24, 23, 59, 59, 0, time.UTC)
-	if delay := budget.reserve(now, 512<<20-1); delay != 0 {
-		t.Fatal(delay)
-	}
-	if delay := budget.reserve(now, 2); delay != 1 {
-		t.Fatalf("unexpected retry interval %d", delay)
-	}
-	if delay := budget.reserve(now, 1); delay != 0 {
-		t.Fatal("denied attempt consumed the remaining byte")
-	}
-	if delay := budget.reserve(now, 1); delay != 1 {
-		t.Fatal("allowed upload after exhaustion")
-	}
-	if delay := budget.reserve(now.Add(time.Second), 512<<20); delay != 0 {
-		t.Fatal("UTC day did not reset")
+	w := httptest.NewRecorder()
+	fail(w, model.ErrDailyQuota)
+	n, err := strconv.Atoi(w.Header().Get("Retry-After"))
+	if w.Code != 429 || err != nil || n < 1 || n > 86400 {
+		t.Fatalf("quota response: %d, retry after %d seconds (%v)", w.Code, n, err)
 	}
 }

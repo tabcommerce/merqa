@@ -757,6 +757,35 @@ components:
         - idempotency_key
         - items
       type: object
+    DailyPerformance:
+      additionalProperties: false
+      properties:
+        day:
+          type: string
+        inquiries:
+          format: int64
+          type: integer
+        mean_first_reply_seconds:
+          format: double
+          type: number
+        mean_handling_seconds:
+          format: double
+          type: number
+        replied:
+          format: int64
+          type: integer
+        resolved:
+          format: int64
+          type: integer
+        unresolved_rate:
+          format: double
+          type: number
+      required:
+        - day
+        - inquiries
+        - replied
+        - resolved
+      type: object
     Definition:
       additionalProperties: false
       properties:
@@ -1866,6 +1895,22 @@ components:
       required:
         - data
       type: object
+    EnvelopeSupportRecord:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/SupportRecord"
+      required:
+        - data
+      type: object
+    EnvelopeSupportReport:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/SupportReport"
+      required:
+        - data
+      type: object
     EnvelopeSupportSubscription:
       additionalProperties: false
       properties:
@@ -2420,6 +2465,54 @@ components:
         - rating_counts
         - reviews_allowed
       type: object
+    Lookup:
+      additionalProperties: false
+      properties:
+        before:
+          maxLength: 128
+          type: string
+        customer_id:
+          maxLength: 19
+          type: string
+        language:
+          maxLength: 48
+          type: string
+        limit:
+          format: int32
+          maximum: 50
+          minimum: 1
+          type: integer
+        market:
+          maxLength: 48
+          type: string
+        order_id:
+          maxLength: 19
+          type: string
+        outcome:
+          maxLength: 48
+          type: string
+        owner:
+          maxLength: 96
+          type: string
+        product_id:
+          maxLength: 19
+          type: string
+        reason:
+          maxLength: 48
+          type: string
+        status:
+          enum:
+            - open
+            - done
+            - overdue
+          type: string
+        tag:
+          maxLength: 48
+          type: string
+        variant_id:
+          maxLength: 19
+          type: string
+      type: object
     Market:
       additionalProperties: false
       properties:
@@ -2732,6 +2825,18 @@ components:
         - rule_id
         - line_id
         - amount_minor
+      type: object
+    Origin:
+      additionalProperties: false
+      properties:
+        language:
+          type: string
+        market:
+          type: string
+        product_id:
+          type: string
+        variant_id:
+          type: string
       type: object
     Page:
       additionalProperties: false
@@ -3944,6 +4049,59 @@ components:
         - tracking_url
         - shipped_at
       type: object
+    RecordUpdate:
+      additionalProperties: false
+      properties:
+        due_at:
+          format: date-time
+          type: string
+        expected_revision:
+          format: int64
+          minimum: 0
+          type: integer
+        expected_version:
+          format: int64
+          minimum: 1
+          type: integer
+        idempotency_key:
+          maxLength: 96
+          minLength: 1
+          type: string
+        outcome:
+          maxLength: 48
+          type: string
+        owner:
+          maxLength: 96
+          type: string
+        reason:
+          maxLength: 48
+          type: string
+        source_seq:
+          format: int64
+          minimum: 1
+          type: integer
+        status:
+          enum:
+            - open
+            - done
+          type: string
+        summary:
+          maxLength: 2048
+          type: string
+        tags:
+          items:
+            type: string
+          maxItems: 8
+          type: array
+        task:
+          maxLength: 512
+          type: string
+      required:
+        - expected_version
+        - expected_revision
+        - source_seq
+        - idempotency_key
+      type: object
     RecoveryCustomization:
       additionalProperties: false
       properties:
@@ -4986,6 +5144,100 @@ components:
           type: string
       required:
         - items
+      type: object
+    SupportPerformance:
+      additionalProperties: false
+      properties:
+        inquiries:
+          format: int64
+          type: integer
+        mean_first_reply_seconds:
+          format: double
+          type: number
+        mean_handling_seconds:
+          format: double
+          type: number
+        replied:
+          format: int64
+          type: integer
+        resolved:
+          format: int64
+          type: integer
+        unresolved_rate:
+          format: double
+          type: number
+      required:
+        - inquiries
+        - replied
+        - resolved
+      type: object
+    SupportRecord:
+      additionalProperties: false
+      properties:
+        actor:
+          type: string
+        actor_id:
+          type: string
+        due_at:
+          format: date-time
+          type: string
+        origin_seq:
+          format: int64
+          type: integer
+        outcome:
+          maxLength: 48
+          type: string
+        owner:
+          maxLength: 96
+          type: string
+        reason:
+          maxLength: 48
+          type: string
+        revision:
+          format: int64
+          type: integer
+        source_seq:
+          format: int64
+          type: integer
+        status:
+          enum:
+            - open
+            - done
+          type: string
+        summary:
+          maxLength: 2048
+          type: string
+        tags:
+          items:
+            type: string
+          maxItems: 8
+          type: array
+        task:
+          maxLength: 512
+          type: string
+        unverified_origin:
+          $ref: "#/components/schemas/Origin"
+        updated_at:
+          type: string
+        version:
+          format: int64
+          type: integer
+      required:
+        - version
+        - revision
+      type: object
+    SupportReport:
+      additionalProperties: false
+      properties:
+        daily:
+          items:
+            $ref: "#/components/schemas/DailyPerformance"
+          type: array
+        retained:
+          $ref: "#/components/schemas/SupportPerformance"
+      required:
+        - retained
+        - daily
       type: object
     SupportSearch:
       additionalProperties: false
@@ -12186,6 +12438,173 @@ paths:
       summary: Download one private support attachment
       tags:
         - integrations
+  /api/public/v1/support/conversations/{conversation_id}/record:
+    get:
+      operationId: integrationGetSupportRecord
+      parameters:
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeSupportRecord"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Payment Required
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      security:
+        - integrationToken: []
+      summary: Read the private handover and latest unverified visitor context
+      tags:
+        - integrations
+    put:
+      operationId: integrationUpdateSupportRecord
+      parameters:
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeSupportAck"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Payment Required
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      security:
+        - integrationToken: []
+      summary: Replace a private handover, tags and follow-up at the observed version and revision
+      tags:
+        - integrations
   /api/public/v1/support/events:
     get:
       operationId: integrationSupportEvents
@@ -12266,6 +12685,87 @@ paths:
       security:
         - integrationToken: []
       summary: Receive a bounded server-sent hint to read activity after since
+      tags:
+        - integrations
+  /api/public/v1/support/lookup:
+    post:
+      operationId: integrationFilterSupportConversations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Lookup"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeSupportPage"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Payment Required
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      security:
+        - integrationToken: []
+      summary: Find retained threads by message context, labels or follow-up state
       tags:
         - integrations
   /api/public/v1/support/metrics:
@@ -12440,6 +12940,90 @@ paths:
       security:
         - integrationToken: []
       summary: List pending conversations eligible for automated replies
+      tags:
+        - integrations
+  /api/public/v1/support/report:
+    get:
+      operationId: integrationSupportReport
+      parameters:
+        - explode: false
+          in: query
+          name: days
+          schema:
+            format: int32
+            maximum: 395
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeSupportReport"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Payment Required
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      security:
+        - integrationToken: []
+      summary: Summarize retained response times and completed UTC days
       tags:
         - integrations
   /api/public/v1/support/wakeups:

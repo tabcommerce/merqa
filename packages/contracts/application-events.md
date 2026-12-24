@@ -62,6 +62,18 @@ Commands are audited without the destination: `webhook.command` for every config
 | `checkout.abandoned` | `recoveries.read` |
 | `purchase_contract.activated`, `purchase_contract.renewed`, `purchase_contract.attention`, `purchase_contract.skipped`, `purchase_contract.paused`, `purchase_contract.cancelled` | `purchase_contracts.read` |
 | `subscription.changed` | `subscriptions.read` |
+| `support.alert` | `support.read` |
+
+An active webhook can opt in to inbox duty alerts. Use a destination that
+can reach staff independently of the bot. An alert carries
+`"resource":{"id":0,"reason":"overdue"}`. The reason is one of `overdue`
+(a customer has waited 15 minutes for a reply), `offline` (a monitored bot
+has not checked pending work for 15 minutes), `expiring` (its credential
+expires within 10 minutes), or `expired`. A single notification can cover
+multiple incidents of the same kind in one sweep. Jobs records the alert
+and queues signed deliveries in one transaction. Deduplicate by event ID.
+No transcript, credential, conversation or customer ID is sent. Review current
+status in the store before acting. An alert can arrive after recovery.
 
 `catalog.sync_required` goes to every active webhook and `app.test` to the one its owner tests; neither is chosen. An owner's webhook receives the order, checkout and subscription topics because the owner configured it: there is no further marketing-consent check on these identity-only notifications, and what the receiver may do with the data it then reads is the owner's responsibility. Storefront observations carry product and subscription IDs and require marketing permission at intake. App-private row events belong to the owning installation.
 
@@ -94,6 +106,10 @@ States: `pending` → `sending` → `accepted`, `retry`, `failed` or `expired`; 
 Native product and variant writes, stock changes, collection edits and membership changes, and order lifecycle transitions publish identity-only events in the transaction that changes the resource. Creating and updating a product both publish `product.changed`. Deleting it publishes `product.deleted`. A replay of a completed creation command returns its saved result. For provider payments and refunds the payment outbox supplies the corresponding order facts.
 
 An abandoned native cart is identified by its recovery resource ID. A matching owner webhook can receive its abandonment event when the due cart is marked abandoned and has no subsequent order. A customer's profile, address, tags or notes have no published change topic.
+
+## Support alerts
+
+Subscribe to `support.alert` with `support.read` to notify an operator. The resource contains `id` zero and `reason` of `overdue`, `offline`, `expiring` or `expired`. No message, customer ID or token is included. An incident batch can represent many conversations. Deduplicate deliveries by event ID and recheck [current duty](merchant-admin.md#support-duty) before acting. This subscription is separate from the pending-work wakeup.
 
 ## Store topics recorded by the Bridge
 

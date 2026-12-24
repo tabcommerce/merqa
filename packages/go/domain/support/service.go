@@ -69,6 +69,9 @@ func validKey(key string) bool {
 }
 
 func (c Command) valid() bool {
+	if !c.Origin.valid() {
+		return false
+	}
 	if !validKey(c.IdempotencyKey) || len(c.Text) > 8192 || !utf8.ValidString(c.Text) || strings.ContainsRune(c.Text, 0) {
 		return false
 	}
@@ -108,7 +111,7 @@ func transition(row db.CommerceSupportConversation, a Actor, c Command) (db.Adva
 }
 
 func (s *Service) write(ctx context.Context, id uuid.UUID, hash []byte, a Actor, c Command) (Thread, error) {
-	if c.CustomerID < 0 || c.OrderID < 0 || (c.CustomerID != 0 || c.OrderID != 0) && a.Kind != "guest" {
+	if c.CustomerID < 0 || c.OrderID < 0 || (c.Origin != nil || c.CustomerID != 0 || c.OrderID != 0) && a.Kind != "guest" {
 		return Thread{}, ErrInvalid
 	}
 	customer := pgtype.Int8{Int64: c.CustomerID, Valid: c.CustomerID > 0}
@@ -145,6 +148,17 @@ func (s *Service) write(ctx context.Context, id uuid.UUID, hash []byte, a Actor,
 		if replay, handled, err := s.checkUpload(ctx, id, hash, a, c, digest); handled || err != nil {
 			return replay, err
 		}
+		// Skip storage and budget reservations while paused. The transactional
+		// check below handles a pause racing the upload.
+		if a.Kind == "bot" {
+			d, err := db.New(s.db).GetDuty(ctx)
+			if err != nil {
+				return Thread{}, err
+			}
+			if d.Paused {
+				return Thread{}, ErrConflict
+			}
+		}
 		file, err = s.upload(ctx, c)
 		if err != nil {
 			return Thread{}, err
@@ -180,6 +194,16 @@ func (s *Service) write(ctx context.Context, id uuid.UUID, hash []byte, a Actor,
 		}
 		seq = prev.Seq
 	case errors.Is(err, pgx.ErrNoRows):
+		if a.Kind == "bot" {
+			// Hold the shared fence through commit. Replays above return their original receipt.
+			paused, err := q.LockDuty(ctx)
+			if err != nil {
+				return Thread{}, err
+			}
+			if paused {
+				return Thread{}, ErrConflict
+			}
+		}
 		next, err := transition(row, a, c)
 		if err != nil {
 			return Thread{}, err
@@ -218,6 +242,11 @@ func (s *Service) write(ctx context.Context, id uuid.UUID, hash []byte, a Actor,
 		err = q.AppendMessage(ctx, db.AppendMessageParams{CustomerID: customer, OrderID: pgtype.Int8{Int64: c.OrderID, Valid: c.OrderID > 0}, ConversationID: row.ID, Seq: seq, ActorKind: a.Kind, ActorID: a.ID, Action: c.Action, Body: c.Text, FileID: file, ClientKey: c.IdempotencyKey, Digest: digest, CreatedAt: row.LastAt})
 		if err != nil {
 			return Thread{}, err
+		}
+		if c.Origin != nil {
+			if err = c.Origin.save(ctx, q, row.ID, seq); err != nil {
+				return Thread{}, err
+			}
 		}
 	default:
 		return Thread{}, err

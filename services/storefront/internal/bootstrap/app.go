@@ -344,6 +344,7 @@ func NewRouter(sc *svc.ServiceContext, m *Modules) chi.Router {
 		return shell
 	}
 	placementroutes.Register(router, m.Placements, m.Sites)
+	supportroutes.Discovery(router, m.Sites, sc.Config.AdminOrigin)
 	supportroutes.Register(router, m.Support, m.Sites, sc.Config.Secure, sc.Config.ClientIPHeader, m.Account)
 	formroutes.RegisterWithShell(router, m.Forms, sc.Logger, sc.Config.Secure, sc.Config.ClientIPHeader, brandShell)
 	reviewroutes.RegisterWithShell(router, m.Reviews, sc.Logger, sc.Config.Secure, sc.Config.ClientIPHeader, brandShell)

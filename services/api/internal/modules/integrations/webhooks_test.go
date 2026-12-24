@@ -604,3 +604,17 @@ func TestWebhookStateWritesKeepItsGrant(t *testing.T) {
 		t.Errorf("resume while leaving: %v", e)
 	}
 }
+
+func TestSupportAlertRequiresReadScope(t *testing.T) {
+	s, _, user, store, now := fixture(t)
+	ctx := t.Context()
+	denied := integrationWith(t, s, user, store, *now, "products.read")
+	read := integrationWith(t, s, user, store, *now, "support.read")
+	hook := activeHook("support.alert")
+	if _, err := s.CommandWebhook(ctx, user, store, denied.Credential.ID, uuid.New(), hook); !errors.Is(err, ErrScope) {
+		t.Fatal(err)
+	}
+	if _, err := s.CommandWebhook(ctx, user, store, read.Credential.ID, uuid.New(), hook); err != nil {
+		t.Fatal(err)
+	}
+}

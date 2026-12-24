@@ -19,3 +19,40 @@ type CommerceSupportConversation struct {
 	Resolved    bool
 	LastAt      pgtype.Timestamptz
 }
+
+type CommerceSupportDaily struct {
+	Day               pgtype.Date
+	Inquiries         int64
+	Replied           int64
+	Resolved          int64
+	FirstReplySeconds int64
+	HandlingSeconds   int64
+}
+
+type CommerceSupportOrigin struct {
+	ConversationID uuid.UUID
+	Seq            int64
+	ProductID      int64
+	VariantID      int64
+	Market         string
+	Language       string
+}
+
+type CommerceSupportRecord struct {
+	ConversationID uuid.UUID
+	SourceSeq      int64
+	Revision       int64
+	ActorKind      string
+	ActorID        uuid.UUID
+	ClientKey      string
+	Digest         []byte
+	Reason         string
+	Outcome        string
+	Tags           []string
+	Summary        string
+	Owner          string
+	DueAt          pgtype.Timestamptz
+	Status         string
+	Task           string
+	UpdatedAt      pgtype.Timestamptz
+}

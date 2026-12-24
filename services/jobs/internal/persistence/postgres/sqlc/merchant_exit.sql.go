@@ -379,7 +379,7 @@ UNION ALL
 (
     SELECT jsonb_build_array(c.id), to_jsonb(c) - ARRAY['visitor_hash','last_seq']::text[]
     FROM commerce.support_conversations c
-    WHERE $1::text = 'support_conversations' AND c.last_at > ($3::timestamptz) - interval '90 days'
+    WHERE $1::text = 'support_conversations' AND c.last_at > (SELECT commerce.support_cutoff($3::timestamptz)::timestamptz)
       AND ($2::jsonb IS NULL OR c.id > ($2::jsonb->>0)::uuid)
     ORDER BY c.id LIMIT 256
 )
@@ -388,7 +388,7 @@ UNION ALL
     SELECT jsonb_build_array(f.id), to_jsonb(f) - 'retry_at'
     FROM commerce.support_files f
     WHERE $1::text = 'support_files' AND f.expires_at > ($3::timestamptz)
-      AND EXISTS (SELECT FROM commerce.support_messages m WHERE m.file_id=f.id AND m.created_at> ($3::timestamptz)-interval '90 days')
+      AND EXISTS (SELECT FROM commerce.support_messages m WHERE m.file_id=f.id AND m.created_at> (SELECT commerce.support_cutoff($3::timestamptz)::timestamptz))
       AND ($2::jsonb IS NULL OR f.id > ($2::jsonb->>0)::uuid)
     ORDER BY f.id LIMIT 256
 )
@@ -396,9 +396,49 @@ UNION ALL
 (
     SELECT jsonb_build_array(m.conversation_id,m.seq), to_jsonb(m) || jsonb_build_object('file_id',f.id)
     FROM commerce.support_messages m LEFT JOIN commerce.support_files f ON f.id=m.file_id AND f.expires_at> ($3::timestamptz)
-    WHERE $1::text = 'support_messages' AND m.created_at> ($3::timestamptz)-interval '90 days'
+    WHERE $1::text = 'support_messages' AND m.created_at> (SELECT commerce.support_cutoff($3::timestamptz)::timestamptz)
       AND ($2::jsonb IS NULL OR (m.conversation_id,m.seq)>(($2::jsonb->>0)::uuid,($2::jsonb->>1)::bigint))
     ORDER BY m.conversation_id,m.seq LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(x.conversation_id,x.seq), to_jsonb(x)
+    FROM commerce.support_origins x JOIN commerce.support_messages m ON m.conversation_id=x.conversation_id AND m.seq=x.seq
+    WHERE $1::text='support_origins' AND m.created_at>(SELECT commerce.support_cutoff($3::timestamptz)::timestamptz)
+      AND ($2::jsonb IS NULL OR (x.conversation_id,x.seq)>(($2::jsonb->>0)::uuid,($2::jsonb->>1)::bigint))
+    ORDER BY x.conversation_id,x.seq LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(x.conversation_id), to_jsonb(x)
+    FROM commerce.support_records x JOIN commerce.support_messages m ON m.conversation_id=x.conversation_id AND m.seq=x.source_seq
+    WHERE $1::text='support_records' AND m.created_at>(SELECT commerce.support_cutoff($3::timestamptz)::timestamptz)
+      AND ($2::jsonb IS NULL OR (x.conversation_id)>(($2::jsonb->>0)::uuid))
+    ORDER BY x.conversation_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(x.day), to_jsonb(x)
+    FROM commerce.support_daily x
+    WHERE $1::text='support_daily' AND x.day >= ($3::timestamptz AT TIME ZONE 'UTC')::date - 395
+      AND ($2::jsonb IS NULL OR (x.day)>(($2::jsonb->>0)::date))
+    ORDER BY x.day LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(x.singleton), to_jsonb(x)
+    FROM commerce.support_capacity x
+    WHERE $1::text='support_capacity' AND x.version>0
+      AND ($2::jsonb IS NULL OR (x.singleton)>(($2::jsonb->>0)::boolean))
+    ORDER BY x.singleton LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(x.singleton), to_jsonb(x)
+    FROM commerce.support_duty x
+    WHERE $1::text='support_duty' AND x.version>0
+      AND ($2::jsonb IS NULL OR (x.singleton)>(($2::jsonb->>0)::boolean))
+    ORDER BY x.singleton LIMIT 256
 )
 ) page ORDER BY page.row_key
 `

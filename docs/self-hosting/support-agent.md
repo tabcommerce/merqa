@@ -22,7 +22,7 @@ Signed-in visitors can include an `order_id` string from their own order history
 
 ## Connect to one shop
 
-1. Use the shop's canonical HTTPS Admin origin. A client can read `/.well-known/oauth-authorization-server` and find `merqa.api_base`, `merqa.support_pending` and `merqa.owner_mcp`. Knowing a URL confers no access.
+1. From a live shop URL, request `GET /.well-known/merqa` to find the HTTPS Admin issuer and `owner_mcp` endpoint. Confirm the issuer with the owner before connecting. If the client lacks discovery support, give it the canonical HTTPS Admin origin followed by `/mcp`. A client can read `/.well-known/oauth-authorization-server` and find `merqa.api_base`, `merqa.support_pending` and `merqa.owner_mcp`. Knowing a URL confers no access.
 2. Use a dedicated credential. Start with `support.read`, which includes private conversations and attachment metadata. Authorized REST clients can download the files. Add `support.reply` only when the client can enforce your approval policy. This allows sending a reply, handing a conversation to staff or resolving it. It grants no access to orders, payments or catalog changes.
 3. Choose the credential for the transport below. Keep passwords, cookies, callback URLs, keys and signing secrets out of chat and tool arguments.
 4. Verify the store and scopes with `get_identity` on MCP or `GET /api/public/v1/identity` on REST. Keep the store's jobs worker running. Register the listener, then scan for work that predates it.
@@ -57,10 +57,13 @@ Use this example only if that policy and standing approval match your shop. Enab
 |---|---|---|
 | Scan | `list_pending_support` | `GET /support/pending` |
 | Changed threads | `support_activity` | `GET /support/activity` |
+| Filter by customer, order, product or follow-up | `filter_support_conversations` | `POST /support/lookup` |
+| Read or replace internal notes | `get_support_record`, `update_support_record` | `GET` or `PUT /support/conversations/{conversation_id}/record` |
+| Response times and daily trends | `support_report` | `GET /support/report` |
 | Rolling counts | `support_metrics` | `GET /support/metrics` |
 | Search history | `search_support_conversations` | `POST /support/conversations/search` |
 | Read | `get_support_conversation` | `GET /support/conversations/{conversation_id}` |
-| Download | Use REST if needed | `GET /support/conversations/{conversation_id}/files/{file_id}` |
+| Download | `get_support_file` | `GET /support/conversations/{conversation_id}/files/{file_id}` |
 | Respond | `manage_support_conversation` | `POST /support/conversations/{conversation_id}/actions` |
 
 For an operational review, search retained history separately with an optional `q` in the request body. It matches a literal substring without regard to case. Results include staff conversations and resolved issues. They identify relevant threads without copying messages into the results. Only the pending queue identifies work for automation.
@@ -80,11 +83,13 @@ Only respond while `mode` is `bot` and `needs_reply` is true. A REST reply body 
 }
 ```
 
-A reply can also include `filename` and `attachment` together. Encode the file with standard Base64. The [5 MiB file limit](support-files.md#upload-limits) applies before encoding. MCP limits the whole JSON-RPC request to 1 MiB. Use an authorized REST connection for larger files or private downloads. Never paste attachment bytes or a credential into a bot prompt.
+A reply can also include `filename` and `attachment` together. Encode the file with standard Base64. The [5 MiB file limit](support-files.md#upload-limits) applies before encoding. MCP limits the whole JSON-RPC request to 1 MiB. Use an authorized REST connection for larger uploads. Call `get_support_file` with `conversation_id` and `file_id` for a private image or PDF. The client must accept image or embedded resource results. Never paste attachment bytes or a credential into a bot prompt.
 
 For MCP, include `conversation_id` alongside these fields. Use a new key for each decision and retry only the identical request with that same key. Choose `handoff` without text for a question that needs staff judgment. Staff can take over at any time. A new customer message, staff intervention or another reply can invalidate the version. On a conflict, reload and reassess. Only staff can release a conversation once a human takes over.
 
-Stop automated replies by removing `support.reply`. Remove the read grant or revoke the whole credential to stop access to the inbox and future notifications. Check the client's own retention settings for any data already copied there.
+To pause automated replies across the store, the owner can [pause duty](../../packages/contracts/merchant-admin.md#support-duty). This leaves staff replies and authorized reads available. Check the oldest waiting threads before resuming. A successful pending scan only shows that the bot checked the queue. Schedule a scan at least every five minutes even when using webhooks. For unattended operations, configure a separate recipient for [support alerts](../../packages/contracts/application-events.md#support-alerts).
+
+For a single client, stop automated replies by removing `support.reply`. Remove the read grant or revoke the whole credential to stop access to the inbox and future notifications. Check the client's own retention settings for any data already copied there.
 
 ## Tie visitor access to an installation
 

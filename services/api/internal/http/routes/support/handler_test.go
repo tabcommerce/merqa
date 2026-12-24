@@ -40,6 +40,23 @@ func TestSupportInbox(t *testing.T) {
 	call(t.Context(), "GET", base, "", 401)
 	staff := identity.WithAccess(t.Context(), accounts.Access{StoreID: uuid.New(), UserID: uuid.New(), Role: "staff"})
 	call(staff, "GET", base, "", 403)
+	const duty = "/api/v1/support/duty"
+	const pause = `{"paused":true,"expected_version":0,"idempotency_key":"pause"}`
+	call(staff, "GET", duty, "", 403)
+	call(staff, "PUT", duty, pause, 403)
+	call(owner, "PUT", duty, `{"paused":true}`, 422)
+	call(owner, "PUT", duty, pause, 200)
+	if raw := call(owner, "GET", duty, "", 200); !strings.Contains(raw, `"paused":true`) {
+		t.Fatal(raw)
+	}
+	const capacity = "/api/v1/support/capacity"
+	call(staff, "GET", capacity, "", 403)
+	call(owner, "GET", capacity, "", 200)
+	call(owner, "POST", capacity+"/preview", `{"retention_days":30,"daily_upload_bytes":8388608}`, 200)
+	const limit = `{"retention_days":30,"daily_upload_bytes":8388608,"expected_version":0,"idempotency_key":"lower","confirm_expiry":true}`
+	call(staff, "PUT", capacity, limit, 403)
+	call(owner, "PUT", capacity, limit, 200)
+	call(owner, "PUT", capacity, limit, 200)
 	th, err := s.Send(t.Context(), strings.Repeat("x", 32), support.Command{Text: "private", IdempotencyKey: "first"})
 	if err != nil {
 		t.Fatal(err)

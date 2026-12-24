@@ -26,14 +26,15 @@ type Service struct {
 func New(db *pgxpool.Pool, assetsDir string) *Service { return &Service{db: db, dir: assetsDir} }
 
 type Command struct {
-	CustomerID      int64  `json:"customer_id,omitempty"`
-	OrderID         int64  `json:"order_id,omitempty"`
-	Action          string `json:"action"`
-	Text            string `json:"text,omitempty"`
-	ExpectedVersion int64  `json:"expected_version"`
-	IdempotencyKey  string `json:"idempotency_key"`
-	Name            string `json:"-"`
-	Data            []byte `json:"-"`
+	Origin          *Origin `json:"origin,omitempty"`
+	CustomerID      int64   `json:"customer_id,omitempty"`
+	OrderID         int64   `json:"order_id,omitempty"`
+	Action          string  `json:"action"`
+	Text            string  `json:"text,omitempty"`
+	ExpectedVersion int64   `json:"expected_version"`
+	IdempotencyKey  string  `json:"idempotency_key"`
+	Name            string  `json:"-"`
+	Data            []byte  `json:"-"`
 }
 
 type Actor struct {

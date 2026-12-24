@@ -32,7 +32,7 @@ func TestSupportDeadlines(t *testing.T) {
 		}
 		return due
 	}
-	for _, name := range []string{"support_wake", "support_cleanup"} {
+	for _, name := range []string{"support_wake", "support_cleanup", "support_duty"} {
 		if _, ok := deadlines()[name]; ok {
 			t.Fatalf("idle store has %s scheduled", name)
 		}
@@ -55,5 +55,19 @@ func TestSupportDeadlines(t *testing.T) {
 	}
 	if _, ok := deadlines()["support_cleanup"]; ok {
 		t.Fatal("expired conversation was not removed")
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO commerce.support_conversations(visitor_hash,last_at,needs_reply) VALUES(sha256('new'),now()-interval '20 minutes',true)`); err != nil {
+		t.Fatal(err)
+	}
+	if deadline, ok := deadlines()["support_duty"]; !ok || deadline.After(time.Now()) {
+		t.Fatal("missing overdue queue deadline")
+	}
+	for _, job := range jobs {
+		if job.Name == "support_duty" {
+			job.Run(ctx)
+		}
+	}
+	if _, ok := deadlines()["support_duty"]; ok {
+		t.Fatal("unnecessary duty sweep after alert")
 	}
 }

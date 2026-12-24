@@ -3286,6 +3286,94 @@ components:
         - restock
         - notify_customer
       type: object
+    Capacity:
+      additionalProperties: false
+      properties:
+        attachment_bytes:
+          format: int64
+          type: integer
+        days:
+          items:
+            $ref: "#/components/schemas/CapacityDay"
+          type: array
+        policy:
+          $ref: "#/components/schemas/CapacityPolicy"
+        text_bytes:
+          format: int64
+          type: integer
+        uploaded_bytes:
+          format: int64
+          type: integer
+        warning:
+          type: boolean
+      required:
+        - policy
+        - uploaded_bytes
+        - warning
+        - text_bytes
+        - attachment_bytes
+        - days
+      type: object
+    CapacityDay:
+      additionalProperties: false
+      properties:
+        attachment_bytes:
+          format: int64
+          type: integer
+        day:
+          type: string
+        sampled_at:
+          format: date-time
+          type: string
+        text_bytes:
+          format: int64
+          type: integer
+        uploaded_bytes:
+          format: int64
+          type: integer
+      required:
+        - day
+        - uploaded_bytes
+        - text_bytes
+        - attachment_bytes
+      type: object
+    CapacityImpact:
+      additionalProperties: false
+      properties:
+        expiring_conversations:
+          format: int64
+          type: integer
+        expiring_messages:
+          format: int64
+          type: integer
+        expiring_text_bytes:
+          format: int64
+          type: integer
+        requires_confirmation:
+          type: boolean
+      required:
+        - expiring_messages
+        - expiring_conversations
+        - expiring_text_bytes
+        - requires_confirmation
+      type: object
+    CapacityPolicy:
+      additionalProperties: false
+      properties:
+        daily_upload_bytes:
+          format: int64
+          type: integer
+        retention_days:
+          format: int32
+          type: integer
+        version:
+          format: int64
+          type: integer
+      required:
+        - version
+        - retention_days
+        - daily_upload_bytes
+      type: object
     CaptureComparison:
       additionalProperties: false
       properties:
@@ -8597,6 +8685,75 @@ components:
         - revision
         - action
       type: object
+    DutyBot:
+      additionalProperties: false
+      properties:
+        expired:
+          type: boolean
+        expires_at:
+          format: date-time
+          type: string
+        expiring:
+          type: boolean
+        last_sync_at:
+          format: date-time
+          type: string
+        name:
+          type: string
+        stale:
+          type: boolean
+        token_id:
+          type: string
+      required:
+        - token_id
+        - name
+        - expires_at
+        - stale
+        - expiring
+        - expired
+      type: object
+    DutySettings:
+      additionalProperties: false
+      properties:
+        paused:
+          type: boolean
+        version:
+          format: int64
+          type: integer
+      required:
+        - paused
+        - version
+      type: object
+    DutyStatus:
+      additionalProperties: false
+      properties:
+        bots:
+          items:
+            $ref: "#/components/schemas/DutyBot"
+          type: array
+        overdue:
+          format: int64
+          type: integer
+        paused:
+          type: boolean
+        version:
+          format: int64
+          type: integer
+        waiting:
+          items:
+            $ref: "#/components/schemas/WaitingConversation"
+          type: array
+        waiting_count:
+          format: int64
+          type: integer
+      required:
+        - waiting_count
+        - overdue
+        - waiting
+        - bots
+        - paused
+        - version
+      type: object
     EdgePerformance:
       additionalProperties: false
       properties:
@@ -9074,6 +9231,30 @@ components:
       required:
         - data
       type: object
+    EnvelopeCapacity:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/Capacity"
+      required:
+        - data
+      type: object
+    EnvelopeCapacityImpact:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/CapacityImpact"
+      required:
+        - data
+      type: object
+    EnvelopeCapacityPolicy:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/CapacityPolicy"
+      required:
+        - data
+      type: object
     EnvelopeCaptureComparison:
       additionalProperties: false
       properties:
@@ -9423,6 +9604,22 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/Done"
+      required:
+        - data
+      type: object
+    EnvelopeDutySettings:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/DutySettings"
+      required:
+        - data
+      type: object
+    EnvelopeDutyStatus:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/DutyStatus"
       required:
         - data
       type: object
@@ -23059,6 +23256,78 @@ components:
         - mime
         - size
       type: object
+    SupportCapacityLimits:
+      additionalProperties: false
+      properties:
+        daily_upload_bytes:
+          format: int64
+          maximum: 1099511627776
+          minimum: 5242880
+          type: integer
+        retention_days:
+          enum:
+            - 30
+            - 90
+            - 180
+            - 365
+          format: int32
+          type: integer
+      required:
+        - retention_days
+        - daily_upload_bytes
+      type: object
+    SupportCapacityUpdate:
+      additionalProperties: false
+      properties:
+        confirm_expiry:
+          type: boolean
+        daily_upload_bytes:
+          format: int64
+          maximum: 1099511627776
+          minimum: 5242880
+          type: integer
+        expected_version:
+          format: int64
+          minimum: 0
+          type: integer
+        idempotency_key:
+          maxLength: 96
+          minLength: 1
+          pattern: ^[!-~]+$
+          type: string
+        retention_days:
+          enum:
+            - 30
+            - 90
+            - 180
+            - 365
+          format: int32
+          type: integer
+      required:
+        - expected_version
+        - idempotency_key
+        - retention_days
+        - daily_upload_bytes
+      type: object
+    SupportDutyUpdate:
+      additionalProperties: false
+      properties:
+        expected_version:
+          format: int64
+          minimum: 0
+          type: integer
+        idempotency_key:
+          maxLength: 96
+          minLength: 1
+          pattern: ^[!-~]+$
+          type: string
+        paused:
+          type: boolean
+      required:
+        - paused
+        - expected_version
+        - idempotency_key
+      type: object
     SupportInboxPage:
       additionalProperties: false
       properties:
@@ -24694,6 +24963,21 @@ components:
         - platform
         - name
         - content
+      type: object
+    WaitingConversation:
+      additionalProperties: false
+      properties:
+        conversation_id:
+          type: string
+        mode:
+          type: string
+        since:
+          format: date-time
+          type: string
+      required:
+        - conversation_id
+        - since
+        - mode
       type: object
     Webhook:
       additionalProperties: false
@@ -51214,6 +51498,86 @@ paths:
       summary: Create a store
       tags:
         - stores
+  /api/v1/support/capacity:
+    get:
+      operationId: getSupportCapacity
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeCapacity"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Read support retention, upload allowance and recent usage
+      tags:
+        - support
+    put:
+      operationId: changeSupportCapacity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportCapacityUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeCapacityPolicy"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Set retention and daily upload allowance for this store
+      tags:
+        - support
+  /api/v1/support/capacity/preview:
+    post:
+      operationId: previewSupportCapacity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportCapacityLimits"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeCapacityImpact"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Count support records that would expire
+      tags:
+        - support
   /api/v1/support/conversations:
     get:
       operationId: listSupportConversations
@@ -51373,6 +51737,57 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Error
       summary: Download one private attachment
+      tags:
+        - support
+  /api/v1/support/duty:
+    get:
+      operationId: getSupportDuty
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeDutyStatus"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Inspect automation, recent queue reads and waiting conversations
+      tags:
+        - support
+    put:
+      operationId: updateSupportDuty
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportDutyUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeDutySettings"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Pause or resume automatic replies across the store
       tags:
         - support
   /api/v1/support/settings:

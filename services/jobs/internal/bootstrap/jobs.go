@@ -50,12 +50,25 @@ func NewJobs(sc *svc.ServiceContext) (*schedule.Service, []schedule.Job, *storej
 	var jobs []schedule.Job
 	receivers := supportwake.New(sc.DB, sc.SealingKey)
 	inbox := support.New(sc.DB, sc.Config.AssetsDir)
+	delivery := appDelivery(sc)
+	var publish support.DutyPublisher
+	if delivery != nil {
+		publish = delivery.QueueSupportAlert
+	}
 	jobs = append(jobs, schedule.Job{Name: "support_wake", Every: time.Second, Timeout: time.Minute, Run: func(ctx context.Context) {
 		if err := receivers.Run(ctx); err != nil {
 			sc.Logger.Error("support wake sweep incomplete", "error", err)
 		}
 	}})
+	jobs = append(jobs, schedule.Job{Name: "support_duty", Every: time.Minute, Timeout: time.Minute, Run: func(ctx context.Context) {
+		if err := inbox.CheckDuty(ctx, publish); err != nil {
+			sc.Logger.Error("support duty sweep incomplete", "error", err)
+		}
+	}})
 	jobs = append(jobs, schedule.Job{Name: "support_cleanup", Every: time.Minute, Timeout: time.Minute, Run: func(ctx context.Context) {
+		if err := inbox.Rollup(ctx); err != nil {
+			sc.Logger.Error("support reporting sweep incomplete", "error", err)
+		}
 		if err := inbox.Cleanup(ctx); err != nil {
 			sc.Logger.Error("support retention sweep incomplete", "error", err)
 		}
@@ -117,7 +130,7 @@ func NewJobs(sc *svc.ServiceContext) (*schedule.Service, []schedule.Job, *storej
 			sc.Logger.Error("theme cleanup incomplete", "error", err)
 		}
 	}})
-	if delivery := appDelivery(sc); delivery != nil {
+	if delivery != nil {
 		jobs = append(jobs, applicationEventsJob(sc, delivery))
 	}
 	jobs = append(jobs, platformJobs(sc)...)

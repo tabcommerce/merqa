@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -77,6 +78,8 @@ func history(ctx context.Context, q *db.Queries, row db.CommerceSupportConversat
 	return out, nil
 }
 
+var hanPair = regexp.MustCompile(`^[㐀-䶿一-鿿]{2}$`)
+
 func (s *Service) List(ctx context.Context, in ListInput) (Page, error) {
 	if in.Limit == 0 {
 		in.Limit = 25
@@ -88,22 +91,9 @@ func (s *Service) List(ctx context.Context, in ListInput) (Page, error) {
 		return Page{}, ErrInvalid
 	}
 	term := strings.TrimSpace(in.Search)
-	p := db.InboxParams{PageSize: in.Limit + 1, BeforeAt: pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}}
-	if in.Activity {
-		in.Before = in.Since
-		p.BeforeAt.InfinityModifier = pgtype.NegativeInfinity
-	}
-	if in.Before != "" {
-		decoded, err := base64.RawURLEncoding.DecodeString(in.Before)
-		if err != nil || len(decoded) <= 16 {
-			return Page{}, ErrInvalid
-		}
-		copy(p.BeforeID[:], decoded[:16])
-		stamp, err := time.Parse(time.RFC3339Nano, string(decoded[16:]))
-		if err != nil {
-			return Page{}, ErrInvalid
-		}
-		p.BeforeAt = pgtype.Timestamptz{Time: stamp, Valid: true}
+	p, err := inboxCursor(in)
+	if err != nil {
+		return Page{}, err
 	}
 	if term != "" {
 		var cancel context.CancelFunc
@@ -112,12 +102,13 @@ func (s *Service) List(ctx context.Context, in ListInput) (Page, error) {
 	}
 	q := db.New(s.db)
 	var rows []db.CommerceSupportConversation
-	var err error
 	if in.Pending {
 		if term != "" {
 			return Page{}, ErrInvalid
 		}
 		rows, err = q.Pending(ctx, db.PendingParams{BeforeAt: p.BeforeAt, BeforeID: p.BeforeID, PageSize: p.PageSize})
+	} else if hanPair.MatchString(term) {
+		rows, err = q.SearchHan(ctx, db.SearchHanParams{BeforeAt: p.BeforeAt, BeforeID: p.BeforeID, PageSize: p.PageSize, Pair: term})
 	} else if term != "" {
 		pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(term) + "%"
 		rows, err = q.Search(ctx, db.SearchParams{BeforeAt: p.BeforeAt, BeforeID: p.BeforeID, PageSize: p.PageSize, Pattern: pattern})
@@ -129,6 +120,32 @@ func (s *Service) List(ctx context.Context, in ListInput) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
+	return inboxPage(in, rows), nil
+}
+
+func inboxCursor(in ListInput) (db.InboxParams, error) {
+	p := db.InboxParams{PageSize: in.Limit + 1, BeforeAt: pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}}
+	if in.Activity {
+		in.Before = in.Since
+		p.BeforeAt.InfinityModifier = pgtype.NegativeInfinity
+	}
+	if in.Before != "" {
+		decoded, err := base64.RawURLEncoding.DecodeString(in.Before)
+		if err != nil || len(decoded) <= 16 {
+			return db.InboxParams{}, ErrInvalid
+		}
+		copy(p.BeforeID[:], decoded[:16])
+		stamp, err := time.Parse(time.RFC3339Nano, string(decoded[16:]))
+		if err != nil {
+			return db.InboxParams{}, ErrInvalid
+		}
+		p.BeforeAt = pgtype.Timestamptz{Time: stamp, Valid: true}
+	}
+
+	return p, nil
+}
+
+func inboxPage(in ListInput, rows []db.CommerceSupportConversation) Page {
 	page := Page{Items: make([]Conversation, 0, len(rows))}
 	for _, r := range rows {
 		if len(page.Items) == int(in.Limit) {
@@ -145,7 +162,7 @@ func (s *Service) List(ctx context.Context, in ListInput) (Page, error) {
 			page.NextCursor = base64.RawURLEncoding.EncodeToString(append(last.ID[:], last.LastAt.UTC().Format(time.RFC3339Nano)...))
 		}
 	}
-	return page, nil
+	return page
 }
 
 // Metrics covers the trailing days, clipped to the store's retained history.

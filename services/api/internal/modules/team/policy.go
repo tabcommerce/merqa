@@ -223,7 +223,8 @@ var operationPermissions = func() map[string]string {
 
 func Required(operation, kind, ownerType string) (string, bool) {
 	switch operation {
-	case "getSupportSettings", "updateSupportSettings":
+	case "getSupportSettings", "updateSupportSettings", "getSupportDuty", "updateSupportDuty",
+		"getSupportCapacity", "previewSupportCapacity", "changeSupportCapacity":
 		return "integrations.manage", true
 	case "getAppWorkspace", "getAppRelease", "changeAppRelease", "listAppExtensions", "getAppPlacements", "updateAppPlacements", "previewAppPlacements",
 		"lookupExternalApp", "previewExternalAppAuthorization", "decideExternalAppAuthorization",

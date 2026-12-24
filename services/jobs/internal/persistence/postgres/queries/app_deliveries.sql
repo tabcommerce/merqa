@@ -23,6 +23,12 @@ WITH pending AS MATERIALIZED (
 SELECT p.id,p.contract_id,p.version,p.kind,p.created_at,p.store_id,p.cycle,p.order_id
 FROM pending p JOIN acknowledged a ON a.id=p.id ORDER BY p.created_at,p.id;
 
+-- name: SupportAlertStore :one
+SELECT i.store_id FROM public.store_identity i
+WHERE EXISTS (SELECT FROM public.app_event_applications a WHERE 'support.alert'=ANY(a.topics))
+ AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined)
+ AND NOT EXISTS (SELECT FROM public.store_exit);
+
 -- name: ConsumeAppEvent :execrows
 -- The apps consumer's receipt; a deleted store records nothing.
 INSERT INTO event_consumptions(event_id, consumer)
@@ -135,6 +141,10 @@ SELECT (SELECT store_id FROM public.store_identity) AS store_id, c.id,c.event_id
  x.config AS config,a.client_id,a.metadata,
  (x.config IS NOT NULL AND x.revision=c.revision AND (
     (x.desired_state='active' AND c.topic<>'app.uninstalled' AND x.topics<>ARRAY['app.uninstalled']
+       AND (c.topic<>'support.alert' OR (
+         c.topic=ANY(x.topics)
+         AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined)
+         AND NOT EXISTS (SELECT FROM public.store_exit)))
        AND (NOT starts_with(c.topic,'purchase_contract.') OR (
          c.topic=ANY(x.topics) AND EXISTS(SELECT FROM commerce.purchase_settings WHERE extensions AND NOT quarantined)
          AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined))))

@@ -7,12 +7,46 @@ package supportdb
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
-const ensureVisitor = `-- name: EnsureVisitor :exec
-INSERT INTO commerce.support_conversations(visitor_hash) VALUES ($1) ON CONFLICT (visitor_hash) DO NOTHING
+const addOrigin = `-- name: AddOrigin :exec
+INSERT INTO commerce.support_origins(conversation_id,seq,product_id,variant_id,market,language)
+VALUES ($1,$2,$3,$4,$5,$6)
 `
 
+type AddOriginParams struct {
+	ConversationID uuid.UUID
+	Seq            int64
+	ProductID      int64
+	VariantID      int64
+	Market         string
+	Language       string
+}
+
+func (q *Queries) AddOrigin(ctx context.Context, arg AddOriginParams) error {
+	_, err := q.db.Exec(ctx, addOrigin,
+		arg.ConversationID,
+		arg.Seq,
+		arg.ProductID,
+		arg.VariantID,
+		arg.Market,
+		arg.Language,
+	)
+	return err
+}
+
+const ensureVisitor = `-- name: EnsureVisitor :exec
+WITH expired AS (
+ DELETE FROM commerce.support_conversations
+ WHERE visitor_hash=$1 AND last_at<=(SELECT commerce.support_cutoff(now())::timestamptz) RETURNING id
+)
+INSERT INTO commerce.support_conversations(visitor_hash)
+SELECT $1 FROM (SELECT count(*) FROM expired) AS barrier ON CONFLICT (visitor_hash) DO NOTHING
+`
+
+// Do not reuse the ID, control mode or old receipts of an expired guest.
 func (q *Queries) EnsureVisitor(ctx context.Context, visitorHash []byte) error {
 	_, err := q.db.Exec(ctx, ensureVisitor, visitorHash)
 	return err
@@ -52,7 +86,7 @@ func (q *Queries) LockVisitor(ctx context.Context, visitorHash []byte) (Commerce
 }
 
 const visitor = `-- name: Visitor :one
-SELECT id, visitor_hash, version, last_seq, mode, needs_reply, resolved, last_at FROM commerce.support_conversations WHERE visitor_hash=$1 AND last_at>now()-interval '90 days'
+SELECT id, visitor_hash, version, last_seq, mode, needs_reply, resolved, last_at FROM commerce.support_conversations WHERE visitor_hash=$1 AND last_at>(SELECT commerce.support_cutoff(now())::timestamptz)
 `
 
 func (q *Queries) Visitor(ctx context.Context, visitorHash []byte) (CommerceSupportConversation, error) {

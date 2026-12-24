@@ -113,6 +113,10 @@ SELECT (SELECT store_id FROM public.store_identity) AS store_id, c.id,c.event_id
  x.config AS config,a.client_id,a.metadata,
  (x.config IS NOT NULL AND x.revision=c.revision AND (
     (x.desired_state='active' AND c.topic<>'app.uninstalled' AND x.topics<>ARRAY['app.uninstalled']
+       AND (c.topic<>'support.alert' OR (
+         c.topic=ANY(x.topics)
+         AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined)
+         AND NOT EXISTS (SELECT FROM public.store_exit)))
        AND (NOT starts_with(c.topic,'purchase_contract.') OR (
          c.topic=ANY(x.topics) AND EXISTS(SELECT FROM commerce.purchase_settings WHERE extensions AND NOT quarantined)
          AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined))))
@@ -430,6 +434,20 @@ func (q *Queries) ReleaseAppDeliveries(ctx context.Context, arg ReleaseAppDelive
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const supportAlertStore = `-- name: SupportAlertStore :one
+SELECT i.store_id FROM public.store_identity i
+WHERE EXISTS (SELECT FROM public.app_event_applications a WHERE 'support.alert'=ANY(a.topics))
+ AND NOT EXISTS (SELECT FROM public.store_restore_state WHERE quarantined)
+ AND NOT EXISTS (SELECT FROM public.store_exit)
+`
+
+func (q *Queries) SupportAlertStore(ctx context.Context) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, supportAlertStore)
+	var store_id uuid.UUID
+	err := row.Scan(&store_id)
+	return store_id, err
 }
 
 const takePurchaseEvents = `-- name: TakePurchaseEvents :many

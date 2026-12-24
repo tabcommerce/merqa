@@ -274,6 +274,10 @@ func bindTool[I any](tools map[string]mcpTool, name, operation, description stri
 				}
 				return mcpFailure("operation unavailable; check state before retrying"), 503
 			}
+			// Binary content must not also be duplicated into text/structured output.
+			if media, ok := out.(mcp.Content); ok {
+				return &mcp.CallToolResult{Content: []mcp.Content{media}}, 200
+			}
 			text, err := json.Marshal(out)
 			if err != nil {
 				return mcpFailure("result unavailable; check state before retrying"), 500

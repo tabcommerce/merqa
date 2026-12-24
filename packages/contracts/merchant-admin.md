@@ -342,6 +342,16 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.support_conversations` | `native-commerce.json` | Unexpired inbox state. Restore rotates anonymous browser credentials. | `native-commerce.json` |
 | `commerce.support_messages` | `native-commerce.json` | Retained messages and actions, without expired file references. | `native-commerce.json` |
 | `commerce.support_files` | `native-commerce.json` | Attached private object receipts. Bytes travel in the verified media inventory and return to private storage. | `native-commerce.json` |
+| `commerce.support_origins` | `native-commerce.json` | Visitor hints tied to retained messages. | `native-commerce.json` |
+| `commerce.support_records` | `native-commerce.json` | Internal notes and follow-ups tied to retained messages. | `native-commerce.json` |
+| `commerce.support_daily` | `native-commerce.json` | Daily counts and durations without identifiers. | `native-commerce.json` |
+| `commerce.support_capacity` | `native-commerce.json` | Retention floor and upload allowance. | `native-commerce.json` |
+| `commerce.support_duty` | `native-commerce.json` | Preserve the merchant pause switch. | `native-commerce.json` |
+| `commerce.support_duty_tokens` | operational/ephemeral | Receiver health is local to the current installation. | operational/ephemeral |
+| `commerce.support_waiting` | operational/ephemeral | Rebuilt from unanswered conversations on restore. | operational/ephemeral |
+| `commerce.support_duty_receipts` | operational/ephemeral | Pause retries are local to the actor. | operational/ephemeral |
+| `commerce.support_capacity_receipts` | operational/ephemeral | Limit change retries are local to the actor. | operational/ephemeral |
+| `commerce.support_usage` | operational/ephemeral | Local quota counters and usage samples. | operational/ephemeral |
 | `commerce.support_wake` | secret or credential | Sealed callbacks require re-enrollment. | secret or credential |
 | `commerce.form_submissions` | `form-submissions.json` | Private submission values, normalized addresses and mail status. | `form-submissions.json` |
 | `commerce.store_settings` | `native-commerce.json` | Store-scoped store settings rows with their original keys. | `native-commerce.json` |
@@ -485,8 +495,18 @@ and a unique idempotency_key. Staff reply takes control, takeover fences pending
 release restores automation, handoff requests staff attention, and resolve closes the pending
 item. Further guest messages reopen it without silently undoing a takeover.
 A Bot can only act on pending work in bot mode. Changes to an existing request or stale
-writes return conflict. Attachments are private downloads. Text expires after 90 days and
+writes return conflict. Attachments are private downloads. Text expires after 90 days by default and
 attachments after 30 days. No model inference or external transcript indexing is required.
+
+### Support duty
+
+Owner access uses `integrations.manage`. Read `GET /api/v1/support/duty` to obtain the automation pause flag, independent version, waiting and overdue counts, the oldest 50 waiting threads and monitored bot credentials. A successful pending scan with both support scopes records sync at most once every 15 seconds. Subscribing also starts monitoring. No successful scan for 15 minutes means stale. A scan cannot confirm a reply. Token expiry within ten minutes triggers a warning. A conversation is overdue after 15 minutes without a reply, even after takeover. The worker records incidents and can queue [signed alerts](application-events.md#support-alerts).
+
+Send `PUT /api/v1/support/duty` with `paused`, `expected_version` and a new `idempotency_key`. Pausing empties the bot queue and blocks automated conversation actions. It preserves staff control, visitor access and authorized reporting. Resume rechecks the queue. Remove an individual grant to stop that client's access.
+
+### Support retention and capacity
+
+Owners with `integrations.manage` use `GET /api/v1/support/capacity` for the current policy, today's upload bytes, warning, retained payload size and recent usage. These figures omit indexes, backups and storage provider overhead. Preview a change with `POST /api/v1/support/capacity/preview` using `retention_days` (30, 90, 180 or 365) and `daily_upload_bytes` (5 MiB through 1 TiB). The impact counts reflect the current snapshot. Commit with `PUT /api/v1/support/capacity`, both limits, `expected_version`, a fresh `idempotency_key` and `confirm_expiry` true for any shorter window. Changes apply to existing history. Increasing retention cannot reopen expired records. A restore preserves configured limits and pause mode, resets local counters and rebuilds waiting state. See [support operations](support-operations.md) for the lifetime of handover records and anonymous reporting.
 
 ### Visitor access to customer support
 

@@ -100,6 +100,10 @@ Unknown, expired, rotated, uninstalled and revoked credentials all receive 401 `
 | POST /support/conversations/search | support.read | Search retained messages, including staff and resolved conversations. Send optional literal substring `q` in the body and continue with `before`. Omit `q` to list recent conversations |
 | GET /support/activity | support.read | Read changed conversation summaries in ascending activity order using `since` and `limit` |
 | GET /support/events | support.read | Open a short-lived server-sent event stream with an optional activity cursor in `since` |
+| POST /support/lookup | support.read | Filter retained conversations by message context, labels or follow-up state |
+| GET /support/conversations/{conversation_id}/record | support.read | Read a private handover and the latest visitor-supplied context |
+| PUT /support/conversations/{conversation_id}/record | support.reply | Replace the private handover, tags and follow-up at the observed version and revision |
+| GET /support/report | support.read | Read retained response times and anonymous daily snapshots |
 | GET /support/metrics | support.read | Count retained support activity over a trailing period of `days` |
 | GET /support/pending | support.read | Pending conversations eligible for merchant automation. Continue with `before` set to the previous `next_cursor` |
 | GET /support/conversations/{conversation_id} | support.read | Conversation state and retained messages strictly after the supplied message sequence (`after`, default 0) |
@@ -192,6 +196,8 @@ The five /app-metafields operations follow [external-apps.md §9](external-apps.
 Order values at `/app-metafields/order/{owner_id}` require `orders.read`. Orders cannot be reference targets.
 
 ## Merchant support
+
+See [support handovers and reporting](support-operations.md) for storefront context, structured lookup, follow-ups, the corresponding MCP tools and response time calculations.
 
 Each credential selects one store. Use a dedicated grant. The OAuth discovery document's `merqa` extension identifies the pending queue and MCP endpoint. Use the grant issued for the requested transport. Owner keys can use either REST or MCP.
 

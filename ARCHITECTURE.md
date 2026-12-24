@@ -74,7 +74,7 @@ For export membership and exclusions see the [migration bundle contract](package
 | Payment reconciliation | `commerce.payment_reconciliation_runs`, `commerce.payment_reconciliation_findings` |
 | Ledger events | `commerce.payment_outbox`, `commerce.payment_outbox_receipts` |
 | Search projections | `commerce.translation_search_texts` |
-| Customer service | `commerce.support_conversations`, `commerce.support_messages`, `commerce.support_files`, `commerce.support_wake`, `commerce.support_settings_receipts` |
+| Customer service | `commerce.support_conversations`, `commerce.support_messages`, `commerce.support_files`, `commerce.support_wake`, `commerce.support_settings_receipts`, `commerce.support_duty`, `commerce.support_duty_receipts`, `commerce.support_duty_tokens`, `commerce.support_waiting`, `commerce.support_origins`, `commerce.support_records`, `commerce.support_daily`, `commerce.support_capacity`, `commerce.support_capacity_receipts`, `commerce.support_usage` |
 | Forms | `commerce.forms`, `commerce.form_submissions` |
 | Reviews | `commerce.review_records`, `commerce.review_moderation_receipts`, `commerce.review_media_uploads`, `review_settings`, `review_deliveries`, `oneclick_unsubscribes` |
 | Custom data | `commerce.metaobject_definitions`, `commerce.custom_field_definitions`, `commerce.metaobject_entries`, `commerce.custom_data_commands`, `commerce.custom_reference_targets`, `commerce.custom_reference_edges`, `commerce.custom_text_index`, `commerce.native_field_definitions`, `commerce.native_metafield_documents`, `commerce.metafield_filter_values` |

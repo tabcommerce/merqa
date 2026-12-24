@@ -29,6 +29,8 @@ func answer[T any](v T, err error) (*output[T], error) {
 }
 func problem(err error) error {
 	switch {
+	case errors.Is(err, support.ErrDailyQuota):
+		return huma.Error429TooManyRequests("Daily file limit reached. Text replies are still available.")
 	case errors.Is(err, support.ErrNotFound):
 		return huma.Error404NotFound("Support item not found")
 	case errors.Is(err, support.ErrConflict):
@@ -69,6 +71,8 @@ type download struct {
 
 func (h *Handler) Register(api huma.API) {
 	h.registerVisitorAccess(api)
+	h.registerCapacity(api)
+	h.registerDuty(api)
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/support/conversations" + path, Summary: summary, Tags: []string{"support"}, MaxBodyBytes: 7 << 20}
 	}

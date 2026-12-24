@@ -28,13 +28,15 @@ Changing storage settings alone does not copy files. Before switching, stop writ
 
 ## Upload limits
 
-Each storefront process accepts up to 512 MiB of incoming visitor file data per UTC day. Upload retries count toward the limit. The counter resets at midnight UTC or on process restart. Replicas have separate counters. Use a storage provider quota to enforce a hard limit across restarts and replicas. Text remains available when the file budget runs out.
+The store shares a 512 MiB daily upload allowance across customers, staff and bots. PostgreSQL tracks it across restarts and replicas. Each reservation counts the larger of the incoming and processed file sizes, including failed storage writes. A completed request retried with the same key and contents does not reserve space again. At the limit, uploads return 429. Text still works. A new allowance starts at midnight UTC.
+
+Owners can check usage and update the limit using the [capacity API](../../packages/contracts/merchant-admin.md#support-retention-and-capacity). The warning starts at 80% of the daily allowance. The 30-day history includes logical message and file sizes sampled by the worker. Allow separate space for database indexes, backups and object versions.
 
 A file must be at most 5 MiB before and after processing. JPEG and PNG images up to 8192 pixels per side and 12,582,912 pixels in total are decoded and re-encoded to remove metadata and trailing data. The server uses qpdf to validate PDF structure and serves files as downloads. Linux requires prlimit and a writable shared memory directory at `/dev/shm`. Encrypted documents, object streams and common active elements are rejected. Treat PDFs as untrusted documents. Format checks cannot detect every malicious file.
 
 
 ## Retention and recovery
 
-Text and control records expire after 90 days and files after 30 days. Reads enforce expiry even while the worker is offline. Run the worker to reclaim storage and retry failed deletions. Unattached uploads are reclaimed after an hour. Keep the same storage configuration until existing files have been moved or expired. Updating the environment does not copy existing objects.
+Text and control records expire after 90 days by default. Choose 30, 90, 180 or 365 days. Files expire after 30 days. Preview a shorter window before confirming it. Extending the window cannot bring expired messages back. Reads enforce expiry even while the worker is offline. Run the worker to reclaim storage and retry failed deletions. Unattached uploads are reclaimed after an hour. Keep the same storage configuration until existing files have been moved or expired. Updating the environment does not copy existing objects.
 
 A store export carries unexpired messages and referenced attachments. The restore process verifies the file checksum and writes the bytes through the destination's private storage configuration. Restored conversations have fresh visitor credentials and callback subscriptions must be set up again. Protect exports and backups separately, since deleting a conversation cannot modify a previously downloaded copy.

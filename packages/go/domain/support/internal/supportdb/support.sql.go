@@ -96,8 +96,29 @@ func (q *Queries) Attach(ctx context.Context, id uuid.UUID) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const chargeUpload = `-- name: ChargeUpload :execrows
+WITH budget AS (
+ SELECT daily_upload_bytes FROM commerce.support_capacity WHERE singleton
+)
+INSERT INTO commerce.support_usage AS u(day,uploaded_bytes)
+SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date,$1::bigint
+FROM budget WHERE $1::bigint<=daily_upload_bytes
+ON CONFLICT(day) DO UPDATE SET uploaded_bytes=u.uploaded_bytes+excluded.uploaded_bytes
+ WHERE u.uploaded_bytes+excluded.uploaded_bytes<=(SELECT daily_upload_bytes FROM budget)
+`
+
+// Competing replicas update the same row and recheck the byte limit under
+// the row lock. A denied upload consumes nothing. Daily windows are UTC.
+func (q *Queries) ChargeUpload(ctx context.Context, bytes int64) (int64, error) {
+	result, err := q.db.Exec(ctx, chargeUpload, bytes)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const conversation = `-- name: Conversation :one
-SELECT id, visitor_hash, version, last_seq, mode, needs_reply, resolved, last_at FROM commerce.support_conversations WHERE id=$1 AND last_at>now()-interval '90 days'
+SELECT id, visitor_hash, version, last_seq, mode, needs_reply, resolved, last_at FROM commerce.support_conversations WHERE id=$1 AND last_at>(SELECT commerce.support_cutoff(now())::timestamptz)
 `
 
 func (q *Queries) Conversation(ctx context.Context, id uuid.UUID) (CommerceSupportConversation, error) {
@@ -134,7 +155,7 @@ func (q *Queries) CustomerOrder(ctx context.Context, arg CustomerOrderParams) (b
 
 const download = `-- name: Download :one
 SELECT f.mime,f.sha256 FROM commerce.support_files f JOIN commerce.support_messages m ON m.file_id=f.id
-WHERE m.conversation_id=$1 AND f.id=$2 AND f.expires_at>now() AND m.created_at>now()-interval '90 days'
+WHERE m.conversation_id=$1 AND f.id=$2 AND f.expires_at>now() AND m.created_at>(SELECT commerce.support_cutoff(now())::timestamptz)
 `
 
 type DownloadParams struct {
@@ -169,7 +190,7 @@ const history = `-- name: History :many
 SELECT m.seq,m.actor_kind,m.action,m.body,m.created_at,m.customer_id,m.order_id,f.id AS file_id,f.mime,f.size_bytes
 FROM commerce.support_messages m LEFT JOIN commerce.support_files f ON f.id=m.file_id AND f.expires_at>now()
 WHERE m.conversation_id=$1 AND m.seq>$2 AND m.seq<=$3
-AND m.created_at>now()-interval '90 days' AND (NOT $4::boolean OR m.action IN ('message','reply'))
+AND m.created_at>(SELECT commerce.support_cutoff(now())::timestamptz) AND (NOT $4::boolean OR m.action IN ('message','reply'))
 ORDER BY m.seq LIMIT 51
 `
 
@@ -252,7 +273,7 @@ func (q *Queries) LockActivity(ctx context.Context) error {
 }
 
 const lockConversation = `-- name: LockConversation :one
-SELECT id, visitor_hash, version, last_seq, mode, needs_reply, resolved, last_at FROM commerce.support_conversations WHERE id=$1 AND last_at>now()-interval '90 days' FOR UPDATE
+SELECT id, visitor_hash, version, last_seq, mode, needs_reply, resolved, last_at FROM commerce.support_conversations WHERE id=$1 AND last_at>(SELECT commerce.support_cutoff(now())::timestamptz) FOR UPDATE
 `
 
 func (q *Queries) LockConversation(ctx context.Context, id uuid.UUID) (CommerceSupportConversation, error) {

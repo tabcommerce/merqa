@@ -151,6 +151,16 @@ func TestSupportAgentFile(t *testing.T) {
 	if err != nil || len(thread.Messages) != 1 || thread.Messages[0].File == nil {
 		t.Fatal(thread, err)
 	}
+	args := func(id uuid.UUID) string {
+		return fmt.Sprintf(`{"conversation_id":%q,"file_id":%q}`, id, thread.Messages[0].File.ID)
+	}
+	if w := h.rpc(key, invoke("get_support_file", args(thread.Conversation.ID))); w.Code != 200 || !strings.Contains(w.Body.String(), `"type":"image"`) || !strings.Contains(w.Body.String(), base64.StdEncoding.EncodeToString(sample.Bytes())) {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := h.rpc(h.token("support.reply"), invoke("get_support_file", args(thread.Conversation.ID))); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+	h.tool(key, "get_support_file", args(uuid.New()), false)
 	file := "/files/" + thread.Messages[0].File.ID.String()
 	if w := h.call("GET", "/support/conversations/"+thread.Conversation.ID.String()+file, "", key); w.Code != 200 || !bytes.Equal(w.Body.Bytes(), sample.Bytes()) || w.Header().Get("Content-Disposition") != "attachment" || w.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("download %d %q", w.Code, w.Body.String())

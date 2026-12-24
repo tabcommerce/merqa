@@ -329,6 +329,31 @@ insert_purchase_cycles AS (
     WHERE r.section = 'purchase_cycles'
     RETURNING 1
 ),
+insert_support_origins AS (
+    INSERT INTO commerce.support_origins(conversation_id,seq,product_id,variant_id,market,language) SELECT v.conversation_id,v.seq,v.product_id,v.variant_id,v.market,v.language
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.support_origins,r.fact) v
+    WHERE r.section='support_origins' RETURNING 1
+),
+insert_support_records AS (
+    INSERT INTO commerce.support_records(conversation_id,source_seq,revision,actor_kind,actor_id,client_key,digest,reason,outcome,tags,summary,owner,due_at,status,task,updated_at) SELECT v.conversation_id,v.source_seq,v.revision,v.actor_kind,v.actor_id,v.client_key,v.digest,v.reason,v.outcome,v.tags,v.summary,v.owner,v.due_at,v.status,v.task,v.updated_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.support_records,r.fact) v
+    WHERE r.section='support_records' RETURNING 1
+),
+insert_support_daily AS (
+    INSERT INTO commerce.support_daily(day,inquiries,replied,resolved,first_reply_seconds,handling_seconds) SELECT v.day,v.inquiries,v.replied,v.resolved,v.first_reply_seconds,v.handling_seconds
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.support_daily,r.fact) v
+    WHERE r.section='support_daily' RETURNING 1
+),
+insert_support_capacity AS (
+    UPDATE commerce.support_capacity SET (version,retention_days,retained_after,daily_upload_bytes)=(v.version,v.retention_days,v.retained_after,v.daily_upload_bytes)
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.support_capacity,r.fact) v
+    WHERE r.section='support_capacity' RETURNING 1
+),
+insert_support_duty AS (
+    UPDATE commerce.support_duty SET (version,paused)=(v.version,v.paused)
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.support_duty,r.fact) v
+    WHERE r.section='support_duty' RETURNING 1
+),
 insert_support_conversations AS (
     INSERT INTO commerce.support_conversations(id,visitor_hash,version,mode,needs_reply,resolved,last_at)
     SELECT v.id,sha256(uuid_send(gen_random_uuid())),v.version,v.mode,v.needs_reply,v.resolved,v.last_at
@@ -421,6 +446,11 @@ SELECT (
     + (SELECT count(*) FROM insert_purchase_contracts)
     + (SELECT count(*) FROM insert_recurring_authorizations)
     + (SELECT count(*) FROM insert_purchase_cycles)
+    + (SELECT count(*) FROM insert_support_origins)
+    + (SELECT count(*) FROM insert_support_records)
+    + (SELECT count(*) FROM insert_support_daily)
+    + (SELECT count(*) FROM insert_support_capacity)
+    + (SELECT count(*) FROM insert_support_duty)
     + (SELECT count(*) FROM insert_support_conversations)
     + (SELECT count(*) FROM insert_support_files)
     + (SELECT count(*) FROM insert_support_messages)

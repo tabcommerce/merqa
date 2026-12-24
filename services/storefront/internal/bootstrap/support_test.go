@@ -47,10 +47,21 @@ func TestStorefrontSupport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc := &svc.ServiceContext{Config: svc.Config{Environment: "development", Secure: true, AssetsDir: t.TempDir()}, DB: db, SealingKey: key, Now: time.Now, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	sc := &svc.ServiceContext{Config: svc.Config{Environment: "development", AdminOrigin: "https://console.test", Secure: true, AssetsDir: t.TempDir()}, DB: db, SealingKey: key, Now: time.Now, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	modules := NewModules(sc)
 	router := NewRouter(sc, modules)
 	const shop = "https://shop.test"
+	for _, host := range []string{shop, "https://rogue.test"} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("GET", host+"/.well-known/merqa", nil))
+		if host == shop {
+			if w.Code != 200 || !strings.Contains(w.Body.String(), `"owner_mcp":"https://console.test/mcp"`) || w.Header().Get("Set-Cookie") != "" {
+				t.Fatal(w.Code, w.Body.String())
+			}
+		} else if w.Code == 200 {
+			t.Fatal("unexpected discovery")
+		}
+	}
 	const path = "/api/storefront/v1/support"
 	request := func(method, host, suffix, origin string, cookie *http.Cookie, body, mime string, status int) *httptest.ResponseRecorder {
 		t.Helper()

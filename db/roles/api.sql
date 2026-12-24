@@ -327,3 +327,12 @@ GRANT SELECT ON commerce.download_access TO :"role";
 GRANT UPDATE(storage_state) ON commerce.digital_files TO :"role";
 GRANT SELECT, INSERT ON commerce.order_attachments TO :"role";
 GRANT SELECT ON commerce.disputed_orders TO :"role";
+
+GRANT SELECT ON commerce.support_origins, commerce.support_daily, commerce.support_waiting TO :"role";
+GRANT SELECT, INSERT, UPDATE ON commerce.support_records, commerce.support_duty_tokens TO :"role";
+GRANT SELECT, UPDATE ON commerce.support_duty TO :"role";
+GRANT SELECT, INSERT ON commerce.support_capacity_receipts, commerce.support_duty_receipts TO :"role";
+GRANT SELECT, INSERT, UPDATE(uploaded_bytes) ON commerce.support_usage TO :"role";
+GRANT UPDATE ON commerce.support_capacity TO :"role";
+GRANT SELECT ON commerce.support_capacity TO :"role";
+GRANT EXECUTE ON FUNCTION commerce.support_cutoff(timestamptz), commerce.support_bigrams(text) TO :"role";

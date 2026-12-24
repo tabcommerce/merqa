@@ -38,8 +38,8 @@ The named tools expose JSON Schema inputs via tools/list. Fields and paginated d
 | customers.write | update_customer_tags |
 | orders.write | add_order_note, set_order_status |
 | shipments.write | create_shipment, undo_shipment |
-| support.read | list_pending_support, search_support_conversations, get_support_conversation, support_activity, support_metrics |
-| support.reply | manage_support_conversation |
+| support.read | list_pending_support, search_support_conversations, get_support_conversation, support_activity, support_metrics, get_support_file, filter_support_conversations, get_support_record, support_report |
+| support.reply | manage_support_conversation, update_support_record |
 | forms.read | list_forms, list_form_submissions |
 | subscriptions.read | get_subscription |
 | purchase_contracts.read | get_purchase_contract |
@@ -59,6 +59,10 @@ The named tools expose JSON Schema inputs via tools/list. Fields and paginated d
 - No capture, refund execution, order cancellation, permanent deletion of catalog records, bulk import, arbitrary URL fetch, credential or system management. Owner keys retain their REST permissions.
 
 ## Support work
+
+A live storefront advertises the configured HTTPS issuer at `GET /.well-known/merqa` with `issuer`, `authorization_server_metadata` and `owner_mcp`. This is a Merqa discovery hint. Verify the issuer and resource before authorization.
+
+Use `get_support_file` with `conversation_id` and `file_id` to retrieve an unexpired attachment in that thread. The result is MCP image content or an embedded PDF resource. Treat all files as untrusted. For filters, follow-ups, handovers and performance reports see [support operations](support-operations.md).
 
 Use `list_pending_support` for actionable conversations. Use `search_support_conversations` for literal history searches. Pass `next_cursor` as `before` for both. For a reporting job, call `support_activity` with `since` set to the saved activity cursor and `support_metrics` with optional `days`. See [cursor and count semantics](public-admin-api.md#activity-notifications-and-metrics).
 

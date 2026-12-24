@@ -214,6 +214,33 @@ func TestRestoreSettlesAMissingStockStatus(t *testing.T) {
 	}
 }
 
+func TestSupportRestoreTarget(t *testing.T) {
+	db := pgtest.PristinePool(t)
+	ctx := t.Context()
+	tables, err := targetTables(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []string{"", "UPDATE commerce.support_duty SET paused=true", "UPDATE commerce.support_capacity SET retention_days=30", "DELETE FROM commerce.support_capacity"} {
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if change != "" {
+			if _, err := tx.Exec(ctx, change); err != nil {
+				t.Fatal(err)
+			}
+		}
+		err = lockEmptyTarget(ctx, tx, tables, uuid.New())
+		if e := tx.Rollback(ctx); e != nil {
+			t.Fatal(e)
+		}
+		if change == "" && err != nil || change != "" && err != ErrNonempty {
+			t.Fatalf("change %q: %v", change, err)
+		}
+	}
+}
+
 func TestSupportArchive(t *testing.T) {
 	ctx := t.Context()
 	db := pgtest.PristinePool(t)
@@ -222,12 +249,17 @@ func TestSupportArchive(t *testing.T) {
 	if _, err := db.Exec(ctx, `WITH c AS (INSERT INTO commerce.support_conversations(visitor_hash,version,needs_reply) VALUES (sha256('secret'),1,true) RETURNING id),
  f AS (INSERT INTO commerce.support_files(id,mime,size_bytes,sha256,expires_at) VALUES (gen_random_uuid(),'application/pdf',5,sha256('bytes'),now()+interval '30 days') RETURNING id)
  INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,file_id,client_key,digest)
- SELECT c.id,1,'guest',c.id,'message','receipt',f.id,'key',sha256('message') FROM c,f`); err != nil {
+ SELECT c.id,1,'guest',c.id,'message','receipt',f.id,'key',sha256('message') FROM c,f;
+ INSERT INTO commerce.support_origins SELECT id,1,2,0,'DE','de' FROM commerce.support_conversations;
+ INSERT INTO commerce.support_records SELECT id,1,1,'staff',gen_random_uuid(),'key',sha256('k'),'size','',ARRAY['question'],'receipt','sales',now(),'open','reply',now() FROM commerce.support_conversations;
+ INSERT INTO commerce.support_daily VALUES(current_date-1,5,3,1,10,100);
+ UPDATE commerce.support_capacity SET version=1, retention_days=180;
+ UPDATE commerce.support_duty SET version=1,paused=true`); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
 	n, err := writeNativeCommerce(ctx, sqlc.New(db), store, cutoff, &out)
-	if err != nil || n != 3 || !bytes.Contains(out.Bytes(), []byte("receipt")) || bytes.Contains(out.Bytes(), []byte("visitor_hash")) {
+	if err != nil || n != 8 || !bytes.Contains(out.Bytes(), []byte("receipt")) || bytes.Contains(out.Bytes(), []byte("visitor_hash")) {
 		t.Fatalf("archive: %d %v", n, err)
 	}
 	for _, name := range []string{"MERQA_MANAGED_MEDIA", "SUPPORT_S3_ENDPOINT", "SUPPORT_S3_REGION", "SUPPORT_S3_BUCKET", "SUPPORT_S3_ACCESS_KEY_ID", "SUPPORT_S3_SECRET_ACCESS_KEY"} {
@@ -253,7 +285,7 @@ func TestSupportArchive(t *testing.T) {
 	if err := lib.Install(ctx, store, items[0], []byte("wrong")); err == nil {
 		t.Fatal("accepted altered attachment")
 	}
-	if _, err = db.Exec(ctx, `DELETE FROM commerce.support_conversations;DELETE FROM commerce.support_files`); err != nil {
+	if _, err = db.Exec(ctx, `DELETE FROM commerce.support_conversations;DELETE FROM commerce.support_files;DELETE FROM commerce.support_daily;UPDATE commerce.support_capacity SET version=0, retention_days=90;UPDATE commerce.support_duty SET paused=false,version=0`); err != nil {
 		t.Fatal(err)
 	}
 	if err = restoreNativeCommerce(ctx, exitrestore.New(db), store, cutoff, bytes.NewReader(out.Bytes()), n); err != nil {

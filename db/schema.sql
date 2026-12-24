@@ -2305,6 +2305,18 @@ BEGIN
  RETURN receipt;
 END $$;
 
+CREATE FUNCTION commerce.support_bigrams(value text) RETURNS text[]
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT array_agg(pair)
+    FROM (
+        SELECT ch || lead(ch) OVER (ORDER BY n) AS pair
+        FROM string_to_table(value,NULL) WITH ORDINALITY AS units(ch,n)
+    ) AS pairs
+    WHERE pair COLLATE "C" ~ '[㐀-䶿一-鿿]{2}'
+$$;
+
 CREATE FUNCTION commerce.support_changed() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -2313,6 +2325,14 @@ BEGIN
  PERFORM pg_notify('merqa_support',NEW.conversation_id::text);
  RETURN NULL;
 END;
+$$;
+
+CREATE FUNCTION commerce.support_cutoff(at_time timestamp with time zone) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE STRICT
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT greatest(retained_after,at_time-retention_days*interval '24 hours')
+    FROM commerce.support_capacity WHERE singleton
 $$;
 
 CREATE FUNCTION commerce.suppress_purchase_notice() RETURNS trigger
@@ -2466,6 +2486,31 @@ BEGIN
     $sql$,TG_TABLE_SCHEMA,affected);
     RETURN NULL;
 END $_$;
+
+CREATE FUNCTION commerce.track_support_receiver() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    INSERT INTO commerce.support_duty_tokens(token_id) VALUES(NEW.token_id) ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END;
+$$;
+
+CREATE FUNCTION commerce.track_support_wait() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.needs_reply THEN
+        INSERT INTO commerce.support_waiting(conversation_id,since) VALUES(NEW.id,NEW.last_at)
+        ON CONFLICT DO NOTHING;
+    ELSIF TG_OP='UPDATE' AND OLD.needs_reply THEN
+        DELETE FROM commerce.support_waiting WHERE conversation_id=NEW.id;
+    END IF;
+    RETURN NULL;
+END;
+$$;
 
 CREATE FUNCTION commerce.translation_child_id(owner_id bigint, child_key text) RETURNS bigint
     LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
@@ -5223,6 +5268,28 @@ CREATE TABLE commerce.storefront_redirects (
     CONSTRAINT storefront_redirects_target_check CHECK ((octet_length(target) <= 1024))
 );
 
+CREATE TABLE commerce.support_capacity (
+    singleton boolean DEFAULT true NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
+    retention_days integer DEFAULT 90 NOT NULL,
+    retained_after timestamp with time zone DEFAULT '-infinity'::timestamp with time zone NOT NULL,
+    daily_upload_bytes bigint DEFAULT 536870912 NOT NULL,
+    CONSTRAINT support_capacity_daily_upload_bytes_check CHECK (((daily_upload_bytes >= 5242880) AND (daily_upload_bytes <= '1099511627776'::bigint))),
+    CONSTRAINT support_capacity_retention_days_check CHECK ((retention_days = ANY (ARRAY[30, 90, 180, 365]))),
+    CONSTRAINT support_capacity_singleton_check CHECK (singleton),
+    CONSTRAINT support_capacity_version_check CHECK ((version >= 0))
+);
+
+CREATE TABLE commerce.support_capacity_receipts (
+    actor_id uuid NOT NULL,
+    client_key text NOT NULL,
+    version bigint NOT NULL,
+    retention_days integer NOT NULL,
+    daily_upload_bytes bigint NOT NULL,
+    confirm_expiry boolean NOT NULL,
+    CONSTRAINT support_capacity_receipts_client_key_check CHECK (((octet_length(client_key) >= 1) AND (octet_length(client_key) <= 96)))
+);
+
 CREATE TABLE commerce.support_conversations (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     visitor_hash bytea NOT NULL,
@@ -5235,6 +5302,40 @@ CREATE TABLE commerce.support_conversations (
     CONSTRAINT support_conversations_check CHECK ((NOT (resolved AND needs_reply))),
     CONSTRAINT support_conversations_mode_check CHECK ((mode = ANY (ARRAY['bot'::text, 'human'::text]))),
     CONSTRAINT support_conversations_visitor_hash_check CHECK ((octet_length(visitor_hash) = 32))
+);
+
+CREATE TABLE commerce.support_daily (
+    day date NOT NULL,
+    inquiries bigint NOT NULL,
+    replied bigint NOT NULL,
+    resolved bigint NOT NULL,
+    first_reply_seconds bigint NOT NULL,
+    handling_seconds bigint NOT NULL,
+    CONSTRAINT support_daily_inquiries_check CHECK (((inquiries = 0) OR (inquiries >= 5)))
+);
+
+CREATE TABLE commerce.support_duty (
+    singleton boolean DEFAULT true NOT NULL,
+    paused boolean DEFAULT false NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT support_duty_singleton_check CHECK (singleton)
+);
+
+CREATE TABLE commerce.support_duty_receipts (
+    actor_id uuid NOT NULL,
+    client_key text NOT NULL,
+    paused boolean NOT NULL,
+    version bigint NOT NULL,
+    CONSTRAINT support_duty_receipts_client_key_check CHECK (((octet_length(client_key) >= 1) AND (octet_length(client_key) <= 96)))
+);
+
+CREATE TABLE commerce.support_duty_tokens (
+    token_id uuid NOT NULL,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_sync_at timestamp with time zone,
+    offline_at timestamp with time zone,
+    warned_expiry timestamp with time zone,
+    expired_at timestamp with time zone
 );
 
 CREATE TABLE commerce.support_files (
@@ -5268,6 +5369,49 @@ CREATE TABLE commerce.support_messages (
     CONSTRAINT support_messages_client_key_check CHECK (((octet_length(client_key) >= 1) AND (octet_length(client_key) <= 96)))
 );
 
+CREATE TABLE commerce.support_origins (
+    conversation_id uuid NOT NULL,
+    seq bigint NOT NULL,
+    product_id bigint NOT NULL,
+    variant_id bigint NOT NULL,
+    market text NOT NULL,
+    language text NOT NULL,
+    CONSTRAINT support_origins_check CHECK (((variant_id >= 0) AND ((variant_id = 0) OR (product_id > 0)))),
+    CONSTRAINT support_origins_language_check CHECK ((octet_length(language) <= 48)),
+    CONSTRAINT support_origins_market_check CHECK ((octet_length(market) <= 48)),
+    CONSTRAINT support_origins_product_id_check CHECK ((product_id >= 0))
+);
+
+CREATE TABLE commerce.support_records (
+    conversation_id uuid NOT NULL,
+    source_seq bigint NOT NULL,
+    revision bigint NOT NULL,
+    actor_kind text NOT NULL,
+    actor_id uuid NOT NULL,
+    client_key text NOT NULL,
+    digest bytea NOT NULL,
+    reason text NOT NULL,
+    outcome text NOT NULL,
+    tags text[] NOT NULL,
+    summary text NOT NULL,
+    owner text NOT NULL,
+    due_at timestamp with time zone,
+    status text NOT NULL,
+    task text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT support_records_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['staff'::text, 'bot'::text]))),
+    CONSTRAINT support_records_client_key_check CHECK (((octet_length(client_key) >= 1) AND (octet_length(client_key) <= 96))),
+    CONSTRAINT support_records_digest_check CHECK ((octet_length(digest) = 32)),
+    CONSTRAINT support_records_outcome_check CHECK ((octet_length(outcome) <= 48)),
+    CONSTRAINT support_records_owner_check CHECK ((octet_length(owner) <= 96)),
+    CONSTRAINT support_records_reason_check CHECK ((octet_length(reason) <= 48)),
+    CONSTRAINT support_records_revision_check CHECK ((revision > 0)),
+    CONSTRAINT support_records_status_check CHECK ((status = ANY (ARRAY[''::text, 'open'::text, 'done'::text]))),
+    CONSTRAINT support_records_summary_check CHECK ((octet_length(summary) <= 2048)),
+    CONSTRAINT support_records_tags_check CHECK ((cardinality(tags) <= 8)),
+    CONSTRAINT support_records_task_check CHECK ((octet_length(task) <= 512))
+);
+
 CREATE TABLE commerce.support_settings_receipts (
     actor_id uuid NOT NULL,
     client_key text NOT NULL,
@@ -5276,6 +5420,21 @@ CREATE TABLE commerce.support_settings_receipts (
     version bigint NOT NULL,
     installation_id uuid,
     CONSTRAINT support_settings_receipts_client_key_check CHECK (((octet_length(client_key) >= 1) AND (octet_length(client_key) <= 96)))
+);
+
+CREATE TABLE commerce.support_usage (
+    day date NOT NULL,
+    uploaded_bytes bigint DEFAULT 0 NOT NULL,
+    sampled_at timestamp with time zone,
+    text_bytes bigint DEFAULT 0 NOT NULL,
+    attachment_bytes bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT support_usage_uploaded_bytes_check CHECK ((uploaded_bytes >= 0))
+);
+
+CREATE TABLE commerce.support_waiting (
+    conversation_id uuid NOT NULL,
+    since timestamp with time zone NOT NULL,
+    alerted_at timestamp with time zone
 );
 
 CREATE TABLE commerce.support_wake (
@@ -5558,7 +5717,7 @@ CREATE TABLE public.app_event_deliveries (
     CONSTRAINT app_event_deliveries_round_check CHECK ((round >= 1)),
     CONSTRAINT app_event_deliveries_state_check CHECK ((state = ANY (ARRAY['pending'::text, 'sending'::text, 'retry'::text, 'accepted'::text, 'failed'::text, 'expired'::text, 'cancelled'::text]))),
     CONSTRAINT app_event_deliveries_target_check CHECK (((application_id IS NOT NULL) AND (body IS NOT NULL))),
-    CONSTRAINT app_event_deliveries_topic_check CHECK ((topic = ANY (ARRAY['form.submitted'::text, 'app.test'::text, 'app.uninstalled'::text, 'catalog.sync_required'::text, 'product.changed'::text, 'product.deleted'::text, 'inventory.changed'::text, 'collection.changed'::text, 'collection.deleted'::text, 'discount.changed'::text, 'discount.deleted'::text, 'checkout.abandoned'::text, 'order.created'::text, 'order.paid'::text, 'order.fulfilled'::text, 'order.cancelled'::text, 'order.refunded'::text, 'subscription.changed'::text, 'product.viewed'::text, 'cart.added'::text, 'purchase_contract.activated'::text, 'purchase_contract.renewed'::text, 'purchase_contract.attention'::text, 'purchase_contract.skipped'::text, 'purchase_contract.paused'::text, 'purchase_contract.cancelled'::text]))),
+    CONSTRAINT app_event_deliveries_topic_check CHECK ((topic = ANY (ARRAY['support.alert'::text, 'form.submitted'::text, 'app.test'::text, 'app.uninstalled'::text, 'catalog.sync_required'::text, 'product.changed'::text, 'product.deleted'::text, 'inventory.changed'::text, 'collection.changed'::text, 'collection.deleted'::text, 'discount.changed'::text, 'discount.deleted'::text, 'checkout.abandoned'::text, 'order.created'::text, 'order.paid'::text, 'order.fulfilled'::text, 'order.cancelled'::text, 'order.refunded'::text, 'subscription.changed'::text, 'product.viewed'::text, 'cart.added'::text, 'purchase_contract.activated'::text, 'purchase_contract.renewed'::text, 'purchase_contract.attention'::text, 'purchase_contract.skipped'::text, 'purchase_contract.paused'::text, 'purchase_contract.cancelled'::text]))),
     CONSTRAINT app_event_deliveries_total_attempts_check CHECK ((total_attempts >= 0))
 );
 
@@ -7522,11 +7681,29 @@ ALTER TABLE ONLY commerce.storefront_redirects
 ALTER TABLE ONLY commerce.storefront_redirects
     ADD CONSTRAINT storefront_redirects_store_id_source_id_source_path_key UNIQUE (source_id, source_path);
 
+ALTER TABLE ONLY commerce.support_capacity
+    ADD CONSTRAINT support_capacity_pkey PRIMARY KEY (singleton);
+
+ALTER TABLE ONLY commerce.support_capacity_receipts
+    ADD CONSTRAINT support_capacity_receipts_pkey PRIMARY KEY (actor_id, client_key);
+
 ALTER TABLE ONLY commerce.support_conversations
     ADD CONSTRAINT support_conversations_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY commerce.support_conversations
     ADD CONSTRAINT support_conversations_visitor_hash_key UNIQUE (visitor_hash);
+
+ALTER TABLE ONLY commerce.support_daily
+    ADD CONSTRAINT support_daily_pkey PRIMARY KEY (day);
+
+ALTER TABLE ONLY commerce.support_duty
+    ADD CONSTRAINT support_duty_pkey PRIMARY KEY (singleton);
+
+ALTER TABLE ONLY commerce.support_duty_receipts
+    ADD CONSTRAINT support_duty_receipts_pkey PRIMARY KEY (actor_id, client_key);
+
+ALTER TABLE ONLY commerce.support_duty_tokens
+    ADD CONSTRAINT support_duty_tokens_pkey PRIMARY KEY (token_id);
 
 ALTER TABLE ONLY commerce.support_files
     ADD CONSTRAINT support_files_pkey PRIMARY KEY (id);
@@ -7537,8 +7714,20 @@ ALTER TABLE ONLY commerce.support_messages
 ALTER TABLE ONLY commerce.support_messages
     ADD CONSTRAINT support_messages_pkey PRIMARY KEY (conversation_id, seq);
 
+ALTER TABLE ONLY commerce.support_origins
+    ADD CONSTRAINT support_origins_pkey PRIMARY KEY (conversation_id, seq);
+
+ALTER TABLE ONLY commerce.support_records
+    ADD CONSTRAINT support_records_pkey PRIMARY KEY (conversation_id);
+
 ALTER TABLE ONLY commerce.support_settings_receipts
     ADD CONSTRAINT support_settings_receipts_pkey PRIMARY KEY (actor_id, client_key);
+
+ALTER TABLE ONLY commerce.support_usage
+    ADD CONSTRAINT support_usage_pkey PRIMARY KEY (day);
+
+ALTER TABLE ONLY commerce.support_waiting
+    ADD CONSTRAINT support_waiting_pkey PRIMARY KEY (conversation_id);
 
 ALTER TABLE ONLY commerce.support_wake
     ADD CONSTRAINT support_wake_id_key UNIQUE (id);
@@ -8289,7 +8478,11 @@ CREATE INDEX storefront_redirects_incoming ON commerce.storefront_redirects USIN
 
 CREATE INDEX support_customer ON commerce.support_messages USING btree (customer_id) WHERE (customer_id IS NOT NULL);
 
+CREATE INDEX support_due ON commerce.support_records USING btree (due_at) WHERE (status = 'open'::text);
+
 CREATE INDEX support_files_expiry ON commerce.support_files USING btree (GREATEST(expires_at, retry_at));
+
+CREATE INDEX support_han ON commerce.support_messages USING gin (commerce.support_bigrams(body)) WHERE ((body COLLATE "C") ~ '[㐀-䶿一-鿿]{2}'::text);
 
 CREATE INDEX support_inbox ON commerce.support_conversations USING btree (last_at DESC, id DESC);
 
@@ -8301,7 +8494,13 @@ CREATE INDEX support_message_file ON commerce.support_messages USING btree (file
 
 CREATE INDEX support_order ON commerce.support_messages USING btree (order_id) WHERE (order_id IS NOT NULL);
 
+CREATE INDEX support_origin_product ON commerce.support_origins USING btree (product_id, variant_id, conversation_id) WHERE (product_id > 0);
+
 CREATE INDEX support_pending ON commerce.support_conversations USING btree (last_at DESC, id DESC) WHERE (needs_reply AND (mode = 'bot'::text));
+
+CREATE INDEX support_waiting_due ON commerce.support_waiting USING btree (since) WHERE (alerted_at IS NULL);
+
+CREATE INDEX support_waiting_order ON commerce.support_waiting USING btree (since, conversation_id);
 
 CREATE INDEX support_wake_due ON commerce.support_wake USING btree (due_at) WHERE (due_at IS NOT NULL);
 
@@ -8765,6 +8964,12 @@ CREATE TRIGGER store_work AFTER UPDATE OF notices, charging, extensions, quarant
 
 CREATE TRIGGER store_work AFTER INSERT ON commerce.review_media_uploads FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 
+CREATE TRIGGER store_work AFTER UPDATE OF retention_days ON commerce.support_capacity FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER UPDATE OF paused ON commerce.support_duty FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER INSERT OR UPDATE OF last_sync_at ON commerce.support_duty_tokens FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
 CREATE TRIGGER store_work AFTER INSERT OR UPDATE OF expires_at ON commerce.support_files FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER store_work AFTER INSERT ON commerce.support_messages FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
@@ -8772,6 +8977,10 @@ CREATE TRIGGER store_work AFTER INSERT ON commerce.support_messages FOR EACH ROW
 CREATE TRIGGER store_work AFTER INSERT OR UPDATE OF due_at ON commerce.support_wake FOR EACH ROW WHEN ((new.due_at IS NOT NULL)) EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER support_changed AFTER INSERT ON commerce.support_messages FOR EACH ROW EXECUTE FUNCTION commerce.support_changed();
+
+CREATE TRIGGER track_support_receiver AFTER INSERT ON commerce.support_wake FOR EACH ROW EXECUTE FUNCTION commerce.track_support_receiver();
+
+CREATE TRIGGER track_support_wait AFTER INSERT OR UPDATE OF needs_reply ON commerce.support_conversations FOR EACH ROW EXECUTE FUNCTION commerce.track_support_wait();
 
 CREATE CONSTRAINT TRIGGER validate_option_variants AFTER INSERT OR UPDATE OF product_id ON commerce.product_options DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commerce.validate_variant_options();
 
@@ -9147,6 +9356,9 @@ ALTER TABLE ONLY commerce.storefront_redirect_receipts
 ALTER TABLE ONLY commerce.storefront_redirects
     ADD CONSTRAINT storefront_redirects_store_id_source_id_fkey FOREIGN KEY (source_id) REFERENCES commerce.storefront_redirect_versions(source_id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY commerce.support_duty_tokens
+    ADD CONSTRAINT support_duty_tokens_token_id_fkey FOREIGN KEY (token_id) REFERENCES public.integration_tokens(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY commerce.support_messages
     ADD CONSTRAINT support_messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES commerce.support_conversations(id) ON DELETE CASCADE;
 
@@ -9158,6 +9370,15 @@ ALTER TABLE ONLY commerce.support_messages
 
 ALTER TABLE ONLY commerce.support_messages
     ADD CONSTRAINT support_messages_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.support_origins
+    ADD CONSTRAINT support_origins_conversation_id_seq_fkey FOREIGN KEY (conversation_id, seq) REFERENCES commerce.support_messages(conversation_id, seq) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.support_records
+    ADD CONSTRAINT support_records_conversation_id_source_seq_fkey FOREIGN KEY (conversation_id, source_seq) REFERENCES commerce.support_messages(conversation_id, seq) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.support_waiting
+    ADD CONSTRAINT support_waiting_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES commerce.support_conversations(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY commerce.support_wake
     ADD CONSTRAINT support_wake_token_id_fkey FOREIGN KEY (token_id) REFERENCES public.integration_tokens(id) ON DELETE CASCADE;

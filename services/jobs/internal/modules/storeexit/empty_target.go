@@ -40,6 +40,16 @@ func lockEmptyTarget(ctx context.Context, tx pgx.Tx, names []string, expected uu
 		if name == pgx.Identifier([]string{"commerce", "purchase_settings"}).Sanitize() {
 			clause += " WHERE enrolling OR notices OR charging OR extensions OR quarantined"
 		}
+		// Both support policies are seeded by migrations. Restore updates them
+		// in place, so a missing singleton is also an invalid target.
+		if name == pgx.Identifier([]string{"commerce", "support_duty"}).Sanitize() {
+			clauses[i] = "NOT EXISTS (SELECT FROM " + name + " WHERE singleton AND version=0 AND NOT paused)"
+			continue
+		}
+		if name == pgx.Identifier([]string{"commerce", "support_capacity"}).Sanitize() {
+			clauses[i] = "NOT EXISTS (SELECT FROM " + name + " WHERE singleton AND version=0 AND retention_days=90 AND retained_after='-infinity' AND daily_upload_bytes=536870912)"
+			continue
+		}
 		clauses[i] = "EXISTS (SELECT FROM " + clause + ")"
 	}
 	check := "SELECT " + strings.Join(clauses, " OR ")

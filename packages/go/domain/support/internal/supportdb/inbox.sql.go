@@ -15,7 +15,7 @@ import (
 const activity = `-- name: Activity :many
 SELECT c.id, c.visitor_hash, c.version, c.last_seq, c.mode, c.needs_reply, c.resolved, c.last_at FROM commerce.support_conversations c
 WHERE (c.last_at,c.id)>($1::timestamptz,$2::uuid)
-AND c.last_at>now()-interval '90 days'
+AND c.last_at>(SELECT commerce.support_cutoff(now())::timestamptz)
 ORDER BY c.last_at,c.id LIMIT $3
 `
 
@@ -57,7 +57,7 @@ func (q *Queries) Activity(ctx context.Context, arg ActivityParams) ([]CommerceS
 const inbox = `-- name: Inbox :many
 SELECT c.id, c.visitor_hash, c.version, c.last_seq, c.mode, c.needs_reply, c.resolved, c.last_at FROM commerce.support_conversations c
 WHERE (c.last_at,c.id)<($1::timestamptz,$2::uuid)
-AND c.last_at>now()-interval '90 days'
+AND c.last_at>(SELECT commerce.support_cutoff(now())::timestamptz)
 ORDER BY c.last_at DESC,c.id DESC LIMIT $3
 `
 
@@ -109,7 +109,7 @@ SELECT count(DISTINCT conversation_id)::bigint AS conversations,
 FROM commerce.support_messages m
 LEFT JOIN commerce.support_files f ON f.id=m.file_id AND f.expires_at>now()
 WHERE created_at>=$1::timestamptz
- AND created_at>now()-interval '90 days' AND created_at<$2::timestamptz
+ AND created_at>(SELECT commerce.support_cutoff(now())::timestamptz) AND created_at<$2::timestamptz
 `
 
 type MetricsParams struct {
@@ -149,7 +149,8 @@ func (q *Queries) Metrics(ctx context.Context, arg MetricsParams) (MetricsRow, e
 const pending = `-- name: Pending :many
 SELECT c.id, c.visitor_hash, c.version, c.last_seq, c.mode, c.needs_reply, c.resolved, c.last_at FROM commerce.support_conversations c
 WHERE (c.last_at,c.id)<($1::timestamptz,$2::uuid)
-AND c.last_at>now()-interval '90 days' AND c.needs_reply AND c.mode='bot'
+AND c.last_at>(SELECT commerce.support_cutoff(now())::timestamptz) AND c.needs_reply AND c.mode='bot'
+AND NOT EXISTS (SELECT FROM commerce.support_duty AS duty WHERE duty.paused)
 ORDER BY c.last_at DESC,c.id DESC LIMIT $3
 `
 
@@ -192,9 +193,9 @@ func (q *Queries) Pending(ctx context.Context, arg PendingParams) ([]CommerceSup
 const search = `-- name: Search :many
 SELECT c.id, c.visitor_hash, c.version, c.last_seq, c.mode, c.needs_reply, c.resolved, c.last_at FROM commerce.support_conversations c
 WHERE (c.last_at,c.id)<($1::timestamptz,$2::uuid)
-AND c.last_at>now()-interval '90 days'
+AND c.last_at>(SELECT commerce.support_cutoff(now())::timestamptz)
 AND EXISTS (SELECT FROM commerce.support_messages m WHERE m.conversation_id=c.id
- AND m.created_at>now()-interval '90 days' AND m.body<>'' AND lower(m.body) LIKE lower($3::text) ESCAPE '!')
+ AND m.created_at>(SELECT commerce.support_cutoff(now())::timestamptz) AND m.body<>'' AND lower(m.body) LIKE lower($3::text) ESCAPE '!')
 ORDER BY c.last_at DESC,c.id DESC LIMIT $4
 `
 
@@ -211,6 +212,63 @@ func (q *Queries) Search(ctx context.Context, arg SearchParams) ([]CommerceSuppo
 		arg.BeforeID,
 		arg.Pattern,
 		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommerceSupportConversation
+	for rows.Next() {
+		var i CommerceSupportConversation
+		if err := rows.Scan(
+			&i.ID,
+			&i.VisitorHash,
+			&i.Version,
+			&i.LastSeq,
+			&i.Mode,
+			&i.NeedsReply,
+			&i.Resolved,
+			&i.LastAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchHan = `-- name: SearchHan :many
+WITH matches AS MATERIALIZED (
+ SELECT DISTINCT m.conversation_id FROM commerce.support_messages m
+ WHERE m.created_at>(SELECT commerce.support_cutoff(now())::timestamptz)
+ AND m.body COLLATE "C" ~ '[㐀-䶿一-鿿]{2}'
+ AND commerce.support_bigrams(m.body) @> ARRAY[$4::text]
+)
+SELECT c.id, c.visitor_hash, c.version, c.last_seq, c.mode, c.needs_reply, c.resolved, c.last_at FROM commerce.support_conversations c
+WHERE (c.last_at,c.id)<($1::timestamptz,$2::uuid)
+AND c.last_at>(SELECT commerce.support_cutoff(now())::timestamptz)
+AND c.id IN (SELECT conversation_id FROM matches)
+ORDER BY c.last_at DESC,c.id DESC LIMIT $3
+`
+
+type SearchHanParams struct {
+	BeforeAt pgtype.Timestamptz
+	BeforeID uuid.UUID
+	PageSize int32
+	Pair     string
+}
+
+// Materialize hits before paging. Otherwise the generic plan can evaluate
+// the bigram function once per retained message on the sixth execution.
+func (q *Queries) SearchHan(ctx context.Context, arg SearchHanParams) ([]CommerceSupportConversation, error) {
+	rows, err := q.db.Query(ctx, searchHan,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.PageSize,
+		arg.Pair,
 	)
 	if err != nil {
 		return nil, err

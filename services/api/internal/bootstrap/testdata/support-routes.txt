@@ -440,6 +440,11 @@ view GET /api/v1/translations/{object_type}/{object_id}
 edit PUT /api/v1/translations/{object_type}/{object_id}
 deny GET /api/v1/system-updates
 deny POST /api/v1/system-updates
+deny GET /api/v1/support/duty
+deny PUT /api/v1/support/duty
+deny GET /api/v1/support/capacity
+deny PUT /api/v1/support/capacity
+deny POST /api/v1/support/capacity/preview
 deny GET /api/v1/support/settings
 deny PUT /api/v1/support/settings
 deny GET /api/v1/external-apps/entries

@@ -22,6 +22,7 @@ type Topic struct {
 // Topics is every published topic (application-events.md "Topics"). catalog.sync_required and the
 // owner's test notification are delivered to every active webhook and are not chosen.
 var Topics = []Topic{
+	{"support.alert", "support.read"},
 	{"form.submitted", "forms.read"},
 	{"product.changed", "products.read"}, {"product.deleted", "products.read"},
 	{"inventory.changed", "inventory.read"},

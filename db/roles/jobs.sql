@@ -335,3 +335,10 @@ GRANT UPDATE(used) ON commerce.download_grants TO :"role";
 GRANT INSERT(line_id,file_id,max_downloads,lifetime_days,accepted_text) ON commerce.download_grants TO :"role";
 GRANT UPDATE(storage_state) ON commerce.digital_files TO :"role";
 GRANT SELECT ON commerce.order_attachments TO :"role";
+
+GRANT SELECT ON commerce.support_origins, commerce.support_records, commerce.support_duty TO :"role";
+GRANT SELECT, UPDATE ON commerce.support_waiting, commerce.support_duty_tokens TO :"role";
+GRANT SELECT, INSERT, DELETE ON commerce.support_daily TO :"role";
+GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.support_usage TO :"role";
+GRANT SELECT ON commerce.support_capacity TO :"role";
+GRANT EXECUTE ON FUNCTION commerce.support_cutoff(timestamptz), commerce.support_bigrams(text) TO :"role";

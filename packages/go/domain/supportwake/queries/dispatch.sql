@@ -25,7 +25,8 @@ SELECT EXISTS (
       AND t.revoked_at IS NULL AND t.deleted_at IS NULL AND t.expires_at > now()
       AND 'support.read' = ANY(t.scopes)
 ) AND EXISTS (
-    SELECT FROM commerce.support_conversations WHERE mode = 'bot' AND needs_reply AND last_at > now() - interval '90 days'
+    SELECT FROM commerce.support_conversations WHERE mode = 'bot' AND needs_reply AND last_at > (SELECT commerce.support_cutoff(now())::timestamptz)
+    AND NOT EXISTS(SELECT FROM commerce.support_duty WHERE paused)
 ) AS ready;
 
 -- name: DropReceiver :exec

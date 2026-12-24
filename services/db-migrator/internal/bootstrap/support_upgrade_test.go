@@ -26,3 +26,28 @@ func TestSupportUpgradePreservesDownloads(t *testing.T) {
 	verify()
 	holds(t, db, "reinstalled", `SELECT version=52 AND NOT dirty AND to_regclass('commerce.support_messages') IS NOT NULL FROM schema_migrations`)
 }
+
+func TestSupportOperationsUpgrade(t *testing.T) {
+	db, dir, _ := upgradeDB(t)
+	t.Setenv("MIGRATIONS_DIR", through(t, dir, 53))
+	up(t)
+	run(t, db, `WITH c AS (
+ INSERT INTO commerce.support_conversations(visitor_hash,version,needs_reply) VALUES(sha256('waiting'),1,true) RETURNING id)
+ INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,client_key,digest)
+ SELECT c.id,1,'guest',c.id,'message','蓝牙耳机','initial',sha256('body') FROM c`)
+	t.Setenv("MIGRATIONS_DIR", through(t, dir, 57))
+	check := func() {
+		up(t)
+		holds(t, db, "unanswered conversations backfilled with unchanged retention", `SELECT EXISTS(
+ SELECT FROM commerce.support_waiting w JOIN commerce.support_messages m USING(conversation_id)
+ WHERE m.created_at>commerce.support_cutoff(now()) AND commerce.support_bigrams(m.body) @> ARRAY['耳机'])
+ AND (SELECT retention_days=90 FROM commerce.support_capacity)
+ AND (SELECT NOT paused FROM commerce.support_duty)`)
+	}
+	check()
+	if err := Run([]string{"down", "4"}); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, db, "original history restored at v53", `SELECT version=53 AND NOT dirty AND EXISTS(SELECT FROM commerce.support_messages WHERE body='蓝牙耳机') FROM schema_migrations`)
+	check()
+}

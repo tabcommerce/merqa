@@ -32,6 +32,11 @@ func (s *Service) upload(ctx context.Context, c Command) (pgtype.UUID, error) {
 	if err != nil {
 		return zero, err
 	}
+	// One committed charge per attempted object write across all replicas.
+	// Never keep a transaction or a lock open across storage I/O.
+	if err = s.charge(ctx, int64(max(len(c.Data), len(data)))); err != nil {
+		return zero, err
+	}
 	id := uuid.New()
 	sum := sha256.Sum256(data)
 	err = db.New(s.db).Reserve(ctx, db.ReserveParams{Sha256: sum[:], ID: id, Mime: mime, SizeBytes: int32(len(data))})
@@ -85,6 +90,12 @@ func (s *Service) Cleanup(ctx context.Context) error {
 		return err
 	}
 	if err := q.PruneConversations(ctx); err != nil {
+		return err
+	}
+	if err := q.TrimUsage(ctx); err != nil {
+		return err
+	}
+	if err := q.SampleUsage(ctx); err != nil {
 		return err
 	}
 	ids, err := q.ClaimFiles(ctx)

@@ -160,6 +160,7 @@ func writeNativeCommerce(ctx context.Context, q *sqlc.Queries, store uuid.UUID, 
 		"purchase_cycles",
 		"purchase_events",
 		"support_conversations", "support_files", "support_messages",
+		"support_origins", "support_records", "support_daily", "support_capacity", "support_duty",
 	}, func(section string, after json.RawMessage) ([]commerceRow, error) {
 		rows, err := q.ExitNativeCommercePage(ctx, sqlc.ExitNativeCommercePageParams{Cutoff: pgtype.Timestamptz{Time: cutoff, Valid: true}, Section: section, AfterKey: after})
 		page := make([]commerceRow, len(rows))

@@ -80,9 +80,19 @@ func TestExternalAppMigrationsRoundTrip(t *testing.T) {
 	}
 	down := migration("000033_integration_kind.down")
 	// The support revocation trigger depends on the integration kind.
-	exec(t, db, migration("000052_link_support.down")+migration("000051_online_app_access.down")+migration("000050_external_app_runtime.down")+migration("000049_support.down")+migration("000035_app_metafield_namespace.down")+down+migration("000032_external_apps.down"))
+	exec(t, db, migration("000057_support_alert.down")+
+		migration("000056_support_capacity.down")+
+		migration("000055_support_operations.down")+
+		migration("000054_support_duty.down")+
+		migration("000053_support_inbox.down")+
+		migration("000052_link_support.down")+migration("000051_online_app_access.down")+migration("000050_external_app_runtime.down")+migration("000049_support.down")+migration("000035_app_metafield_namespace.down")+down+migration("000032_external_apps.down"))
 	exec(t, db, memberSQL+`INSERT INTO integration_tokens(id,user_id,name,scopes,token_hash,created_at,expires_at,quota_window) SELECT gen_random_uuid(),id,'owner','{products.read}',sha256('key'),now(),now(),now() FROM users`)
-	exec(t, db, migration("000032_external_apps.up")+migration("000033_integration_kind.up")+migration("000035_app_metafield_namespace.up")+migration("000049_support.up")+migration("000050_external_app_runtime.up")+migration("000051_online_app_access.up")+migration("000052_link_support.up"))
+	exec(t, db, migration("000032_external_apps.up")+migration("000033_integration_kind.up")+migration("000035_app_metafield_namespace.up")+migration("000049_support.up")+migration("000050_external_app_runtime.up")+migration("000051_online_app_access.up")+migration("000052_link_support.up")+
+		migration("000053_support_inbox.up")+
+		migration("000054_support_duty.up")+
+		migration("000055_support_operations.up")+
+		migration("000056_support_capacity.up")+
+		migration("000057_support_alert.up"))
 	var ok bool
 	if err := db.QueryRow(t.Context(), "SELECT kind='owner' AND user_id IS NOT NULL AND token_hash=sha256('key') FROM integration_tokens").Scan(&ok); err != nil || !ok {
 		t.Fatalf("owner: %v", err)

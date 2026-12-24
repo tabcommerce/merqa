@@ -38,7 +38,7 @@ FROM public.merchant_media_uploads WHERE state='ready' AND @full_instance::boole
 UNION ALL
 SELECT 'support/' || (sqlc.arg(store_id)::uuid)::text||'/'||f.id::text,f.size_bytes::bigint,encode(f.sha256,'hex'),f.mime,3
 FROM commerce.support_files f WHERE f.expires_at> (sqlc.arg(cutoff)::timestamptz)
- AND EXISTS (SELECT FROM commerce.support_messages m WHERE m.file_id=f.id AND m.created_at> (sqlc.arg(cutoff)::timestamptz)-interval '90 days')
+ AND EXISTS (SELECT FROM commerce.support_messages m WHERE m.file_id=f.id AND m.created_at> (SELECT commerce.support_cutoff(sqlc.arg(cutoff)::timestamptz)::timestamptz))
 UNION ALL
 SELECT 'downloads/'||id::text||'/'||digest,bytes::bigint,digest,'application/octet-stream',3
 FROM commerce.digital_files WHERE storage_state='ready'

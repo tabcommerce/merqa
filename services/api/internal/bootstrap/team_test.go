@@ -69,6 +69,18 @@ func TestTeamAuthorization(t *testing.T) {
 		r.ServeHTTP(w, req)
 		return w
 	}
+	t.Run("support owner settings", func(t *testing.T) {
+		for _, path := range []string{"/api/v1/support/duty", "/api/v1/support/capacity"} {
+			for _, tc := range []struct {
+				token string
+				want  int
+			}{{"", 401}, {staffSession.Token, 403}, {ownerSession.Token, 200}} {
+				if w := request("GET", path, tc.token, ""); w.Code != tc.want {
+					t.Errorf("%s got %d want %d", path, w.Code, tc.want)
+				}
+			}
+		}
+	})
 	t.Run("purchase permissions", func(t *testing.T) {
 		const path = "/api/v1/purchases"
 		const enable = `{"enrolling":true,"charging":true,"notices":true,"extensions":false}`
