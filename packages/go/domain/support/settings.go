@@ -10,11 +10,13 @@ import (
 )
 
 type Settings struct {
-	Enabled bool  `json:"enabled"`
-	Version int64 `json:"version"`
+	InstallationID string `json:"installation_id,omitempty" format:"uuid"`
+	Enabled        bool   `json:"enabled"`
+	Version        int64  `json:"version"`
 }
 
 type SettingsCommand struct {
+	InstallationID  string
 	Enabled         bool
 	ExpectedVersion int64
 	IdempotencyKey  string
@@ -25,7 +27,7 @@ func (s *Service) Settings(ctx context.Context) (Settings, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Settings{}, nil
 	}
-	return Settings{Enabled: row.SupportEnabled, Version: row.Version}, err
+	return Settings{InstallationID: row.InstallationID, Enabled: row.Enabled, Version: row.Version}, err
 }
 
 func (s *Service) UpdateSettings(ctx context.Context, owner uuid.UUID, c SettingsCommand) (Settings, error) {
@@ -43,11 +45,25 @@ func (s *Service) UpdateSettings(ctx context.Context, owner uuid.UUID, c Setting
 	q := db.New(tx)
 	// The singleton key (creation) or version predicate (update) serializes
 	// concurrent writers. A retry can only succeed through its original receipt.
+	if c.InstallationID != "" {
+		id, err := uuid.Parse(c.InstallationID)
+		if !c.Enabled || err != nil || id == uuid.Nil || id.String() != c.InstallationID {
+			return Settings{}, ErrInvalid
+		}
+		// A concurrent revocation must either close the new setting or win
+		// before the link is validated. Always lock the app before settings.
+		if _, err = q.LockSupportInstallation(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+			return Settings{}, ErrConflict
+		} else if err != nil {
+			return Settings{}, err
+		}
+	}
+	independent := c.Enabled && c.InstallationID == ""
 	var version int64
 	if c.ExpectedVersion == 0 {
-		version, err = q.CreateSettings(ctx, c.Enabled)
+		version, err = q.CreateSettings(ctx, db.CreateSettingsParams{SupportEnabled: independent, Link: c.InstallationID})
 	} else {
-		version, err = q.ChangeSettings(ctx, db.ChangeSettingsParams{SupportEnabled: c.Enabled, Version: c.ExpectedVersion})
+		version, err = q.ChangeSettings(ctx, db.ChangeSettingsParams{SupportEnabled: independent, Link: c.InstallationID, Version: c.ExpectedVersion})
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		prev, err := q.SettingsReceipt(ctx, db.SettingsReceiptParams{ActorID: owner, ClientKey: c.IdempotencyKey})
@@ -57,16 +73,16 @@ func (s *Service) UpdateSettings(ctx context.Context, owner uuid.UUID, c Setting
 		if err != nil {
 			return Settings{}, err
 		}
-		if prev.Enabled != c.Enabled || prev.ExpectedVersion != c.ExpectedVersion {
+		if prev.Link != c.InstallationID || prev.Enabled != c.Enabled || prev.ExpectedVersion != c.ExpectedVersion {
 			return Settings{}, ErrConflict
 		}
-		return Settings{Enabled: prev.Enabled, Version: prev.Version}, nil
+		return Settings{InstallationID: prev.Link, Enabled: prev.Enabled, Version: prev.Version}, nil
 	}
 	if err != nil {
 		return Settings{}, err
 	}
 	n, err := q.RecordSettings(ctx, db.RecordSettingsParams{
-		ActorID: owner, ClientKey: c.IdempotencyKey, ExpectedVersion: c.ExpectedVersion,
+		Link: c.InstallationID, ActorID: owner, ClientKey: c.IdempotencyKey, ExpectedVersion: c.ExpectedVersion,
 		Enabled: c.Enabled, Version: version,
 	})
 	if err != nil {
@@ -78,5 +94,5 @@ func (s *Service) UpdateSettings(ctx context.Context, owner uuid.UUID, c Setting
 	if err := tx.Commit(ctx); err != nil {
 		return Settings{}, err
 	}
-	return Settings{Enabled: c.Enabled, Version: version}, nil
+	return Settings{InstallationID: c.InstallationID, Enabled: c.Enabled, Version: version}, nil
 }

@@ -38,4 +38,4 @@ SELECT f.mime,f.sha256 FROM commerce.support_files f JOIN commerce.support_messa
 WHERE m.conversation_id=$1 AND f.id=$2 AND f.expires_at>now() AND m.created_at>now()-interval '90 days';
 
 -- name: Enabled :one
-SELECT EXISTS (SELECT FROM commerce.store_settings WHERE support_enabled);
+SELECT EXISTS (SELECT FROM commerce.store_settings WHERE support_enabled OR support_installation_id IS NOT NULL);

@@ -12,37 +12,55 @@ import (
 )
 
 const changeSettings = `-- name: ChangeSettings :one
-UPDATE commerce.store_settings SET support_enabled = $1, version = version + 1, updated_at = now()
+UPDATE commerce.store_settings SET support_enabled = $1, support_installation_id=nullif($3::text,'')::uuid,
+ version = version + 1, updated_at = now()
 WHERE singleton AND version = $2 RETURNING version
 `
 
 type ChangeSettingsParams struct {
 	SupportEnabled bool
 	Version        int64
+	Link           string
 }
 
 func (q *Queries) ChangeSettings(ctx context.Context, arg ChangeSettingsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, changeSettings, arg.SupportEnabled, arg.Version)
+	row := q.db.QueryRow(ctx, changeSettings, arg.SupportEnabled, arg.Version, arg.Link)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
 }
 
 const createSettings = `-- name: CreateSettings :one
-INSERT INTO commerce.store_settings (support_enabled) VALUES ($1)
+INSERT INTO commerce.store_settings (support_enabled,support_installation_id) VALUES ($1,nullif($2::text,'')::uuid)
 ON CONFLICT (singleton) DO NOTHING RETURNING version
 `
 
-func (q *Queries) CreateSettings(ctx context.Context, supportEnabled bool) (int64, error) {
-	row := q.db.QueryRow(ctx, createSettings, supportEnabled)
+type CreateSettingsParams struct {
+	SupportEnabled bool
+	Link           string
+}
+
+func (q *Queries) CreateSettings(ctx context.Context, arg CreateSettingsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, createSettings, arg.SupportEnabled, arg.Link)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
 }
 
+const lockSupportInstallation = `-- name: LockSupportInstallation :one
+SELECT id FROM public.external_apps WHERE id=$1 AND state='installed' AND credential_state='active'
+ AND ARRAY['support.read','support.reply'] <@ scopes FOR SHARE
+`
+
+func (q *Queries) LockSupportInstallation(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockSupportInstallation, id)
+	err := row.Scan(&id)
+	return id, err
+}
+
 const recordSettings = `-- name: RecordSettings :execrows
-INSERT INTO commerce.support_settings_receipts (actor_id, client_key, expected_version, enabled, version)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO commerce.support_settings_receipts (actor_id, client_key, expected_version, enabled, version,installation_id)
+VALUES ($1, $2, $3, $4, $5,nullif($6::text,'')::uuid)
 ON CONFLICT (actor_id, client_key) DO NOTHING
 `
 
@@ -52,6 +70,7 @@ type RecordSettingsParams struct {
 	ExpectedVersion int64
 	Enabled         bool
 	Version         int64
+	Link            string
 }
 
 func (q *Queries) RecordSettings(ctx context.Context, arg RecordSettingsParams) (int64, error) {
@@ -61,6 +80,7 @@ func (q *Queries) RecordSettings(ctx context.Context, arg RecordSettingsParams) 
 		arg.ExpectedVersion,
 		arg.Enabled,
 		arg.Version,
+		arg.Link,
 	)
 	if err != nil {
 		return 0, err
@@ -69,23 +89,25 @@ func (q *Queries) RecordSettings(ctx context.Context, arg RecordSettingsParams) 
 }
 
 const settings = `-- name: Settings :one
-SELECT support_enabled, version FROM commerce.store_settings WHERE singleton
+SELECT (support_enabled OR support_installation_id IS NOT NULL)::boolean AS enabled, version,
+ coalesce(support_installation_id::text,'')::text AS installation_id FROM commerce.store_settings WHERE singleton
 `
 
 type SettingsRow struct {
-	SupportEnabled bool
+	Enabled        bool
 	Version        int64
+	InstallationID string
 }
 
 func (q *Queries) Settings(ctx context.Context) (SettingsRow, error) {
 	row := q.db.QueryRow(ctx, settings)
 	var i SettingsRow
-	err := row.Scan(&i.SupportEnabled, &i.Version)
+	err := row.Scan(&i.Enabled, &i.Version, &i.InstallationID)
 	return i, err
 }
 
 const settingsReceipt = `-- name: SettingsReceipt :one
-SELECT enabled, expected_version, version FROM commerce.support_settings_receipts
+SELECT enabled, expected_version, version,coalesce(installation_id::text,'')::text AS link FROM commerce.support_settings_receipts
 WHERE actor_id = $1 AND client_key = $2
 `
 
@@ -98,11 +120,17 @@ type SettingsReceiptRow struct {
 	Enabled         bool
 	ExpectedVersion int64
 	Version         int64
+	Link            string
 }
 
 func (q *Queries) SettingsReceipt(ctx context.Context, arg SettingsReceiptParams) (SettingsReceiptRow, error) {
 	row := q.db.QueryRow(ctx, settingsReceipt, arg.ActorID, arg.ClientKey)
 	var i SettingsReceiptRow
-	err := row.Scan(&i.Enabled, &i.ExpectedVersion, &i.Version)
+	err := row.Scan(
+		&i.Enabled,
+		&i.ExpectedVersion,
+		&i.Version,
+		&i.Link,
+	)
 	return i, err
 }

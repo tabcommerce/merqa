@@ -61,3 +61,12 @@ Only respond while `mode` is `bot` and `needs_reply` is true. A REST reply body 
 For MCP, include `conversation_id` alongside these fields. Use a new key for each decision and retry only the identical request with that same key. Choose `handoff` without text for a question that needs staff judgment. Staff can take over at any time. A new customer message, staff intervention or another reply can invalidate the version. On a conflict, reload and reassess. Only staff can release a conversation once a human takes over.
 
 Stop automated replies by removing `support.reply`. Remove the read grant or revoke the whole credential to stop access to the inbox and future notifications. Check the client's own retention settings for any data already copied there.
+
+## Tie visitor access to an installation
+
+The owner can include an optional `installation_id` when enabling visitor
+access in Admin settings. The installation must hold both support scopes.
+Uninstalling it, revoking its credentials or removing either scope closes that
+entry. Omitting the ID creates an independent setting. Only the owner can
+change it. Installing or placing a widget alone cannot open the inbox.
+Closing an entry keeps history, visitor erasure and independent bot grants.

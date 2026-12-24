@@ -11,6 +11,7 @@ import (
 type SupportSettings support.Settings
 
 type SupportSettingsUpdate struct {
+	InstallationID  string `json:"installation_id,omitempty" format:"uuid"`
 	Enabled         bool   `json:"enabled"`
 	ExpectedVersion int64  `json:"expected_version" minimum:"0"`
 	IdempotencyKey  string `json:"idempotency_key" minLength:"1" maxLength:"96" pattern:"^[!-~]+$"`

@@ -32,7 +32,7 @@ func (q *Queries) CompleteStoreExit(ctx context.Context) error {
 const exitNativeCommercePage = `-- name: ExitNativeCommercePage :many
 SELECT page.row_key::jsonb AS row_key, page.fact::jsonb AS fact FROM (
 (
-    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) - 'support_installation_id' AS fact
     FROM commerce.store_settings t
     WHERE $1::text = 'store_settings'
       AND ($2::jsonb IS NULL OR (t.id) > (($2::jsonb->>0)::bigint))

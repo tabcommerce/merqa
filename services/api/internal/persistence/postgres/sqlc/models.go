@@ -1586,30 +1586,31 @@ type CommerceStockOwner struct {
 }
 
 type CommerceStoreSetting struct {
-	Singleton          bool
-	ID                 int64
-	Currency           pgtype.Text
-	PriceDecimals      pgtype.Int2
-	WeightUnit         pgtype.Text
-	DimensionUnit      pgtype.Text
-	BaseCountry        pgtype.Text
-	BaseState          pgtype.Text
-	BaseCity           pgtype.Text
-	BasePostcode       pgtype.Text
-	BaseAddress        pgtype.Text
-	PricesIncludeTax   pgtype.Bool
-	TaxBasedOn         pgtype.Text
-	ShippingTaxClass   pgtype.Text
-	HoldStockMinutes   pgtype.Int4
-	LowStockThreshold  pgtype.Int4
-	ManageStockEnabled pgtype.Bool
-	InventoryLocked    pgtype.Bool
-	TaxesReviewedAt    pgtype.Timestamptz
-	CheckoutSettings   []byte
-	Version            int64
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
-	SupportEnabled     bool
+	Singleton             bool
+	ID                    int64
+	Currency              pgtype.Text
+	PriceDecimals         pgtype.Int2
+	WeightUnit            pgtype.Text
+	DimensionUnit         pgtype.Text
+	BaseCountry           pgtype.Text
+	BaseState             pgtype.Text
+	BaseCity              pgtype.Text
+	BasePostcode          pgtype.Text
+	BaseAddress           pgtype.Text
+	PricesIncludeTax      pgtype.Bool
+	TaxBasedOn            pgtype.Text
+	ShippingTaxClass      pgtype.Text
+	HoldStockMinutes      pgtype.Int4
+	LowStockThreshold     pgtype.Int4
+	ManageStockEnabled    pgtype.Bool
+	InventoryLocked       pgtype.Bool
+	TaxesReviewedAt       pgtype.Timestamptz
+	CheckoutSettings      []byte
+	Version               int64
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	SupportEnabled        bool
+	SupportInstallationID pgtype.UUID
 }
 
 type CommerceStorefrontRedirect struct {
@@ -1674,6 +1675,7 @@ type CommerceSupportSettingsReceipt struct {
 	ExpectedVersion int64
 	Enabled         bool
 	Version         int64
+	InstallationID  pgtype.UUID
 }
 
 type CommerceSupportWake struct {

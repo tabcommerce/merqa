@@ -135,7 +135,7 @@ func (q *Queries) Download(ctx context.Context, arg DownloadParams) (DownloadRow
 }
 
 const enabled = `-- name: Enabled :one
-SELECT EXISTS (SELECT FROM commerce.store_settings WHERE support_enabled)
+SELECT EXISTS (SELECT FROM commerce.store_settings WHERE support_enabled OR support_installation_id IS NOT NULL)
 `
 
 func (q *Queries) Enabled(ctx context.Context) (bool, error) {

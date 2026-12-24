@@ -22767,6 +22767,9 @@ components:
       properties:
         enabled:
           type: boolean
+        installation_id:
+          format: uuid
+          type: string
         version:
           format: int64
           type: integer
@@ -22787,6 +22790,9 @@ components:
           maxLength: 96
           minLength: 1
           pattern: ^[!-~]+$
+          type: string
+        installation_id:
+          format: uuid
           type: string
       required:
         - enabled

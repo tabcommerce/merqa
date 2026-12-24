@@ -45,5 +45,6 @@
   "44": {"down": true, "note": "Downgrade refuses published or accepted translations."},
   "45": {"down": true, "note": "Downgrade refuses existing conversations, files, subscriptions or grants."},
   "46": {"down": true, "note": "Refuses configured extensions. Drops support settings idempotency receipts."},
-  "47": {"down": true, "down_loses": ["Short-lived interactive app grants."]}
+  "47": {"down": true, "down_loses": ["Short-lived interactive app grants."]},
+  "48": {"down": true, "down_loses": ["Linked visitor access is closed on downgrade."]}
 }

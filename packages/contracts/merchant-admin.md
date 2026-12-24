@@ -462,6 +462,12 @@ attachments after 30 days. No model inference or external transcript indexing is
 
 ### Visitor access to customer support
 
+On enable, an optional `installation_id` UUID binds visitor access to an
+active app with both support scopes. Settings return that ID when linked.
+Uninstall, credential revocation or loss of either scope closes linked access
+and advances the settings version. Omit the ID for independent access.
+A restored store keeps independent settings and drops installation links.
+
 An owner can read `GET /api/v1/support/settings` to obtain `enabled` and the shared
 store settings `version`. Access starts closed. Before the first settings record
 exists, the version is zero. Use `PUT /api/v1/support/settings` with `enabled`,

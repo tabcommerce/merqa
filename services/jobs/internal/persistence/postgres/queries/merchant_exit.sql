@@ -38,7 +38,7 @@ SELECT settings.kind::text, settings.name::text, settings.value::text, settings.
 -- name: ExitNativeCommercePage :many
 SELECT page.row_key::jsonb AS row_key, page.fact::jsonb AS fact FROM (
 (
-    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) - 'support_installation_id' AS fact
     FROM commerce.store_settings t
     WHERE @section::text = 'store_settings'
       AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
