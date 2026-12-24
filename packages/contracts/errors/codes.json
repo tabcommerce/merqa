@@ -840,6 +840,11 @@
     "service": "api"
   },
   {
+    "code": "invalid_support_request",
+    "status": 422,
+    "service": "api"
+  },
+  {
     "code": "invalid_theme_data",
     "status": 400,
     "service": "api"
@@ -1745,9 +1750,34 @@
     "service": "api"
   },
   {
+    "code": "support_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "support_forbidden",
     "status": 403,
     "service": "api"
+  },
+  {
+    "code": "support_message_too_large",
+    "status": 413,
+    "service": "storefront"
+  },
+  {
+    "code": "support_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "support_unavailable",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "support_unavailable",
+    "status": 503,
+    "service": "storefront"
   },
   {
     "code": "tag_too_long",

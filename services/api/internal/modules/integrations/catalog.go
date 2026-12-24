@@ -6,7 +6,7 @@ import "slices"
 var Scopes = []string{"products.read", "products.write", "inventory.read", "inventory.write", "collections.read", "collections.write", "discounts.read", "discounts.write"}
 
 // These scopes expose store resources to owner-created credentials.
-var commerceScopes = []string{"purchase_contracts.read", "forms.read", "markets.read", "orders.read", "orders.write", "shipments.write", "recoveries.read", "recoveries.write", "subscriptions.read", "customers.read", "customers.write", "reviews.read", "reviews.write", "reviews.settings"}
+var commerceScopes = []string{"purchase_contracts.read", "forms.read", "markets.read", "orders.read", "orders.write", "shipments.write", "recoveries.read", "recoveries.write", "subscriptions.read", "customers.read", "customers.write", "reviews.read", "reviews.write", "reviews.settings", "support.read", "support.reply"}
 
 // OwnerScopes is every published scope: what an owner may grant an integration. The database check
 // constraint admits the same values for an owner's integration.

@@ -21,6 +21,7 @@ import (
 
 	"tabcommerce.io/domain/platformevents"
 	reviewmodel "tabcommerce.io/domain/reviews"
+	"tabcommerce.io/domain/support"
 	"tabcommerce.io/platform/assetstore"
 	platformhttp "tabcommerce.io/platform/http"
 	"tabcommerce.io/platform/publichttp"
@@ -33,6 +34,7 @@ import (
 	formroutes "tabcommerce.io/storefront/internal/http/routes/forms"
 	reviewroutes "tabcommerce.io/storefront/internal/http/routes/reviews"
 	"tabcommerce.io/storefront/internal/http/routes/storefront"
+	supportroutes "tabcommerce.io/storefront/internal/http/routes/support"
 	unsubscriberoutes "tabcommerce.io/storefront/internal/http/routes/unsubscribe"
 	"tabcommerce.io/storefront/internal/modules/account"
 	"tabcommerce.io/storefront/internal/modules/cachepolicy"
@@ -66,6 +68,7 @@ type Modules struct {
 	Events  *events.Service
 	Forms   *forms.Service
 	Reviews *reviews.Service
+	Support *support.Service
 	// Unsubscribe performs one-click unsubscribes (notifications.md "One-click unsubscribe").
 	Unsubscribe *unsubscribe.Service
 	Cart        *cart.Service
@@ -171,9 +174,10 @@ func NewModules(sc *svc.ServiceContext) *Modules {
 		formDeps.WithdrawalKey = []byte(sc.SealingKey.Encode())
 	}
 	m := &Modules{
-		Events: events.New(events.Deps{VisitorHook: sc.Marketing.CustomerHook, DB: sc.DB, Logger: sc.Logger, Now: sc.Now}),
-		Sites:  siteService,
-		Forms:  forms.New(formDeps),
+		Support: support.New(sc.DB, sc.Config.AssetsDir),
+		Events:  events.New(events.Deps{VisitorHook: sc.Marketing.CustomerHook, DB: sc.DB, Logger: sc.Logger, Now: sc.Now}),
+		Sites:   siteService,
+		Forms:   forms.New(formDeps),
 		Reviews: reviews.New(reviews.Deps{DB: sc.DB, ListPublic: reader.Reviews, Host: publicHost, ReadHost: readHost, Key: reviewKey, Now: sc.Now,
 			Customer: func(ctx context.Context, store uuid.UUID, session string) (int64, error) {
 				who, err := customer(ctx, store, session)
@@ -333,6 +337,7 @@ func NewRouter(sc *svc.ServiceContext, m *Modules) chi.Router {
 		}
 		return shell
 	}
+	supportroutes.Register(router, m.Support, m.Sites, sc.Config.Secure, sc.Config.ClientIPHeader)
 	formroutes.RegisterWithShell(router, m.Forms, sc.Logger, sc.Config.Secure, sc.Config.ClientIPHeader, brandShell)
 	reviewroutes.RegisterWithShell(router, m.Reviews, sc.Logger, sc.Config.Secure, sc.Config.ClientIPHeader, brandShell)
 	unsubscriberoutes.Register(router, m.Unsubscribe, sc.Logger)

@@ -79,9 +79,10 @@ func TestExternalAppMigrationsRoundTrip(t *testing.T) {
 		return string(b)
 	}
 	down := migration("000033_integration_kind.down")
-	exec(t, db, migration("000035_app_metafield_namespace.down")+down+migration("000032_external_apps.down"))
+	// The support revocation trigger depends on the integration kind.
+	exec(t, db, migration("000045_support.down")+migration("000035_app_metafield_namespace.down")+down+migration("000032_external_apps.down"))
 	exec(t, db, memberSQL+`INSERT INTO integration_tokens(id,user_id,name,scopes,token_hash,created_at,expires_at,quota_window) SELECT gen_random_uuid(),id,'owner','{products.read}',sha256('key'),now(),now(),now() FROM users`)
-	exec(t, db, migration("000032_external_apps.up")+migration("000033_integration_kind.up")+migration("000035_app_metafield_namespace.up"))
+	exec(t, db, migration("000032_external_apps.up")+migration("000033_integration_kind.up")+migration("000035_app_metafield_namespace.up")+migration("000045_support.up"))
 	var ok bool
 	if err := db.QueryRow(t.Context(), "SELECT kind='owner' AND user_id IS NOT NULL AND token_hash=sha256('key') FROM integration_tokens").Scan(&ok); err != nil || !ok {
 		t.Fatalf("owner: %v", err)

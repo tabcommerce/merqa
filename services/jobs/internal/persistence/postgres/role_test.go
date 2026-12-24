@@ -30,7 +30,11 @@ import (
 const jobsRoleFile = "../../../../../db/roles/jobs.sql"
 
 // jobsQueryFiles are the generated query files Jobs runs as its role.
-var jobsQueryFiles = []string{"sqlc/*.sql.go", "../../../../../packages/go/domain/customdata/internal/registrydb/usage.sql.go", "../../../../../packages/go/domain/platformevents/internal/eventdb/webhooks.sql.go"}
+var jobsQueryFiles = []string{"sqlc/*.sql.go", "../../../../../packages/go/domain/customdata/internal/registrydb/usage.sql.go", "../../../../../packages/go/domain/platformevents/internal/eventdb/webhooks.sql.go",
+	"../../../../../packages/go/domain/support/internal/supportdb/cleanup.sql.go",
+	"../../../../../packages/go/domain/supportwake/internal/wakedb/wake.sql.go",
+	"../../../../../packages/go/domain/supportwake/internal/wakedb/dispatch.sql.go",
+}
 
 // jobsRefusedTables are the tables the Jobs role gets no privilege on, each with its owner.
 var jobsRefusedTables = map[string]string{
@@ -55,7 +59,6 @@ var jobsRefusedTables = map[string]string{
 	"migrator_runs":                "API owns import sessions",
 	"external_app_codes":           "API owns unredeemed grants",
 	"external_app_directory":       "Only the API accepts signed directory sequences",
-	"integration_tokens":           "API owns the merchant credential",
 	"integration_limits":           "API public API quotas",
 	"integration_requests":         "API public API receipts",
 	"starter_releases":             "API theme installs",

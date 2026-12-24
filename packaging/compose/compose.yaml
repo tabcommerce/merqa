@@ -2,6 +2,12 @@ x-image: &image ${MERQA_IMAGE:-merqa:local}
 x-database: &database
   postgres:
     condition: service_healthy
+x-support-files: &support-files
+  SUPPORT_S3_ENDPOINT: ${SUPPORT_S3_ENDPOINT:-}
+  SUPPORT_S3_REGION: ${SUPPORT_S3_REGION:-}
+  SUPPORT_S3_BUCKET: ${SUPPORT_S3_BUCKET:-}
+  SUPPORT_S3_ACCESS_KEY_ID: ${SUPPORT_S3_ACCESS_KEY_ID:-}
+  SUPPORT_S3_SECRET_ACCESS_KEY: ${SUPPORT_S3_SECRET_ACCESS_KEY:-}
 services:
   postgres:
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
@@ -28,6 +34,7 @@ services:
     image: *image
     depends_on: *database
     environment:
+      <<: *support-files
       POSTGRES_DSN: postgres://postgres:${DB_OWNER_PASSWORD:?}@postgres/merqa
       DB_ROLES: api=mq_api,jobs=mq_jobs,storefront=mq_storefront,payments=mq_payments
       SHOP_HOST: ${SHOP_HOST:?}
@@ -58,6 +65,7 @@ services:
     depends_on: *database
     restart: unless-stopped
     environment:
+      <<: *support-files
       APP_ENV: production
       POSTGRES_DSN: postgres://mq_runtime:${RUNTIME_PASSWORD:?}@postgres/merqa
       PAYMENTS_POSTGRES_DSN: postgres://mq_payments:${PAYMENT_PASSWORD:?}@postgres/merqa

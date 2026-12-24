@@ -35,4 +35,8 @@ FROM public.font_faces f JOIN public.font_families a ON a.id=f.family_id WHERE a
 UNION ALL
 SELECT public_key,1::bigint,''::text,content_type,2
 FROM public.merchant_media_uploads WHERE state='ready' AND @full_instance::boolean
+UNION ALL
+SELECT 'support/' || (sqlc.arg(store_id)::uuid)::text||'/'||f.id::text,f.size_bytes::bigint,encode(f.sha256,'hex'),f.mime,3
+FROM commerce.support_files f WHERE f.expires_at> (sqlc.arg(cutoff)::timestamptz)
+ AND EXISTS (SELECT FROM commerce.support_messages m WHERE m.file_id=f.id AND m.created_at> (sqlc.arg(cutoff)::timestamptz)-interval '90 days')
 ORDER BY kind,object_key,bytes,digest,mime;

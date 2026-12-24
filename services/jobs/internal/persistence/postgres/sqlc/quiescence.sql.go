@@ -13,6 +13,12 @@ import (
 
 const runtimeDeadlines = `-- name: RuntimeDeadlines :many
 SELECT name::text AS name,due::timestamptz AS due_at FROM (VALUES
+ ('support_wake',(SELECT min(least(due_at,expires_at)) FROM commerce.support_wake)),
+ ('support_cleanup',date_trunc('minute',least(
+    (SELECT min(greatest(expires_at,retry_at)) FROM commerce.support_files),
+    (SELECT min(created_at)+interval '90 days' FROM commerce.support_messages),
+    (SELECT min(last_at)+interval '90 days' FROM commerce.support_conversations)
+ ))+interval '1 minute'),
  ('purchase_renewal',least(
    (SELECT min(y.next_check_at) FROM commerce.purchase_cycles y,commerce.purchase_settings s WHERE NOT s.quarantined
      AND y.status IN ('scheduled','notified','paid','blocked','pending') AND y.next_check_at IS NOT NULL),

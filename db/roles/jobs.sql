@@ -309,7 +309,7 @@ GRANT SELECT(quarantined) ON :"schema".store_restore_state TO :"role";
 GRANT SELECT ON commerce.withdrawal_receipts TO :"role";
 
 GRANT EXECUTE ON FUNCTION commerce.option_value_names(bigint),commerce.variant_selected_options(bigint) TO :"role";
-GRANT SELECT(id,state,token_id,client_id,metadata,purge_at,metafield_namespace) ON :"schema".external_apps TO :"role";
+GRANT SELECT(id,state,token_id,client_id,metadata,purge_at,metafield_namespace,credential_state,scopes) ON :"schema".external_apps TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.purge_app_fields() TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.erase_customer_order_fields(uuid,bigint) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.erase_guest_order_fields(uuid,uuid) TO :"role";
@@ -321,3 +321,8 @@ GRANT SELECT, INSERT(contract_id,cycle,due_at,contract_version,authorization_ver
  UPDATE(status,notice_quote,notice_at,notice_receipt,notice_deadline,quote,intent,order_id,checkout_id,block_reason,lease_id,lease_until,next_check_at,updated_at) ON commerce.purchase_cycles TO :"role";
 GRANT SELECT, INSERT(id,contract_id,version,cycle,kind,actor,reason), UPDATE(published_at,mail_done_at,mail_lease_until) ON commerce.purchase_events TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.checkout_session_payment(uuid,text),commerce.publish_native_order(text,bigint,uuid,timestamptz,text) TO :"role";
+
+GRANT SELECT, DELETE ON commerce.support_conversations, commerce.support_messages TO :"role";
+GRANT SELECT, DELETE, UPDATE(retry_at) ON commerce.support_files TO :"role";
+GRANT SELECT, UPDATE, DELETE ON commerce.support_wake TO :"role";
+GRANT SELECT(id,scopes,revoked_at,deleted_at,expires_at,kind,user_id,revision) ON :"schema".integration_tokens TO :"role";

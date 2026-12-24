@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const completeStoreExit = `-- name: CompleteStoreExit :exec
@@ -339,12 +340,38 @@ UNION ALL
       AND ($2::jsonb IS NULL OR (t.id) > (($2::jsonb->>0)::uuid))
     ORDER BY t.id LIMIT 256
 )
+UNION ALL
+(
+    SELECT jsonb_build_array(c.id), to_jsonb(c) - ARRAY['visitor_hash','last_seq']::text[]
+    FROM commerce.support_conversations c
+    WHERE $1::text = 'support_conversations' AND c.last_at > ($3::timestamptz) - interval '90 days'
+      AND ($2::jsonb IS NULL OR c.id > ($2::jsonb->>0)::uuid)
+    ORDER BY c.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(f.id), to_jsonb(f) - 'retry_at'
+    FROM commerce.support_files f
+    WHERE $1::text = 'support_files' AND f.expires_at > ($3::timestamptz)
+      AND EXISTS (SELECT FROM commerce.support_messages m WHERE m.file_id=f.id AND m.created_at> ($3::timestamptz)-interval '90 days')
+      AND ($2::jsonb IS NULL OR f.id > ($2::jsonb->>0)::uuid)
+    ORDER BY f.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(m.conversation_id,m.seq), to_jsonb(m) || jsonb_build_object('file_id',f.id)
+    FROM commerce.support_messages m LEFT JOIN commerce.support_files f ON f.id=m.file_id AND f.expires_at> ($3::timestamptz)
+    WHERE $1::text = 'support_messages' AND m.created_at> ($3::timestamptz)-interval '90 days'
+      AND ($2::jsonb IS NULL OR (m.conversation_id,m.seq)>(($2::jsonb->>0)::uuid,($2::jsonb->>1)::bigint))
+    ORDER BY m.conversation_id,m.seq LIMIT 256
+)
 ) page ORDER BY page.row_key
 `
 
 type ExitNativeCommercePageParams struct {
 	Section  string
 	AfterKey []byte
+	Cutoff   pgtype.Timestamptz
 }
 
 type ExitNativeCommercePageRow struct {
@@ -353,7 +380,7 @@ type ExitNativeCommercePageRow struct {
 }
 
 func (q *Queries) ExitNativeCommercePage(ctx context.Context, arg ExitNativeCommercePageParams) ([]ExitNativeCommercePageRow, error) {
-	rows, err := q.db.Query(ctx, exitNativeCommercePage, arg.Section, arg.AfterKey)
+	rows, err := q.db.Query(ctx, exitNativeCommercePage, arg.Section, arg.AfterKey, arg.Cutoff)
 	if err != nil {
 		return nil, err
 	}

@@ -19,6 +19,10 @@ func TestDiscoveryDocumentNeedsNoDatabase(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil {
 		t.Fatal(err)
 	}
+	merqa, _ := doc["merqa"].(map[string]any)
+	if merqa["support_pending"] != iss+"/api/public/v1/support/pending" || merqa["owner_mcp"] != iss+"/mcp" || !strings.Contains(w.Body.String(), "support.read") || !strings.Contains(w.Body.String(), "support.reply") {
+		t.Fatal("missing support discovery", w.Body.String())
+	}
 	if w.Code != 200 || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Cache-Control") != "public, max-age=3600" || doc["issuer"] != iss || doc["authorization_endpoint"] != iss+"/oauth/authorize" || doc["token_endpoint"] != iss+"/api/oauth/token" || doc["revocation_endpoint"] != iss+"/api/oauth/revoke" || strings.Contains(w.Body.String(), "store_id") || !strings.Contains(w.Body.String(), "orders.read") || !strings.Contains(w.Body.String(), `["S256"]`) {
 		t.Fatal(w.Body.String())
 	}

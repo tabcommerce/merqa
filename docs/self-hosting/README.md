@@ -56,3 +56,6 @@ These closed parts are free to use for theme development and with the store you 
 - `shop.example.com` stands for your storefront's domain with Admin at `/admin`. Replace it with your own.
 - On a native server, use `sudo merqa`. For the local trial, run `./merqa` from the trial directory. Run Docker Compose commands from the directory containing `compose.yaml` and `.env`.
 - Each page starts with **Applies to**: `Self-hosted`, `Merqa Host` or `Both`.
+
+See [Private support attachments](support-files.md) for local disk and object storage configuration.
+[Connect a merchant Bot](support-agent.md) covers authorization, handoff and delivery.

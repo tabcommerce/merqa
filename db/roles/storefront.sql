@@ -161,3 +161,8 @@ GRANT SELECT, INSERT(contract_id,version,terms,displayed_terms,locale,unit_cap,s
 GRANT SELECT, INSERT(contract_id,cycle,due_at,contract_version,authorization_version,status,quote,order_id,checkout_id,block_reason),
  UPDATE(status,block_reason,updated_at) ON commerce.purchase_cycles TO :"role";
 GRANT INSERT(id,contract_id,version,cycle,kind,actor,reason) ON commerce.purchase_events TO :"role";
+
+GRANT SELECT, INSERT, UPDATE(mode,needs_reply,resolved,version,last_at) ON commerce.support_conversations TO :"role";
+GRANT SELECT, INSERT ON commerce.support_messages TO :"role";
+GRANT SELECT, INSERT, UPDATE(expires_at) ON commerce.support_files TO :"role";
+GRANT DELETE ON commerce.support_conversations TO :"role";

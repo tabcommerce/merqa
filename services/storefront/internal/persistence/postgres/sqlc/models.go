@@ -1601,6 +1601,7 @@ type CommerceStoreSetting struct {
 	Version            int64
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	SupportEnabled     bool
 }
 
 type CommerceStorefrontRedirect struct {
@@ -1624,6 +1625,54 @@ type CommerceStorefrontRedirectVersion struct {
 	SourceID uuid.UUID
 	Revision int64
 	LastID   int64
+}
+
+type CommerceSupportConversation struct {
+	ID          uuid.UUID
+	VisitorHash []byte
+	Version     int64
+	LastSeq     pgtype.Int8
+	Mode        string
+	NeedsReply  bool
+	Resolved    bool
+	LastAt      time.Time
+}
+
+type CommerceSupportFile struct {
+	ID        uuid.UUID
+	Mime      string
+	SizeBytes int32
+	ExpiresAt time.Time
+	RetryAt   time.Time
+	Sha256    []byte
+}
+
+type CommerceSupportMessage struct {
+	ConversationID uuid.UUID
+	Seq            int64
+	ActorKind      string
+	ActorID        uuid.UUID
+	Action         string
+	Body           string
+	FileID         pgtype.UUID
+	ClientKey      string
+	Digest         []byte
+	CreatedAt      time.Time
+}
+
+type CommerceSupportWake struct {
+	TokenID    uuid.UUID
+	Kind       string
+	ID         uuid.UUID
+	Target     []byte
+	ExpiresAt  time.Time
+	VerifiedAt time.Time
+	Dirty      bool
+	DueAt      pgtype.Timestamptz
+	EventID    pgtype.UUID
+	EventAt    pgtype.Timestamptz
+	Attempts   int32
+	Lease      pgtype.UUID
 }
 
 type CommerceTaxRate struct {

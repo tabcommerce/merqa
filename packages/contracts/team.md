@@ -111,3 +111,5 @@ requires current membership and every requested capability. `theme.read` require
 Account-level attempt inspection and device
 revocation still require a browser session. Dedicated bearer handlers resolve
 current membership directly; they never populate generic Admin identity.
+
+Custom roles may add `support.read` for inbox search, conversation history and private downloads. `support.reply` requires `support.read` and grants replies, takeover, release and resolution. Existing employee roles receive neither automatically.

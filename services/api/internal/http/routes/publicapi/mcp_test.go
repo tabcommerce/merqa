@@ -158,11 +158,11 @@ func TestMCPReadTools(t *testing.T) {
 	if err := json.Unmarshal(h.rpc(key, discover).Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Result.Tools) != 61 {
+	if len(list.Result.Tools) != 65 {
 		t.Fatalf("incomplete catalog: %d", len(list.Result.Tools))
 	}
 	for _, tool := range list.Result.Tools {
-		if tool.Annotations.ReadOnlyHint != (strings.HasPrefix(tool.Name, "list_") || strings.HasPrefix(tool.Name, "get_") || tool.Name == "search_customers") {
+		if tool.Annotations.ReadOnlyHint != (strings.HasPrefix(tool.Name, "list_") || strings.HasPrefix(tool.Name, "get_") || strings.HasPrefix(tool.Name, "search_")) {
 			t.Fatal(tool.Name)
 		}
 	}

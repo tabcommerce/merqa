@@ -37,6 +37,8 @@ import (
 	"tabcommerce.io/api/internal/svc"
 	"tabcommerce.io/domain/notifications"
 	"tabcommerce.io/domain/platformevents"
+	"tabcommerce.io/domain/support"
+	"tabcommerce.io/domain/supportwake"
 	platformhttp "tabcommerce.io/platform/http"
 )
 
@@ -152,7 +154,8 @@ func mountRouter(serviceContext *svc.ServiceContext, services *modules.Services)
 	// path and records the actual route pattern. Feeds and CSRF stay outermost.
 	public := lazyHandler(serviceContext.Logger, func() http.Handler {
 		publicRouter := chi.NewRouter()
-		pub := publicapi.NewHandler(services.Integrations, services.Products, services.Content, services.Discounts, services.Stores.PublicShop).WithAppFields(services.CustomData).WithMarkets(publicMarkets(serviceContext, services)).WithOrders(services.Orders).WithAnalytics(services.Analytics).WithRecoveries(services.Recovery).WithPurchases(purchases.New(serviceContext.DB)).WithSubscriptions(services.Subscriptions).WithCustomers(services.Customers).WithReviews(services.Reviews).WithFeatureCheck(services.FeatureCheck)
+		pub := publicapi.NewHandler(services.Integrations, services.Products, services.Content, services.Discounts, services.Stores.PublicShop).WithAppFields(services.CustomData).WithMarkets(publicMarkets(serviceContext, services)).WithOrders(services.Orders).WithAnalytics(services.Analytics).WithRecoveries(services.Recovery).WithPurchases(purchases.New(serviceContext.DB)).WithSubscriptions(services.Subscriptions).WithCustomers(services.Customers).WithReviews(services.Reviews).WithFeatureCheck(services.FeatureCheck).
+			WithSupport(support.New(serviceContext.DB, config.AssetsDir)).WithSupportWake(supportwake.New(serviceContext.DB, serviceContext.SealingKey))
 		publicRoutes := openapi.NewPublicAPI(publicRouter, config.Environment, serviceContext.Logger)
 		pub.Register(publicRoutes)
 		pub.RegisterForms(publicRoutes, forms.New(serviceContext.DB))

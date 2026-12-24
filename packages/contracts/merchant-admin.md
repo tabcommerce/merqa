@@ -311,6 +311,10 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `themes` | `saved-themes.zip` | Stable library IDs, names, roles, versions and timestamps. Starter/catalog origins are inert provenance. | `saved-themes.zip` |
 | `tracking_import_reports` | operational/ephemeral | Latest tracking migration status and per-finding receipts. The Tag Manager container and Conversions API setting are in customer-events.json. | operational/ephemeral |
 | `commerce.forms` | `forms.json` | Form definitions and merchant notification recipients. | `forms.json` |
+| `commerce.support_conversations` | `native-commerce.json` | Unexpired inbox state. Restore rotates anonymous browser credentials. | `native-commerce.json` |
+| `commerce.support_messages` | `native-commerce.json` | Retained messages and actions, without expired file references. | `native-commerce.json` |
+| `commerce.support_files` | `native-commerce.json` | Attached private object receipts. Bytes travel in the verified media inventory and return to private storage. | `native-commerce.json` |
+| `commerce.support_wake` | secret or credential | Sealed callbacks require re-enrollment. | secret or credential |
 | `commerce.form_submissions` | `form-submissions.json` | Private submission values, normalized addresses and mail status. | `form-submissions.json` |
 | `commerce.store_settings` | `native-commerce.json` | Store-scoped store settings rows with their original keys. | `native-commerce.json` |
 | `commerce.tax_rates` | `native-commerce.json` | Store-scoped tax rates rows with their original keys. | `native-commerce.json` |
@@ -436,3 +440,35 @@ Discount list and detail responses expose optional read-only `prior_price_impact
 External app fields in custom-data.json carry external_app_id and merchant_editable. The installation in integrations.json binds the namespace to its client. Expired namespaces are omitted from definitions and documents.
 
 Order metafields are private. Erasing a native customer by ID clears the associated order documents and invalidates their PATCH receipts in the same erasure transaction. The accounting orders remain.
+
+## Customer support
+
+A browser credential owns a single anonymous thread. It grants no account or order access.
+GET /api/storefront/v1/support establishes this credential without writing a conversation.
+POST to the same path accepts text and/or an attachment with an idempotency_key.
+The staff inbox lists conversations in descending activity order with an opaque cursor.
+Thread reads accept an exclusive after sequence. Writes require the observed expected_version
+and a unique idempotency_key. Staff reply takes control, takeover fences pending Bot responses,
+release restores automation, handoff requests staff attention, and resolve closes the pending
+item. Further guest messages reopen it without silently undoing a takeover.
+A Bot can only act on pending work in bot mode. Changes to an existing request or stale
+writes return conflict. Attachments are private downloads. Text expires after 90 days and
+attachments after 30 days. No model inference or external transcript indexing is required.
+
+### Built-in apps and theme extensions
+
+An app owns its extension definitions. The authenticated Admin catalog at
+`GET /api/v1/builtin-apps` returns built-in app handles, enablement and declarative
+theme extensions. An owner can use `PUT /api/v1/builtin-apps/support` with
+`{"enabled":true}` to open visitor access. It starts closed. Closing visitor access
+retains the inbox, the right to erase, existing work and separately authorized Bot grants.
+A theme cannot enable the service or grant access.
+
+The support app declares one body embed of type `app://support/blocks/chat`.
+It starts hidden. An editor can store an explicit entry under `current.blocks`
+in theme settings with this exact type and `disabled: false`. Resolve the usual
+theme and market overlays first. A disabled app or an absent or disabled block
+must render nothing. Preview never writes messages. There is no app code, remote
+script URL or template in the catalog. Only platform-approved components may run
+on the store origin. Each app owns its Admin destination independently of theme
+visibility. Store owners and granted staff retain access to the inbox when hidden.

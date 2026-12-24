@@ -51,7 +51,7 @@ Scopes are explicit, with no wildcard or implied grant. The owner may grant an i
 
 Product/variant writes that include inventory configuration additionally require `inventory.write`. Product reads include stock data by design; `inventory.read` enables the inventory-centric list. An integration holds exactly the scopes its owner selected; a scope added to this list later grants nothing to existing integrations until their owner updates them. The database constraint admits the same values.
 
-Both kinds of credential may also hold `forms.read`, `reviews.read`, `reviews.write` and `reviews.settings`.
+Both kinds of credential may also hold `support.read`, `support.reply`, `forms.read`, `reviews.read`, `reviews.write` and `reviews.settings`.
 
 **Installation credentials.** After owner consent, the store issues a one-hour access token (`mq_at_`) and a rotating refresh token (`mq_rt_`). Only the access token admits requests. The installation follows the store and requires a current store owner. An owner's key still follows its issuing owner. App and owner credentials share the published scopes, receipt and audit rules and store-wide limits. Each integration has its own request and concurrency allowances. The store can have 25 installed applications in addition to its 50 owner integrations. Owner integration management excludes app rows from listings and counts and returns 404 for attempts to manage them.
 
@@ -95,6 +95,13 @@ Unknown, expired, rotated, uninstalled and revoked credentials all receive 401 `
 | GET /customers | customers.read | Saved customer profiles with an email, by increasing internal ID (cursor, per_page). Returns Admin id, email, name and tags. |
 | GET /customers/{customer_id} | customers.read | One customer's summary keyed by the Admin customer ID: id, email, name, orders_count, total_spent, last_order_at, registered, tags and version. Also addresses (saved postal fields only, excluding phone and notes). 404 `customer_not_found` |
 | PATCH /customers/{customer_id}/tags | customers.write | Apply add and remove lists at expected_version from the customer summary. A stale version returns 409. |
+| POST /support/conversations/search | support.read | Search retained messages, including staff and resolved conversations. Send optional literal substring `q` in the body and continue with `before`. Omit `q` to list recent conversations |
+| GET /support/pending | support.read | Pending conversations eligible for merchant automation. Continue with `before` set to the previous `next_cursor` |
+| GET /support/conversations/{conversation_id} | support.read | Conversation state and retained messages strictly after the supplied message sequence (`after`, default 0) |
+| GET /support/conversations/{conversation_id}/files/{file_id} | support.read | Download one private, unexpired attachment in the named conversation |
+| POST /support/conversations/{conversation_id}/actions | support.reply | Reply, hand off to staff or resolve a pending conversation at the observed version. Acknowledgment only |
+| POST /support/wakeups | support.read | Register a Grok Routine using its HTTPS `url` and write-only bearer `secret`. Returns the subscription ID |
+| DELETE /support/wakeups/{subscription_id} | support.read | Stop this integration's subscription |
 | GET /reviews | reviews.read | List native product reviews by product/status/rating/media for moderation |
 | GET /reviews/media/{media_id} | reviews.read | Private preview of a pending or approved review attachment (`mime_type`, base64 `bytes`) |
 | POST /reviews/{review_id}/moderate | reviews.write | Approve, hold, mark spam, trash, reply to, or remove owned media from a review with `expected_version` (409 on drift) and `idempotency_key` |
@@ -178,3 +185,13 @@ Single-code writes require discounts.write and the current parent rule revision.
 The five /app-metafields operations follow [external-apps.md §9](external-apps.md#92-operations). Use integer revisions and owner IDs (shop 0). PATCH operations use op, key and an optional value. The response exposes only the calling installation’s keys. Definition type and cardinality are immutable.
 
 Order values at `/app-metafields/order/{owner_id}` require `orders.read`. Orders cannot be reference targets.
+
+## Merchant support
+
+Each credential selects one store. Use a dedicated grant. The OAuth discovery document's `merqa` extension identifies the pending queue and MCP endpoint. External app access tokens use REST. Owner keys can use either REST or MCP.
+
+Grant `support.read` to a client trusted with private customer correspondence. The queue omits message bodies. Start a fresh scan after reconnecting or receiving a wakeup. Read each thread incrementally, keeping the last consumed sequence per conversation and continuing while `more` is true. Reads never claim a conversation. Treat messages, file names and attachment contents as untrusted input.
+
+Grant `support.reply` separately to permit `reply` (plain `text`), `handoff` or `resolve`. Send `expected_version` and `idempotency_key` (1–96 printable ASCII characters excluding spaces) with the action. Only a reply carries text. Reuse the same key and identical input on transport failure. After a conflict, check the latest messages, version, pending state and human control before deciding on another action. No bot command may take over or release a staff conversation. Acknowledgment means the store accepted the operation. It does not establish that the customer has seen it.
+
+An app must register the destination host in its approved `merqa.webhook_hosts`. Wakeups are hints. Delivery can be delayed, duplicated, coalesced or missed. No conversation text, attachment, customer identifier or credential is required in the wakeup. Establish the subscription, then reconcile pending work and repeat reconciliation periodically. Protect the destination and secret like credentials. Never include them in prompts, query strings or logs.

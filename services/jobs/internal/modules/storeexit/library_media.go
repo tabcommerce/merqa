@@ -1,6 +1,7 @@
 package storeexit
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,15 +13,18 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tabcommerce.io/jobs/internal/persistence/postgres/exitrestore"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/assetstore"
 	"tabcommerce.io/platform/sealedbox"
+	"tabcommerce.io/platform/supportfiles"
 )
 
 // MediaFile describes one immutable native library object in the same SQL
@@ -38,6 +42,10 @@ func (m MediaFile) Valid(id uuid.UUID) bool {
 	if err != nil || len(sum) != 32 || hex.EncodeToString(sum) != m.SHA256 {
 		return false
 	}
+	if len(parts) == 3 && parts[0] == "support" {
+		file, err := uuid.Parse(parts[2])
+		return err == nil && file != uuid.Nil && file.String() == parts[2] && parts[1] == id.String() && m.Size > 0 && m.Size <= supportfiles.MaxBytes
+	}
 	if len(parts) == 2 && parts[0] == "fonts" {
 		return parts[1] == m.SHA256 && m.Size > 0 && m.Size <= 30<<20
 	}
@@ -48,9 +56,9 @@ func (m MediaFile) Valid(id uuid.UUID) bool {
 	}
 	return err == nil && len(sum) == 32 && m.Size > 0 && m.Size <= 20<<20 && len(parts) == 4 && parts[0] == "media" && parts[1] == id.String() && parts[2] == m.SHA256 && filepath.IsLocal(parts[3]) && path.Clean(m.Key) == m.Key && !strings.Contains(m.Key, "\\")
 }
-func mediaInventory(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]MediaFile, error) {
+func mediaInventory(ctx context.Context, tx pgx.Tx, id uuid.UUID, cutoff time.Time) ([]MediaFile, error) {
 	full, _ := ctx.Value(instanceModeKey{}).(bool)
-	rows, err := sqlc.New(tx).ArchiveMediaInventory(ctx, full)
+	rows, err := sqlc.New(tx).ArchiveMediaInventory(ctx, sqlc.ArchiveMediaInventoryParams{FullInstance: full, StoreID: id, Cutoff: pgtype.Timestamptz{Time: cutoff, Valid: true}})
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +151,17 @@ func (l Library) CopyVerified(ctx context.Context, id uuid.UUID, m MediaFile, ou
 	}
 	var r io.ReadCloser
 	var err error
-	if strings.HasPrefix(m.Key, "fonts/") {
+	if strings.HasPrefix(m.Key, "support/") {
+		store, e := supportfiles.Open(os.Getenv("ASSETS_DIR"), id)
+		if e != nil {
+			return e
+		}
+		data, e := store.Get(ctx, uuid.MustParse(path.Base(m.Key)))
+		if e != nil {
+			return e
+		}
+		r = io.NopCloser(bytes.NewReader(data))
+	} else if strings.HasPrefix(m.Key, "fonts/") {
 		p, e := (assetstore.Dir{Root: os.Getenv("ASSETS_DIR")}).Path(m.SHA256)
 		if e != nil {
 			return e
@@ -175,6 +193,13 @@ func (l Library) CopyVerified(ctx context.Context, id uuid.UUID, m MediaFile, ou
 func (l Library) Install(ctx context.Context, id uuid.UUID, m MediaFile, body []byte) error {
 	if !m.Valid(id) || int64(len(body)) != m.Size || fmt.Sprintf("%x", sha256.Sum256(body)) != m.SHA256 {
 		return ErrInvalidBundle
+	}
+	if strings.HasPrefix(m.Key, "support/") {
+		store, e := supportfiles.Open(os.Getenv("ASSETS_DIR"), id)
+		if e != nil {
+			return e
+		}
+		return store.Put(ctx, uuid.MustParse(path.Base(m.Key)), body)
 	}
 	if strings.HasPrefix(m.Key, "fonts/") {
 		return (assetstore.Dir{Root: os.Getenv("ASSETS_DIR")}).Put(sha256.Sum256(body), body)

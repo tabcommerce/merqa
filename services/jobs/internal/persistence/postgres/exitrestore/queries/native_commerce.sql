@@ -8,12 +8,12 @@ insert_store_settings AS (
     INSERT INTO commerce.store_settings(id, currency, price_decimals, weight_unit, dimension_unit, base_country, base_state,
         base_city, base_postcode, base_address, prices_include_tax, tax_based_on, shipping_tax_class,
         hold_stock_minutes, low_stock_threshold, manage_stock_enabled, inventory_locked,
-        taxes_reviewed_at, checkout_settings, version, created_at, updated_at)
+        taxes_reviewed_at, checkout_settings, version, created_at, updated_at, support_enabled)
     SELECT v.id, v.currency, v.price_decimals, v.weight_unit, v.dimension_unit, v.base_country, v.base_state,
         v.base_city, v.base_postcode, v.base_address, v.prices_include_tax, v.tax_based_on,
         v.shipping_tax_class, v.hold_stock_minutes, v.low_stock_threshold, v.manage_stock_enabled,
         v.inventory_locked, v.taxes_reviewed_at, v.checkout_settings, v.version, v.created_at,
-        v.updated_at
+        v.updated_at, coalesce(v.support_enabled,false)
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.store_settings, r.fact) v
     WHERE r.section = 'store_settings'
     RETURNING id
@@ -329,6 +329,24 @@ insert_purchase_cycles AS (
     WHERE r.section = 'purchase_cycles'
     RETURNING 1
 ),
+insert_support_conversations AS (
+    INSERT INTO commerce.support_conversations(id,visitor_hash,version,mode,needs_reply,resolved,last_at)
+    SELECT v.id,sha256(uuid_send(gen_random_uuid())),v.version,v.mode,v.needs_reply,v.resolved,v.last_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.support_conversations,r.fact) v
+    WHERE r.section='support_conversations' RETURNING 1
+),
+insert_support_files AS (
+    INSERT INTO commerce.support_files(id,mime,size_bytes,expires_at,sha256)
+    SELECT v.id,v.mime,v.size_bytes,v.expires_at,v.sha256
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.support_files,r.fact) v
+    WHERE r.section='support_files' RETURNING 1
+),
+insert_support_messages AS (
+    INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,file_id,client_key,digest,created_at)
+    SELECT v.conversation_id,v.seq,v.actor_kind,v.actor_id,v.action,v.body,v.file_id,v.client_key,v.digest,v.created_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.support_messages,r.fact) v
+    WHERE r.section='support_messages' RETURNING 1
+),
 insert_purchase_events AS (
     INSERT INTO commerce.purchase_events(id, contract_id, version, cycle, kind, actor, reason, created_at, published_at)
     SELECT v.id, v.contract_id, v.version, v.cycle, v.kind, v.actor, v.reason, v.created_at, v.published_at
@@ -373,5 +391,8 @@ SELECT (
     + (SELECT count(*) FROM insert_purchase_contracts)
     + (SELECT count(*) FROM insert_recurring_authorizations)
     + (SELECT count(*) FROM insert_purchase_cycles)
+    + (SELECT count(*) FROM insert_support_conversations)
+    + (SELECT count(*) FROM insert_support_files)
+    + (SELECT count(*) FROM insert_support_messages)
     + (SELECT count(*) FROM insert_purchase_events)
 )::bigint;

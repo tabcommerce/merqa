@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"tabcommerce.io/domain/customdata"
+	"tabcommerce.io/domain/support"
+	"tabcommerce.io/domain/supportwake"
 
 	"tabcommerce.io/jobs/internal/modules/auditretention"
 	"tabcommerce.io/jobs/internal/modules/dataretention"
@@ -46,6 +48,18 @@ func NewJobs(sc *svc.ServiceContext) (*schedule.Service, []schedule.Job, *storej
 	}
 	stores := storejobs.New(deps)
 	var jobs []schedule.Job
+	receivers := supportwake.New(sc.DB, sc.SealingKey)
+	inbox := support.New(sc.DB, sc.Config.AssetsDir)
+	jobs = append(jobs, schedule.Job{Name: "support_wake", Every: time.Second, Timeout: time.Minute, Run: func(ctx context.Context) {
+		if err := receivers.Run(ctx); err != nil {
+			sc.Logger.Error("support wake sweep incomplete", "error", err)
+		}
+	}})
+	jobs = append(jobs, schedule.Job{Name: "support_cleanup", Every: time.Minute, Timeout: time.Minute, Run: func(ctx context.Context) {
+		if err := inbox.Cleanup(ctx); err != nil {
+			sc.Logger.Error("support retention sweep incomplete", "error", err)
+		}
+	}})
 	feedsService := &feeds.Service{Logger: sc.Logger, StagingDir: sc.Config.FeedStagingDir, DB: sc.DB, MultiMarket: true, Queries: queries, Objects: assetstore.FeedObjects(sc.ThemeObjects, sc.Config.AssetsDir)}
 	jobs = append(jobs, schedule.Job{Name: feeds.Job, Every: time.Minute, Timeout: feeds.SweepTimeout, Run: func(ctx context.Context) {
 		if err := feedsService.Run(ctx, stores); err != nil {

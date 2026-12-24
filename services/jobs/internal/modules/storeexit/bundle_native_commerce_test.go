@@ -211,3 +211,54 @@ func TestRestoreSettlesAMissingStockStatus(t *testing.T) {
 		t.Fatalf("got %s, want %s", got, want)
 	}
 }
+
+func TestSupportArchive(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.PristinePool(t)
+	store := pgtest.Store(t, db)
+	cutoff := time.Now().UTC()
+	if _, err := db.Exec(ctx, `WITH c AS (INSERT INTO commerce.support_conversations(visitor_hash,version,needs_reply) VALUES (sha256('secret'),1,true) RETURNING id),
+ f AS (INSERT INTO commerce.support_files(id,mime,size_bytes,sha256,expires_at) VALUES (gen_random_uuid(),'application/pdf',5,sha256('bytes'),now()+interval '30 days') RETURNING id)
+ INSERT INTO commerce.support_messages(conversation_id,seq,actor_kind,actor_id,action,body,file_id,client_key,digest)
+ SELECT c.id,1,'guest',c.id,'message','receipt',f.id,'key',sha256('message') FROM c,f`); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	n, err := writeNativeCommerce(ctx, sqlc.New(db), store, cutoff, &out)
+	if err != nil || n != 3 || !bytes.Contains(out.Bytes(), []byte("receipt")) || bytes.Contains(out.Bytes(), []byte("visitor_hash")) {
+		t.Fatalf("archive: %d %v", n, err)
+	}
+	for _, name := range []string{"MERQA_MANAGED_MEDIA", "SUPPORT_S3_ENDPOINT", "SUPPORT_S3_REGION", "SUPPORT_S3_BUCKET", "SUPPORT_S3_ACCESS_KEY_ID", "SUPPORT_S3_SECRET_ACCESS_KEY"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("ASSETS_DIR", t.TempDir())
+	var items []MediaFile
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		var err error
+		items, err = mediaInventory(ctx, tx, store, cutoff)
+		return err
+	}); err != nil || len(items) != 1 || items[0].Valid(uuid.New()) {
+		t.Fatal(items, err)
+	}
+	lib := Library{}
+	if err := lib.Install(ctx, store, items[0], []byte("bytes")); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := lib.CopyVerified(ctx, store, items[0], &buf); err != nil || buf.String() != "bytes" {
+		t.Fatal(err)
+	}
+	if err := lib.Install(ctx, store, items[0], []byte("wrong")); err == nil {
+		t.Fatal("accepted altered attachment")
+	}
+	if _, err = db.Exec(ctx, `DELETE FROM commerce.support_conversations;DELETE FROM commerce.support_files`); err != nil {
+		t.Fatal(err)
+	}
+	if err = restoreNativeCommerce(ctx, exitrestore.New(db), store, cutoff, bytes.NewReader(out.Bytes()), n); err != nil {
+		t.Fatal(err)
+	}
+	var second bytes.Buffer
+	if _, err = writeNativeCommerce(ctx, sqlc.New(db), store, cutoff, &second); err != nil || !bytes.Equal(out.Bytes(), second.Bytes()) {
+		t.Fatalf("support history changed: %v", err)
+	}
+}

@@ -25,7 +25,12 @@ func Discovery(origin string) http.HandlerFunc {
 		"scopes_supported":                               integrations.OwnerScopes,
 		"client_id_metadata_document_supported":          true,
 		"authorization_response_iss_parameter_supported": true,
-		"merqa": map[string]any{"manifest_version": 1, "api_base": iss + "/api/public/v1"},
+		"merqa": map[string]any{
+			"manifest_version": 1,
+			"api_base":         iss + "/api/public/v1",
+			"support_pending":  iss + "/api/public/v1/support/pending",
+			"owner_mcp":        iss + "/mcp",
+		},
 	})
 	return func(w http.ResponseWriter, r *http.Request) {
 		if iss == "" || err != nil {

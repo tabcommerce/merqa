@@ -163,7 +163,7 @@ func writeBundleProfile(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, 
 			return e
 		}
 		m.DiscardedMail, m.DiscardedWebhooks = counts.Mail, counts.Webhooks
-		m.Media, e = mediaInventory(ctx, tx, store)
+		m.Media, e = mediaInventory(ctx, tx, store, m.Cutoff)
 		if e != nil {
 			return e
 		}
@@ -594,7 +594,7 @@ func RestoreBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, b Bun
 		if err := q.RebuildMetafieldFilters(ctx); err != nil {
 			return err
 		}
-		actualMedia, err := mediaInventory(ctx, tx, store)
+		actualMedia, err := mediaInventory(ctx, tx, store, m.Cutoff)
 		if err != nil {
 			return err
 		}

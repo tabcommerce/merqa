@@ -28,6 +28,8 @@ import (
 	"tabcommerce.io/api/internal/modules/reviews"
 	"tabcommerce.io/api/internal/modules/stores"
 	"tabcommerce.io/api/internal/modules/subscriptions"
+	"tabcommerce.io/domain/support"
+	"tabcommerce.io/domain/supportwake"
 	platformhttp "tabcommerce.io/platform/http"
 )
 
@@ -35,6 +37,8 @@ import (
 type ShopReader func(ctx context.Context, store uuid.UUID) (stores.PublicShop, error)
 
 type Handler struct {
+	support   *support.Service
+	wake      *supportwake.Service
 	analytics *analytics.Service
 	forms     *forms.Service
 	fields    *customdata.Service
@@ -168,6 +172,7 @@ func (h *Handler) Register(api huma.API) {
 	h.registerSubscriptions(api)
 	h.registerCustomers(api)
 	h.registerReviews(api)
+	h.registerSupport(api)
 }
 func writeError(api huma.API, c huma.Context, e error) {
 	status := 503

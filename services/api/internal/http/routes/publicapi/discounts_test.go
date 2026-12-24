@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -31,6 +32,8 @@ import (
 	"tabcommerce.io/api/internal/modules/reviews"
 	"tabcommerce.io/api/internal/modules/stores"
 	"tabcommerce.io/api/internal/modules/subscriptions"
+	"tabcommerce.io/domain/support"
+	"tabcommerce.io/domain/supportwake"
 	"tabcommerce.io/platform/pgtest"
 	"tabcommerce.io/platform/sealedbox"
 )
@@ -40,6 +43,7 @@ type publicHarness struct {
 	db          *pgxpool.Pool
 	store, user uuid.UUID
 	tokens      *integrations.Service
+	support     *support.Service
 	router      chi.Router
 	shop        stores.PublicShop
 }
@@ -74,6 +78,8 @@ func newPublicHarness(t *testing.T, markets publicapi.MarketsReader) *publicHarn
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.support = support.New(db, filepath.Join(t.TempDir(), "assets"))
+	handler.WithSupport(h.support).WithSupportWake(supportwake.New(db, adminKey))
 	handler.WithAnalytics(analytics.New(analytics.Deps{DB: db})).WithRecoveries(recoveries).WithReviews(reviews.New(reviews.Deps{DB: db, Audit: log, Now: time.Now, Key: adminKey, StorefrontKey: sfKey.Public()})).WithSubscriptions(subscriptions.New(db))
 	api := openapi.NewPublicAPI(h.router, "development", logger)
 	handler.Register(api)

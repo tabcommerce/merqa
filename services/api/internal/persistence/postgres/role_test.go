@@ -25,7 +25,12 @@ import (
 const apiRoleFile = "../../../../../db/roles/api.sql"
 
 // apiQueryFiles are the generated query files the API runs as its role.
-var apiQueryFiles = []string{"sqlc/*.sql.go", "../../../../../packages/go/domain/commerce/catalogstock/queries.sql.go", "../../../../../packages/go/domain/platformevents/internal/eventdb/*.sql.go"}
+var apiQueryFiles = []string{"sqlc/*.sql.go", "../../../../../packages/go/domain/commerce/catalogstock/queries.sql.go", "../../../../../packages/go/domain/platformevents/internal/eventdb/*.sql.go",
+	"../../../../../packages/go/domain/support/internal/supportdb/support.sql.go",
+	"../../../../../packages/go/domain/support/internal/supportdb/inbox.sql.go",
+	"../../../../../packages/go/domain/supportwake/internal/wakedb/wake.sql.go",
+	"../../../../../packages/go/domain/supportwake/internal/wakedb/subscriptions.sql.go",
+}
 
 // notAPIQueries are generated queries another process runs under its own role, by name, with
 // that process.

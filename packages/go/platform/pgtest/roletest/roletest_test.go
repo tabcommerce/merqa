@@ -137,6 +137,7 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 	db := pgtest.Pool(t)
 	for role, refused := range map[string][]string{
 		"storefront": {
+			"support_wake",
 			"discount_code_batches",
 			"form_submissions",
 			"shipping_labels",

@@ -33,6 +33,8 @@ func TestMCPOperationsCatalog(t *testing.T) {
 		"customers.write":         "update_customer_tags",
 		"orders.write":            "add_order_note set_order_status",
 		"shipments.write":         "create_shipment undo_shipment",
+		"support.read":            "list_pending_support search_support_conversations get_support_conversation",
+		"support.reply":           "manage_support_conversation",
 		"forms.read":              "list_forms list_form_submissions",
 		"purchase_contracts.read": "get_purchase_contract",
 		"subscriptions.read":      "get_subscription",

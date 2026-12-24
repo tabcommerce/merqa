@@ -440,3 +440,9 @@ view GET /api/v1/translations/{object_type}/{object_id}
 edit PUT /api/v1/translations/{object_type}/{object_id}
 deny GET /api/v1/system-updates
 deny POST /api/v1/system-updates
+deny GET /api/v1/builtin-apps
+deny PUT /api/v1/builtin-apps/support
+deny GET /api/v1/support/conversations
+deny GET /api/v1/support/conversations/{conversation_id}
+deny POST /api/v1/support/conversations/{conversation_id}/actions
+deny GET /api/v1/support/conversations/{conversation_id}/files/{file_id}

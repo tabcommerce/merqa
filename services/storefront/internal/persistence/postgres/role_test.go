@@ -13,7 +13,10 @@ import (
 const roleFile = "../../../../../db/roles/storefront.sql"
 
 // queryFiles are the generated query files to check: the service's own and the usage ledger's.
-var queryFiles = []string{"sqlc/*.sql.go", "../../../../../packages/go/domain/commerce/catalogstock/queries.sql.go", "../../../../../packages/go/domain/platformevents/internal/eventdb/*.sql.go"}
+var queryFiles = []string{"sqlc/*.sql.go", "../../../../../packages/go/domain/commerce/catalogstock/queries.sql.go", "../../../../../packages/go/domain/platformevents/internal/eventdb/*.sql.go",
+	"../../../../../packages/go/domain/support/internal/supportdb/support.sql.go",
+	"../../../../../packages/go/domain/support/internal/supportdb/erase.sql.go",
+}
 
 func TestStorefrontRoleGrantsEveryQueriedTable(t *testing.T) {
 	roletest.GrantsEveryQueriedTable(t, roleFile, roletest.Queries(t, queryFiles...), map[string][]string{"watermill_" + eventbus.Topic: {"eventbus.PublishTx"}})
@@ -73,6 +76,7 @@ func TestStorefrontRoleCannotReadAccountsOrSecrets(t *testing.T) {
 		`SELECT admin_key FROM review_settings`,
 		// Custom applications' sealed destinations and billing are read only through the app_event_* views.
 		`SELECT 1 FROM application_installations`, `SELECT config FROM application_installations`,
+		`SELECT target FROM commerce.support_wake`, `UPDATE commerce.support_wake SET dirty = true`,
 		`SELECT 1 FROM billing_entitlement_observations`, `SELECT 1 FROM integration_tokens`,
 		`INSERT INTO memberships(user_id,role) VALUES (gen_random_uuid(),'owner')`,
 		`UPDATE stores SET name='x'`, `DELETE FROM themes`, `CREATE TABLE pw_storefront_probe(x int)`,

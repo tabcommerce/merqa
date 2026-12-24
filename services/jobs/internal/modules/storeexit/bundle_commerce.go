@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"tabcommerce.io/jobs/internal/persistence/postgres/exitrestore"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 )
@@ -113,7 +114,7 @@ func restorePayments(ctx context.Context, q *exitrestore.Queries, store uuid.UUI
 	})
 }
 
-func writeNativeCommerce(ctx context.Context, q *sqlc.Queries, store uuid.UUID, _ time.Time, w io.Writer) (int64, error) {
+func writeNativeCommerce(ctx context.Context, q *sqlc.Queries, store uuid.UUID, cutoff time.Time, w io.Writer) (int64, error) {
 	return writeCommerceSections(w, []string{
 		"store_settings",
 		"tax_rates",
@@ -153,8 +154,9 @@ func writeNativeCommerce(ctx context.Context, q *sqlc.Queries, store uuid.UUID, 
 		"recurring_authorizations",
 		"purchase_cycles",
 		"purchase_events",
+		"support_conversations", "support_files", "support_messages",
 	}, func(section string, after json.RawMessage) ([]commerceRow, error) {
-		rows, err := q.ExitNativeCommercePage(ctx, sqlc.ExitNativeCommercePageParams{Section: section, AfterKey: after})
+		rows, err := q.ExitNativeCommercePage(ctx, sqlc.ExitNativeCommercePageParams{Cutoff: pgtype.Timestamptz{Time: cutoff, Valid: true}, Section: section, AfterKey: after})
 		page := make([]commerceRow, len(rows))
 		for i, r := range rows {
 			page[i] = commerceRow{section, r.RowKey, r.Fact}

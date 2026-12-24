@@ -1,6 +1,89 @@
 openapi: 3.1.0
 info: { title: Project W Storefront API, version: 1.0.0 }
 paths:
+  /api/storefront/v1/support:
+    get:
+      operationId: visitStorefrontSupport
+      summary: Open or continue this browser's private support conversation
+      description: Support is off by default. A first visit sets an opaque HttpOnly, host-only cookie. Keep that cookie for all subsequent operations. Poll with the last received sequence and drain pages while more is true. Live storefronts only. Responses are private and never cached.
+      parameters:
+        - {name: after, in: query, schema: {type: integer, format: int64, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: Visible messages in sequence order
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupportThread'}
+        '400': {description: Invalid cursor}
+        '403': {description: Cross-origin request}
+        '404': {description: Unknown store, preview or support disabled}
+        '429': {description: Too many requests}
+        '503': {description: Support unavailable}
+    post:
+      operationId: sendStorefrontSupport
+      summary: Send a message or one attachment from the current visitor
+      description: Requires the visitor cookie from GET and an exact same-origin Origin header. Retry with the same idempotency key and content. Text is limited to 8192 UTF-8 bytes. Uploads accept one JPEG, PNG or PDF up to 5 MiB. All visitors share an in-memory budget of 512 MiB of uploaded files per storefront process per UTC day.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, text]
+              properties:
+                idempotency_key: {type: string, minLength: 1, maxLength: 96}
+                text: {type: string, minLength: 1, maxLength: 8192}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key, file]
+              properties:
+                idempotency_key: {type: string, minLength: 1, maxLength: 96}
+                text: {type: string, maxLength: 8192}
+                file: {type: string, format: binary}
+      responses:
+        '200':
+          description: Visitor messages and store replies
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupportThread'}
+        '400': {description: Invalid message or attachment}
+        '403': {description: Missing cookie or invalid origin}
+        '404': {description: Unknown store, preview or support disabled}
+        '409': {description: Idempotency key reused with different content}
+        '413': {description: Request too large}
+        '415': {description: Unsupported request type}
+        '429': {description: Too many requests}
+        '503': {description: Support unavailable}
+    delete:
+      operationId: eraseStorefrontSupport
+      summary: Erase the current visitor's conversation and clear the cookie
+      description: Requires the visitor cookie and an exact same-origin Origin header. Attachment access ends before asynchronous byte removal. Visitors can still erase their conversation when support is disabled.
+      responses:
+        '204': {description: Conversation erased}
+        '403': {description: Missing cookie or invalid origin}
+        '404': {description: Conversation or live store not found}
+        '429': {description: Too many requests}
+        '503': {description: Support unavailable}
+  /api/storefront/v1/support/files/{file_id}:
+    get:
+      operationId: downloadStorefrontSupportFile
+      summary: Download one unexpired file using the visitor cookie
+      parameters:
+        - {name: file_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Private download
+          content:
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/png: {schema: {type: string, format: binary}}
+            application/pdf: {schema: {type: string, format: binary}}
+        '403': {description: Missing cookie or invalid origin}
+        '404': {description: File unavailable to this visitor or support disabled}
+        '429': {description: Too many requests}
+        '503': {description: Support unavailable}
   /__merqa/marketing:
     post:
       operationId: storefrontMarketingObservation
@@ -1801,6 +1884,32 @@ components:
                     type: array
                     items: { type: object, required: [message], properties: { field: { type: string }, message: { type: string } } }
   schemas:
+    SupportThread:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [messages, more]
+          properties:
+            more: {type: boolean}
+            messages:
+              type: array
+              items:
+                type: object
+                required: [seq, actor, text, created_at]
+                properties:
+                  seq: {type: integer, format: int64}
+                  actor: {type: string, enum: [guest, store]}
+                  text: {type: string}
+                  created_at: {type: string, format: date-time}
+                  file:
+                    type: object
+                    required: [id, mime, size]
+                    properties:
+                      id: {type: string, format: uuid}
+                      mime: {type: string, enum: [image/png, image/jpeg, application/pdf]}
+                      size: {type: integer, minimum: 1, maximum: 5242880}
     Account:
       type: object
       required: [signed_in, customer, creates_accounts]
