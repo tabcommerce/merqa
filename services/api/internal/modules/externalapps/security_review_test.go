@@ -196,7 +196,7 @@ func TestReviewOnlyActiveOwnerCausesFetch(t *testing.T) {
 	for _, user := range []uuid.UUID{uuid.Nil, uuid.New(), suspended, outsider} {
 		_, lookup := f.Lookup(t.Context(), user, uuid.New(), clientID)
 		_, preview := f.Preview(t.Context(), user, f.request)
-		_, decide := f.Decide(t.Context(), user, AuthorizationDecision{f.request, "", "approve"})
+		_, decide := f.Decide(t.Context(), user, AuthorizationDecision{"", f.request, "", "approve"})
 		_, list := f.List(t.Context(), user, uuid.New())
 		_, detail := f.Detail(t.Context(), user, uuid.New(), uuid.New())
 		_, reduce := f.Reduce(t.Context(), user, uuid.New(), uuid.New(), 1, []string{"orders.read"})

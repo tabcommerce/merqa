@@ -57,6 +57,7 @@ var jobsRefusedTables = map[string]string{
 	"store_scan_findings":          "API compatibility scan comparison",
 	"store_blocked_product_counts": "API scanner and Ops blocked product demand",
 	"migrator_runs":                "API owns import sessions",
+	"active_app_extensions":        "Only API and Storefront resolve installed extension files",
 	"external_app_codes":           "API owns unredeemed grants",
 	"external_app_directory":       "Only the API accepts signed directory sequences",
 	"integration_limits":           "API public API quotas",

@@ -1,4 +1,4 @@
-// Package externalapp validates external OAuth client metadata without I/O.
+// Package externalapp validates external app metadata and signed extensions.
 package externalapp
 
 import (
@@ -54,11 +54,15 @@ func parseAddress(raw string) (*url.URL, error) {
 // ParseClientID preserves the original spelling. Only literal loopback and
 // localhost are eligible for development HTTP. No DNS result grants this exception.
 func ParseClientID(raw string, development bool) (*url.URL, error) {
+	return parseAppURL(raw, development, true)
+}
+
+func parseAppURL(raw string, development, requirePath bool) (*url.URL, error) {
 	if len(raw) > 2048 || strings.Contains(raw, "?") {
 		return nil, ErrClientID
 	}
 	u, err := parseAddress(raw)
-	if err != nil || u.Path == "" || u.Path == "/" || strings.Contains(u.Path, "\\") || strings.IndexFunc(u.Path, unicode.IsControl) >= 0 {
+	if err != nil || requirePath && (u.Path == "" || u.Path == "/") || strings.Contains(u.Path, "\\") || strings.IndexFunc(u.Path, unicode.IsControl) >= 0 {
 		return nil, ErrClientID
 	}
 	for _, segment := range strings.Split(u.Path, "/") {

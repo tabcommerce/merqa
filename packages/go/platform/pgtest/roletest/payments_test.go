@@ -22,7 +22,7 @@ func TestPaymentRoleAndCredentialIsolation(t *testing.T) {
 	refused := map[string]string{"payment_capture_history": "archive projection", "payment_refund_history": "archive projection", "jobs_payment_refund_history": "Jobs refund projection", "checkout_marketing_facts": "jobs only", "checkout_recovery_entries": "admin private recovery", "checkout_recovery_suppressions": "recovery projection", "checkout_review_context": "merchant diagnostic", "payment_receipt_pairings": "merchant diagnostic", "payment_grant_status": "merchant receipt projection", "payment_outbox_receipts": "consumer-owned", "payment_refund_work": "Jobs reads confirmed projection work", "payment_hold_work": "Jobs projects original dispute holds"}
 	// These commerce relations belong to other service roles.
 	for _, relation := range []string{
-		"support_conversations", "support_messages", "support_files", "support_wake",
+		"support_conversations", "support_messages", "support_files", "support_wake", "support_settings_receipts",
 		"withdrawal_receipts", "shipping_labels", "forms", "form_submissions", "analytics_session_buckets", "cdn_purge_outbox", "catalog_prices",
 		"catalog_settings", "collection_publications", "conversion_receipts", "custom_data_commands",
 		"custom_field_definitions", "custom_reference_edges", "custom_reference_targets", "custom_text_index",

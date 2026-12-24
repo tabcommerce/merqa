@@ -28,6 +28,14 @@ type AccountMailLimit struct {
 	RequestCount    int32
 }
 
+type ActiveAppExtension struct {
+	ID       uuid.UUID
+	ClientID string
+	Metadata []byte
+	Revision int64
+	Release  []byte
+}
+
 type AppEventApplication struct {
 	ID     uuid.UUID
 	Topics []string
@@ -1660,6 +1668,14 @@ type CommerceSupportMessage struct {
 	CreatedAt      time.Time
 }
 
+type CommerceSupportSettingsReceipt struct {
+	ActorID         uuid.UUID
+	ClientKey       string
+	ExpectedVersion int64
+	Enabled         bool
+	Version         int64
+}
+
 type CommerceSupportWake struct {
 	TokenID    uuid.UUID
 	Kind       string
@@ -1951,6 +1967,27 @@ type ExternalAppDirectory struct {
 	Singleton  bool
 	Sequence   int64
 	AcceptedAt time.Time
+}
+
+type ExternalAppPlacement struct {
+	Slot          string
+	ThemeID       pgtype.UUID
+	Revision      int64
+	Draft         []byte
+	Published     []byte
+	Previous      []byte
+	RequestKey    string
+	RequestDigest []byte
+}
+
+type ExternalAppRelease struct {
+	AppID          uuid.UUID
+	ManifestDigest []byte
+	Active         []byte
+	Previous       []byte
+	HighWater      int64
+	Paused         bool
+	Generation     int64
 }
 
 type FeedIDReport struct {

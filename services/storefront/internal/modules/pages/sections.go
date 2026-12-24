@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"tabcommerce.io/domain/storefront"
+	"tabcommerce.io/platform/renderworker"
 	"tabcommerce.io/themeproto/client"
 )
 
@@ -42,13 +43,19 @@ func (s *Service) Sections(ctx context.Context, req Request, ids []string) (Resu
 		return Result{Status: http.StatusMovedPermanently, Redirect: target, Dynamic: true}, nil
 	}
 	r, globals, tags := s.render(ctx, req, loc, data, template)
+	r.AppExtensions = s.appExtensions(ctx, renderworker.Runtime().AppExtensionsVersion, req, loc.route, template)
 	if template == "404" || template == "cart" {
 		return Result{Status: http.StatusNotFound, Dynamic: true, Tags: storeTags(req.StoreID, tags)}, nil
 	}
 	dynamic, cacheTags := pageCache(loc.route, req, data.Live, tags, http.StatusOK)
 	parts, err := client.RenderSections(sharedWorker(ctx, req, loc), req.Theme, template, ids, globals, r)
+	if err != nil && r.AppExtensions != nil && ctx.Err() == nil {
+		r.AppExtensions = nil
+		dynamic = true
+		parts, err = client.RenderSections(sharedWorker(ctx, req, loc), req.Theme, template, ids, globals, r)
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("render sections of %s: %w", template, err)
 	}
-	return Result{Status: http.StatusOK, Sections: parts, PriceValidUntil: data.PriceValidUntil, Dynamic: dynamic, Tags: cacheTags}, nil
+	return Result{Status: http.StatusOK, Sections: parts, PriceValidUntil: data.PriceValidUntil, Dynamic: dynamic || r.AppExtensions != nil, Tags: cacheTags}, nil
 }

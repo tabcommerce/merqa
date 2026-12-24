@@ -71,3 +71,9 @@ func TestSourceFreeDevelopmentUsesLockedRenderer(t *testing.T) {
 		}
 	}
 }
+
+func TestExtensionCapabilityIsOptIn(t *testing.T) {
+	if description().AppExtensionsVersion != 0 || extensionDescription().AppExtensionsVersion != 1 {
+		t.Fatal("only a renderer implementing app extensions can receive app source")
+	}
+}

@@ -192,15 +192,10 @@ theme-wide custom CSS (`custom_css`) live in those documents;
   media library or upload; Custom Data sources, checkout fields and library fonts show the
   saved value read-only, clearable, and point to Admin (library fonts render with their
   fallback stacks).
-- Theme App Extensions (`theme-app-extensions.md` "Local development"): the context's
-  `app_block_schemas` and `app_embed_schemas` list the run's apps, and every preview page
-  renders their `@app` blocks and app embeds inside the render worker. Live data: the store's
-  actively installed apps from `GET /api/v1/developer/app-extensions` (theme.read), loaded at
-  the first render and again whenever the editor starts a session (page load or
-  `POST /__merqa/editor/session`); a failed reload keeps the last apps. Sample data: the bundled
-  first-party Reviews app, rendered against the sample products' reviews. `--app-extension`
-  directories replace an app with the same handle. The change stream's `apps` digest changes
-  with them, and open previews re-render.
+- [Signed app extensions](app-extensions.md) use approved store-local packages.
+  See [placements](app-placements.md) for renderer negotiation. A development
+  release can be loaded from the configured local directory. Preview API
+  results describe placement data. The public render path never selects drafts.
 - Editor preview requests are those with the run's `merqa_editor` cookie that are not a
   top-level document (`Sec-Fetch-Dest` other than `document`; all requests when the
   browser sends none). They render the workspace with the overlay, carry the shared

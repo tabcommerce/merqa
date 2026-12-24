@@ -39,20 +39,22 @@ var (
 )
 
 type Service struct {
-	directory *directoryCache
-	sealing   *sealedbox.PrivateKey
-	oauth     oauthWindow
-	db        *pgxpool.Pool
-	issuer    string
-	now       func() time.Time
-	fetch     *Fetcher
+	releaseWake chan uuid.UUID
+	directory   *directoryCache
+	sealing     *sealedbox.PrivateKey
+	oauth       oauthWindow
+	launches    launchCache
+	db          *pgxpool.Pool
+	issuer      string
+	now         func() time.Time
+	fetch       *Fetcher
 }
 
 func New(db *pgxpool.Pool, origin string, now func() time.Time) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{db: db, issuer: strings.TrimSuffix(origin, "/"), now: now, fetch: NewFetcher()}
+	return &Service{releaseWake: make(chan uuid.UUID, 32), db: db, issuer: strings.TrimSuffix(origin, "/"), now: now, fetch: NewFetcher()}
 }
 
 type AuthorizationRequest struct {
@@ -65,6 +67,7 @@ type AuthorizationRequest struct {
 	CodeChallengeMethod string `json:"code_challenge_method" maxLength:"4096"`
 }
 type AuthorizationDecision struct {
+	TrustDigest string `json:"trust_digest,omitempty" maxLength:"64"`
 	AuthorizationRequest
 	ManifestDigest string `json:"manifest_digest" maxLength:"4096"`
 	Decision       string `json:"decision" enum:"approve,deny"`
@@ -95,6 +98,9 @@ type AppIdentity struct {
 	IconURL  *string `json:"icon_url" nullable:"true"`
 }
 type AuthorizationConsent struct {
+	TrustDigest string                `json:"trust_digest,omitempty"`
+	Embed       *externalapp.Embed    `json:"embed,omitempty"`
+	Registry    *externalapp.Registry `json:"registry,omitempty"`
 	AppIdentity
 	Scopes         []string        `json:"scopes"`
 	WebhookHosts   []string        `json:"webhook_hosts"`
@@ -273,6 +279,13 @@ func (s *Service) preview(ctx context.Context, user uuid.UUID, r AuthorizationRe
 		return p, d, nil
 	}
 	p.Consent = &AuthorizationConsent{AppIdentity: s.appIdentity(d.ClientID, d.ClientName), Scopes: scopes, WebhookHosts: append([]string{}, d.Merqa.WebhookHosts...), RedirectHost: host, ManifestDigest: hex.EncodeToString(d.Digest[:]), Current: current}
+	if d.Merqa.Registry != nil || d.Merqa.Embed != nil {
+		// Older Admin builds cannot present publisher trust or an embedded origin.
+		// Require an acknowledgement distinct from the legacy manifest digest.
+		p.Consent.TrustDigest = hex.EncodeToString(digest("merqa/extension-consent/v1\x00" + string(d.Snapshot)))
+		p.Consent.Embed = d.Merqa.Embed
+		p.Consent.Registry = d.Merqa.Registry
+	}
 	if ns != "" {
 		p.Consent.Namespace = &ns
 	}
@@ -310,7 +323,7 @@ func (s *Service) Decide(ctx context.Context, user uuid.UUID, in AuthorizationDe
 	if in.Decision != "approve" {
 		return AuthorizationResult{s.redirect(r, "error", "access_denied")}, nil
 	}
-	if in.ManifestDigest != p.Consent.ManifestDigest {
+	if in.ManifestDigest != p.Consent.ManifestDigest || in.TrustDigest != p.Consent.TrustDigest {
 		return empty, ErrChanged
 	}
 	code := randomSecret(32)

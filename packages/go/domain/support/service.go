@@ -56,14 +56,21 @@ func (s *Service) Act(ctx context.Context, id uuid.UUID, a Actor, c Command) (Th
 	return s.write(ctx, id, nil, a, c)
 }
 
-func (c Command) valid() bool {
-	if len(c.IdempotencyKey) < 1 || len(c.IdempotencyKey) > 96 || len(c.Text) > 8192 || !utf8.ValidString(c.Text) || strings.ContainsRune(c.Text, 0) {
+func validKey(key string) bool {
+	if len(key) < 1 || len(key) > 96 {
 		return false
 	}
-	for _, r := range c.IdempotencyKey {
+	for _, r := range key {
 		if r < 33 || r > 126 {
 			return false
 		}
+	}
+	return true
+}
+
+func (c Command) valid() bool {
+	if !validKey(c.IdempotencyKey) || len(c.Text) > 8192 || !utf8.ValidString(c.Text) || strings.ContainsRune(c.Text, 0) {
+		return false
 	}
 	if c.Action != "message" && c.Action != "reply" {
 		return c.Text == "" && len(c.Data) == 0
@@ -202,6 +209,3 @@ func (s *Service) Erase(ctx context.Context, token string) error {
 
 // Enabled governs storefront admission independently of any theme's visibility setting.
 func (s *Service) Enabled(ctx context.Context) (bool, error) { return db.New(s.db).Enabled(ctx) }
-func (s *Service) SetEnabled(ctx context.Context, enabled bool) error {
-	return db.New(s.db).SetEnabled(ctx, enabled)
-}

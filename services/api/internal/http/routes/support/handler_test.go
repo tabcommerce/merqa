@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 
 	"tabcommerce.io/api/internal/http/identity"
-	"tabcommerce.io/api/internal/http/routes/builtinapps"
 	routes "tabcommerce.io/api/internal/http/routes/support"
 	"tabcommerce.io/api/internal/modules/accounts"
 	"tabcommerce.io/domain/support"
@@ -24,7 +23,6 @@ func TestSupportInbox(t *testing.T) {
 	router := chi.NewRouter()
 	s := support.New(db, t.TempDir())
 	api := humachi.New(router, huma.DefaultConfig("Support", "1"))
-	builtinapps.Register(api, s)
 	routes.NewHandler(s).Register(api)
 	owner := identity.WithStore(t.Context(), uuid.New(), pgtest.Store(t, db))
 	call := func(ctx context.Context, method, path, body string, want int) string {
@@ -42,15 +40,6 @@ func TestSupportInbox(t *testing.T) {
 	call(t.Context(), "GET", base, "", 401)
 	staff := identity.WithAccess(t.Context(), accounts.Access{StoreID: uuid.New(), UserID: uuid.New(), Role: "staff"})
 	call(staff, "GET", base, "", 403)
-	const app = "/api/v1/builtin-apps"
-	if raw := call(owner, "GET", app, "", 200); !strings.Contains(raw, "app://support/blocks/chat") || !strings.Contains(raw, `"enabled":false`) {
-		t.Fatal(raw)
-	}
-	call(staff, "PUT", app+"/support", `{"enabled":true}`, 403)
-	call(owner, "PUT", app+"/support", `{"enabled":true}`, 200)
-	if yes, err := s.Enabled(t.Context()); err != nil || !yes {
-		t.Fatal(yes, err)
-	}
 	th, err := s.Send(t.Context(), strings.Repeat("x", 32), support.Command{Text: "private", IdempotencyKey: "first"})
 	if err != nil {
 		t.Fatal(err)
@@ -64,4 +53,53 @@ func TestSupportInbox(t *testing.T) {
 		t.Fatal(raw)
 	}
 	call(owner, "POST", path+"/actions", strings.Replace(body, "hello", "changed", 1), 409)
+}
+
+func TestSupportSettings(t *testing.T) {
+	db := pgtest.PristinePool(t)
+	router := chi.NewRouter()
+	s := support.New(db, t.TempDir())
+	api := humachi.New(router, huma.DefaultConfig("Support", "1"))
+	routes.NewHandler(s).Register(api)
+	store := pgtest.Store(t, db)
+	owner := identity.WithStore(t.Context(), uuid.New(), store)
+	staff := identity.WithAccess(t.Context(), accounts.Access{StoreID: store, UserID: uuid.New(), Role: "staff", Permissions: []string{"support.read", "support.reply"}})
+	call := func(ctx context.Context, method, body string, want int) string {
+		t.Helper()
+		req := httptest.NewRequestWithContext(ctx, method, "/api/v1/support/settings", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != want || (want == 200 && w.Header().Get("Cache-Control") != "private, no-store") {
+			t.Fatalf("%s: %d %v %s", method, w.Code, w.Header(), w.Body.String())
+		}
+		return w.Body.String()
+	}
+	const open = `{"enabled":true,"expected_version":0,"idempotency_key":"open"}`
+	call(t.Context(), "GET", "", 401)
+	call(t.Context(), "PUT", open, 401)
+	call(staff, "GET", "", 403)
+	call(staff, "PUT", open, 403)
+	if raw := call(owner, "GET", "", 200); !strings.Contains(raw, `"enabled":false`) || !strings.Contains(raw, `"version":0`) {
+		t.Fatal(raw)
+	}
+	call(owner, "PUT", `{"enabled":true}`, 422)
+	call(owner, "PUT", `{"expected_version":0,"idempotency_key":"bad"}`, 422)
+	call(owner, "PUT", `{"enabled":true,"expected_version":0,"idempotency_key":"bad key"}`, 422)
+	first := call(owner, "PUT", open, 200)
+	if !strings.Contains(first, `"enabled":true`) || !strings.Contains(first, `"version":1`) {
+		t.Fatal(first)
+	}
+	if yes, err := s.Enabled(t.Context()); err != nil || !yes {
+		t.Fatal(yes, err)
+	}
+	call(owner, "PUT", `{"enabled":false,"expected_version":0,"idempotency_key":"stale"}`, 409)
+	call(owner, "PUT", `{"enabled":false,"expected_version":1,"idempotency_key":"open"}`, 409)
+	call(owner, "PUT", `{"enabled":false,"expected_version":1,"idempotency_key":"close"}`, 200)
+	if replay := call(owner, "PUT", open, 200); replay != first {
+		t.Fatal(replay)
+	}
+	if raw := call(owner, "GET", "", 200); !strings.Contains(raw, `"enabled":false`) || !strings.Contains(raw, `"version":2`) {
+		t.Fatal(raw)
+	}
 }

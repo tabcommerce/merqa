@@ -122,6 +122,9 @@ func (s *Service) Token(ctx context.Context, r TokenRequest) (TokenResponse, err
 	if err = tx.Commit(ctx); err != nil {
 		return TokenResponse{}, err
 	}
+	if r.GrantType == "authorization_code" {
+		s.wakeReleases(pair.InstallationID)
+	}
 	return pair, nil
 }
 

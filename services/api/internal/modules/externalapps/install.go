@@ -73,6 +73,9 @@ func (s *Service) exchange(ctx context.Context, q *sqlc.Queries, r TokenRequest,
 		if err = q.RetireExternalAppGrants(ctx, pgtype.UUID{Bytes: a.ID, Valid: true}); err != nil {
 			return empty, err
 		}
+		if err = s.rebindRelease(ctx, q, a, m.Merqa.Registry, in.ManifestDigest); err != nil {
+			return empty, err
+		}
 		a, err = q.ReauthorizeExternalApp(ctx, sqlc.ReauthorizeExternalAppParams{ID: a.ID, Name: in.Name, Metadata: in.Metadata, ManifestDigest: in.ManifestDigest, Scopes: in.Scopes, InstallerID: owner, Verified: in.Verified, FamilyHash: in.FamilyHash, RefreshHash: in.RefreshHash})
 		if err != nil {
 			return empty, err

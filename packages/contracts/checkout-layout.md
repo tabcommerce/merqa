@@ -300,7 +300,9 @@ sample (`/checkout`, `/checkouts/thank-you?key=merqa_preview`,
 preview frame (a page that failed to load has no bridge to navigate it).
 
 As in Shopify's editor, the left rail's two tools are the Sections and
-Settings sidebars (Shopify's third, Apps, waits for app extension points).
+Settings sidebars. Hosted checkout also exposes optional [plain-text app
+notices](app-placements.md), independent of saved static content. Render them
+as text. The API exposes no payment credentials or form controls.
 **Sections** lists the page's sections in page order with the theme
 outline's rows, named after the parts Shopify's extension targets and
 branding name (shopify.dev checkout and customer account UI extension

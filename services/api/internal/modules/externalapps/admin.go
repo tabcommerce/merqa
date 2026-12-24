@@ -22,6 +22,8 @@ var (
 )
 
 type ExternalApp struct {
+	Embed    *externalapp.Embed    `json:"embed,omitempty"`
+	Registry *externalapp.Registry `json:"registry,omitempty"`
 	AppIdentity
 	ID                       uuid.UUID      `json:"id" format:"uuid"`
 	State                    string         `json:"state" enum:"installed,uninstalled"`
@@ -106,6 +108,9 @@ func (s *Service) summary(r sqlc.AdminExternalAppsRow, store uuid.UUID) External
 	var m externalapp.Manifest
 	if app.State == "installed" && s.issuer != "" && json.Unmarshal(r.Metadata, &m) == nil {
 		app.OpenURL = OpenURL(m.Merqa.AppURL, s.issuer, store)
+		if caps, err := externalapp.Capabilities(r.ClientID, r.Metadata, s.fetch.development); err == nil {
+			app.Embed, app.Registry = caps.Embed, caps.Registry
+		}
 	}
 	return app
 }
@@ -150,6 +155,14 @@ func (s *Service) List(ctx context.Context, user, store uuid.UUID) ([]ExternalAp
 		return nil, err
 	}
 	s.refreshDirectory(ctx)
+	apps, err := s.listLocal(ctx, q, store)
+	if err == nil {
+		s.PurgeDue(ctx)
+	}
+	return apps, err
+}
+
+func (s *Service) listLocal(ctx context.Context, q *sqlc.Queries, store uuid.UUID) ([]ExternalApp, error) {
 	rows, err := q.AdminExternalApps(ctx, sqlc.AdminExternalAppsParams{})
 	if err != nil {
 		return nil, err
@@ -163,7 +176,6 @@ func (s *Service) List(ctx context.Context, user, store uuid.UUID) ([]ExternalAp
 			apps[len(apps)-1].Webhooks.add(r)
 		}
 	}
-	s.PurgeDue(ctx)
 	return apps, nil
 }
 

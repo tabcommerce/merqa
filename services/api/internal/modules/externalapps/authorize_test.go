@@ -46,7 +46,7 @@ func (f fixture) decision(t *testing.T) AuthorizationDecision {
 	if err != nil || p.Consent == nil {
 		t.Fatalf("preview: %+v %v", p, err)
 	}
-	return AuthorizationDecision{f.request, p.Consent.ManifestDigest, "approve"}
+	return AuthorizationDecision{p.Consent.TrustDigest, f.request, p.Consent.ManifestDigest, "approve"}
 }
 func (f fixture) code(t *testing.T) string {
 	t.Helper()

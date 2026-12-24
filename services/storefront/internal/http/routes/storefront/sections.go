@@ -19,6 +19,9 @@ func (h *Handler) sections(w http.ResponseWriter, r *http.Request, req pages.Req
 		http.Error(w, "Invalid section request.", http.StatusBadRequest)
 		return
 	}
+	if !preview {
+		req.ThemeKey = version
+	}
 	result, err := h.deps.Pages.Sections(r.Context(), req, request.IDs)
 	if err != nil {
 		h.fail(w, r, err)

@@ -39,7 +39,7 @@ func (r *result) copy() (externalapp.Document, error) {
 	d.RedirectURIs = slices.Clone(d.RedirectURIs)
 	d.ResponseTypes = slices.Clone(d.ResponseTypes)
 	d.GrantTypes = slices.Clone(d.GrantTypes)
-	d.Merqa.WebhookHosts = slices.Clone(d.Merqa.WebhookHosts)
+	d.Merqa = d.Merqa.Clone()
 	return d, r.err
 }
 

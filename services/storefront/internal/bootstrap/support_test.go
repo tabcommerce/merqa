@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"tabcommerce.io/domain/support"
 	"tabcommerce.io/platform/pgtest"
 	"tabcommerce.io/platform/sealedbox"
 	"tabcommerce.io/storefront/internal/svc"
@@ -69,9 +71,17 @@ func TestStorefrontSupport(t *testing.T) {
 		return nil
 	}
 	request("GET", shop, "", "", nil, "", "", 404)
-	if err := modules.Support.SetEnabled(t.Context(), true); err != nil {
-		t.Fatal(err)
+	owner := uuid.New()
+	setVisitorAccess := func(enabled bool, version int64, key string) {
+		t.Helper()
+		_, err := modules.Support.UpdateSettings(t.Context(), owner, support.SettingsCommand{
+			Enabled: enabled, ExpectedVersion: version, IdempotencyKey: key,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
+	setVisitorAccess(true, 0, "open")
 	guest, other := visit(), visit()
 	const message = `{"text":"Private order question","idempotency_key":"retry-1"}`
 	const jsonType = "application/json"
@@ -134,9 +144,7 @@ func TestStorefrontSupport(t *testing.T) {
 	if download.Header().Get("Content-Type") != "image/png" || download.Header().Get("Content-Disposition") != "attachment" || download.Header().Get("X-Content-Type-Options") != "nosniff" || !bytes.Equal(download.Body.Bytes(), picture.Bytes()) {
 		t.Fatal("unsafe download")
 	}
-	if err := modules.Support.SetEnabled(t.Context(), false); err != nil {
-		t.Fatal(err)
-	}
+	setVisitorAccess(false, 1, "close")
 	request("GET", shop, "", "", guest, "", "", 404)
 	request("POST", shop, "", shop, guest, message, jsonType, 404)
 	request("GET", shop, filePath, "", guest, "", "", 404)
@@ -145,9 +153,7 @@ func TestStorefrontSupport(t *testing.T) {
 	if !strings.Contains(removed.Header().Get("Set-Cookie"), "Max-Age=0") {
 		t.Fatal("visitor credential retained")
 	}
-	if err := modules.Support.SetEnabled(t.Context(), true); err != nil {
-		t.Fatal(err)
-	}
+	setVisitorAccess(true, 2, "reopen")
 	if strings.Contains(request("GET", shop, "", "", guest, "", "", 200).Body.String(), "Private") {
 		t.Fatal("erased transcript still readable")
 	}

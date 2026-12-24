@@ -27,6 +27,7 @@ func Discovery(origin string) http.HandlerFunc {
 		"authorization_response_iss_parameter_supported": true,
 		"merqa": map[string]any{
 			"manifest_version": 1,
+			"app_session":      iss + AppSessionPath,
 			"api_base":         iss + "/api/public/v1",
 			"support_pending":  iss + "/api/public/v1/support/pending",
 			"owner_mcp":        iss + "/mcp",

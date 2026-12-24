@@ -85,6 +85,8 @@ func TestExternalAppThreatsAtTheComposedProcess(t *testing.T) {
 
 	owned := []struct{ method, path string }{
 		{"GET", "/.well-known/oauth-authorization-server"}, {"GET", "/oauth/authorize"}, {"POST", "/api/oauth/token"}, {"POST", "/api/oauth/revoke"},
+		{"POST", "/api/oauth/app-session"}, {"GET", "/api/v1/external-apps/workspace"},
+		{"GET", "/api/v1/external-apps/extensions"}, {"POST", "/api/v1/external-apps/placements/checkout"},
 		{"GET", "/api/v1/external-apps"}, {"POST", "/api/v1/external-apps/lookup"}, {"GET", "/api/v1/external-apps/directory"},
 		{"POST", "/api/v1/external-apps/authorizations/preview"}, {"POST", "/api/v1/external-apps/authorizations"}, {"GET", "/api/public/v1/identity"},
 	}

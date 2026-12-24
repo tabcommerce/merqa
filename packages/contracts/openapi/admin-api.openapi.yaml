@@ -211,24 +211,56 @@ components:
         - tags
         - archived
       type: object
-    App:
+    AppConnection:
       additionalProperties: false
       properties:
-        admin_path:
-          type: string
+        connected:
+          type: boolean
         enabled:
           type: boolean
-        handle:
+        name:
           type: string
-        theme_extensions:
-          items:
-            $ref: "#/components/schemas/Extension"
-          type: array
+        settings_path:
+          type: string
       required:
-        - handle
+        - name
+        - connected
         - enabled
-        - admin_path
-        - theme_extensions
+        - settings_path
+      type: object
+    AppLaunch:
+      additionalProperties: false
+      properties:
+        client_id:
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        installation_id:
+          type: string
+        issuer:
+          type: string
+        nonce:
+          type: string
+        protocol:
+          format: int64
+          type: integer
+        store_id:
+          type: string
+        ticket:
+          type: string
+        url:
+          type: string
+      required:
+        - url
+        - protocol
+        - issuer
+        - client_id
+        - store_id
+        - installation_id
+        - nonce
+        - ticket
+        - expires_at
       type: object
     AppLookup:
       additionalProperties: false
@@ -274,6 +306,78 @@ components:
       required:
         - client_id
       type: object
+    AppPlacement:
+      additionalProperties: false
+      properties:
+        disabled:
+          type: boolean
+        id:
+          maxLength: 64
+          minLength: 1
+          type: string
+        index:
+          format: int64
+          minimum: 0
+          type: integer
+        installation_id:
+          type: string
+        path:
+          maxLength: 140
+          type: string
+        position:
+          enum:
+            - head
+            - body_end
+          type: string
+        section:
+          maxLength: 64
+          type: string
+        settings:
+          additionalProperties: {}
+          type: object
+        target:
+          enum:
+            - theme.block
+            - theme.embed
+            - checkout.summary
+            - checkout.shipping
+            - checkout.thank_you
+          type: string
+        template:
+          maxLength: 128
+          type: string
+      required:
+        - id
+        - installation_id
+        - path
+        - target
+      type: object
+    AppReleaseStatus:
+      additionalProperties: false
+      properties:
+        generation:
+          format: int64
+          type: integer
+        paused:
+          type: boolean
+        previous_version:
+          type: string
+        revision:
+          format: int64
+          type: integer
+        sequence:
+          format: int64
+          type: integer
+        version:
+          type: string
+      required:
+        - revision
+        - generation
+        - version
+        - sequence
+        - previous_version
+        - paused
+      type: object
     AppSubscription:
       additionalProperties: false
       properties:
@@ -306,6 +410,24 @@ components:
         - status
         - failing
         - last_delivery_at
+      type: object
+    AppWorkspace:
+      additionalProperties: false
+      properties:
+        connections:
+          items:
+            $ref: "#/components/schemas/AppConnection"
+          type: array
+        directory_path:
+          type: string
+        installed:
+          items:
+            $ref: "#/components/schemas/ExternalApp"
+          type: array
+      required:
+        - installed
+        - connections
+        - directory_path
       type: object
     Approval:
       additionalProperties: false
@@ -430,6 +552,8 @@ components:
           anyOf:
             - $ref: "#/components/schemas/ConsentCurrent"
             - type: "null"
+        embed:
+          $ref: "#/components/schemas/Embed"
         host:
           type: string
         icon_url:
@@ -446,12 +570,16 @@ components:
             - "null"
         redirect_host:
           type: string
+        registry:
+          $ref: "#/components/schemas/Registry"
         revoked:
           type: boolean
         scopes:
           items:
             type: string
           type: array
+        trust_digest:
+          type: string
         verified:
           type: boolean
         webhook_hosts:
@@ -503,6 +631,9 @@ components:
           type: string
         state:
           maxLength: 4096
+          type: string
+        trust_digest:
+          maxLength: 64
           type: string
       required:
         - manifest_digest
@@ -3629,6 +3760,33 @@ components:
       required:
         - product_id
         - variant_ids
+      type: object
+    ChangeAppReleaseRequest:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - check
+            - pause
+            - resume
+            - rollback
+          type: string
+        expected_generation:
+          format: int64
+          minimum: 0
+          type: integer
+        expected_revision:
+          format: int64
+          minimum: 1
+          type: integer
+        idempotency_key:
+          pattern: ^[!-~]{1,96}$
+          type: string
+      required:
+        - idempotency_key
+        - expected_revision
+        - expected_generation
+        - action
       type: object
     ChangeInputBody:
       additionalProperties: false
@@ -8296,6 +8454,18 @@ components:
         - subject
         - html
       type: object
+    Embed:
+      additionalProperties: false
+      properties:
+        protocol:
+          format: int64
+          type: integer
+        url:
+          type: string
+      required:
+        - url
+        - protocol
+      type: object
     EnrollmentActivation:
       additionalProperties: false
       properties:
@@ -8445,11 +8615,11 @@ components:
       required:
         - data
       type: object
-    EnvelopeApp:
+    EnvelopeAppLaunch:
       additionalProperties: false
       properties:
         data:
-          $ref: "#/components/schemas/App"
+          $ref: "#/components/schemas/AppLaunch"
       required:
         - data
       type: object
@@ -8458,6 +8628,22 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/AppLookup"
+      required:
+        - data
+      type: object
+    EnvelopeAppReleaseStatus:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/AppReleaseStatus"
+      required:
+        - data
+      type: object
+    EnvelopeAppWorkspace:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/AppWorkspace"
       required:
         - data
       type: object
@@ -9205,16 +9391,6 @@ components:
       required:
         - data
       type: object
-    EnvelopeListApp:
-      additionalProperties: false
-      properties:
-        data:
-          items:
-            $ref: "#/components/schemas/App"
-          type: array
-      required:
-        - data
-      type: object
     EnvelopeListBatchProduct:
       additionalProperties: false
       properties:
@@ -9331,6 +9507,26 @@ components:
         data:
           items:
             $ref: "#/components/schemas/PaymentAccount"
+          type: array
+      required:
+        - data
+      type: object
+    EnvelopeListPlacementExtension:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/PlacementExtension"
+          type: array
+      required:
+        - data
+      type: object
+    EnvelopeListPlacementPreviewItem:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/PlacementPreviewItem"
           type: array
       required:
         - data
@@ -9738,6 +9934,14 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/PerformanceReport"
+      required:
+        - data
+      type: object
+    EnvelopePlacementState:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/PlacementState"
       required:
         - data
       type: object
@@ -10222,6 +10426,14 @@ components:
       required:
         - data
       type: object
+    EnvelopeSupportSettings:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/SupportSettings"
+      required:
+        - data
+      type: object
     EnvelopeSwitches:
       additionalProperties: false
       properties:
@@ -10625,20 +10837,6 @@ components:
       required:
         - expression
       type: object
-    Extension:
-      additionalProperties: false
-      properties:
-        default_enabled:
-          type: boolean
-        target:
-          type: string
-        type:
-          type: string
-      required:
-        - type
-        - target
-        - default_enabled
-      type: object
     ExternalApp:
       additionalProperties: false
       properties:
@@ -10661,6 +10859,8 @@ components:
                 - authorization_code_replay
               type: string
             - type: "null"
+        embed:
+          $ref: "#/components/schemas/Embed"
         host:
           type: string
         icon_url:
@@ -10699,6 +10899,8 @@ components:
             - "null"
         purge_delayed:
           type: boolean
+        registry:
+          $ref: "#/components/schemas/Registry"
         revision:
           format: int64
           type: integer
@@ -10768,6 +10970,8 @@ components:
                 - authorization_code_replay
               type: string
             - type: "null"
+        embed:
+          $ref: "#/components/schemas/Embed"
         host:
           type: string
         icon_url:
@@ -10806,6 +11010,8 @@ components:
             - "null"
         purge_delayed:
           type: boolean
+        registry:
+          $ref: "#/components/schemas/Registry"
         requests:
           $ref: "#/components/schemas/RequestVolume"
         revision:
@@ -12936,6 +13142,20 @@ components:
           type: string
       required:
         - revision
+      type: object
+    LaunchExternalAppRequest:
+      additionalProperties: false
+      properties:
+        expected_revision:
+          format: int64
+          minimum: 1
+          type: integer
+        nonce:
+          pattern: ^[A-Za-z0-9_-]{43}$
+          type: string
+      required:
+        - expected_revision
+        - nonce
       type: object
     LineItem:
       additionalProperties: false
@@ -16900,6 +17120,103 @@ components:
             type: string
           type: array
       type: object
+    PlacementCommand:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - save
+            - publish
+            - rollback
+          type: string
+        draft:
+          items:
+            $ref: "#/components/schemas/AppPlacement"
+          maxItems: 32
+          type: array
+        expected_revision:
+          format: int64
+          minimum: 0
+          type: integer
+        idempotency_key:
+          pattern: ^[!-~]{1,128}$
+          type: string
+      required:
+        - expected_revision
+        - idempotency_key
+        - action
+      type: object
+    PlacementExtension:
+      additionalProperties: false
+      properties:
+        installation_id:
+          type: string
+        path:
+          type: string
+        schema: {}
+        sequence:
+          format: int64
+          type: integer
+        targets:
+          items:
+            type: string
+          type: array
+        version:
+          type: string
+      required:
+        - installation_id
+        - sequence
+        - version
+        - path
+        - targets
+      type: object
+    PlacementPreview:
+      additionalProperties: false
+      properties:
+        draft:
+          items:
+            $ref: "#/components/schemas/AppPlacement"
+          maxItems: 32
+          type: array
+        target:
+          type: string
+        template:
+          type: string
+      required:
+        - target
+      type: object
+    PlacementPreviewItem:
+      additionalProperties: false
+      properties:
+        placement:
+          $ref: "#/components/schemas/AppPlacement"
+        text:
+          type: string
+      required:
+        - placement
+      type: object
+    PlacementState:
+      additionalProperties: false
+      properties:
+        can_rollback:
+          type: boolean
+        draft:
+          items:
+            $ref: "#/components/schemas/AppPlacement"
+          type: array
+        published:
+          items:
+            $ref: "#/components/schemas/AppPlacement"
+          type: array
+        revision:
+          format: int64
+          type: integer
+      required:
+        - revision
+        - draft
+        - published
+        - can_rollback
+      type: object
     Plan:
       additionalProperties: false
       properties:
@@ -18872,6 +19189,17 @@ components:
         - id
         - quantity
       type: object
+    Registry:
+      additionalProperties: false
+      properties:
+        public_key:
+          type: string
+        url:
+          type: string
+      required:
+        - url
+        - public_key
+      type: object
     RemoveEmailSuppressionRequest:
       additionalProperties: false
       properties:
@@ -20632,14 +20960,6 @@ components:
         - landing_pages
         - devices
         - countries
-      type: object
-    SetSupportAppRequest:
-      additionalProperties: false
-      properties:
-        enabled:
-          type: boolean
-      required:
-        - enabled
       type: object
     Setting:
       additionalProperties: false
@@ -22416,6 +22736,37 @@ components:
           type: string
       required:
         - items
+      type: object
+    SupportSettings:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        version:
+          format: int64
+          type: integer
+      required:
+        - enabled
+        - version
+      type: object
+    SupportSettingsUpdate:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        expected_version:
+          format: int64
+          minimum: 0
+          type: integer
+        idempotency_key:
+          maxLength: 96
+          minLength: 1
+          pattern: ^[!-~]+$
+          type: string
+      required:
+        - enabled
+        - expected_version
+        - idempotency_key
       type: object
     SupportStaffAction:
       additionalProperties: false
@@ -25276,58 +25627,6 @@ paths:
       summary: Configure published blog and WordPress homepage
       tags:
         - content
-  /api/v1/builtin-apps:
-    get:
-      operationId: listBuiltinApps
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EnvelopeListApp"
-          description: OK
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Error
-      summary: List built-in apps and their theme extensions
-      tags:
-        - builtin-apps
-  /api/v1/builtin-apps/support:
-    put:
-      operationId: setSupportApp
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetSupportAppRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EnvelopeApp"
-          description: OK
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-        default:
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Error
-      summary: Open or close visitor access to the support app
-      tags:
-        - builtin-apps
   /api/v1/catalogs:
     get:
       operationId: getCatalogs
@@ -32138,6 +32437,70 @@ paths:
       summary: Read a sanitized app icon from the current directory
       tags:
         - external-apps
+  /api/v1/external-apps/extensions:
+    get:
+      operationId: listAppExtensions
+      parameters:
+        - explode: false
+          in: query
+          name: target
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: template
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeListPlacementExtension"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: List available theme blocks and checkout notices
+      tags:
+        - external-apps
   /api/v1/external-apps/lookup:
     post:
       description: HTTP 422 app_metadata_invalid reports the first error in error.details[0]. field is a metadata path (e.g. redirect_uris[0], merqa.app_url) or $ for the document. message describes the problem. details.reason is one of duplicate, host_mismatch, invalid_content_type, invalid_format, invalid_host, invalid_json, invalid_type, invalid_url, mismatch, missing, not_https, too_long, too_many, unsupported.
@@ -32202,6 +32565,253 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Service Unavailable
       summary: Look up an app before opening its site
+      tags:
+        - external-apps
+  /api/v1/external-apps/placements/{slot}:
+    get:
+      operationId: getAppPlacements
+      parameters:
+        - description: Theme UUID or checkout
+          in: path
+          name: slot
+          required: true
+          schema:
+            description: Theme UUID or checkout
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopePlacementState"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: Read draft and published app placements
+      tags:
+        - external-apps
+    post:
+      operationId: updateAppPlacements
+      parameters:
+        - description: Theme UUID or checkout
+          in: path
+          name: slot
+          required: true
+          schema:
+            description: Theme UUID or checkout
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlacementCommand"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopePlacementState"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: Save, publish or roll back app placements
+      tags:
+        - external-apps
+  /api/v1/external-apps/placements/{slot}/preview:
+    post:
+      operationId: previewAppPlacements
+      parameters:
+        - description: Theme UUID or checkout
+          in: path
+          name: slot
+          required: true
+          schema:
+            description: Theme UUID or checkout
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlacementPreview"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeListPlacementPreviewItem"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: Preview app placements without publishing
+      tags:
+        - external-apps
+  /api/v1/external-apps/workspace:
+    get:
+      operationId: getAppWorkspace
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeAppWorkspace"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: List locally installed apps and built-in connections
       tags:
         - external-apps
   /api/v1/external-apps/{id}:
@@ -32325,6 +32935,206 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Internal Server Error
       summary: Reduce an installation's scopes and subscriptions
+      tags:
+        - external-apps
+  /api/v1/external-apps/{id}/launch:
+    post:
+      operationId: launchExternalApp
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LaunchExternalAppRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeAppLaunch"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+      summary: Issue a one-time owner login for an approved embedded app
+      tags:
+        - external-apps
+  /api/v1/external-apps/{id}/release:
+    get:
+      operationId: getAppRelease
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeAppReleaseStatus"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: Read the active and previous extension versions
+      tags:
+        - external-apps
+    post:
+      operationId: changeAppRelease
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeAppReleaseRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeAppReleaseStatus"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: Check, pause, resume or roll back extension updates
       tags:
         - external-apps
   /api/v1/external-apps/{id}/uninstall:
@@ -49888,6 +50698,57 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Error
       summary: Download one private attachment
+      tags:
+        - support
+  /api/v1/support/settings:
+    get:
+      operationId: getSupportSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeSupportSettings"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Read visitor access to customer support
+      tags:
+        - support
+    put:
+      operationId: updateSupportSettings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportSettingsUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeSupportSettings"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Open or close visitor access to customer support
       tags:
         - support
   /api/v1/system-updates:

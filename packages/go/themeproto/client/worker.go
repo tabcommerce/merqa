@@ -69,9 +69,10 @@ func WorkerProbe() []byte {
 }
 
 type Request struct {
-	Markets []string        `json:"markets,omitempty"`
-	Emails  []EmailTemplate `json:"emails,omitempty"`
-	Check   bool            `json:"check,omitempty"`
+	AppExtensions *themeproto.AppExtensions `json:"app_extensions,omitempty"`
+	Markets       []string                  `json:"markets,omitempty"`
+	Emails        []EmailTemplate           `json:"emails,omitempty"`
+	Check         bool                      `json:"check,omitempty"`
 
 	Protocol  int    `json:"protocol"`
 	Operation string `json:"operation"`

@@ -105,14 +105,3 @@ func (q *Queries) Pending(ctx context.Context, arg PendingParams) ([]CommerceSup
 	}
 	return items, nil
 }
-
-const setEnabled = `-- name: SetEnabled :exec
-INSERT INTO commerce.store_settings AS s (support_enabled) VALUES ($1)
-ON CONFLICT (singleton) DO UPDATE SET support_enabled=excluded.support_enabled,
- version=s.version+1, updated_at=now() WHERE s.support_enabled<>excluded.support_enabled
-`
-
-func (q *Queries) SetEnabled(ctx context.Context, supportEnabled bool) error {
-	_, err := q.db.Exec(ctx, setEnabled, supportEnabled)
-	return err
-}

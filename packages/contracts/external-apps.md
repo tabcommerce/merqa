@@ -19,10 +19,14 @@ rules. Directory membership grants no privileges. The engine performs no app
 billing, subscription or entitlement checks.
 
 Use server-to-server calls. Never pass tokens to browser code. The engine runs
-no app process, embedded UI or app-specific polling loop. Idle installations
-add no periodic queries.
+no app process. A shared release task checks owner-approved registries. Only
+the app server holds store OAuth credentials. The catalog is optional, and an
+independent publisher can use the same installation and update protocols.
 
 ## 2 Client metadata
+
+Optional `merqa.embed` and `merqa.registry` are defined in
+[external app capabilities](app-extensions.md).
 
 ```json
 {
@@ -115,7 +119,7 @@ Include any fallback Admin port in `issuer`. The storefront returns 404.
   "scopes_supported": ["…"],
   "client_id_metadata_document_supported": true,
   "authorization_response_iss_parameter_supported": true,
-  "merqa": { "manifest_version": 1, "api_base": "https://admin.example.com/api/public/v1" }
+  "merqa": { "manifest_version": 1, "api_base": "https://admin.example.com/api/public/v1", "app_session": "https://admin.example.com/api/oauth/app-session" }
 }
 ```
 
@@ -133,6 +137,11 @@ only at a same-origin path. Nonowners cannot trigger outbound requests.
 
 POST the request parameters to `/api/v1/external-apps/authorizations/preview`.
 The response supplies consent information and `manifest_digest` without a write.
+When `trust_digest` is present, display the embedded origin, registry URL and
+publisher key as applicable. Explain that the publisher controls future code,
+including scripts with the shop origin's authority. Echo `trust_digest` only
+after the owner accepts this trust. Omission or change during approval returns
+409. Old clients can still deny. The directory badge never grants trust.
 Emphasize the hostname. Show the name, directory status, requested permissions
 and changes, callback hosts, namespace and redirect destination. Require 600 ms
 of continuous focus and visibility before keyboard or pointer approval. Reset
@@ -432,18 +441,25 @@ unavailability.
 
 ## 11 Opening an app
 
-`/settings/apps?client_id=…` starts lookup. Open the approved `app_url` in a
-new tab with `noopener noreferrer`. Replace `iss` and `store_id` query hints while
-preserving other parameters. Omit the action without an app URL. Never send
-credentials, use frames or establish a browser messaging channel. Apps authenticate
-users independently. Treat both hints as untrusted.
+Discovery, approval and login are separate operations. The local workspace
+works when the directory is unavailable. For an approved `embed` use
+[app login](app-session.md) and the exact app origin. Keep OAuth consent and
+Admin login at top level. Never put a credential in a URL.
+
+For an explicit external link, use the approved `app_url`, `noopener noreferrer`
+and the routing hints `iss` and `store_id`. Preserve unrelated parameters. Both
+hints are untrusted. Legacy apps authenticate visitors independently.
 
 ## 12 Admin API
 
-Owner sessions only under `/api/v1/external-apps`. Return no secrets or hashes.
+Owner sessions only under `/api/v1/external-apps`. Only the launch operation returns a short-lived ticket. Keep all grant secrets server-side.
 
 | Relative route | Behavior |
 |---|---|
+| `GET /workspace` | Local installations, built-in connection status, settings links and optional directory path |
+| `POST /{id}/launch` | Issue a single-use owner ticket |
+| `GET /{id}/release` and `POST /{id}/release` | [Version and update controls](app-extensions.md#local-activation) |
+| `GET /extensions` and `/placements/{slot}` operations | [Theme and checkout placements](app-placements.md) |
 | `POST /lookup` | Resolve `client_id` to name, host, verification and revocation flags, icon, installation ID and open URL |
 | `GET /` and `GET /{id}` | Installed and retained apps, scopes, installer, credential and subscription health, last use and purge time |
 | `PUT /{id}` | Reduce `scopes` with `expected_revision` |

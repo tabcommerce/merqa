@@ -28,6 +28,8 @@ const apiRoleFile = "../../../../../db/roles/api.sql"
 var apiQueryFiles = []string{"sqlc/*.sql.go", "../../../../../packages/go/domain/commerce/catalogstock/queries.sql.go", "../../../../../packages/go/domain/platformevents/internal/eventdb/*.sql.go",
 	"../../../../../packages/go/domain/support/internal/supportdb/support.sql.go",
 	"../../../../../packages/go/domain/support/internal/supportdb/inbox.sql.go",
+	"../../../../../packages/go/domain/support/internal/supportdb/settings.sql.go",
+	"../../../../../packages/go/domain/placements/internal/placementdb/*.sql.go",
 	"../../../../../packages/go/domain/supportwake/internal/wakedb/wake.sql.go",
 	"../../../../../packages/go/domain/supportwake/internal/wakedb/subscriptions.sql.go",
 }

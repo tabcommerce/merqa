@@ -21,9 +21,10 @@ The following rules take precedence over transitional descriptions of older depl
    use owner-created keys, webhooks, WooCommerce REST v3 compatibility, themes
    and [external apps](external-apps.md). [Admin MCP](admin-mcp.md) exposes a
    subset of the owner API. Apps run outside the store and obtain scoped tokens
-   through store-issued authorization codes and PKCE. The engine never embeds
-   third-party Admin pages or executes application code.
-10. **One shop origin.** The canonical shop serves Admin under `/admin`. Only platform-approved scripts may execute in the shared origin. Editor documents run in an opaque sandbox. See [routing and isolation](admin-host.md).
+   through store-issued authorization codes and PKCE. Owners can approve a cross-origin
+   [app entry](app-session.md) and [extension publisher](app-extensions.md).
+   App services run off-site. Signed theme packages follow the theme contract.
+10. **One shop origin.** The canonical shop serves Admin under `/admin`. Publishing theme scripts or enabling an extension delegates shop-origin authority to its publisher. Editor documents run in an opaque sandbox. See [routing and isolation](admin-host.md).
 
 Every write that changes business state carries an idempotency key and an expected version; an identical replay returns the original result and a changed intent under the same key conflicts. Interrupted writes are resolved by reconciliation against the engine's own records, never by blind retry.
 

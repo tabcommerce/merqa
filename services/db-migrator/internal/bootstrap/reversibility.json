@@ -43,5 +43,6 @@
   "42": {"down": true, "down_loses": ["Links between product option values and metaobject entries."]},
   "43": {"down": true, "note": "Downgrade refuses stored checkout wording."},
   "44": {"down": true, "note": "Downgrade refuses published or accepted translations."},
-  "45": {"down": true, "note": "Downgrade refuses existing conversations, files, subscriptions or grants."}
+  "45": {"down": true, "note": "Downgrade refuses existing conversations, files, subscriptions or grants."},
+  "46": {"down": true, "note": "Refuses configured extensions. Drops support settings idempotency receipts."}
 }

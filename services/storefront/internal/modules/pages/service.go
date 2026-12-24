@@ -22,6 +22,7 @@ import (
 	"tabcommerce.io/domain/storefront/data"
 	storefrontdata "tabcommerce.io/domain/storefront/data"
 	"tabcommerce.io/platform/publichttp"
+	"tabcommerce.io/platform/renderworker"
 	customeraccount "tabcommerce.io/storefront/internal/modules/account"
 	"tabcommerce.io/storefront/internal/modules/commerceread"
 	"tabcommerce.io/storefront/internal/modules/lastgood"
@@ -46,6 +47,7 @@ const (
 )
 
 type Deps struct {
+	AppExtensions    func(context.Context, uuid.UUID, string) (*themeproto.AppExtensions, error)
 	Consumer         *customeraccount.Native
 	CatalogReader    commerceread.Reader
 	VerificationTags func(context.Context, uuid.UUID) ([]siteverification.Tag, error)
@@ -353,6 +355,7 @@ func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Res
 		status = http.StatusNotFound
 	}
 	r, globals, tags := s.render(ctx, req, loc, data, template)
+	r.AppExtensions = s.appExtensions(ctx, renderworker.Runtime().AppExtensionsVersion, req, loc.route, template)
 	if req.HeaderContent != nil {
 		r.Header = req.HeaderContent(template)
 	}
@@ -414,11 +417,16 @@ func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Res
 		r.Header += AnalyticsHead(req.AnalyticsScript)
 	}
 	html, err := client.RenderPage(sharedWorker(ctx, req, loc), req.Theme, template, globals, r)
+	if err != nil && r.AppExtensions != nil && ctx.Err() == nil {
+		lastgood.Mark(ctx)
+		r.AppExtensions = nil
+		html, err = client.RenderPage(sharedWorker(ctx, req, loc), req.Theme, template, globals, r)
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("render %s: %w", template, err)
 	}
 	dynamic, cacheTags := pageCache(loc.route, req, data.Live, tags, status)
-	return Result{Status: status, HTML: html, Dynamic: dynamic, Tags: cacheTags, PriceValidUntil: data.PriceValidUntil}, nil
+	return Result{Status: status, HTML: html, Dynamic: dynamic || r.AppExtensions != nil, Tags: cacheTags, PriceValidUntil: data.PriceValidUntil}, nil
 }
 
 // Section renders one section of the page at req.Path, wrapper included —

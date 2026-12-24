@@ -32,7 +32,7 @@ func problem(err error) error {
 	case errors.Is(err, support.ErrNotFound):
 		return huma.Error404NotFound("Support item not found")
 	case errors.Is(err, support.ErrConflict):
-		return huma.Error409Conflict("Refresh the conversation and check the request key")
+		return huma.Error409Conflict("Refresh the support data and check the request key")
 	case errors.Is(err, support.ErrInvalid):
 		return huma.Error422UnprocessableEntity("Invalid support request")
 	case errors.Is(err, support.ErrForbidden):
@@ -68,7 +68,7 @@ type download struct {
 }
 
 func (h *Handler) Register(api huma.API) {
-	h.registerSettings(api)
+	h.registerVisitorAccess(api)
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/support/conversations" + path, Summary: summary, Tags: []string{"support"}, MaxBodyBytes: 7 << 20}
 	}

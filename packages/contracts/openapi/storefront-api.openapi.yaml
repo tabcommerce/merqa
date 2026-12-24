@@ -1,6 +1,26 @@
 openapi: 3.1.0
 info: { title: Project W Storefront API, version: 1.0.0 }
 paths:
+  /api/storefront/v1/checkout/notices:
+    get:
+      operationId: listStorefrontCheckoutNotices
+      summary: Read published plain-text notices for one hosted checkout location
+      description: Live stores only. No credentials or order data are required. Render each entry as text. An unavailable extension is omitted. Do not cache results.
+      parameters:
+        - {name: target, in: query, required: true, schema: {type: string, enum: [checkout.summary, checkout.shipping, checkout.thank_you]}}
+      responses:
+        '200':
+          description: Notices in merchant order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {type: array, maxItems: 32, items: {type: string, maxLength: 2048}}
+        '400': {description: Expected a single valid checkout target}
+        '404': {description: Unknown store or preview}
+        '503': {description: Store unavailable}
   /api/storefront/v1/support:
     get:
       operationId: visitStorefrontSupport

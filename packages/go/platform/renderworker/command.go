@@ -40,12 +40,28 @@ func Runtime() themeproto.Description {
 	return description()
 }
 
-// Command is the only entry point for merqa-render. Serve checks the numeric
+// Command serves renderers without app extensions. Serve checks the numeric
 // limits and installs them before reading any input.
 func Command(handle func([]byte) ([]byte, error)) int {
+	return command(handle, description())
+}
+
+func extensionDescription() themeproto.Description {
+	d := description()
+	d.AppExtensionsVersion = 1
+	return d
+}
+
+// CommandWithAppExtensions opts in to per-request theme packages. The worker
+// must isolate them from cached theme snapshots and other requests.
+func CommandWithAppExtensions(handle func([]byte) ([]byte, error)) int {
+	return command(handle, extensionDescription())
+}
+
+func command(handle func([]byte) ([]byte, error), desc themeproto.Description) int {
 	args := os.Args[1:]
 	if len(args) == 1 && args[0] == versionFlag {
-		if err := json.NewEncoder(os.Stdout).Encode(description()); err != nil {
+		if err := json.NewEncoder(os.Stdout).Encode(desc); err != nil {
 			return 72
 		}
 		return 0

@@ -6,7 +6,13 @@ Customers write to the store. A staff member or a merchant-authorized client can
 
 ## Open the inbox to visitors
 
-The built-in Support app owns the chat embed. Visitor access starts closed. An owner can use the authenticated [Admin API](../../packages/contracts/merchant-admin.md#built-in-apps-and-theme-extensions) to send `PUT /api/v1/builtin-apps/support` with `{"enabled":true}`. Configure [private attachment storage](support-files.md) before opening access. The API does not add a visible widget to any theme.
+Visitor access starts closed. Configure [private attachment storage](support-files.md) first. As the owner, read `GET /api/v1/support/settings` through the authenticated [Admin API](../../packages/contracts/merchant-admin.md#visitor-access-to-customer-support). Send `PUT /api/v1/support/settings` with the version you just read and a new key for this change. For example, when the version is zero, send the following body.
+
+```json
+{"enabled":true,"expected_version":0,"idempotency_key":"open-support-1"}
+```
+
+If the response is lost, repeat the identical request with the same key. If the server returns HTTP 409, read the settings again before deciding on a new change. Opening access does not add a widget to a theme. An installed app can provide the theme extension separately.
 
 Test with a fresh visitor cookie on the live shop origin. Get `/api/storefront/v1/support`, then POST JSON with `text` and a new `idempotency_key` to the same address. Include the exact shop origin in the Origin header. Fetch subsequent messages with `?after=<last-sequence>`. A sender should keep its previous read cursor until it has fetched any intervening replies. Visitors see the sender as `store` for both staff and automated replies.
 

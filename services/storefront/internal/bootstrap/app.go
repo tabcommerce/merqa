@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"tabcommerce.io/domain/placements"
 	"tabcommerce.io/domain/platformevents"
 	reviewmodel "tabcommerce.io/domain/reviews"
 	"tabcommerce.io/domain/support"
@@ -32,6 +33,7 @@ import (
 	challengeroutes "tabcommerce.io/storefront/internal/http/routes/challenge"
 	customdataroutes "tabcommerce.io/storefront/internal/http/routes/customdata"
 	formroutes "tabcommerce.io/storefront/internal/http/routes/forms"
+	placementroutes "tabcommerce.io/storefront/internal/http/routes/placements"
 	reviewroutes "tabcommerce.io/storefront/internal/http/routes/reviews"
 	"tabcommerce.io/storefront/internal/http/routes/storefront"
 	supportroutes "tabcommerce.io/storefront/internal/http/routes/support"
@@ -65,10 +67,11 @@ import (
 
 // Modules are the business modules one Storefront process runs.
 type Modules struct {
-	Events  *events.Service
-	Forms   *forms.Service
-	Reviews *reviews.Service
-	Support *support.Service
+	Placements *placements.Service
+	Events     *events.Service
+	Forms      *forms.Service
+	Reviews    *reviews.Service
+	Support    *support.Service
 	// Unsubscribe performs one-click unsubscribes (notifications.md "One-click unsubscribe").
 	Unsubscribe *unsubscribe.Service
 	Cart        *cart.Service
@@ -145,7 +148,9 @@ func NewModules(sc *svc.ServiceContext) *Modules {
 			return list, err
 		},
 	})
+	placementService := placements.New(sc.DB, sc.Config.Environment == "development")
 	pageService := pages.New(pages.Deps{
+		AppExtensions:    placementService.Theme,
 		Consumer:         consumer,
 		CatalogReader:    reader,
 		VerificationTags: siteService.VerificationTags,
@@ -174,10 +179,11 @@ func NewModules(sc *svc.ServiceContext) *Modules {
 		formDeps.WithdrawalKey = []byte(sc.SealingKey.Encode())
 	}
 	m := &Modules{
-		Support: support.New(sc.DB, sc.Config.AssetsDir),
-		Events:  events.New(events.Deps{VisitorHook: sc.Marketing.CustomerHook, DB: sc.DB, Logger: sc.Logger, Now: sc.Now}),
-		Sites:   siteService,
-		Forms:   forms.New(formDeps),
+		Placements: placementService,
+		Support:    support.New(sc.DB, sc.Config.AssetsDir),
+		Events:     events.New(events.Deps{VisitorHook: sc.Marketing.CustomerHook, DB: sc.DB, Logger: sc.Logger, Now: sc.Now}),
+		Sites:      siteService,
+		Forms:      forms.New(formDeps),
 		Reviews: reviews.New(reviews.Deps{DB: sc.DB, ListPublic: reader.Reviews, Host: publicHost, ReadHost: readHost, Key: reviewKey, Now: sc.Now,
 			Customer: func(ctx context.Context, store uuid.UUID, session string) (int64, error) {
 				who, err := customer(ctx, store, session)
@@ -337,6 +343,7 @@ func NewRouter(sc *svc.ServiceContext, m *Modules) chi.Router {
 		}
 		return shell
 	}
+	placementroutes.Register(router, m.Placements, m.Sites)
 	supportroutes.Register(router, m.Support, m.Sites, sc.Config.Secure, sc.Config.ClientIPHeader)
 	formroutes.RegisterWithShell(router, m.Forms, sc.Logger, sc.Config.Secure, sc.Config.ClientIPHeader, brandShell)
 	reviewroutes.RegisterWithShell(router, m.Reviews, sc.Logger, sc.Config.Secure, sc.Config.ClientIPHeader, brandShell)

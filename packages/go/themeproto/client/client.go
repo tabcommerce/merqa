@@ -144,6 +144,7 @@ func Email(ctx context.Context, templates []EmailTemplate, vars values.Bindings,
 }
 
 type Options struct {
+	AppExtensions  *themeproto.AppExtensions
 	Locale, Header string
 	Compat         bool
 	Fonts          map[string]fonts.FontFamily
@@ -172,6 +173,7 @@ func render(ctx context.Context, r themeproto.Reader, op, name, id string, ids [
 		q.Operation, q.Name, q.Section, q.Sections = op, name, id, ids
 		q.Locale, q.Header, q.Compat, q.Limits, q.Fonts = o.Locale, o.Header, o.Compat, o.Limits, o.Fonts
 		q.Forms, q.Fixtures = o.Forms, o.Fixtures
+		q.AppExtensions = o.AppExtensions
 		return q, err
 	})
 }

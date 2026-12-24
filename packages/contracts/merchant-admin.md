@@ -251,6 +251,10 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `integration_requests` | operational/ephemeral | Delivery, deduplication, rate limit or request ledger. | operational/ephemeral |
 | `integration_tokens` | `integrations.json` | integration_keys — id, kind, name, scopes, created_at, expires_at, revoked_at, last_used_at, deleted_at. Key metadata and scopes only. | `instance-public-integration_tokens.json` |
 | `external_apps` | `integrations.json` | external_apps — installed and retained metadata, digest, namespace, scopes, status, installer, timestamps and revision. | `instance-public-external_apps.json` |
+| `active_app_extensions` | derived and rebuildable | Projects live installations and active template versions. | derived and rebuildable |
+| `external_app_placements` | operational/ephemeral | Theme and checkout slots refer to local installations. | `instance-public-external_app_placements.json` |
+| `external_app_releases` | derived and rebuildable | Local template cache, rollback and publisher sequence floor. | `instance-public-external_app_releases.json` |
+| `commerce.support_settings_receipts` | operational/ephemeral | Settings retry keys are local to the acting member. | operational/ephemeral |
 | `external_app_codes` | operational/ephemeral | Single-use authorization codes expire after five minutes. | operational/ephemeral |
 | `external_app_directory` | operational/ephemeral | Local replay protection for the signed directory. The destination maintains its own sequence floor. | operational/ephemeral |
 | `memberships` | `staff.json` | membership — user_id, name, email, role, created_at, suspended_at. | `instance-public-memberships.json` |
@@ -455,20 +459,17 @@ A Bot can only act on pending work in bot mode. Changes to an existing request o
 writes return conflict. Attachments are private downloads. Text expires after 90 days and
 attachments after 30 days. No model inference or external transcript indexing is required.
 
-### Built-in apps and theme extensions
+### Visitor access to customer support
 
-An app owns its extension definitions. The authenticated Admin catalog at
-`GET /api/v1/builtin-apps` returns built-in app handles, enablement and declarative
-theme extensions. An owner can use `PUT /api/v1/builtin-apps/support` with
-`{"enabled":true}` to open visitor access. It starts closed. Closing visitor access
-retains the inbox, the right to erase, existing work and separately authorized Bot grants.
-A theme cannot enable the service or grant access.
+An owner can read `GET /api/v1/support/settings` to obtain `enabled` and the shared
+store settings `version`. Access starts closed. Before the first settings record
+exists, the version is zero. Use `PUT /api/v1/support/settings` with `enabled`,
+the observed `expected_version` and an `idempotency_key` of 1–96 printable ASCII
+characters without spaces. A successful write returns the resulting settings.
+An identical retry by the same owner returns the original result. Changing the
+intent under that key or writing against a stale version returns HTTP 409.
 
-The support app declares one body embed of type `app://support/blocks/chat`.
-It starts hidden. An editor can store an explicit entry under `current.blocks`
-in theme settings with this exact type and `disabled: false`. Resolve the usual
-theme and market overlays first. A disabled app or an absent or disabled block
-must render nothing. Preview never writes messages. There is no app code, remote
-script URL or template in the catalog. Only platform-approved components may run
-on the store origin. Each app owns its Admin destination independently of theme
-visibility. Store owners and granted staff retain access to the inbox when hidden.
+Closing visitor access retains the inbox, the right to erase, pending work and
+separately authorized Bot grants. An app may supply a chat embed through a theme
+extension. App installation and theme visibility do not grant visitor access.
+Opening visitor access does not install an app or change a theme.

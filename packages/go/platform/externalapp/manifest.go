@@ -34,10 +34,12 @@ type Manifest struct {
 }
 
 type Settings struct {
-	Version      int      `json:"manifest_version"`
-	Handle       string   `json:"handle,omitempty"`
-	AppURL       string   `json:"app_url,omitempty"`
-	WebhookHosts []string `json:"webhook_hosts,omitempty"`
+	Version      int       `json:"manifest_version"`
+	Handle       string    `json:"handle,omitempty"`
+	AppURL       string    `json:"app_url,omitempty"`
+	WebhookHosts []string  `json:"webhook_hosts,omitempty"`
+	Embed        *Embed    `json:"embed,omitempty"`
+	Registry     *Registry `json:"registry,omitempty"`
 }
 
 type Document struct {
@@ -141,36 +143,44 @@ func stringField(obj map[string]any, key, path string) (string, error) {
 	return s, nil
 }
 
-func ParseManifest(clientID string, raw []byte, scopes []string, development bool) (Document, error) {
+func manifestObject(clientID string, raw []byte, development bool) (*url.URL, map[string]any, error) {
 	u, err := ParseClientID(clientID, development)
 	if err != nil {
-		return Document{}, err
+		return nil, nil, err
 	}
 	if len(raw) > MaxMetadataBytes {
-		return Document{}, invalid("$", "too_long")
+		return nil, nil, invalid("$", "too_long")
 	}
 	if !utf8.Valid(raw) {
-		return Document{}, invalid("$", "invalid_json")
+		return nil, nil, invalid("$", "invalid_json")
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
 	value, err := readValue(d, 0, true)
 	if err != nil {
-		return Document{}, invalid("$", "invalid_json")
+		return nil, nil, invalid("$", "invalid_json")
 	}
 	if _, err = d.Token(); err != io.EOF {
-		return Document{}, invalid("$", "invalid_json")
+		return nil, nil, invalid("$", "invalid_json")
 	}
 	obj, ok := value.(map[string]any)
 	if !ok {
-		return Document{}, invalid("$", "invalid_type")
+		return nil, nil, invalid("$", "invalid_type")
 	}
 	id, err := stringField(obj, "client_id", "client_id")
 	if err != nil {
-		return Document{}, err
+		return nil, nil, err
 	}
 	if id != clientID {
-		return Document{}, invalid("client_id", "mismatch")
+		return nil, nil, invalid("client_id", "mismatch")
+	}
+	return u, obj, nil
+}
+
+func ParseManifest(clientID string, raw []byte, scopes []string, development bool) (Document, error) {
+	u, obj, err := manifestObject(clientID, raw, development)
+	if err != nil {
+		return Document{}, err
 	}
 	m := Manifest{ClientID: clientID}
 	m.ClientName, err = stringField(obj, "client_name", "client_name")
@@ -231,6 +241,9 @@ func (m *Manifest) parseSettings(obj map[string]any, u *url.URL, development boo
 		if !handle.MatchString(m.Merqa.Handle) {
 			return invalid("merqa.handle", "invalid_format")
 		}
+	}
+	if err := m.Merqa.parseCapabilities(ext, u, development); err != nil {
+		return err
 	}
 	return m.parseAddresses(obj, ext, u, development)
 }

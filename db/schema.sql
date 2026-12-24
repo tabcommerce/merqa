@@ -5071,6 +5071,15 @@ CREATE TABLE commerce.support_messages (
     CONSTRAINT support_messages_client_key_check CHECK (((octet_length(client_key) >= 1) AND (octet_length(client_key) <= 96)))
 );
 
+CREATE TABLE commerce.support_settings_receipts (
+    actor_id uuid NOT NULL,
+    client_key text NOT NULL,
+    expected_version bigint NOT NULL,
+    enabled boolean NOT NULL,
+    version bigint NOT NULL,
+    CONSTRAINT support_settings_receipts_client_key_check CHECK (((octet_length(client_key) >= 1) AND (octet_length(client_key) <= 96)))
+);
+
 CREATE TABLE commerce.support_wake (
     token_id uuid NOT NULL,
     kind text NOT NULL,
@@ -5180,6 +5189,123 @@ CREATE TABLE public.account_mail_limits (
     CONSTRAINT account_mail_limits_purpose_check CHECK ((purpose = ANY (ARRAY['reset'::text, 'verify'::text]))),
     CONSTRAINT account_mail_limits_request_count_check CHECK (((request_count >= 1) AND (request_count <= 5)))
 );
+
+CREATE TABLE public.external_app_releases (
+    app_id uuid NOT NULL,
+    manifest_digest bytea NOT NULL,
+    active jsonb NOT NULL,
+    previous jsonb,
+    high_water bigint NOT NULL,
+    paused boolean DEFAULT false NOT NULL,
+    generation bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT external_app_releases_generation_check CHECK ((generation > 0)),
+    CONSTRAINT external_app_releases_high_water_check CHECK ((high_water > 0)),
+    CONSTRAINT external_app_releases_manifest_digest_check CHECK ((octet_length(manifest_digest) = 32))
+);
+
+CREATE TABLE public.external_apps (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    client_id text NOT NULL COLLATE pg_catalog."C",
+    name text NOT NULL,
+    metadata bytea NOT NULL,
+    manifest_digest bytea NOT NULL,
+    metafield_namespace text COLLATE pg_catalog."C",
+    scopes text[] NOT NULL,
+    token_id uuid NOT NULL,
+    state text DEFAULT 'installed'::text NOT NULL,
+    credential_state text DEFAULT 'active'::text NOT NULL,
+    family_hash bytea,
+    refresh_hash bytea,
+    previous_refresh_hash bytea,
+    confirmed boolean DEFAULT false NOT NULL,
+    rotated_at timestamp with time zone,
+    installer_id uuid,
+    verified boolean DEFAULT false NOT NULL,
+    installed_at timestamp with time zone DEFAULT now() NOT NULL,
+    uninstalled_at timestamp with time zone,
+    purge_at timestamp with time zone,
+    revision bigint DEFAULT 1 NOT NULL,
+    requires_revocation boolean GENERATED ALWAYS AS (((state = 'uninstalled'::text) OR (credential_state = 'reauthorization_required'::text))) STORED,
+    CONSTRAINT external_apps_check CHECK ((((state = 'installed'::text) AND (uninstalled_at IS NULL) AND (purge_at IS NULL)) OR ((state = 'uninstalled'::text) AND (uninstalled_at IS NOT NULL) AND (purge_at IS NOT NULL) AND (purge_at >= uninstalled_at)))),
+    CONSTRAINT external_apps_check1 CHECK (
+CASE
+    WHEN ((state = 'installed'::text) AND (credential_state = 'active'::text)) THEN ((family_hash IS NOT NULL) AND (refresh_hash IS NOT NULL))
+    ELSE ((family_hash IS NULL) AND (refresh_hash IS NULL) AND (previous_refresh_hash IS NULL))
+END),
+    CONSTRAINT external_apps_client_id_check CHECK (((octet_length(client_id) >= 1) AND (octet_length(client_id) <= 2048))),
+    CONSTRAINT external_apps_credential_state_check CHECK ((credential_state = ANY (ARRAY['active'::text, 'reauthorization_required'::text]))),
+    CONSTRAINT external_apps_family_hash_check CHECK ((octet_length(family_hash) = 32)),
+    CONSTRAINT external_apps_manifest_digest_check CHECK ((octet_length(manifest_digest) = 32)),
+    CONSTRAINT external_apps_metadata_check CHECK (((octet_length(metadata) >= 1) AND (octet_length(metadata) <= 32768))),
+    CONSTRAINT external_apps_metafield_namespace_check CHECK ((metafield_namespace ~ '^app_[a-z][a-z0-9_]{1,31}$'::text)),
+    CONSTRAINT external_apps_name_check CHECK (((length(name) >= 1) AND (length(name) <= 80))),
+    CONSTRAINT external_apps_previous_refresh_hash_check CHECK ((octet_length(previous_refresh_hash) = 32)),
+    CONSTRAINT external_apps_refresh_hash_check CHECK ((octet_length(refresh_hash) = 32)),
+    CONSTRAINT external_apps_revision_check CHECK ((revision > 0)),
+    CONSTRAINT external_apps_scopes_check CHECK (((cardinality(scopes) >= 1) AND (cardinality(scopes) <= 24))),
+    CONSTRAINT external_apps_state_check CHECK ((state = ANY (ARRAY['installed'::text, 'uninstalled'::text])))
+);
+
+CREATE TABLE public.integration_tokens (
+    id uuid NOT NULL,
+    user_id uuid,
+    name text NOT NULL,
+    scopes text[] NOT NULL,
+    token_hash bytea NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    last_used_at timestamp with time zone,
+    quota_window timestamp with time zone NOT NULL,
+    quota_used integer DEFAULT 0 NOT NULL,
+    deleted_at timestamp with time zone,
+    revision bigint DEFAULT 1 NOT NULL,
+    kind text DEFAULT 'owner'::text NOT NULL,
+    app_token_id uuid GENERATED ALWAYS AS (
+CASE
+    WHEN (kind = 'app'::text) THEN id
+    ELSE NULL::uuid
+END) STORED,
+    access_revoked boolean GENERATED ALWAYS AS ((revoked_at IS NOT NULL)) STORED,
+    CONSTRAINT integration_kind_owner CHECK ((((kind = 'owner'::text) AND (user_id IS NOT NULL)) OR ((kind = 'app'::text) AND (user_id IS NULL) AND (deleted_at IS NULL)))),
+    CONSTRAINT integration_tokens_deleted_inactive CHECK (((deleted_at IS NULL) OR (revoked_at IS NOT NULL) OR (expires_at <= deleted_at))),
+    CONSTRAINT integration_tokens_name_check CHECK (((length(name) >= 1) AND (length(name) <= 80))),
+    CONSTRAINT integration_tokens_quota_used_check CHECK ((quota_used >= 0)),
+    CONSTRAINT integration_tokens_revision_check CHECK ((revision > 0)),
+    CONSTRAINT integration_tokens_scopes_check CHECK (((cardinality(scopes) >= 1) AND (cardinality(scopes) <= 24) AND (scopes <@ ARRAY['products.read'::text, 'products.write'::text, 'inventory.read'::text, 'inventory.write'::text, 'collections.read'::text, 'collections.write'::text, 'discounts.read'::text, 'discounts.write'::text, 'markets.read'::text, 'orders.read'::text, 'orders.write'::text, 'shipments.write'::text, 'recoveries.read'::text, 'recoveries.write'::text, 'reviews.read'::text, 'reviews.write'::text, 'reviews.settings'::text, 'forms.read'::text, 'subscriptions.read'::text, 'customers.read'::text, 'customers.write'::text, 'purchase_contracts.read'::text, 'support.read'::text, 'support.reply'::text]))),
+    CONSTRAINT integration_tokens_token_hash_check CHECK ((octet_length(token_hash) = 32))
+);
+
+CREATE SEQUENCE public.membership_revision
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+CREATE TABLE public.memberships (
+    user_id uuid NOT NULL,
+    role text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    revision bigint DEFAULT nextval('public.membership_revision'::regclass) NOT NULL,
+    suspended_at timestamp with time zone,
+    CONSTRAINT memberships_revision_check CHECK ((revision > 0)),
+    CONSTRAINT memberships_role_check CHECK ((role = 'owner'::text))
+);
+
+CREATE VIEW public.active_app_extensions WITH (security_barrier='true') AS
+ SELECT a.id,
+    a.client_id,
+    a.metadata,
+    a.revision,
+    r.active AS release
+   FROM ((public.external_apps a
+     JOIN public.external_app_releases r ON (((r.app_id = a.id) AND (r.manifest_digest = a.manifest_digest))))
+     JOIN public.integration_tokens t ON ((t.id = a.token_id)))
+  WHERE ((a.state = 'installed'::text) AND (a.credential_state = 'active'::text) AND (t.revoked_at IS NULL) AND (EXISTS ( SELECT
+           FROM public.memberships
+          WHERE ((memberships.role = 'owner'::text) AND (memberships.suspended_at IS NULL)))) AND (NOT (EXISTS ( SELECT
+           FROM public.store_exit))));
 
 CREATE TABLE public.application_installations (
     id uuid NOT NULL,
@@ -5499,23 +5625,6 @@ CREATE TABLE public.exit_payment_facts (
     CONSTRAINT exit_payment_facts_section_check CHECK ((section = ANY (ARRAY['connections'::text, 'captures'::text, 'refunds'::text, 'checkout_attempts'::text, 'checkout_commands'::text, 'cart_commits'::text])))
 );
 
-CREATE SEQUENCE public.membership_revision
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-CREATE TABLE public.memberships (
-    user_id uuid NOT NULL,
-    role text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    revision bigint DEFAULT nextval('public.membership_revision'::regclass) NOT NULL,
-    suspended_at timestamp with time zone,
-    CONSTRAINT memberships_revision_check CHECK ((revision > 0)),
-    CONSTRAINT memberships_role_check CHECK ((role = 'owner'::text))
-);
-
 CREATE TABLE public.team_invitations (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     email text NOT NULL,
@@ -5618,47 +5727,17 @@ CREATE TABLE public.external_app_directory (
     CONSTRAINT external_app_directory_singleton_check CHECK (singleton)
 );
 
-CREATE TABLE public.external_apps (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    client_id text NOT NULL COLLATE pg_catalog."C",
-    name text NOT NULL,
-    metadata bytea NOT NULL,
-    manifest_digest bytea NOT NULL,
-    metafield_namespace text COLLATE pg_catalog."C",
-    scopes text[] NOT NULL,
-    token_id uuid NOT NULL,
-    state text DEFAULT 'installed'::text NOT NULL,
-    credential_state text DEFAULT 'active'::text NOT NULL,
-    family_hash bytea,
-    refresh_hash bytea,
-    previous_refresh_hash bytea,
-    confirmed boolean DEFAULT false NOT NULL,
-    rotated_at timestamp with time zone,
-    installer_id uuid,
-    verified boolean DEFAULT false NOT NULL,
-    installed_at timestamp with time zone DEFAULT now() NOT NULL,
-    uninstalled_at timestamp with time zone,
-    purge_at timestamp with time zone,
-    revision bigint DEFAULT 1 NOT NULL,
-    requires_revocation boolean GENERATED ALWAYS AS (((state = 'uninstalled'::text) OR (credential_state = 'reauthorization_required'::text))) STORED,
-    CONSTRAINT external_apps_check CHECK ((((state = 'installed'::text) AND (uninstalled_at IS NULL) AND (purge_at IS NULL)) OR ((state = 'uninstalled'::text) AND (uninstalled_at IS NOT NULL) AND (purge_at IS NOT NULL) AND (purge_at >= uninstalled_at)))),
-    CONSTRAINT external_apps_check1 CHECK (
-CASE
-    WHEN ((state = 'installed'::text) AND (credential_state = 'active'::text)) THEN ((family_hash IS NOT NULL) AND (refresh_hash IS NOT NULL))
-    ELSE ((family_hash IS NULL) AND (refresh_hash IS NULL) AND (previous_refresh_hash IS NULL))
-END),
-    CONSTRAINT external_apps_client_id_check CHECK (((octet_length(client_id) >= 1) AND (octet_length(client_id) <= 2048))),
-    CONSTRAINT external_apps_credential_state_check CHECK ((credential_state = ANY (ARRAY['active'::text, 'reauthorization_required'::text]))),
-    CONSTRAINT external_apps_family_hash_check CHECK ((octet_length(family_hash) = 32)),
-    CONSTRAINT external_apps_manifest_digest_check CHECK ((octet_length(manifest_digest) = 32)),
-    CONSTRAINT external_apps_metadata_check CHECK (((octet_length(metadata) >= 1) AND (octet_length(metadata) <= 32768))),
-    CONSTRAINT external_apps_metafield_namespace_check CHECK ((metafield_namespace ~ '^app_[a-z][a-z0-9_]{1,31}$'::text)),
-    CONSTRAINT external_apps_name_check CHECK (((length(name) >= 1) AND (length(name) <= 80))),
-    CONSTRAINT external_apps_previous_refresh_hash_check CHECK ((octet_length(previous_refresh_hash) = 32)),
-    CONSTRAINT external_apps_refresh_hash_check CHECK ((octet_length(refresh_hash) = 32)),
-    CONSTRAINT external_apps_revision_check CHECK ((revision > 0)),
-    CONSTRAINT external_apps_scopes_check CHECK (((cardinality(scopes) >= 1) AND (cardinality(scopes) <= 24))),
-    CONSTRAINT external_apps_state_check CHECK ((state = ANY (ARRAY['installed'::text, 'uninstalled'::text])))
+CREATE TABLE public.external_app_placements (
+    slot text NOT NULL,
+    theme_id uuid,
+    revision bigint NOT NULL,
+    draft jsonb NOT NULL,
+    published jsonb NOT NULL,
+    previous jsonb,
+    request_key text NOT NULL,
+    request_digest bytea NOT NULL,
+    CONSTRAINT external_app_placements_check CHECK ((slot = COALESCE((theme_id)::text, 'checkout'::text))),
+    CONSTRAINT external_app_placements_revision_check CHECK ((revision > 0))
 );
 
 CREATE TABLE public.feed_id_reports (
@@ -5794,36 +5873,6 @@ CREATE TABLE public.integration_requests (
     status integer DEFAULT 0 NOT NULL,
     CONSTRAINT integration_requests_operation_check CHECK (((length(operation) >= 1) AND (length(operation) <= 100))),
     CONSTRAINT integration_requests_status_check CHECK (((status = 0) OR ((status >= 100) AND (status <= 599))))
-);
-
-CREATE TABLE public.integration_tokens (
-    id uuid NOT NULL,
-    user_id uuid,
-    name text NOT NULL,
-    scopes text[] NOT NULL,
-    token_hash bytea NOT NULL,
-    created_at timestamp with time zone NOT NULL,
-    expires_at timestamp with time zone NOT NULL,
-    revoked_at timestamp with time zone,
-    last_used_at timestamp with time zone,
-    quota_window timestamp with time zone NOT NULL,
-    quota_used integer DEFAULT 0 NOT NULL,
-    deleted_at timestamp with time zone,
-    revision bigint DEFAULT 1 NOT NULL,
-    kind text DEFAULT 'owner'::text NOT NULL,
-    app_token_id uuid GENERATED ALWAYS AS (
-CASE
-    WHEN (kind = 'app'::text) THEN id
-    ELSE NULL::uuid
-END) STORED,
-    access_revoked boolean GENERATED ALWAYS AS ((revoked_at IS NOT NULL)) STORED,
-    CONSTRAINT integration_kind_owner CHECK ((((kind = 'owner'::text) AND (user_id IS NOT NULL)) OR ((kind = 'app'::text) AND (user_id IS NULL) AND (deleted_at IS NULL)))),
-    CONSTRAINT integration_tokens_deleted_inactive CHECK (((deleted_at IS NULL) OR (revoked_at IS NOT NULL) OR (expires_at <= deleted_at))),
-    CONSTRAINT integration_tokens_name_check CHECK (((length(name) >= 1) AND (length(name) <= 80))),
-    CONSTRAINT integration_tokens_quota_used_check CHECK ((quota_used >= 0)),
-    CONSTRAINT integration_tokens_revision_check CHECK ((revision > 0)),
-    CONSTRAINT integration_tokens_scopes_check CHECK (((cardinality(scopes) >= 1) AND (cardinality(scopes) <= 24) AND (scopes <@ ARRAY['products.read'::text, 'products.write'::text, 'inventory.read'::text, 'inventory.write'::text, 'collections.read'::text, 'collections.write'::text, 'discounts.read'::text, 'discounts.write'::text, 'markets.read'::text, 'orders.read'::text, 'orders.write'::text, 'shipments.write'::text, 'recoveries.read'::text, 'recoveries.write'::text, 'reviews.read'::text, 'reviews.write'::text, 'reviews.settings'::text, 'forms.read'::text, 'subscriptions.read'::text, 'customers.read'::text, 'customers.write'::text, 'purchase_contracts.read'::text, 'support.read'::text, 'support.reply'::text]))),
-    CONSTRAINT integration_tokens_token_hash_check CHECK ((octet_length(token_hash) = 32))
 );
 
 CREATE TABLE public.klaviyo_deliveries (
@@ -7256,6 +7305,9 @@ ALTER TABLE ONLY commerce.support_messages
 ALTER TABLE ONLY commerce.support_messages
     ADD CONSTRAINT support_messages_pkey PRIMARY KEY (conversation_id, seq);
 
+ALTER TABLE ONLY commerce.support_settings_receipts
+    ADD CONSTRAINT support_settings_receipts_pkey PRIMARY KEY (actor_id, client_key);
+
 ALTER TABLE ONLY commerce.support_wake
     ADD CONSTRAINT support_wake_id_key UNIQUE (id);
 
@@ -7384,6 +7436,15 @@ ALTER TABLE ONLY public.external_app_codes
 
 ALTER TABLE ONLY public.external_app_directory
     ADD CONSTRAINT external_app_directory_pkey PRIMARY KEY (singleton);
+
+ALTER TABLE ONLY public.external_app_placements
+    ADD CONSTRAINT external_app_placements_pkey PRIMARY KEY (slot);
+
+ALTER TABLE ONLY public.external_app_placements
+    ADD CONSTRAINT external_app_placements_theme_id_key UNIQUE (theme_id);
+
+ALTER TABLE ONLY public.external_app_releases
+    ADD CONSTRAINT external_app_releases_pkey PRIMARY KEY (app_id);
 
 ALTER TABLE ONLY public.external_apps
     ADD CONSTRAINT external_apps_client_id_key UNIQUE (client_id);
@@ -8496,6 +8557,8 @@ CREATE TRIGGER edge_store_created AFTER INSERT ON public.stores FOR EACH ROW EXE
 
 CREATE TRIGGER edge_theme_changed AFTER INSERT OR DELETE OR UPDATE ON public.themes FOR EACH ROW EXECUTE FUNCTION public.edge_theme_changed();
 
+CREATE TRIGGER extensions_available AFTER INSERT OR UPDATE OF active ON public.external_app_releases FOR EACH ROW EXECUTE FUNCTION public.edge_pause_changed();
+
 CREATE TRIGGER font_faces_gc_reference AFTER INSERT ON public.font_faces FOR EACH ROW EXECUTE FUNCTION public.reset_theme_gc_candidate();
 
 CREATE TRIGGER inplace_origin_changed AFTER INSERT OR DELETE OR UPDATE ON public.inplace_origins FOR EACH ROW EXECUTE FUNCTION public.inplace_origin_changed();
@@ -8507,6 +8570,10 @@ CREATE TRIGGER klaviyo_settings_changed AFTER DELETE OR UPDATE ON public.klaviyo
 CREATE TRIGGER klaviyo_snapshot_discounts BEFORE INSERT ON public.klaviyo_deliveries FOR EACH ROW WHEN ((new.kind = ANY (ARRAY['order.created'::text, 'order.placed'::text, 'order.paid'::text, 'order.fulfilled'::text]))) EXECUTE FUNCTION commerce.snapshot_klaviyo_discounts();
 
 CREATE TRIGGER marketing_cancel_subscription AFTER DELETE ON public.marketing_subscriptions FOR EACH ROW EXECUTE FUNCTION public.marketing_cancel_subscription();
+
+CREATE TRIGGER placements_first_publish AFTER INSERT ON public.external_app_placements FOR EACH ROW WHEN ((new.published <> '[]'::jsonb)) EXECUTE FUNCTION public.edge_pause_changed();
+
+CREATE TRIGGER placements_publish AFTER UPDATE OF published ON public.external_app_placements FOR EACH ROW WHEN ((old.published IS DISTINCT FROM new.published)) EXECUTE FUNCTION public.edge_pause_changed();
 
 CREATE TRIGGER preview_overlay_sequence_changed BEFORE UPDATE OF sequence ON public.preview_sessions FOR EACH ROW EXECUTE FUNCTION public.clear_stale_preview_overlay_reference();
 
@@ -8854,6 +8921,12 @@ ALTER TABLE ONLY public.external_app_codes
 
 ALTER TABLE ONLY public.external_app_codes
     ADD CONSTRAINT external_app_codes_installation_id_fkey FOREIGN KEY (installation_id) REFERENCES public.external_apps(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.external_app_placements
+    ADD CONSTRAINT external_app_placements_theme_id_fkey FOREIGN KEY (theme_id) REFERENCES public.themes(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.external_app_releases
+    ADD CONSTRAINT external_app_releases_app_id_fkey FOREIGN KEY (app_id) REFERENCES public.external_apps(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.external_apps
     ADD CONSTRAINT external_apps_installer_id_fkey FOREIGN KEY (installer_id) REFERENCES public.memberships(user_id) ON DELETE SET NULL;

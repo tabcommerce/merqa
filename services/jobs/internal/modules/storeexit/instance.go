@@ -35,6 +35,8 @@ var instanceTables = []string{
 	"public.memberships",
 	"public.integration_tokens",
 	"public.external_apps",
+	"public.external_app_releases",
+	"public.external_app_placements",
 	"public.application_installations",
 	"public.audit_events",
 	"public.font_families",
@@ -79,6 +81,8 @@ func writeInstanceRows(ctx context.Context, tx pgx.Tx, table string, exporting b
 		// Pending deliveries are ephemeral. Never strand a notice's sealed
 		// destination or a reference to a purged integration on restore.
 		where = " WHERE topics<>ARRAY['app.uninstalled'] AND NOT EXISTS (SELECT FROM public.external_apps a WHERE a.token_id=t.token_id AND a.purge_at<=now())"
+	case "public.external_app_releases":
+		where = " WHERE EXISTS (SELECT FROM public.external_apps a WHERE a.id=t.app_id AND (a.purge_at IS NULL OR a.purge_at>now()))"
 	case "public.external_apps":
 		where = " WHERE purge_at IS NULL OR purge_at > now()"
 	case "public.integration_tokens":

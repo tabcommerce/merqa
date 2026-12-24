@@ -174,11 +174,11 @@ func Permissions(role string, grants []string) ([]string, error) {
 // employees until reviewed. Bootstrap tests enumerate the registered API.
 var operationPermissions = func() map[string]string {
 	groups := map[string]string{
-		"integrations.manage": "setSupportApp getKlaviyoSettings saveKlaviyoSettings disconnectKlaviyo listKlaviyoLists listKlaviyoDeliveries createIntegrationToken listIntegrationTokens getIntegrationToken revokeIntegrationToken deleteIntegrationToken listIntegrationRequests getIntegrationCatalog createIntegration listIntegrations getIntegration updateIntegration rotateIntegration revokeIntegration deleteIntegration commandWebhook getWebhook pauseWebhook resumeWebhook removeWebhook listWebhookDeliveries testWebhook retryWebhookDelivery runWebhookDelivery commandApplication pauseApplication removeApplication listApplications getApplication reconcileApplication listApplicationDeliveries testApplication retryApplicationDelivery runApplicationDelivery",
+		"integrations.manage": "getKlaviyoSettings saveKlaviyoSettings disconnectKlaviyo listKlaviyoLists listKlaviyoDeliveries createIntegrationToken listIntegrationTokens getIntegrationToken revokeIntegrationToken deleteIntegrationToken listIntegrationRequests getIntegrationCatalog createIntegration listIntegrations getIntegration updateIntegration rotateIntegration revokeIntegration deleteIntegration commandWebhook getWebhook pauseWebhook resumeWebhook removeWebhook listWebhookDeliveries testWebhook retryWebhookDelivery runWebhookDelivery commandApplication pauseApplication removeApplication listApplications getApplication reconcileApplication listApplicationDeliveries testApplication retryApplicationDelivery runApplicationDelivery",
 		"":                    "reviewDeveloperPublication publishDeveloperTheme getDeveloperPublication createDeveloperRevisionPreview prepareDeveloperUpload putDeveloperUploadBlob commitDeveloperUpload getDeveloperUpload abortDeveloperUpload getDeveloperRuntime inspectDeveloperAuthorization startDeveloperAuthorization exchangeDeveloperAuthorization refreshDeveloperAuthorization getDeveloperPageData getDeveloperMarkets queryDeveloperProducts listDeveloperPublicReviews searchDeveloperResources lookupDeveloperResources uploadDeveloperMedia listDeveloperCustomDataDefinitions getDeveloperCustomDataDefinition listDeveloperCustomDataFields listDeveloperCustomDataEntries getDeveloperCustomDataEntry listDeveloperThemes listDeveloperThemeHistory getDeveloperRevision getDeveloperRevisionFile restoreDeveloperRevision getDeveloperIdentity listDeveloperDevices revokeDeveloperDevice logoutDeveloperDevice getAccount updateAccount requestAccountRecovery resetAccountPassword requestAccountVerification verifyAccountEmail completeWooAuthorization signIn signOut signUp getHealth getInstance listStores createStore getStoreSetup acceptTeamInvitation listDeveloperFonts lookupDeveloperFonts developerFontFaces",
 		"team.access":         "getTeamAccess",
 		"team.manage":         "getTeam createTeamInvitation revokeTeamInvitation updateTeamMember suspendTeamMember reactivateTeamMember removeTeamMember listTeamRoles createTeamRole updateTeamRole deleteTeamRole",
-		"shop.read":           "listBuiltinApps getShop getStoreGateways",
+		"shop.read":           "getShop getStoreGateways",
 		"products.read":       "listInventoryLocations getInventoryStock listInventoryDocuments getInventoryDocument getInventoryReceipt getProductDiscoveryReport listProductDiscoveryRecommendations getProductRecommendations getProductDiscovery exportProductCSV readProductBatch listInventory searchProductTaxonomy listProductCollections listProducts queryProducts getProduct listVariations listTags listReviews getReviewMedia",
 		"products.write":      "prepareInventoryAllocation applyInventoryAllocation prepareInventoryCount applyInventoryCount prepareInventoryDocument applyInventoryDocument prepareInventoryTransition applyInventoryTransition saveProductRecommendations saveProductDiscovery setProductCollectionBatch setProductCollection previewProductCSV applyProductCSV batchEditProducts createProduct updateProduct setProductInventory setProductStockState updateVariations generateVariations moderateReview parseReviewImport importReviews",
 		// Variation deletes inside updateVariations are checked by the handler
@@ -222,7 +222,10 @@ var operationPermissions = func() map[string]string {
 
 func Required(operation, kind, ownerType string) (string, bool) {
 	switch operation {
-	case "lookupExternalApp", "previewExternalAppAuthorization", "decideExternalAppAuthorization",
+	case "getSupportSettings", "updateSupportSettings":
+		return "integrations.manage", true
+	case "launchExternalApp", "getAppWorkspace", "getAppRelease", "changeAppRelease", "listAppExtensions", "getAppPlacements", "updateAppPlacements", "previewAppPlacements",
+		"lookupExternalApp", "previewExternalAppAuthorization", "decideExternalAppAuthorization",
 		"browseExternalAppDirectory", "getExternalAppDirectoryIcon",
 		"listExternalApps", "getExternalApp", "reduceExternalAppScopes", "uninstallExternalApp":
 		return "external_apps.authorize", true

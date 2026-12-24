@@ -31,18 +31,18 @@
       "protocol_version": 5
     },
     "admin-dist": {
-      "version": "0.1.5-support.d8cc8d36",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-support.d8cc8d36/admin-dist-0.1.5-support.d8cc8d36.tar.gz",
-      "size": 2906214,
-      "sha256": "be8b352ff7681c7e02f39f0a874cfb52f9908d25c63ef6a7d9037ee0c46a55de",
-      "openapi_sha256": "0d3c9643cf72a3fba5a9deec08280fdc7b0e77ce9966ef447fe3c896babaec56"
+      "version": "0.1.5-apps.dc6d0641",
+      "url": "https://downloads.merqa.app/artifacts/0.1.5-apps.dc6d0641/admin-dist-0.1.5-apps.dc6d0641.tar.gz",
+      "size": 2906216,
+      "sha256": "438a26f3eceaaa17e5bba074225f71c6f85bac53025b8c020da0ac2eca5e9633",
+      "openapi_sha256": "4110217dbc97b127c0d599b2b6b261e6b8bc6857e20bc851651a4ab1af2f2964"
     },
     "theme-editor-local": {
-      "version": "0.1.5-support.d8cc8d36",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-support.d8cc8d36/theme-editor-local-0.1.5-support.d8cc8d36.tar.gz",
+      "version": "0.1.5-apps.dc6d0641",
+      "url": "https://downloads.merqa.app/artifacts/0.1.5-apps.dc6d0641/theme-editor-local-0.1.5-apps.dc6d0641.tar.gz",
       "size": 931370,
-      "sha256": "17d13c3e1acc64618492f5903f66809f42a1c56ccc29e9b7a4dfe07a09c1a8a6",
-      "openapi_sha256": "0d3c9643cf72a3fba5a9deec08280fdc7b0e77ce9966ef447fe3c896babaec56"
+      "sha256": "7170431954dfab87d355b680391b31eeec64efd0310abfac8c8637c90886a1db",
+      "openapi_sha256": "4110217dbc97b127c0d599b2b6b261e6b8bc6857e20bc851651a4ab1af2f2964"
     }
   }
 }

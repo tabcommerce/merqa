@@ -70,7 +70,7 @@ For export membership and exclusions see the [migration bundle contract](package
 | Payment reconciliation | `commerce.payment_reconciliation_runs`, `commerce.payment_reconciliation_findings` |
 | Ledger events | `commerce.payment_outbox`, `commerce.payment_outbox_receipts` |
 | Search projections | `commerce.translation_search_texts` |
-| Customer service | `commerce.support_conversations`, `commerce.support_messages`, `commerce.support_files`, `commerce.support_wake` |
+| Customer service | `commerce.support_conversations`, `commerce.support_messages`, `commerce.support_files`, `commerce.support_wake`, `commerce.support_settings_receipts` |
 | Forms | `commerce.forms`, `commerce.form_submissions` |
 | Reviews | `commerce.review_records`, `commerce.review_moderation_receipts`, `commerce.review_media_uploads`, `review_settings`, `review_deliveries`, `oneclick_unsubscribes` |
 | Custom data | `commerce.metaobject_definitions`, `commerce.custom_field_definitions`, `commerce.metaobject_entries`, `commerce.custom_data_commands`, `commerce.custom_reference_targets`, `commerce.custom_reference_edges`, `commerce.custom_text_index`, `commerce.native_field_definitions`, `commerce.native_metafield_documents`, `commerce.metafield_filter_values` |
@@ -84,7 +84,7 @@ For export membership and exclusions see the [migration bundle contract](package
 | Marketing and Klaviyo | `marketing_subscriptions`, `klaviyo_settings`, `klaviyo_deliveries` |
 | Webhooks | `application_installations`, `app_event_deliveries` |
 | Integration API | `integration_tokens`, `integration_limits`, `integration_requests` |
-| External apps | `external_apps`, `external_app_codes`, `external_app_directory` |
+| External apps | `external_apps`, `external_app_codes`, `external_app_directory`, `external_app_releases`, `external_app_placements` |
 | Notifications | `notification_settings`, `notification_templates`, `notification_template_texts`, `notification_deliveries`, `email_feedback_settings`, `email_suppressions` |
 | Feeds and tracking | `commerce.product_feed_id_claims`, `product_feed_reclaims`, `google_tag_containers`, `feed_id_rules`, `feed_id_reports`, `tracking_import_reports` |
 | Meta conversions | `meta_conversion_settings`, `meta_conversion_deliveries`, `meta_funnel_events`, `meta_funnel_receipts`, `meta_funnel_daily` |
@@ -134,7 +134,10 @@ Reviews, forms and imports run in the engine. Third parties can use owner-issued
 keys, webhooks, the WooCommerce REST v3 compatibility interface, themes or
 [external apps](packages/contracts/external-apps.md). External apps run off-site.
 Store authorization grants scoped access. The engine does not host app processes or
-perform subscription checks.
+perform subscription checks. An owner may also trust a publisher for
+[signed theme packages](packages/contracts/app-extensions.md). A local update
+task activates verified templates atomically. Rendering uses only local text,
+with a versioned asset URL for the browser. Hosted checkout accepts text only.
 
 [Imports](packages/contracts/imports.md) read the source once without writing back.
 To [move a store](docs/self-hosting/move-your-store.md), transfer its logical data,

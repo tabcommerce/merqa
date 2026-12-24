@@ -9,8 +9,9 @@ const (
 )
 
 type Description struct {
-	Release       string `json:"release"`
-	Protocol      int    `json:"protocol"`
-	ThemeContract int    `json:"theme_contract"`
-	BuildID       string `json:"build_id"`
+	AppExtensionsVersion int    `json:"app_extensions_version,omitempty"`
+	Release              string `json:"release"`
+	Protocol             int    `json:"protocol"`
+	ThemeContract        int    `json:"theme_contract"`
+	BuildID              string `json:"build_id"`
 }

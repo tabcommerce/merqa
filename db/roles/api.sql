@@ -314,3 +314,7 @@ GRANT SELECT, INSERT, UPDATE(mode,needs_reply,resolved,version,last_at) ON comme
 GRANT SELECT, INSERT ON commerce.support_messages TO :"role";
 GRANT SELECT, INSERT, UPDATE(expires_at) ON commerce.support_files TO :"role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.support_wake TO :"role";
+GRANT SELECT, INSERT ON commerce.support_settings_receipts TO :"role";
+GRANT SELECT, INSERT, UPDATE ON :"schema".external_app_placements, :"schema".external_app_releases TO :"role";
+GRANT SELECT ON :"schema".active_app_extensions TO :"role";
+GRANT DELETE ON :"schema".external_app_releases TO :"role";

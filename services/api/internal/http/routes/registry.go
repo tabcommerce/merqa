@@ -6,7 +6,6 @@ import (
 	"tabcommerce.io/api/internal/http/routes/account"
 	"tabcommerce.io/api/internal/http/routes/activity"
 	analyticsroutes "tabcommerce.io/api/internal/http/routes/analytics"
-	"tabcommerce.io/api/internal/http/routes/builtinapps"
 	"tabcommerce.io/api/internal/http/routes/commerce"
 	"tabcommerce.io/api/internal/http/routes/content"
 	"tabcommerce.io/api/internal/http/routes/customdata"
@@ -45,6 +44,7 @@ import (
 	purchasemodule "tabcommerce.io/api/internal/modules/purchases"
 	shippingmodule "tabcommerce.io/api/internal/modules/shipping"
 	"tabcommerce.io/api/internal/svc"
+	"tabcommerce.io/domain/placements"
 	supportmodule "tabcommerce.io/domain/support"
 )
 
@@ -61,6 +61,7 @@ type Registry struct {
 	Recovery         *recovery.Handler
 	Integrations     *integrations.Handler
 	ExternalApps     *externalapps.Handler
+	Placements       *placements.Service
 	ThemeData        *themedata.Handler
 	Developer        *developer.Handler
 	Extensions       []Extension
@@ -101,6 +102,7 @@ func NewRegistry(svcCtx *svc.ServiceContext, services *modules.Services, extensi
 		EnrollmentAccess: services.Accounts.Resolve,
 		Feeds:            feeds.Handler{Service: services.Feeds},
 		ExternalApps:     externalapps.NewHandler(services.ExternalApps),
+		Placements:       placements.New(svcCtx.DB, svcCtx.Config.Environment == "development"),
 		Integrations:     integrations.NewHandler(services.Integrations),
 		InventoryOps:     inventoryops.NewHandler(services.InventoryOps),
 		Recovery:         recovery.NewHandler(services.Recovery),
@@ -224,16 +226,17 @@ func (r *Registry) Groups() []Group {
 		{[]string{"feeds", "integrations", "integration-requests", "integration-catalog", "external-apps", "site-verification", "imports", "customer-events"}, func(api huma.API) {
 			r.Feeds.Register(api)
 			r.ExternalApps.Register(api)
+			r.ExternalApps.RegisterLaunch(api)
+			externalapps.RegisterPlacements(api, r.Placements)
 			r.Integrations.Register(api)
 			r.SiteVerification.Register(api)
 			r.Imports.Register(api)
 			r.CustomerEvents.Register(api)
 		}},
-		{[]string{"purchases", "builtin-apps", "support", "forms", "reviews", "notifications", "recoveries", "discounts", "discount-rules"}, func(api huma.API) {
+		{[]string{"purchases", "support", "forms", "reviews", "notifications", "recoveries", "discounts", "discount-rules"}, func(api huma.API) {
 			r.Recovery.Register(api)
 			r.Purchases.Register(api)
 			r.Forms.Register(api)
-			builtinapps.Register(api, r.Support.Provider())
 			r.Support.Register(api)
 			r.Reviews.Register(api)
 			r.Notifications.Register(api)

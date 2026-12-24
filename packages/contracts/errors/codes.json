@@ -35,8 +35,18 @@
     "service": "api"
   },
   {
+    "code": "app_embed_unavailable",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "app_handle_changed",
     "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "app_launch_busy",
+    "status": 429,
     "service": "api"
   },
   {
@@ -738,6 +748,11 @@
     "code": "invalid_media_upload",
     "status": 422,
     "service": "storefront"
+  },
+  {
+    "code": "invalid_nonce",
+    "status": 422,
+    "service": "api"
   },
   {
     "code": "invalid_operation_id",
@@ -1733,6 +1748,11 @@
     "code": "storefront_unavailable",
     "status": 409,
     "service": "api"
+  },
+  {
+    "code": "storefront_unavailable",
+    "status": 503,
+    "service": "storefront"
   },
   {
     "code": "subscription_not_found",

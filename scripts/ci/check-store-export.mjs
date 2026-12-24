@@ -55,6 +55,7 @@ const auxiliaryDecisions = new Map([
   ['payment_hold_work', 'operational/ephemeral'], ['payment_refund_work', 'operational/ephemeral'],
   ['payment_grants', 'secret or credential'],
   ['support_wake', 'secret or credential'],
+  ['support_settings_receipts', 'operational/ephemeral'],
   ['purchase_settings', 'operational/ephemeral'],
   ['recurring_bindings', 'secret or credential'],
   ['purchase_attempts', 'secret or credential'],

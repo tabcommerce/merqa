@@ -18,7 +18,7 @@ Additional shop domains serve shoppers only. Review media uses its dedicated hos
 |---|---|
 | `GET /.well-known/oauth-authorization-server` | The store's OAuth discovery document. Built from configuration alone: no cookie, no store data, no database query. `Cache-Control: public` |
 | `GET /oauth/authorize` | Redirects to `/admin/oauth/authorize` for consent. The console refuses framing. |
-| `POST /api/oauth/token`, `POST /api/oauth/revoke` | Anonymous, server-to-server. No cookie is read and no CORS header is sent. Rate-limited in the process before any database lookup |
+| `POST /api/oauth/token`, `POST /api/oauth/revoke`, `POST /api/oauth/app-session` | Anonymous, server-to-server. No cookie is read and no CORS header is sent. Rate-limited in the process before any database lookup |
 | `/api/v1/external-apps…` | Admin API for the Apps page; the owner's session, the same cross-origin write refusal as every Admin API route |
 
 Rules that come with them:
@@ -26,7 +26,7 @@ Rules that come with them:
 - Additional storefront domains cannot serve OAuth or the Admin API.
 - The issuer is the canonical shop origin (`ADMIN_ORIGIN`). The redirect back to an app carries it as `iss`.
 - **Consent is a write from the Admin's own origin.** The existing rules cover it: the session counts only on the Admin's origin and on top-level `GET` navigations to it, and a cross-origin write is `403 cross_origin_request`.
-- **Nothing is embedded and nothing is shared.** "Open" in the Apps page is a new-tab navigation to the app with `rel="noopener noreferrer"` and the two query parameters `iss` and `store_id`. The Admin's cookies are host-only and do not travel to the app; no token, no `postMessage` channel, no frame. The CORS exception for the removed app platform's session key set is not reintroduced.
+- An app may declare an approved cross-origin Admin entry. Follow the [login protocol](app-session.md). A host must sandbox the content frame, verify the exact origin, frame window and nonce, and keep top navigation, consent and login under Admin control. Keep cookies and permanent credentials out of the frame. Legacy external links carry only untrusted routing hints. No CORS exception is required.
 
 
 ## Configuration
@@ -48,7 +48,7 @@ The Admin's cookies are the session (`__Host-merqa_session`; `merqa_session` in 
 
 ## Executable content and previews
 
-Published theme JavaScript runs with the shop origin's authority. A signed-in member visiting the shop can expose their Admin permissions to that code. Publish only trusted themes. Load libraries and custom scripts from the theme's own `assets/*.js` files using `asset_url`. The response policy includes only the platform runtime and immutable script URLs from the rendered snapshot. It blocks inline code, third-party script hosts, object embedding and general workers. Platform checkout and account shells do not opt into theme scripts.
+Published theme JavaScript, including code from approved app extension publishers, runs with the shop origin's authority. A signed-in member visiting the shop can expose their Admin permissions to that code. Publish only trusted themes. Load libraries and custom scripts from the theme's own `assets/*.js` files using `asset_url`. The response policy includes only the platform runtime and immutable script URLs from the rendered snapshot. It blocks inline code, third-party script hosts, object embedding and general workers. Platform checkout and account shells do not opt into theme scripts.
 
 - Visual editing uses `themes.write`. Code changes, ZIP imports and developer write access require `themes.code`. The developer role includes code editing.
 - Publishing a theme makes its scripts live. Immediate and scheduled publishing use the same theme permissions and revision checks, including for changes to JavaScript.
