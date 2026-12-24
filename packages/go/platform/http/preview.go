@@ -24,15 +24,19 @@ func WithMerchantPreview(ctx context.Context, token, resources string) context.C
 }
 
 // ScriptSources belongs to one HTTP response. Only the storefront renderer
-// supplies paths, from the same snapshot used for rendering the HTML.
-type ScriptSources struct{ Paths []string }
+// supplies theme paths and signed asset bases for the completed page.
+type ScriptSources struct {
+	Paths           []string
+	ExtensionAssets []string
+}
 type scriptKey struct{}
 
 func WithScriptSources(ctx context.Context, s *ScriptSources) context.Context {
 	return context.WithValue(ctx, scriptKey{}, s)
 }
-func SetScriptSources(ctx context.Context, paths []string) {
+func SetScriptSources(ctx context.Context, paths, extensionAssets []string) {
 	if s, ok := ctx.Value(scriptKey{}).(*ScriptSources); ok {
 		s.Paths = paths
+		s.ExtensionAssets = extensionAssets
 	}
 }

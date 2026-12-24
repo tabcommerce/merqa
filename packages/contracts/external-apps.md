@@ -150,7 +150,9 @@ POST the request parameters to `/api/v1/external-apps/authorizations/preview`.
 The response supplies consent information and `manifest_digest` without a write.
 When `trust_digest` is present, display the embedded origin, registry URL and
 publisher key as applicable. Explain that the publisher controls future code,
-including scripts with the shop origin's authority. Echo `trust_digest` only
+including scripts with the shop origin's authority. The publisher can serve
+these scripts from the [asset directory](app-extensions.md) of a signed
+release on pages that render the extension. Echo `trust_digest` only
 after the owner accepts this trust. Omission or change during approval returns
 409. Old clients can still deny. The directory badge never grants trust.
 Emphasize the hostname. Show the name, directory status, requested permissions

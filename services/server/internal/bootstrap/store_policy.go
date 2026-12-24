@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"tabcommerce.io/platform/externalapp"
 	platformhttp "tabcommerce.io/platform/http"
 )
 
@@ -12,11 +14,27 @@ import (
 // JavaScript asset of the rendered theme, not a user upload or a draft URL.
 var scriptAsset = regexp.MustCompile(`^/assets/[0-9a-f]{64}/[A-Za-z0-9._-]+\.[jJ][sS]$`)
 
-func storeScripts(origin string, assets []string) string {
+func (s *singleOrigin) storeScripts(assets, extensions []string) string {
+	origin := s.origin
 	paths := []string{origin + "/__merqa/"}
 	for _, p := range assets {
 		if scriptAsset.MatchString(p) {
 			paths = append(paths, origin+p)
+		}
+	}
+	// Keep the existing theme and runtime policy intact even when many
+	// publishers use long paths. Earlier published placements take priority.
+	if len(extensions) > 0 {
+		budget := 4096
+		seen := map[string]bool{}
+		for _, asset := range extensions {
+			dir, ok := externalapp.ScriptDirectory(asset, s.development)
+			if !ok || seen[dir] || len(dir)+1 > budget {
+				continue
+			}
+			budget -= len(dir) + 1
+			seen[dir] = true
+			paths = append(paths, dir)
 		}
 	}
 	sort.Strings(paths)
@@ -55,7 +73,11 @@ func (w *storeWriter) WriteHeader(code int) {
 	if strings.Contains(h.Get("Content-Type"), "text/html") && !strings.HasPrefix(policy, "sandbox allow-scripts; default-src 'none'; script-src 'sha256-") {
 		// The server-rendered password form already has a stricter nonce-only policy.
 		if code != http.StatusUnauthorized || !strings.HasPrefix(policy, "default-src 'none'; script-src 'nonce-") {
-			scripts := storeScripts(w.s.origin, w.sources.Paths)
+			var extensions []string
+			if !w.canvas && !w.sandbox && policy == "" && (code == http.StatusOK || code == http.StatusNotFound) {
+				extensions = w.sources.ExtensionAssets
+			}
+			scripts := w.s.storeScripts(w.sources.Paths, extensions)
 			// Only the platform checkout and subscription shells opt in to Stripe.
 			if strings.HasPrefix(policy, "default-src 'none'; script-src 'self' https://js.stripe.com https://*.js.stripe.com;") {
 				scripts = strings.Replace(scripts, "script-src ", "script-src https://js.stripe.com https://*.js.stripe.com ", 1)

@@ -69,6 +69,15 @@ the reference and leaves JavaScript, CSS and images on the publisher's CDN.
 A signature covers the URL and the files in the payload. It does not ensure
 integrity of subsequent responses from that CDN.
 
+To load scripts, use a dedicated HTTPS directory for each immutable release,
+for example `https://cdn.example.com/hello/1.0.0/`. Serve assets directly
+without redirects. CSP path checks do not apply to redirected requests.
+Use nonempty path segments of ASCII letters, digits, dots, underscores,
+hyphens, tildes or plus signs. Dot segments, encoded paths and origin roots
+grant no script access. The host appends a trailing slash when absent.
+Development also permits HTTP on localhost or IPv4 loopback. See
+[placement rendering](app-placements.md#rendering) for the per-page policy.
+
 Supply 1–128 UTF-8 files of at most 256 KiB each, including at least one
 block or checkout message. Use a single directory and a filename with an
 ASCII alphanumeric initial, followed by ASCII letters, digits, underscores,

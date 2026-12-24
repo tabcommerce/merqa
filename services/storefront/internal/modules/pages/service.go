@@ -122,11 +122,12 @@ type Result struct {
 	// pages): never cached, indexed or referred onward.
 	Private bool
 	// Session, when set, changes the shopper's sign-in cookies.
-	Session  *SessionChange
-	Status   int
-	HTML     []byte
-	Tags     []string
-	Redirect string
+	Session         *SessionChange
+	Status          int
+	HTML            []byte
+	ExtensionAssets []string
+	Tags            []string
+	Redirect        string
 	// Checkout is set for the checkout path instead of HTML: the page is the
 	// platform's trusted shell, not a theme template (architecture §7.3).
 	Checkout *CheckoutPage
@@ -355,7 +356,8 @@ func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Res
 		status = http.StatusNotFound
 	}
 	r, globals, tags := s.render(ctx, req, loc, data, template)
-	r.AppExtensions = s.appExtensions(ctx, renderworker.Runtime().AppExtensionsVersion, req, loc.route, template)
+	extensionVersion := renderworker.Runtime().AppExtensionsVersion
+	r.AppExtensions = s.appExtensions(ctx, extensionVersion, req, loc.route, template)
 	if req.HeaderContent != nil {
 		r.Header = req.HeaderContent(template)
 	}
@@ -416,7 +418,7 @@ func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Res
 	} else {
 		r.Header += AnalyticsHead(req.AnalyticsScript)
 	}
-	html, err := client.RenderPage(sharedWorker(ctx, req, loc), req.Theme, template, globals, r)
+	html, used, err := client.RenderPageWithPackages(sharedWorker(ctx, req, loc), req.Theme, template, globals, r)
 	if err != nil && r.AppExtensions != nil && ctx.Err() == nil {
 		lastgood.Mark(ctx)
 		r.AppExtensions = nil
@@ -426,7 +428,7 @@ func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Res
 		return Result{}, fmt.Errorf("render %s: %w", template, err)
 	}
 	dynamic, cacheTags := pageCache(loc.route, req, data.Live, tags, status)
-	return Result{Status: status, HTML: html, Dynamic: dynamic || r.AppExtensions != nil, Tags: cacheTags, PriceValidUntil: data.PriceValidUntil}, nil
+	return Result{Status: status, HTML: html, ExtensionAssets: extensionAssets(extensionVersion, r.AppExtensions, used), Dynamic: dynamic || r.AppExtensions != nil, Tags: cacheTags, PriceValidUntil: data.PriceValidUntil}, nil
 }
 
 // Section renders one section of the page at req.Path, wrapper included —

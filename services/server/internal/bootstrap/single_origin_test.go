@@ -163,7 +163,7 @@ func TestShopScriptPolicy(t *testing.T) {
 
 func TestScriptSourcesMatchRenderedAssets(t *testing.T) {
 	url := "/assets/" + strings.Repeat("a", 64) + "/fit.js"
-	policy := storeScripts(testShop, []string{url, "/assets/other.js", url + "; script-src *", "https://other.test" + url})
+	policy := newSingleOrigin(testShop).storeScripts([]string{url, "/assets/other.js", url + "; script-src *", "https://other.test" + url}, nil)
 	if strings.Count(policy, "fit.js") != 1 || !strings.Contains(policy, testShop+url) || strings.Contains(policy, "other") || strings.Contains(policy, "*") {
 		t.Fatal(policy)
 	}

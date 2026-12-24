@@ -87,6 +87,7 @@ func hostPolicyFromEnv(environment string) (hostPolicy, error) {
 	}
 	p.preview = canonical
 	p.single = newSingleOrigin(origin)
+	p.single.development = environment == config.Development
 	if feeds, err := url.Parse(config.FeedsOrigin()); err == nil {
 		p.feeds = hostName(feeds.Host)
 	}

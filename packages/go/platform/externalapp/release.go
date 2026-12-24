@@ -23,8 +23,19 @@ const (
 var (
 	ErrRelease      = errors.New("invalid app extension release")
 	releaseVersion  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
+	scriptDirectory = regexp.MustCompile(`^(/[A-Za-z0-9._~+-]+)+/?$`)
 	releaseFilename = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$`)
 )
+
+// ScriptDirectory is stricter than the signed asset URL. Serialize only
+// unambiguous CSP path segments, never a whole host or encoded delimiters.
+func ScriptDirectory(raw string, development bool) (string, bool) {
+	u, err := parseAppURL(raw, development, true)
+	if err != nil || !scriptDirectory.MatchString(u.EscapedPath()) || strings.Contains(raw, "%") || strings.Contains(u.Host, "[") {
+		return "", false
+	}
+	return strings.TrimSuffix(raw, "/") + "/", true
+}
 
 type Release struct {
 	ClientID string            `json:"client_id"`

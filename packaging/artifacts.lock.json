@@ -3,31 +3,31 @@
   "distribution": "Server installers fetch merqa-render and admin-dist. The merqa Theme CLI is released separately with theme-editor-local. The native server operations wrapper remains in source.",
   "artifacts": {
     "merqa-render-linux-amd64": {
-      "version": "0.1.5-extensions.a5b713b2",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.a5b713b2/merqa-render-0.1.5-extensions.a5b713b2-linux-amd64.tar.gz",
-      "size": 2908652,
-      "sha256": "93526c288c1dde267bdf13645c53fdb1bb50e5b90386d0d38a1c3acc3e456a6d",
+      "version": "0.1.5-extensions.591202af",
+      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.591202af/merqa-render-0.1.5-extensions.591202af-linux-amd64.tar.gz",
+      "size": 2910111,
+      "sha256": "23ea68e34ba78ae57d4836dfbcf3005ee542943eb19d240780252ce67d14bb4b",
       "protocol_version": 5
     },
     "merqa-render-linux-arm64": {
-      "version": "0.1.5-extensions.a5b713b2",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.a5b713b2/merqa-render-0.1.5-extensions.a5b713b2-linux-arm64.tar.gz",
-      "size": 2606851,
-      "sha256": "06315448d45e712353dbe52c87dbff80269bf91a423d29353da5b752eb5d5fc0",
+      "version": "0.1.5-extensions.591202af",
+      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.591202af/merqa-render-0.1.5-extensions.591202af-linux-arm64.tar.gz",
+      "size": 2607962,
+      "sha256": "0cce028bb20860f998528ceb813d4038a732187a152fb3dda39c4ab694856441",
       "protocol_version": 5
     },
     "merqa-render-darwin-amd64": {
-      "version": "0.1.5-extensions.a5b713b2",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.a5b713b2/merqa-render-0.1.5-extensions.a5b713b2-darwin-amd64.tar.gz",
-      "size": 2918845,
-      "sha256": "a22bf570a6835e223da5554ff23a1c863922bf57a87c441370ce5dd1c2d07d45",
+      "version": "0.1.5-extensions.591202af",
+      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.591202af/merqa-render-0.1.5-extensions.591202af-darwin-amd64.tar.gz",
+      "size": 2919868,
+      "sha256": "499c5a935bdc147da594234dfb98b79cd7342c10319e0bfd0bce69766e9360e2",
       "protocol_version": 5
     },
     "merqa-render-darwin-arm64": {
-      "version": "0.1.5-extensions.a5b713b2",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.a5b713b2/merqa-render-0.1.5-extensions.a5b713b2-darwin-arm64.tar.gz",
-      "size": 2674577,
-      "sha256": "5fd016ec9547ba01c05c96831b4e8e1c81b4d25e8451d40e9ac98d80fbc9cba2",
+      "version": "0.1.5-extensions.591202af",
+      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.591202af/merqa-render-0.1.5-extensions.591202af-darwin-arm64.tar.gz",
+      "size": 2675613,
+      "sha256": "26448ff3af7138c1e948e9f762ea31044198a8beb6a0bdf7c7ee24dd16665278",
       "protocol_version": 5
     },
     "admin-dist": {

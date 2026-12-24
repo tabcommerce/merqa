@@ -30,12 +30,13 @@ type previewGrant struct {
 // one-use cookie keeps a pasted theme ID from changing anyone's storefront.
 // Handles are process-local and fail closed on restart.
 type singleOrigin struct {
-	confirm func(context.Context, string, string) error
-	origin  string
-	secure  bool
-	access  func(context.Context, string, string, bool) (merchantTheme, error)
-	mu      sync.Mutex
-	grants  map[string]previewGrant
+	confirm     func(context.Context, string, string) error
+	origin      string
+	secure      bool
+	development bool
+	access      func(context.Context, string, string, bool) (merchantTheme, error)
+	mu          sync.Mutex
+	grants      map[string]previewGrant
 }
 
 func newSingleOrigin(origin string) *singleOrigin {

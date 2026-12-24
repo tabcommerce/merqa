@@ -69,15 +69,28 @@ or position fields. Incompatible targets and unavailable files fail validation
 
 ## Rendering
 
-A renderer advertises `app_extensions_version: 1` in its startup description.
+A renderer advertises `app_extensions_version: 1` or `2` in its startup description.
 Only then may a public page or section render request carry `app_extensions`.
 It is a request-scoped batch of ordered `placements` and a `packages` map
 keyed by installation ID. A package carries a release sequence, version,
 asset URL and theme files. Resolve files only inside the current package.
 The batch is independent of the reusable theme snapshot and never part of
 public API output. Older workers receive unchanged requests. Private pages,
-checkout and preview URLs cannot request this batch. No script policy is
-relaxed by a placement.
+checkout and preview URLs cannot request this batch.
+
+For version 2, a completed page may return `rendered_packages`, a list of
+up to 32 distinct installation IDs whose placements produced nonblank
+output retained in the page. Omit failed or skipped placements. Never keep
+this list with a reusable snapshot. Sections cannot change the document CSP.
+Version 1 renders markup without adding script sources.
+
+For each reported ID, the host requires a matching enabled placement and
+package from the same request. It resolves the [signed asset directory](app-extensions.md)
+locally and adds it to that public HTML response’s `script-src`. The worker
+cannot supply URLs. Unreported packages, previews and pages retried without
+extensions add no sources. Duplicate directories count once. In published
+placement order, skip directories that would exceed the 4096-byte budget
+for additional sources including separators.
 
 `GET /api/storefront/v1/checkout/notices?target=checkout.shipping` returns
 only the ordered plain-text notices for that location. Render them as text.

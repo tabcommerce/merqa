@@ -347,7 +347,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, post bool, form 
 	}
 	header := w.Header()
 	pageHeaders(header, result)
-	platformhttp.SetScriptSources(r.Context(), live.ScriptPaths())
+	platformhttp.SetScriptSources(r.Context(), live.ScriptPaths(), result.ExtensionAssets)
 	header.Set("X-Theme-Version", fmt.Sprintf("%s/%d", live.ID, live.Version))
 	if !site.Indexable() {
 		header.Set("X-Robots-Tag", "noindex")
@@ -535,7 +535,7 @@ func (h *Handler) previewPage(w http.ResponseWriter, r *http.Request, token stri
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	platformhttp.SetScriptSources(r.Context(), saved.ScriptPaths())
+	platformhttp.SetScriptSources(r.Context(), saved.ScriptPaths(), nil)
 	w.WriteHeader(result.Status)
 	_, _ = w.Write(previewMarkup(r, result.HTML))
 }
