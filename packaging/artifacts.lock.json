@@ -3,45 +3,45 @@
   "distribution": "Server installers fetch merqa-render and admin-dist. The merqa Theme CLI is released separately with theme-editor-local. The native server operations wrapper remains in source.",
   "artifacts": {
     "merqa-render-linux-amd64": {
-      "version": "0.1.5-extensions.591202af",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.591202af/merqa-render-0.1.5-extensions.591202af-linux-amd64.tar.gz",
-      "size": 2910111,
-      "sha256": "23ea68e34ba78ae57d4836dfbcf3005ee542943eb19d240780252ce67d14bb4b",
+      "version": "0.1.6-extensions.d593b137",
+      "url": "https://downloads.merqa.app/artifacts/0.1.6-extensions.d593b137/merqa-render-0.1.6-extensions.d593b137-linux-amd64.tar.gz",
+      "size": 2910112,
+      "sha256": "10d50baa6b6ac5b3d3e71f0b91f8590cb7f9cd13ce18d125c6638b887b8affec",
       "protocol_version": 5
     },
     "merqa-render-linux-arm64": {
-      "version": "0.1.5-extensions.591202af",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.591202af/merqa-render-0.1.5-extensions.591202af-linux-arm64.tar.gz",
-      "size": 2607962,
-      "sha256": "0cce028bb20860f998528ceb813d4038a732187a152fb3dda39c4ab694856441",
+      "version": "0.1.6-extensions.d593b137",
+      "url": "https://downloads.merqa.app/artifacts/0.1.6-extensions.d593b137/merqa-render-0.1.6-extensions.d593b137-linux-arm64.tar.gz",
+      "size": 2607961,
+      "sha256": "d8d1b4a0b57986c2bfe11cff4157e13fa84e3487c6fbdebbad994f8167161050",
       "protocol_version": 5
     },
     "merqa-render-darwin-amd64": {
-      "version": "0.1.5-extensions.591202af",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.591202af/merqa-render-0.1.5-extensions.591202af-darwin-amd64.tar.gz",
-      "size": 2919868,
-      "sha256": "499c5a935bdc147da594234dfb98b79cd7342c10319e0bfd0bce69766e9360e2",
+      "version": "0.1.6-extensions.d593b137",
+      "url": "https://downloads.merqa.app/artifacts/0.1.6-extensions.d593b137/merqa-render-0.1.6-extensions.d593b137-darwin-amd64.tar.gz",
+      "size": 2919880,
+      "sha256": "96742b383b6fe281f076a105a7cbfd4331afb1944a64c78d0d79f69746694678",
       "protocol_version": 5
     },
     "merqa-render-darwin-arm64": {
-      "version": "0.1.5-extensions.591202af",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-extensions.591202af/merqa-render-0.1.5-extensions.591202af-darwin-arm64.tar.gz",
-      "size": 2675613,
-      "sha256": "26448ff3af7138c1e948e9f762ea31044198a8beb6a0bdf7c7ee24dd16665278",
+      "version": "0.1.6-extensions.d593b137",
+      "url": "https://downloads.merqa.app/artifacts/0.1.6-extensions.d593b137/merqa-render-0.1.6-extensions.d593b137-darwin-arm64.tar.gz",
+      "size": 2675615,
+      "sha256": "f50af0abf52859e5a6a99c58b986385558847b2498936b79afa9ae3c22c01d48",
       "protocol_version": 5
     },
     "admin-dist": {
-      "version": "0.1.5-support-ops.86c48852",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-support-ops.86c48852/admin-dist-0.1.5-support-ops.86c48852.tar.gz",
-      "size": 2919098,
-      "sha256": "2679a03a83d212e5b1719f2801d0505be43202eebfb6f599ec05a9951816818b",
+      "version": "0.1.6-support.58be1a93",
+      "url": "https://downloads.merqa.app/artifacts/0.1.6-support.58be1a93/admin-dist-0.1.6-support.58be1a93.tar.gz",
+      "size": 2944857,
+      "sha256": "07c15b6b773e381de0afd10caaf5b3b43968da3fb62f96ff5a8d1f73127ba75e",
       "openapi_sha256": "faf18eeaed6f9e68b251d07ef9d5453dbfac1d162a5999f7bab3f819a878763d"
     },
     "theme-editor-local": {
-      "version": "0.1.5-support-ops.86c48852",
-      "url": "https://downloads.merqa.app/artifacts/0.1.5-support-ops.86c48852/theme-editor-local-0.1.5-support-ops.86c48852.tar.gz",
-      "size": 931373,
-      "sha256": "b42094c295fbc8c1317a6904add375c5c60f717182d776cc2e1c1d9a3c940df5",
+      "version": "0.1.6-support.58be1a93",
+      "url": "https://downloads.merqa.app/artifacts/0.1.6-support.58be1a93/theme-editor-local-0.1.6-support.58be1a93.tar.gz",
+      "size": 935655,
+      "sha256": "01fde3a33fc732be74fd61a8b7a0752a085459624c53763b5f3b35142e53fe17",
       "openapi_sha256": "faf18eeaed6f9e68b251d07ef9d5453dbfac1d162a5999f7bab3f819a878763d"
     }
   }
