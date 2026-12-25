@@ -31,17 +31,17 @@
       "protocol_version": 5
     },
     "admin-dist": {
-      "version": "0.1.7-admin.6a002e64",
-      "url": "https://downloads.merqa.app/artifacts/0.1.7-admin.6a002e64/admin-dist-0.1.7-admin.6a002e64.tar.gz",
-      "size": 2948858,
-      "sha256": "dfb1cb3d7f87f6ab4785c914d76d5624921d8dbd5e89c7760babf517358de2d4",
+      "version": "0.1.8-admin.388b1fe5",
+      "url": "https://downloads.merqa.app/artifacts/0.1.8-admin.388b1fe5/admin-dist-0.1.8-admin.388b1fe5.tar.gz",
+      "size": 2954901,
+      "sha256": "4e84d6e006f02924772777d1466480c77e6713d9682884b264432ae92cd2aa45",
       "openapi_sha256": "faf18eeaed6f9e68b251d07ef9d5453dbfac1d162a5999f7bab3f819a878763d"
     },
     "theme-editor-local": {
-      "version": "0.1.7-admin.6a002e64",
-      "url": "https://downloads.merqa.app/artifacts/0.1.7-admin.6a002e64/theme-editor-local-0.1.7-admin.6a002e64.tar.gz",
-      "size": 935657,
-      "sha256": "739eaa66f7184760e3165426ec8077267b058fdddc4b585af4a6a3e4a4de34f1",
+      "version": "0.1.8-admin.388b1fe5",
+      "url": "https://downloads.merqa.app/artifacts/0.1.8-admin.388b1fe5/theme-editor-local-0.1.8-admin.388b1fe5.tar.gz",
+      "size": 936210,
+      "sha256": "1872563bed142a5d98d17cbcb8d4a2761590d006f6983753ed85523184bb2497",
       "openapi_sha256": "faf18eeaed6f9e68b251d07ef9d5453dbfac1d162a5999f7bab3f819a878763d"
     }
   }
