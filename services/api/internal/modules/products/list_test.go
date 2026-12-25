@@ -42,3 +42,32 @@ func TestNativeProductGetAndTermFilters(t *testing.T) {
 		t.Fatalf("past end %+v %+v: %v", rows, res, err)
 	}
 }
+
+// Units sold follow the sales report: paid orders and every variant, no test payments, less refunded units.
+func TestNativeProductUnitsSold(t *testing.T) {
+	db := pgtest.DB(t)
+	store := pgtest.Store(t, db)
+	ctx := t.Context()
+	for _, stmt := range []string{
+		`INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES (7,'Mug','mug','variable','active'),(8,'Cap','cap','simple','active')`,
+		`INSERT INTO commerce.orders(id,checkout_id,order_state,funds_state,payment_method) VALUES
+ (1,gen_random_uuid(),'processing','captured','stripe'),(2,gen_random_uuid(),'completed','captured',NULL),(3,gen_random_uuid(),'pending','unpaid','stripe'),
+ (4,gen_random_uuid(),'cancelled','unpaid','stripe'),(5,gen_random_uuid(),'processing','captured','merqa_test'),(6,gen_random_uuid(),'refunded','refunded','stripe')`,
+		`INSERT INTO commerce.order_lines(order_id,product_id,variant_id,quantity,refunded_qty) VALUES
+ (1,7,71,3,1),(1,7,72,2,NULL),(2,7,71,4,0),(3,7,71,10,0),(4,7,71,20,0),(5,7,71,40,0),(6,7,71,5,5),(1,NULL,NULL,9,0)`,
+	} {
+		if _, err := db.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(Deps{DB: db})
+	for id, want := range map[int64]int{7: 8, 8: 0} {
+		if p, err := s.Get(ctx, store, id); err != nil || p.TotalSales != want {
+			t.Errorf("product %d: %d sold, want %d: %v", id, p.TotalSales, want, err)
+		}
+	}
+	both, err := s.BatchRead(ctx, store, []int64{7, 8})
+	if err != nil || len(both) != 2 || both[0].TotalSales != 8 || both[1].TotalSales != 0 {
+		t.Errorf("read together: %+v: %v", both, err)
+	}
+}

@@ -8350,6 +8350,8 @@ CREATE INDEX order_fulfillments_order ON commerce.order_fulfillments USING btree
 
 CREATE INDEX order_lines_order ON commerce.order_lines USING btree (order_id);
 
+CREATE INDEX order_lines_product ON commerce.order_lines USING btree (product_id);
+
 CREATE INDEX order_notes_order ON commerce.order_notes USING btree (order_id);
 
 CREATE INDEX order_operation_receipts_order ON commerce.order_operation_receipts USING btree (order_id, action);

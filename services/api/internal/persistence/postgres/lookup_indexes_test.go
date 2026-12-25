@@ -34,6 +34,7 @@ func TestRepeatedLookupsHaveAnIndex(t *testing.T) {
 		{"products_sku", `SELECT id FROM commerce.products WHERE lower(sku)=ANY('{a,b}'::text[])`},
 		{"product_variants_sku", `SELECT id FROM commerce.product_variants WHERE lower(sku)=ANY('{a,b}'::text[])`},
 		{"order_lines_order", `SELECT id FROM commerce.order_lines WHERE order_id=1`},
+		{"order_lines_product", `SELECT id FROM commerce.order_lines WHERE product_id=1`},
 		{"order_fulfillments_order", `SELECT id FROM commerce.order_fulfillments WHERE order_id=1`},
 		{"order_shipping_lines_order", `SELECT id FROM commerce.order_shipping_lines WHERE order_id=1`},
 		{"order_refunds_order", `SELECT id FROM commerce.order_refunds WHERE order_id=1`},

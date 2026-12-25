@@ -878,6 +878,14 @@ WITH eligible AS (
         CASE WHEN $14='title_desc' THEN lower(title) END DESC,CASE WHEN $14='oldest' THEN created_at END,
         CASE WHEN $14 NOT IN ('oldest','title_asc','title_desc') THEN created_at END DESC,id) AS pos
     FROM filtered p ORDER BY pos LIMIT $16::int OFFSET $15::bigint
+), sold AS (
+    -- Units sold as the sales report counts them: paid orders, no test payments, less what was refunded.
+    -- Only products read by ID carry them; a list row has no such field.
+    SELECT l.product_id,sum(coalesce(l.quantity,0)-coalesce(l.refunded_qty,0)) AS units
+    FROM commerce.order_lines l JOIN commerce.orders o ON o.id=l.order_id
+    WHERE ($1<>0 OR $6) AND l.product_id IN (SELECT id FROM page)
+      AND o.order_state IN ('processing','completed','refunded') AND coalesce(o.payment_method,'')<>'merqa_test'
+    GROUP BY l.product_id
 ), items AS (
     SELECT p.pos, to_jsonb(p) || jsonb_build_object(
         'name',title,'type',product_kind,'status',admin_status,'editable',true,'permalink','/products/'||slug,
@@ -894,6 +902,7 @@ WITH eligible AS (
                 EXISTS(SELECT FROM commerce.variant_option_values sel WHERE sel.option_value_id=x.id))
                 ORDER BY x.position,x.id) FROM commerce.product_option_values x WHERE x.option_id=o.id),'[]'))
             ORDER BY o.position,o.id) FROM commerce.product_options o WHERE o.product_id=p.id),'[]'),
+        'total_sales',coalesce((SELECT s.units FROM sold s WHERE s.product_id=p.id),0),
         'date_created',created_at,'date_modified',updated_at,
         'variation_ids',coalesce((SELECT jsonb_agg(v.id ORDER BY v.position,v.id) FROM commerce.product_variants v WHERE v.product_id=p.id),'[]'::jsonb),
         'variations_count',(SELECT count(*) FROM commerce.product_variants v WHERE v.product_id=p.id),
