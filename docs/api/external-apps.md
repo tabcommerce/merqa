@@ -375,7 +375,7 @@ An owner can also take scopes away in their Admin, at any time. The API then ans
 
 ## Authenticate an Admin member
 
-For an approved embedded entry, follow the [app login protocol](../../packages/contracts/app-session.md). The store signs a member ID token for up to 60 seconds. Verify it on your server with the shop's published keys. Check the shop, app, installation and launch challenge before exchanging it at the token endpoint. The Admin interface for launching embedded apps is pending.
+For an approved embedded entry, follow the [app login protocol](../../packages/contracts/app-session.md). The store signs a member ID token for up to 60 seconds. Verify it on your server with the shop's published keys. Check the shop, app, installation and launch challenge before exchanging it at the token endpoint. Members can open approved apps from the Apps menu in Admin. The app stays in the same tab.
 
 Use the resulting `mq_on_` token for interactive API calls. For example, a support representative can take over a conversation and reply under their own identity. On refusal, get a new launch or tell the member they lack access. Keep your installation tokens for background jobs. Signing out of Admin ends the member's access and leaves background jobs running.
 
