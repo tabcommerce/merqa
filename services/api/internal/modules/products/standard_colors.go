@@ -75,7 +75,7 @@ func resolveStandardColors(ctx context.Context, tx pgx.Tx, options []ProductOpti
 		if err != nil {
 			return nil, err
 		}
-		if !valid {
+		if !valid.Valid || !valid.Bool {
 			return nil, catalogInvalid("Choose an image from Files.")
 		}
 	}
