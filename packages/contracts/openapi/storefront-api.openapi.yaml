@@ -42,7 +42,7 @@ paths:
     post:
       operationId: sendStorefrontSupport
       summary: Send a message or one attachment from the current visitor
-      description: Requires the visitor cookie from GET and an exact same-origin Origin header. Retry with the same idempotency key and content. Optional order_id requires an active account that owns the order. Text is limited to 8192 UTF-8 bytes. Uploads accept one JPEG, PNG or PDF up to 5 MiB. All visitors share an in-memory budget of 512 MiB of uploaded files per storefront process per UTC day.
+      description: Requires the visitor cookie from GET and an exact same-origin Origin header. Retry with the same idempotency key and content. Optional order_id requires an active account that owns the order. Text is limited to 8192 UTF-8 bytes. Uploads accept one JPEG, PNG or PDF up to 5 MiB. Customers, staff and bots share a store-wide daily upload allowance of 512 MiB by default. PostgreSQL tracks usage across replicas and restarts. The allowance resets at midnight UTC.
       requestBody:
         required: true
         content:
