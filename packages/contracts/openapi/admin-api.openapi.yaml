@@ -7001,6 +7001,10 @@ components:
           items:
             type: string
           type: array
+        swatches:
+          additionalProperties:
+            $ref: "#/components/schemas/OptionSwatch"
+          type: object
         value_ids:
           items:
             type: string
@@ -15708,6 +15712,16 @@ components:
       required:
         - value
         - label
+      type: object
+    OptionSwatch:
+      additionalProperties: false
+      properties:
+        color:
+          type: string
+        image:
+          type: string
+      required:
+        - color
       type: object
     Order:
       additionalProperties: false

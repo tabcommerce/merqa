@@ -1519,6 +1519,20 @@ func (q *Queries) TouchNativeStockOwner(ctx context.Context, ownerID int64) erro
 	return err
 }
 
+const validSwatchImages = `-- name: ValidSwatchImages :one
+SELECT NOT EXISTS (
+ SELECT FROM unnest($1::bigint[]) AS image(id)
+ WHERE NOT EXISTS (SELECT FROM commerce.media_files m WHERE m.id=image.id AND m.mime_type LIKE 'image/%')
+)::boolean AS valid
+`
+
+func (q *Queries) ValidSwatchImages(ctx context.Context, ids []int64) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, validSwatchImages, ids)
+	var valid pgtype.Bool
+	err := row.Scan(&valid)
+	return valid, err
+}
+
 const writeDiscoveryOptions = `-- name: WriteDiscoveryOptions :exec
 INSERT INTO commerce.store_settings AS s(checkout_settings) VALUES(jsonb_build_object('discovery',$1::jsonb))
 ON CONFLICT(singleton) DO UPDATE SET checkout_settings=jsonb_set(coalesce(s.checkout_settings,'{}'::jsonb),'{discovery}',$1),version=s.version+1,updated_at=now()

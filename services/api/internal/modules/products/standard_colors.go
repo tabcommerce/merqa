@@ -31,6 +31,7 @@ func resolveStandardColors(ctx context.Context, tx pgx.Tx, options []ProductOpti
 	q := sqlc.New(tx)
 	colors := map[string]map[string]string{}
 	var handles []string
+	var images []int64
 	keys := map[[2]int]string{}
 	for i, o := range options {
 		for j, v := range o.Values {
@@ -53,11 +54,7 @@ func resolveStandardColors(ctx context.Context, tx pgx.Tx, options []ProductOpti
 				}
 				values["label"], values["hex"] = strings.TrimSpace(v.Name), strings.ToUpper(v.SwatchHex)
 				if v.SwatchImageID > 0 {
-					if _, err := q.GetMediaImage(ctx, v.SwatchImageID); errors.Is(err, pgx.ErrNoRows) {
-						return nil, catalogInvalid("Choose an image from Files.")
-					} else if err != nil {
-						return nil, err
-					}
+					images = append(images, v.SwatchImageID)
 					values["image_id"] = strconv.FormatInt(v.SwatchImageID, 10)
 				}
 				hash := sha256.Sum256([]byte(values["label"] + "\x00" + values["hex"] + "\x00" + values["image_id"]))
@@ -72,6 +69,15 @@ func resolveStandardColors(ctx context.Context, tx pgx.Tx, options []ProductOpti
 	}
 	if len(colors) == 0 {
 		return options, nil
+	}
+	if len(images) > 0 {
+		valid, err := q.ValidSwatchImages(ctx, images)
+		if err != nil {
+			return nil, err
+		}
+		if !valid {
+			return nil, catalogInvalid("Choose an image from Files.")
+		}
 	}
 	if err := q.LockCustomDataGraph(ctx); err != nil {
 		return nil, err

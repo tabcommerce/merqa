@@ -81,6 +81,12 @@ WITH owners AS (
 )
 SELECT (SELECT count(*) FROM filtered) AS total,coalesce(jsonb_agg(to_jsonb(page)-'pos' ORDER BY pos),'[]'::jsonb)::jsonb AS items FROM page;
 
+-- name: ValidSwatchImages :one
+SELECT NOT EXISTS (
+ SELECT FROM unnest(@ids::bigint[]) AS image(id)
+ WHERE NOT EXISTS (SELECT FROM commerce.media_files m WHERE m.id=image.id AND m.mime_type LIKE 'image/%')
+)::boolean AS valid;
+
 -- name: GetMediaImage :one
 SELECT jsonb_build_object('id',id,'src',url,'alt',alt_text)::jsonb AS image FROM commerce.media_files
 WHERE id = @image_id AND mime_type LIKE 'image/%';
