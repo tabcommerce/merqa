@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -56,6 +57,7 @@ type OperationOutcome struct {
 	ReplacementID int64  `json:"replacement_id,omitempty"`
 }
 type OperationOrderLine struct {
+	Returnable       int    `json:"returnable,omitempty" minimum:"0"`
 	ID               int64  `json:"id"`
 	ProductID        int64  `json:"product_id"`
 	VariationID      int64  `json:"variation_id"`
@@ -94,6 +96,10 @@ type PendingOperation struct {
 
 // Operations is the order state the Admin acts on; CanMarkPaid and CanSendInvoice say what the store accepts now.
 type Operations struct {
+	AllowedStatuses []string `json:"allowed_statuses,omitempty"`
+	CanCancel       bool     `json:"can_cancel,omitempty"`
+	CanRefund       bool     `json:"can_refund,omitempty"`
+
 	ID                     int64                `json:"id"`
 	Version                string               `json:"version"`
 	Editable               bool                 `json:"editable"`
@@ -112,7 +118,7 @@ type Operations struct {
 
 // payable: the merchant may record a payment the store received outside a payment provider.
 func (o *record) payable() bool {
-	return o.FundsState == "unpaid" && (o.OrderState == "pending" || o.OrderState == "on-hold" || o.OrderState == "processing" || o.OrderState == "completed")
+	return o.FundsState == "unpaid" && (o.draft() || o.OrderState == "pending" || o.OrderState == "on-hold" || o.OrderState == "processing" || o.OrderState == "completed")
 }
 
 func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Operations, error) {
@@ -124,8 +130,16 @@ func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Op
 	out := Operations{ID: o.ID, Version: o.token(), EditReason: "Changing the items of a placed order is not available.", Currency: o.Currency,
 		Total: amount(o.TotalAmount, o.decimals()), CanMarkPaid: o.payable(), GatewayRefundAvailable: !o.offline() && o.holdsFunds() && s.deps.Ledger != nil,
 		InvoiceEmail: address(o.BillingAddress).Email, Lines: []OperationOrderLine{}, Returns: []ItemReturn{}}
+	out.CanRefund = o.holdsFunds() && rat(o.TotalAmount).Cmp(rat(o.RefundedTotal)) > 0
+	out.CanCancel = allowed(o.OrderState, "cancelled") && len(o.fulfillments) == 0 && (!o.holdsFunds() || o.offline())
+	for _, state := range transitions[o.OrderState] {
+		if state != "cancelled" && !(state == "completed" && len(o.FulfillmentHolds) > 0) {
+			out.AllowedStatuses = append(out.AllowedStatuses, state)
+		}
+	}
+	available := o.returnable(f)
 	for _, l := range o.lines {
-		out.Lines = append(out.Lines, OperationOrderLine{ID: l.ID, ProductID: l.ProductID, VariationID: l.VariantID, Name: lineName(l), Quantity: int(l.Quantity),
+		out.Lines = append(out.Lines, OperationOrderLine{Returnable: available[l.ID], ID: l.ID, ProductID: l.ProductID, VariationID: l.VariantID, Name: lineName(l), Quantity: int(l.Quantity),
 			Total: amount(l.TotalNet, o.decimals()), RefundedQuantity: f.refunded[l.ID], Restockable: int(l.DeductedQty)})
 	}
 	for _, r := range o.returns {
@@ -139,6 +153,25 @@ func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Op
 			out.Returns[i].Lines = append(out.Returns[i].Lines, ReturnLine{ID: r.LineID, Quantity: int(r.AuthorizedQty), Received: int(r.ReceivedQty), Restocked: int(r.RestockedQty)})
 		}
 	}
+	if len(out.Returns) > 0 {
+		rows, err := sqlc.New(s.deps.DB).AdminReturnReceipts(ctx, o.ID)
+		if err != nil {
+			return Operations{}, err
+		}
+		byID := make(map[string]*ItemReturn, len(out.Returns))
+		for i := range out.Returns {
+			byID[out.Returns[i].ID] = &out.Returns[i]
+		}
+		for _, row := range rows {
+			if target := byID[row.ReturnID]; target != nil {
+				var received ReturnReceipt
+				if err := json.Unmarshal(row.Receipt, &received); err != nil {
+					return Operations{}, err
+				}
+				target.Receipts = append(target.Receipts, received)
+			}
+		}
+	}
 	return out, nil
 }
 
@@ -147,9 +180,10 @@ func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Op
 const operation = "order.operation"
 
 type operationRequest struct {
-	Action string         `json:"action"`
-	Input  OperationInput `json:"input"`
-	Cancel *CancelOptions `json:"cancel,omitempty"`
+	ReturnID string         `json:"return_id,omitempty"`
+	Action   string         `json:"action"`
+	Input    OperationInput `json:"input"`
+	Cancel   *CancelOptions `json:"cancel,omitempty"`
 }
 
 // Operate runs one keyed operation on an order at the version the merchant saw. The operation and its
@@ -179,9 +213,9 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 		if strings.TrimSpace(in.Note) == "" || utf8.RuneCountInString(in.Note) > 1000 {
 			return OperationOutcome{}, ErrOperationInvalid
 		}
-	case "mark-paid", "recheck":
-	case "edit", "return-authorize", "return-receive", "return-exchange", "return-close", "invoice":
-		// Changing a placed order's items, returns and invoices have no native records yet.
+	case "mark-paid", "recheck", "return-authorize", "return-receive", "return-exchange", "return-close":
+	case "edit", "invoice":
+		// Changing a placed order's items and invoices have no native records yet.
 		err := refuse(422, "order_operation_unsupported", "This operation is not available for this store yet.")
 		s.audit(ctx, actor, audit.Write{Action: audit.OperationAction("order", action), ResourceType: "order", ResourceID: ref(id), Request: map[string]any{"operation_key": in.Key, "items": len(in.Lines)}}, err)
 		return OperationOutcome{}, err
@@ -190,7 +224,7 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 	}
 	out := OperationOutcome{ID: id, Key: in.Key, Status: "saved"}
 	key := commandKey(operation, id, in.Key)
-	want := digest(operationRequest{Action: action, Input: in, Cancel: in.Cancel})
+	want := digest(operationRequest{ReturnID: returnID, Action: action, Input: in, Cancel: in.Cancel})
 	err := s.lockedTx(ctx, actor.StoreID, id, func(tx pgx.Tx, q *sqlc.Queries, o *record) error {
 		row, err := q.AdminOrderReceipt(ctx, key)
 		found := err == nil
@@ -205,7 +239,11 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 			_ = json.Unmarshal(row.Response, &first)
 		}
 		answer := func(o OperationOutcome) error {
-			return receipt(ctx, q, actor.StoreID, id, key, operation, want, o.Status, map[string]any{"action": action, "outcome": o})
+			payload := map[string]any{"action": action, "outcome": o}
+			if action == "return-receive" {
+				payload["receipt"] = ReturnReceipt{Key: in.Key, At: s.now().UTC().Format(time.RFC3339), Lines: in.Lines}
+			}
+			return receipt(ctx, q, actor.StoreID, id, key, operation, want, o.Status, payload)
 		}
 		switch action {
 		case "recheck":
@@ -243,6 +281,8 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 			err = s.markPaid(ctx, tx, q, o)
 		case "cancel":
 			err = s.cancelOperation(ctx, tx, q, o, in)
+		default:
+			err = s.changeReturn(ctx, tx, q, o, action, returnID, in, &out)
 		}
 		if err != nil {
 			return err
@@ -270,6 +310,26 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 func (s *Service) markPaid(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record) error {
 	if !o.payable() {
 		return refuse(409, "not_payable", "A payment cannot be recorded on this order now.")
+	}
+	if o.draft() {
+		form := o.manualForm()
+		form.Order.Status = "pending"
+		_, err := s.saveManual(ctx, tx, o.store, ManualInput{ID: o.ID, Key: commandKey("draft-paid", o.ID, form.Version).String(), ExpectedVersion: form.Version, Order: form.Order})
+		var declined failure
+		if errors.As(err, &declined) {
+			return refuse(422, "draft_invalid", declined.Error())
+		}
+		if err != nil {
+			return err
+		}
+		placed, err := load(ctx, q, o.store, o.ID)
+		if err != nil {
+			return err
+		}
+		if placed.Currency != o.Currency || rat(placed.TotalAmount).Cmp(rat(o.TotalAmount)) != 0 {
+			return refuse(409, "draft_changed", "Prices changed. Save the draft and review the total before recording payment.")
+		}
+		o = placed
 	}
 	state := o.OrderState
 	if state == "pending" || state == "on-hold" {
@@ -323,7 +383,7 @@ func (s *Service) markPaid(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *r
 // cancelOperation closes an order, first recording the refund of a payment the store took itself.
 // A payment a provider captured is refunded on its own (the ledger moves that money) before the order closes.
 func (s *Service) cancelOperation(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, in OperationInput) error {
-	if o.OrderState == "cancelled" || o.OrderState == "refunded" || o.OrderState == "checkout-draft" {
+	if !allowed(o.OrderState, "cancelled") {
 		return refuse(409, "order_closed", "An order that is "+o.OrderState+" cannot be cancelled.")
 	}
 	refund := in.Cancel.RefundAmount

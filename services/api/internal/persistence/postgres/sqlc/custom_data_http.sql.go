@@ -61,7 +61,11 @@ func (q *Queries) AdminCustomDefinitionPage(ctx context.Context, arg AdminCustom
 }
 
 const adminCustomEntryPage = `-- name: AdminCustomEntryPage :many
-SELECT id,definition_id,handle,status,revision,created_at,updated_at FROM commerce.metaobject_entries
+SELECT id,definition_id,handle,status,revision,created_at,updated_at,
+ coalesce((SELECT values_json->>'label' FROM commerce.metaobject_definitions d WHERE d.id=e.definition_id AND d.type='merqa_color'),'')::text AS color_label,
+ coalesce((SELECT values_json->>'hex' FROM commerce.metaobject_definitions d WHERE d.id=e.definition_id AND d.type='merqa_color'),'')::text AS swatch_hex,
+ coalesce((SELECT m.url FROM commerce.metaobject_definitions d JOIN commerce.media_files m ON m.id::text=e.values_json->>'image_id' AND m.mime_type LIKE 'image/%' WHERE d.id=e.definition_id AND d.type='merqa_color'),'')::text AS swatch_image
+ FROM commerce.metaobject_entries e
 WHERE definition_id = $1 AND id > $2::bigint AND deleted_at IS NULL
  AND ($3::text='' OR status = $3) AND starts_with(handle,$4::text) ORDER BY id LIMIT $5::int
 `
@@ -82,6 +86,9 @@ type AdminCustomEntryPageRow struct {
 	Revision     int64
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	ColorLabel   string
+	SwatchHex    string
+	SwatchImage  string
 }
 
 func (q *Queries) AdminCustomEntryPage(ctx context.Context, arg AdminCustomEntryPageParams) ([]AdminCustomEntryPageRow, error) {
@@ -107,6 +114,9 @@ func (q *Queries) AdminCustomEntryPage(ctx context.Context, arg AdminCustomEntry
 			&i.Revision,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ColorLabel,
+			&i.SwatchHex,
+			&i.SwatchImage,
 		); err != nil {
 			return nil, err
 		}

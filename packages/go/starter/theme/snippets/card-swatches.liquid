@@ -23,7 +23,7 @@
       {%- assign option_index = forloop.index0 -%}
       {%- assign dots = true -%}
       {%- for value in option.values limit: 5 -%}
-        {%- unless value.swatch.image -%}
+        {%- unless value.swatch.image or value.swatch.color != blank -%}
           {%- capture tone -%}{% render 'swatch-color', name: value.source_name %}{%- endcapture -%}
           {%- if tone == blank -%}{%- assign dots = false -%}{%- endif -%}
         {%- endunless -%}
@@ -32,7 +32,7 @@
       <ul class="{% if block %}merqa-block {% endif %}swatches pcard-swatches" role="list" aria-label="{{ option.name | escape }}"{% if block %} {{ block.editor_attributes }}{% endif %}>
         {%- for value in option.values limit: 5 -%}
           {%- liquid
-            assign tone = ''
+            assign tone = value.swatch.color
             assign target = value.product_url
             if target == blank and product.url != blank
               assign match_id = ''
@@ -57,7 +57,9 @@
           -%}
           <li>
           {%- if target != blank -%}<a href="{{ target | escape }}" aria-label="{{ product.title | escape }} · {{ value | escape }}">{%- endif -%}
-          {%- if dots and value.swatch.image and settings.show_variant_image == false and value.product_url == blank -%}
+          {%- if dots and value.swatch.image and value.swatch.color != blank -%}
+            {%- assign tone = '' -%}
+          {%- elsif dots and value.swatch.image and settings.show_variant_image == false and value.product_url == blank -%}
             {%- capture tone -%}{% render 'swatch-color', name: value.source_name %}{%- endcapture -%}
           {%- endif -%}
           {%- if dots and value.swatch.image and tone == blank -%}

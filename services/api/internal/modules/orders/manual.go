@@ -747,6 +747,10 @@ func (s *Service) ManualDraft(ctx context.Context, store uuid.UUID, id int64) (M
 	if !o.draft() {
 		return ManualDraft{}, refuse(409, "not_a_draft", "This order is no longer a draft.")
 	}
+	return o.manualForm(), nil
+}
+
+func (o *record) manualForm() ManualDraft {
 	shipping := make([]ManualShippingLine, 0, len(o.shipping))
 	for _, l := range o.shipping {
 		shipping = append(shipping, ManualShippingLine{MethodTitle: l.MethodTitle, Amount: amount(l.Amount, o.decimals()), Tax: amount(l.Tax, o.decimals())})
@@ -756,7 +760,7 @@ func (s *Service) ManualDraft(ctx context.Context, store uuid.UUID, id int64) (M
 	for _, l := range o.lines {
 		out.Order.LineItems = append(out.Order.LineItems, ManualLine{ProductID: l.ProductID, VariationID: l.VariantID, Quantity: int(l.Quantity)})
 	}
-	return out, nil
+	return out
 }
 
 // QuoteManualShipping taxes a shipping charge as saving the order would: by the store's shipping tax

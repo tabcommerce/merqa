@@ -109,8 +109,10 @@ WHERE d.source_id=(SELECT store_id FROM public.store_identity) AND ((d.owner_typ
 ORDER BY d.owner_type, d.owner_id, f.position NULLS LAST, f.id;
 
 -- name: ProductOptions :many
-SELECT o.product_id,o.id AS option_id,o.name AS option_name,x.id AS value_id,x.name AS value_name
+SELECT o.product_id,o.id AS option_id,o.name AS option_name,x.id AS value_id,x.name AS value_name,
+ coalesce(s.color,'')::text AS swatch_hex, coalesce(s.image,'')::text AS swatch_image
 FROM commerce.product_options o JOIN commerce.product_option_values x ON x.option_id=o.id
+LEFT JOIN commerce.option_swatches s ON s.value_id=x.id
 WHERE o.product_id=ANY(@ids::bigint[]);
 
 -- name: SelectedChoices :many

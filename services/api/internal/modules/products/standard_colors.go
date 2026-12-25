@@ -3,10 +3,14 @@ package products
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
@@ -19,30 +23,56 @@ var standardColors = map[string]string{
 	"orange": "#EA8035", "brown": "#84583F", "beige": "#DAC7A8", "silver": "#BEC3CC", "gold": "#C4A051",
 }
 
-// Only the fixed palette can be materialized by a catalog write. Unused colors
+var swatchHex = regexp.MustCompile("^#[A-Fa-f0-9]{6}$")
+
+// Create color entries only when an option is saved. Unused colors
 // and discarded drafts create nothing. Never update a merchant's edited entry.
 func resolveStandardColors(ctx context.Context, tx pgx.Tx, options []ProductOptionInput) ([]ProductOptionInput, error) {
-	colors := map[string]string{}
+	q := sqlc.New(tx)
+	colors := map[string]map[string]string{}
 	var handles []string
-	for _, o := range options {
-		for _, v := range o.Values {
+	keys := map[[2]int]string{}
+	for i, o := range options {
+		for j, v := range o.Values {
 			key := v.StandardColor
-			if key == "" {
+			if key == "" && v.SwatchHex == "" && v.SwatchImageID == 0 {
 				continue
 			}
-			if standardColors[key] == "" || v.MetaobjectID != nil {
+			if v.MetaobjectID != nil {
 				return nil, catalogInvalid("Choose one color or one entry.")
 			}
-			if colors[key] == "" {
+			values := map[string]string{}
+			if key != "" {
+				if standardColors[key] == "" || v.SwatchHex != "" || v.SwatchImageID != 0 {
+					return nil, catalogInvalid("Choose one color.")
+				}
+				values["hex"], values["label"] = standardColors[key], strings.ToUpper(key[:1])+key[1:]
+			} else {
+				if !swatchHex.MatchString(v.SwatchHex) || v.SwatchImageID < 0 {
+					return nil, catalogInvalid("Choose a valid swatch color.")
+				}
+				values["label"], values["hex"] = strings.TrimSpace(v.Name), strings.ToUpper(v.SwatchHex)
+				if v.SwatchImageID > 0 {
+					if _, err := q.GetMediaImage(ctx, v.SwatchImageID); errors.Is(err, pgx.ErrNoRows) {
+						return nil, catalogInvalid("Choose an image from Files.")
+					} else if err != nil {
+						return nil, err
+					}
+					values["image_id"] = strconv.FormatInt(v.SwatchImageID, 10)
+				}
+				hash := sha256.Sum256([]byte(values["label"] + "\x00" + values["hex"] + "\x00" + values["image_id"]))
+				key = fmt.Sprintf("color-%x", hash[:16])
+			}
+			keys[[2]int{i, j}] = key
+			if colors[key] == nil {
 				handles = append(handles, key)
-				colors[key] = standardColors[key]
+				colors[key] = values
 			}
 		}
 	}
 	if len(colors) == 0 {
 		return options, nil
 	}
-	q := sqlc.New(tx)
 	if err := q.LockCustomDataGraph(ctx); err != nil {
 		return nil, err
 	}
@@ -82,10 +112,12 @@ func resolveStandardColors(ctx context.Context, tx pgx.Tx, options []ProductOpti
 	out := slices.Clone(options)
 	for i, o := range out {
 		out[i].Values = slices.Clone(o.Values)
-		for j, v := range o.Values {
-			if id := ids[v.StandardColor]; id != "" {
+		for j := range o.Values {
+			if id := ids[keys[[2]int{i, j}]]; id != "" {
 				out[i].Values[j].MetaobjectID = &id
 				out[i].Values[j].StandardColor = ""
+				out[i].Values[j].SwatchHex = ""
+				out[i].Values[j].SwatchImageID = 0
 			}
 		}
 	}
@@ -99,7 +131,7 @@ func standardColorDefinition(ctx context.Context, q *sqlc.Queries) (int64, error
 		if err != nil {
 			return 0, err
 		}
-		return d.ID, q.InsertMetaobjectFields(ctx, sqlc.InsertMetaobjectFieldsParams{DefinitionID: d.ID, Fields: []byte(`[{"Key":"label","Name":"Label","Public":false,"Required":true},{"Key":"hex","Name":"Hex","Public":false,"Required":true}]`)})
+		return d.ID, q.InsertMetaobjectFields(ctx, sqlc.InsertMetaobjectFieldsParams{DefinitionID: d.ID, Fields: []byte(`[{"Key":"label","Name":"Label","Public":false,"Required":true},{"Key":"hex","Name":"Hex","Public":false,"Required":true},{"Key":"image_id","Name":"Image ID","Public":false,"Required":false}]`)})
 	}
 	if err != nil {
 		return 0, err
@@ -114,7 +146,12 @@ func standardColorDefinition(ctx context.Context, q *sqlc.Queries) (int64, error
 			valid++
 		}
 	}
-	if len(fields) != 2 || valid != 2 {
+	if len(fields) == 2 && valid == 2 {
+		return id, q.InsertMetaobjectFields(ctx, sqlc.InsertMetaobjectFieldsParams{DefinitionID: id, Fields: []byte(`[{"Key":"image_id","Name":"Image ID","Public":false,"Required":false}]`)})
+	}
+	if len(fields) != 3 || valid != 2 || !slices.ContainsFunc(fields, func(f sqlc.AdminMetaobjectFieldsRow) bool {
+		return f.Key == "image_id" && f.ValueType == "single_line_text_field" && !f.IsList && !f.Public && !f.Required
+	}) {
 		return 0, catalogInvalid("Choose a color from the existing definition.")
 	}
 	return id, nil

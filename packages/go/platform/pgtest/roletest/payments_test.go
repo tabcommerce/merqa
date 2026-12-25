@@ -32,7 +32,7 @@ func TestPaymentRoleAndCredentialIsolation(t *testing.T) {
 		"extension_usage", "metaobject_definitions", "metaobject_entries", "native_field_definitions",
 		"translation_search_texts",
 		"native_metafield_documents", "price_intervals", "privacy_erasures", "product_feed_id_claims",
-		"public_metaobject_edges", "public_metaobject_fields", "public_metaobject_types", "public_metaobjects",
+		"public_metaobject_edges", "option_swatches", "public_metaobject_fields", "public_metaobject_types", "public_metaobjects",
 		"checkout_cart_commits", "recovery_generations", "recovery_sessions", "review_media_uploads", "review_moderation_receipts",
 		"review_public_media", "review_public_records",
 		"review_records", "stock_balances", "stock_commands", "stock_locations", "stock_owners",

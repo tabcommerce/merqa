@@ -95,6 +95,7 @@ func (q *Queries) Options(ctx context.Context, market, locale string, products [
 	}
 	type choice struct{ product, name, value string }
 	lookup := map[choice]label{}
+	swatches := map[int64]data.OptionSwatch{}
 	var labels []label
 	for _, r := range rows {
 		id := strconv.FormatInt(r.ProductID, 10)
@@ -102,6 +103,9 @@ func (q *Queries) Options(ctx context.Context, market, locale string, products [
 		if _, ok := lookup[k]; !ok {
 			lookup[k] = label{"product_option", r.OptionID, r.OptionName}
 			labels = append(labels, lookup[k])
+		}
+		if r.SwatchHex != "" {
+			swatches[r.ValueID] = data.OptionSwatch{Color: r.SwatchHex, Image: r.SwatchImage}
 		}
 		k.value = r.ValueName
 		lookup[k] = label{"product_option_value", r.ValueID, r.ValueName}
@@ -122,7 +126,14 @@ func (q *Queries) Options(ctx context.Context, market, locale string, products [
 			for n, v := range o.Values {
 				k.value = v
 				l := lookup[k]
-				p.Options[j].ValueIDs = append(p.Options[j].ValueIDs, strconv.FormatInt(l.id, 10))
+				valueID := strconv.FormatInt(l.id, 10)
+				p.Options[j].ValueIDs = append(p.Options[j].ValueIDs, valueID)
+				if swatch, ok := swatches[l.id]; ok {
+					if p.Options[j].Swatches == nil {
+						p.Options[j].Swatches = map[string]data.OptionSwatch{}
+					}
+					p.Options[j].Swatches[valueID] = swatch
+				}
 				if t := texts[l]; t != "" {
 					o.Values[n] = t
 				}

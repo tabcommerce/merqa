@@ -340,17 +340,21 @@ func (q *Queries) ProductNames(ctx context.Context, arg ProductNamesParams) ([]P
 }
 
 const productOptions = `-- name: ProductOptions :many
-SELECT o.product_id,o.id AS option_id,o.name AS option_name,x.id AS value_id,x.name AS value_name
+SELECT o.product_id,o.id AS option_id,o.name AS option_name,x.id AS value_id,x.name AS value_name,
+ coalesce(s.color,'')::text AS swatch_hex, coalesce(s.image,'')::text AS swatch_image
 FROM commerce.product_options o JOIN commerce.product_option_values x ON x.option_id=o.id
+LEFT JOIN commerce.option_swatches s ON s.value_id=x.id
 WHERE o.product_id=ANY($1::bigint[])
 `
 
 type ProductOptionsRow struct {
-	ProductID  int64
-	OptionID   int64
-	OptionName string
-	ValueID    int64
-	ValueName  string
+	ProductID   int64
+	OptionID    int64
+	OptionName  string
+	ValueID     int64
+	ValueName   string
+	SwatchHex   string
+	SwatchImage string
 }
 
 func (q *Queries) ProductOptions(ctx context.Context, ids []int64) ([]ProductOptionsRow, error) {
@@ -368,6 +372,8 @@ func (q *Queries) ProductOptions(ctx context.Context, ids []int64) ([]ProductOpt
 			&i.OptionName,
 			&i.ValueID,
 			&i.ValueName,
+			&i.SwatchHex,
+			&i.SwatchImage,
 		); err != nil {
 			return nil, err
 		}

@@ -61,6 +61,9 @@ type CDFieldDefinition struct {
 }
 
 type CDEntrySummary struct {
+	SwatchHex   string `json:"swatch_hex,omitempty"`
+	SwatchImage string `json:"swatch_image,omitempty"`
+
 	ID             string  `json:"id" pattern:"^[1-9][0-9]{0,18}$"`
 	Revision       string  `json:"revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	CreatedAt      string  `json:"created_at"`

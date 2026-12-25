@@ -299,6 +299,9 @@ func (s *Service) UpdateShipment(ctx context.Context, actor audit.Actor, orderID
 		if err != nil {
 			return err
 		}
+		if err := o.checkReturnCoverage(current.ID, p.items); err != nil {
+			return err
+		}
 		if _, err := q.AdminUpdateFulfillment(ctx, sqlc.AdminUpdateFulfillmentParams{LocationID: p.location, TrackingCompany: in.Carrier, TrackingNumber: in.TrackingNumber,
 			TrackingUrl: safeTrackingURL(in.TrackingURL), Items: p.items, NotifyCustomer: in.NotifyCustomer, At: stamp(s.now()), OrderID: orderID, ID: current.ID}); err != nil {
 			return err
@@ -325,6 +328,9 @@ func (s *Service) UpdateShipment(ctx context.Context, actor audit.Actor, orderID
 
 // unship removes a shipment behind the order's lock; its quantities become pending again.
 func (s *Service) unship(ctx context.Context, q *sqlc.Queries, o *record, id uuid.UUID) error {
+	if err := o.checkReturnCoverage(id, nil); err != nil {
+		return err
+	}
 	n, err := q.AdminDeleteFulfillment(ctx, sqlc.AdminDeleteFulfillmentParams{OrderID: o.ID, ID: id})
 	if err != nil {
 		return err

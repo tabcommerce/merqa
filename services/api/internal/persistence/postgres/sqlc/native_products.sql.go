@@ -13,8 +13,8 @@ import (
 
 const addStandardColors = `-- name: AddStandardColors :many
 INSERT INTO commerce.metaobject_entries(definition_id,handle,status,values_json)
-SELECT $1, c.key, 'active', jsonb_build_object('label', initcap(c.key), 'hex', c.value)
-FROM jsonb_each_text($2::jsonb) c
+SELECT $1, c.key, 'active', c.value
+FROM jsonb_each($2::jsonb) c
 ON CONFLICT (definition_id,handle) DO NOTHING
 RETURNING values_json
 `

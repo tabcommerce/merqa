@@ -73,6 +73,7 @@ GRANT SELECT ON commerce.conversion_receipts TO :"role";
 GRANT SELECT(source_id,id,source_path,kind,resource_id,target) ON commerce.storefront_redirects TO :"role";
 GRANT SELECT(source_id,object_type,object_id,market_id,locale,field,value,revision) ON commerce.translation_fields TO :"role";
 GRANT SELECT(product_id,market_id,locale,title_lower,summary_lower,sku_lower) ON commerce.translation_search_texts TO :"role";
+GRANT SELECT ON commerce.option_swatches TO :"role";
 GRANT SELECT ON commerce.public_metaobjects, commerce.public_metaobject_types, commerce.public_metaobject_fields TO :"role";
 GRANT SELECT ON commerce.public_metaobject_edges TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.public_metaobject_page(text,text,bigint,boolean,boolean,text,integer),

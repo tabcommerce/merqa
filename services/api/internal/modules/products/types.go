@@ -40,6 +40,9 @@ type ProductOptionInput struct {
 	Values   []ProductOptionValueInput `json:"values" minItems:"1" maxItems:"100"`
 }
 type ProductOptionValueInput struct {
+	SwatchHex     string `json:"swatch_hex,omitempty" pattern:"^#[0-9a-fA-F]{6}$" doc:"Save a reusable color entry for this value."`
+	SwatchImageID int64  `json:"swatch_image_id,omitempty" minimum:"1" doc:"Optional store image for a patterned color."`
+
 	StandardColor string  `json:"standard_color,omitempty" enum:"black,white,gray,navy,blue,green,red,pink,purple,yellow,orange,brown,beige,silver,gold"`
 	MetaobjectID  *string `json:"metaobject_id,omitempty" pattern:"^([1-9][0-9]{0,18})?$" doc:"Active entry ID. Empty string disconnects it, omission keeps the current link."`
 	ID            int64   `json:"id,omitempty" minimum:"1"`

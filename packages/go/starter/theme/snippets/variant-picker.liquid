@@ -32,13 +32,18 @@
             {%- liquid
               assign face = ''
               assign tone = ''
-              if visual
+              if visual or value.swatch.color != blank
                 comment
                   Swatches › Variant images: a value's variant image, else the color it names. With it off the
                   named color comes first and the image is the fallback; a sibling product's swatch always shows.
                 endcomment
                 assign use_image = false
-                if value.swatch.image and settings.show_variant_image or value.swatch.image and value.product_url != blank
+                if value.swatch.color != blank
+                  assign tone = value.swatch.color
+                  if value.swatch.image
+                    assign use_image = true
+                  endif
+                elsif value.swatch.image and settings.show_variant_image or value.swatch.image and value.product_url != blank
                   assign use_image = true
                 else
                   capture tone

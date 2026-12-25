@@ -70,6 +70,10 @@ func TestAccountShellHeadersAndAssets(t *testing.T) {
 		t.Fatalf("preview: %q", w.Header().Get("Content-Security-Policy"))
 	}
 
+	if strings.Contains(w.Body.String(), `type="module"`) {
+		t.Fatal("opaque editor iframe would require CORS for module startup")
+	}
+
 	// Assets are immutable only under their content version.
 	h := NewHandler(Deps{})
 	for _, tc := range []struct{ path, cache, ctype string }{

@@ -111,7 +111,14 @@ type Image struct {
 	Sizes  []ImageSize `json:"sizes"`
 }
 
+type OptionSwatch struct {
+	Color string `json:"color"`
+	Image string `json:"image,omitempty"`
+}
+
 type Option struct {
+	Swatches map[string]OptionSwatch `json:"swatches,omitempty"`
+
 	ValueIDs []string `json:"value_ids,omitempty"`
 	Name     string   `json:"name"`
 	Values   []string `json:"values"`

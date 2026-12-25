@@ -362,3 +362,28 @@ func TestManualShippingTaxQuote(t *testing.T) {
 		t.Fatalf("an amount finer than cents: %v", err)
 	}
 }
+
+func TestMarkPaidFinalizesGuestDraftOnce(t *testing.T) {
+	s := newShop(t)
+	ctx := t.Context()
+	before := s.balance(s.shirt, 12)
+	out, err := s.svc.SaveManual(ctx, s.actor, ManualInput{Key: uuid.NewString(), Order: ManualOrder{Status: "checkout-draft", LineItems: []ManualLine{{ProductID: s.shirt, Quantity: 1}}}})
+	if err != nil || out.Status != "saved" {
+		t.Fatalf("guest draft: %+v %v", out, err)
+	}
+	ops, err := s.svc.Operations(ctx, s.actor.StoreID, out.ID)
+	if err != nil || !ops.CanMarkPaid || ops.CanCancel || ops.CanRefund {
+		t.Fatalf("draft actions: %+v %v", ops, err)
+	}
+	in := OperationInput{Key: uuid.NewString(), ExpectedVersion: ops.Version}
+	for range 2 {
+		paid, err := s.svc.Operate(ctx, s.actor, out.ID, "mark-paid", "", in)
+		if err != nil || paid.Status != "saved" || s.order(out.ID).Status != "processing" || s.balance(s.shirt, 12) != before-1 {
+			t.Fatalf("pay: %+v %v", paid, err)
+		}
+	}
+	ops, err = s.svc.Operations(ctx, s.actor.StoreID, out.ID)
+	if err != nil || ops.CanMarkPaid || !ops.CanCancel || !ops.CanRefund || ops.Lines[0].Returnable != 0 {
+		t.Fatalf("paid actions: %+v %v", ops, err)
+	}
+}

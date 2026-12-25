@@ -609,7 +609,7 @@ in `config/checkout.json`) and the preview rules are in
 
 ### Product options
 
-`product.options_with_values[]` lists `{name, source_name, position, selected_value, values[]}`, and each value has `{id, name, source_name, selected, available, swatch, product_url}` and prints as its name. `name`, `selected_value` and `variant.options` are in the shopper's language (`translations.md` names the fallbacks). `source_name` is the name the merchant gave the option or value, resolved by its identity before any translation is applied, and equals `name` where nothing is translated. It never changes with the language. Themes print `name` and compare `source_name`: which options are swatches (`settings.swatch_options`) and which color a value names are decided on the source name. `data-quick-product-json` carries both.
+`product.options_with_values[]` lists `{name, source_name, position, selected_value, values[]}`, and each value has `{id, name, source_name, selected, available, swatch, product_url}` and prints as its name. `name`, `selected_value` and `variant.options` are in the shopper's language (`translations.md` names the fallbacks). `source_name` is the name the merchant gave the option or value, resolved by its identity before any translation is applied, and equals `name` where nothing is translated. It never changes with the language. A linked color provides `value.swatch.color` (six-digit hex) and optionally `value.swatch.image` for a pattern. A linked image takes precedence over the variant photo. Themes print `name` and compare `source_name`: which options are swatches (`settings.swatch_options`) and which color a value names are decided on the source name. `data-quick-product-json` carries both.
 
 ### Collection and search filters
 

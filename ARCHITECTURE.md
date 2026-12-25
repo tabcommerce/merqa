@@ -77,6 +77,7 @@ For export membership and exclusions see the [migration bundle contract](package
 | Customer service | `commerce.support_conversations`, `commerce.support_messages`, `commerce.support_files`, `commerce.support_wake`, `commerce.support_settings_receipts`, `commerce.support_duty`, `commerce.support_duty_receipts`, `commerce.support_duty_tokens`, `commerce.support_waiting`, `commerce.support_origins`, `commerce.support_records`, `commerce.support_daily`, `commerce.support_capacity`, `commerce.support_capacity_receipts`, `commerce.support_usage` |
 | Forms | `commerce.forms`, `commerce.form_submissions` |
 | Reviews | `commerce.review_records`, `commerce.review_moderation_receipts`, `commerce.review_media_uploads`, `review_settings`, `review_deliveries`, `oneclick_unsubscribes` |
+| Option swatches | `commerce.option_swatches` (derived view of active color links) |
 | Custom data | `commerce.metaobject_definitions`, `commerce.custom_field_definitions`, `commerce.metaobject_entries`, `commerce.custom_data_commands`, `commerce.custom_reference_targets`, `commerce.custom_reference_edges`, `commerce.custom_text_index`, `commerce.native_field_definitions`, `commerce.native_metafield_documents`, `commerce.metafield_filter_values` |
 | Storefront content | `commerce.conversion_receipts`, `commerce.storefront_redirect_versions`, `commerce.storefront_redirects`, `commerce.storefront_redirect_receipts`, `commerce.translation_fields` |
 | Analytics | `commerce.analytics_session_buckets`, `consent_daily`, `consent_minute_budget`, `session_buffer`, `session_drops` |

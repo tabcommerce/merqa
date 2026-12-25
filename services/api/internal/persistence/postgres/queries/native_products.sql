@@ -563,8 +563,8 @@ SELECT id FROM commerce.metaobject_definitions WHERE type='merqa_color' FOR SHAR
 
 -- name: AddStandardColors :many
 INSERT INTO commerce.metaobject_entries(definition_id,handle,status,values_json)
-SELECT @definition_id, c.key, 'active', jsonb_build_object('label', initcap(c.key), 'hex', c.value)
-FROM jsonb_each_text(@colors::jsonb) c
+SELECT @definition_id, c.key, 'active', c.value
+FROM jsonb_each(@colors::jsonb) c
 ON CONFLICT (definition_id,handle) DO NOTHING
 RETURNING values_json;
 

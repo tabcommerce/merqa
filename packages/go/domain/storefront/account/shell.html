@@ -24,6 +24,6 @@
 <noscript><p class="merqa-ac-noscript">{{.NoScriptLabel}}</p></noscript>
 {{if .Policies}}<footer class="merqa-ac-footer"><nav aria-label="{{.PoliciesLabel}}"><ul class="merqa-ac-footer__links">{{range .Policies}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul></nav></footer>{{end}}
 {{if .Proof}}<script src="/__merqa/challenge/client.js" data-action="account" defer></script>{{end}}
-<script src="{{.ScriptURL}}" type="module"></script>
+<script src="{{.ScriptURL}}" {{if .PreviewHead}}defer{{else}}type="module"{{end}}></script>
 {{if .ConsentHead}}<div data-merqa-consent-controls{{range .Policies}}{{if eq .Type "privacy"}} data-privacy-url="{{.URL}}"{{end}}{{end}}{{if .ConsentWords}} data-words="{{.ConsentWords}}"{{end}}></div>{{end}}</body>
 </html>

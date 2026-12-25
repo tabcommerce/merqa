@@ -3404,6 +3404,15 @@ components:
             - silver
             - gold
           type: string
+        swatch_hex:
+          description: Save a reusable color entry for this value.
+          pattern: ^#[0-9a-fA-F]{6}$
+          type: string
+        swatch_image_id:
+          description: Optional store image for a patterned color.
+          format: int64
+          minimum: 1
+          type: integer
       required:
         - name
       type: object

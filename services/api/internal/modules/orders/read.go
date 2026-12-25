@@ -221,14 +221,24 @@ func (o *record) facts() facts {
 	return out
 }
 
-// pending is what each line may still ship: quantity − refunded − received returns − shipped.
+// pending is what each line may still ship: a received unit was already shipped and may also have been refunded.
 // A line with nothing to ship (a virtual product) has none.
 func (o *record) pending(f facts, except uuid.UUID) map[int64]int {
-	shipped := o.shipped(except)
+	shipped := o.shipped(uuid.Nil)
 	out := map[int64]int{}
 	for _, l := range o.lines {
 		if !l.Virtual {
-			out[l.ID] = max(0, int(l.Quantity)-f.refunded[l.ID]-f.returned[l.ID]-shipped[l.ID])
+			out[l.ID] = max(0, int(l.Quantity)-max(shipped[l.ID], f.returned[l.ID])-max(0, f.refunded[l.ID]-f.returned[l.ID]))
+		}
+	}
+	// A tracking edit may retain the original quantity, including returned units.
+	if except != uuid.Nil {
+		for _, shipment := range o.fulfillments {
+			if shipment.ID == except {
+				for _, item := range shippedItems(shipment.Items) {
+					out[item.LineID] += item.Quantity
+				}
+			}
 		}
 	}
 	return out
@@ -385,7 +395,7 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 		Shipping: address(o.ShippingAddress), PaymentMethod: o.PaymentMethod, PaymentMethodTitle: o.PaymentMethodTitle, TransactionID: o.ProviderReference,
 		CreatedVia: o.Source, LineItems: []LineItem{}, ShippingLines: []ShippingLine{}, FeeLines: []FeeLine{}, CouponLines: []CouponLine{},
 		DiscountTotal: amount(o.DiscountTotal, d), ShippingTotal: amount(o.ShippingTotal, d), TotalTax: amount(o.TaxTotal, d), Total: amount(o.TotalAmount, d),
-		TotalRefunded: amount(o.RefundedTotal, d), Refunds: []OrderRefund{}, Shipments: []Shipment{}, ShipmentsAvailable: true,
+		TotalRefunded: amount(o.RefundedTotal, d), Refunds: []OrderRefund{}, Shipments: []Shipment{}, ShipmentsAvailable: shippable(o) == nil,
 		FulfillmentStatus: fulfillmentStatus(o, f), Notes: []OrderNote{}, DateCreated: gmt(o.CreatedAt), DatePaid: stamped(o.PaidAt),
 		DateCompleted: stamped(o.CompletedAt), DateModified: gmt(o.UpdatedAt),
 	}
@@ -431,11 +441,12 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 }
 
 type filter struct {
-	page, perPage                       int
-	search, status, payment, fulfilment string
-	customer                            int64
-	from, before                        *time.Time
-	disputed                            bool
+	page, perPage                                int
+	archive, tag                                 string
+	search, status, payment, fulfilment, service string
+	customer                                     int64
+	from, before                                 *time.Time
+	disputed                                     bool
 }
 
 // countAhead is how far past a page the order list counts. A list of more
@@ -465,9 +476,9 @@ func (s *Service) page(ctx context.Context, store uuid.UUID, f filter) (rows []s
 		return nil, 0, false, nil // no store holds a page this far out
 	}
 	limit := ((start+f.perPage)/countAhead + 1) * countAhead
-	rows, err = sqlc.New(unprepared{s.deps.DB}).AdminOrders(ctx, sqlc.AdminOrdersParams{Payment: f.payment, Fulfillment: f.fulfilment, StartAt: int32(start),
+	rows, err = sqlc.New(unprepared{s.deps.DB}).AdminOrders(ctx, sqlc.AdminOrdersParams{ServiceFilter: f.service, Payment: f.payment, Fulfillment: f.fulfilment, StartAt: int32(start),
 		PageSize: int32(f.perPage), CountLimit: int32(limit + 1), Status: f.status, CustomerID: f.customer, CreatedFrom: at(f.from), CreatedBefore: at(f.before),
-		Disputed: f.disputed, Search: search, SearchPattern: pattern})
+		ArchiveFilter: f.archive, Tag: f.tag, Disputed: f.disputed, Search: search, SearchPattern: pattern})
 	if err != nil {
 		return nil, 0, false, err
 	}

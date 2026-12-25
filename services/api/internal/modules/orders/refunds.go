@@ -146,6 +146,9 @@ func (o *record) allocate(in RefundInput) (allocation, error) {
 	sum := new(big.Rat)
 	seen := map[int64]bool{}
 	for _, item := range in.Items {
+		if in.Restock && f.returned[item.ID] > 0 {
+			return out, refuse(409, "return_already_received", "Stock was handled on receipt. Refund without restocking.")
+		}
 		line := o.line(item.ID)
 		if line == nil || seen[item.ID] {
 			return out, ErrUnknownItem

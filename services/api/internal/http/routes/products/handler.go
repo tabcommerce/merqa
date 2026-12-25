@@ -105,8 +105,20 @@ func permitOptionLinks(ctx context.Context, options *[]products.ProductOptionInp
 	if options != nil {
 		for _, o := range *options {
 			for _, v := range o.Values {
-				if v.MetaobjectID != nil || v.StandardColor != "" {
-					return identity.Permit(ctx, "content.read")
+				if v.SwatchHex != "" || v.SwatchImageID != 0 {
+					if err := identity.Permit(ctx, "content.write"); err != nil {
+						return err
+					}
+					if v.SwatchImageID != 0 {
+						if err := identity.Permit(ctx, "files.read"); err != nil {
+							return err
+						}
+					}
+				}
+				if v.MetaobjectID != nil || v.StandardColor != "" || v.SwatchHex != "" {
+					if err := identity.Permit(ctx, "content.read"); err != nil {
+						return err
+					}
 				}
 			}
 		}

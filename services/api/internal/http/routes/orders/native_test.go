@@ -188,6 +188,7 @@ func TestOrderRoutesRefuseUnauthenticatedRequests(t *testing.T) {
 		"POST /api/v1/orders/manual":                                             s.manual(1),
 		"POST /api/v1/orders/manual/shipping-tax":                                `{"amount":"4.90","billing":` + address + `,"shipping":` + address + `,"line_items":[]}`,
 		"POST /api/v1/orders/{order_id}/status":                                  `{"status":"processing"}`,
+		"PATCH /api/v1/orders/{order_id}/contact":                                fmt.Sprintf(`{"expected_version":%q,"customer_id":0,"billing":%s,"shipping":%s}`, version, address, address),
 		"PATCH /api/v1/orders/{order_id}/customer-note":                          `{"text":"Ring twice"}`,
 		"POST /api/v1/orders/{order_id}/notes":                                   `{"text":"Packed","customer_note":false}`,
 		"POST /api/v1/orders/{order_id}/refunds":                                 `{"amount":"1.00","restock":false,"refund_payment":false,"idempotency_key":"refund-key-000000001"}`,
@@ -421,7 +422,7 @@ func TestOrderRoutesOnNativeTables(t *testing.T) {
 
 	// What the store keeps no data for yet refuses plainly or reads empty; it never pretends.
 	s.want(s.call(s.owner, "PUT", path+"/lines", fmt.Sprintf(`{"key":%q,"expected_version":%q}`, uuid.NewString(), s.version(a))), 422, "order_operation_unsupported")
-	s.want(s.call(s.owner, "PUT", path+"/workspace", fmt.Sprintf(`{"expected_version":%q,"tags":["vip"],"archived":false}`, stale)), 409, "capability_unavailable")
+	s.want(s.call(s.owner, "PUT", path+"/workspace", fmt.Sprintf(`{"expected_version":%q,"tags":["vip"],"archived":false}`, stale)), 409, "edit_conflict")
 	s.want(s.call(s.owner, "POST", "/api/v1/orders/unmatched-withdrawals/1/handle", ""), 404, "withdrawal_not_found")
 	if inbox := s.want(s.call(s.owner, "GET", "/api/v1/orders/unmatched-withdrawals", ""), 200, "").data(); inbox["available"] != true || len(inbox["items"].([]any)) != 0 {
 		t.Fatalf("withdrawals: %v", inbox)
@@ -470,4 +471,16 @@ func TestManualShippingTaxRoute(t *testing.T) {
 		t.Fatalf("%v", out)
 	}
 	s.want(s.call(s.owner, "POST", "/api/v1/orders/manual/shipping-tax", strings.Replace(body, `"4.90"`, `"4.905"`, 1)), 422, "manual_order_invalid")
+}
+
+func TestOrderContactEdits(t *testing.T) {
+	s := newSite(t)
+	id, _ := s.place(1)
+	path := fmt.Sprintf("/api/v1/orders/%d/contact", id)
+	body := fmt.Sprintf(`{"expected_version":%q,"customer_id":0,"billing":%s,"shipping":%s}`, s.version(id), strings.Replace(address, "ada@", "billing@", 1), strings.Replace(address, "Berlin", "Hamburg", 1))
+	saved := s.want(s.call(s.owner, "PATCH", path, body), 200, "").data()
+	if saved["shipping"].(map[string]any)["city"] != "Hamburg" || saved["billing"].(map[string]any)["email"] != "billing@example.test" {
+		t.Fatal(saved)
+	}
+	s.want(s.call(s.owner, "PATCH", path, body), 409, "edit_conflict")
 }

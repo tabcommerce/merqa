@@ -217,6 +217,7 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.custom_data_commands` | `custom-data.json` | Unexpired command identity, request digest, original result and expiry at the snapshot cutoff. No callable credential. | `custom-data.json` |
 | `commerce.public_metaobjects` | derived and rebuildable | Public projection of active entries; private and draft values remain in the owner archive. | derived and rebuildable |
 | `commerce.public_metaobject_types` | derived and rebuildable | Public definitions only; allows an empty public catalog without disclosing private types. | derived and rebuildable |
+| `commerce.option_swatches` | derived and rebuildable | Active color swatches linked to option values. | derived and rebuildable |
 | `commerce.public_metaobject_fields` | derived and rebuildable | Types the public fields of public definitions for storefront Custom Data graphs; private fields and definitions stay out. | derived and rebuildable |
 | `commerce.public_metaobject_edges` | derived and rebuildable | Projects only visible targets in declared reference order. | derived and rebuildable |
 | `commerce.exit_archives` | operational/ephemeral | The owner's archive request, its build lease and the current generation's receipt. A restored store requests a new archive; no download capability is carried over. | operational/ephemeral |

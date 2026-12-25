@@ -176,7 +176,11 @@ func (w Metaobjects) list(ctx context.Context, q *sqlc.Queries, store uuid.UUID,
 			rows = rows[:req.First]
 		}
 		for _, r := range rows {
-			dst.Nodes = append(dst.Nodes, CDEntrySummary{ID: number(r.ID), Revision: number(r.Revision), DefinitionID: number(r.DefinitionID), CreatedAt: timestamp(r.CreatedAt), UpdatedAt: timestamp(r.UpdatedAt), Handle: r.Handle, Status: r.Status, DisplayName: r.Handle})
+			label := r.ColorLabel
+			if label == "" {
+				label = r.Handle
+			}
+			dst.Nodes = append(dst.Nodes, CDEntrySummary{SwatchHex: r.SwatchHex, SwatchImage: r.SwatchImage, ID: number(r.ID), Revision: number(r.Revision), DefinitionID: number(r.DefinitionID), CreatedAt: timestamp(r.CreatedAt), UpdatedAt: timestamp(r.UpdatedAt), Handle: r.Handle, Status: r.Status, DisplayName: label})
 			last = r.ID
 		}
 		dst.PageInfo.EndCursor = s.cursor(w.CursorRoot, last)

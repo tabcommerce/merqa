@@ -70,7 +70,7 @@ const auxiliaryDecisions = new Map([
 
 const nonportable = new Set([
   'translation_search_texts',
-  'public_metaobjects', 'public_metaobject_types', 'public_metaobject_fields', 'public_metaobject_edges', 'custom_reference_edges', 'custom_text_index',
+  'public_metaobjects', 'public_metaobject_types', 'option_swatches', 'public_metaobject_fields', 'public_metaobject_edges', 'custom_reference_edges', 'custom_text_index',
   'review_public_records', 'review_public_media',
   'recovery_sessions', 'storefront_redirect_receipts', 'extension_usage', 'exit_archives', 'exit_archive_objects', 'privacy_erasures'].map(name => `commerce.${name}`))
 

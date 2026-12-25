@@ -65,6 +65,9 @@ func (h *Handler) Register(api huma.API) {
 		Summary: "Change an order's status", Tags: tags, Errors: errs,
 	}, h.setStatus)
 	huma.Register(api, huma.Operation{
+		OperationID: "updateOrderContact", Method: http.MethodPatch, Path: "/api/v1/orders/{order_id}/contact", Summary: "Update customer and address snapshots for an order", Tags: tags, Errors: append(errs, http.StatusConflict),
+	}, h.updateContact)
+	huma.Register(api, huma.Operation{
 		OperationID: "setOrderCustomerNote", Method: http.MethodPatch, Path: "/api/v1/orders/{order_id}/customer-note",
 		Summary: "Update the order customer note", Description: "Writes the order's customer note. Empty text clears it. Does not send an email or append a timeline note.",
 		Tags: tags, Errors: errs,
@@ -266,4 +269,17 @@ func (h *Handler) visibleOrder(ctx context.Context, o orders.Order, err error) (
 		}
 	}
 	return h.result(o, err)
+}
+
+type contactInput struct {
+	ID   int64 `path:"order_id" minimum:"1"`
+	Body orders.ContactInput
+}
+
+func (h *Handler) updateContact(ctx context.Context, in *contactInput) (*orderOutput, error) {
+	actor, err := identity.Actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return h.result(h.orders.UpdateContact(ctx, actor, in.ID, in.Body, identity.Permit(ctx, "customers.read") == nil))
 }

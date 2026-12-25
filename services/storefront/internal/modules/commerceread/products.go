@@ -208,6 +208,16 @@ func (s *snapshot) loadProducts(ids []int64, slugs []string, source *routeSource
 	if err := s.discovery.Options(s.ctx, s.sel.Market.ID, s.locale(), out); err != nil {
 		return nil, err
 	}
+	for _, p := range out {
+		for _, opt := range p.Options {
+			for id, swatch := range opt.Swatches {
+				if swatch.Image != "" {
+					swatch.Image = sites.MediaURL(s.ctx, swatch.Image)
+					opt.Swatches[id] = swatch
+				}
+			}
+		}
+	}
 	if err := s.translateImageAlts(images); err != nil {
 		return nil, err
 	}

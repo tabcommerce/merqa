@@ -20,7 +20,7 @@ import (
 )
 
 // The order workspace is the Admin's order list: each order with its payment and fulfilment state,
-// filtered and paged in one statement. Tags, the archive, saved views and customer requests have no records in this store yet: their filters match nothing, their reads
+// filtered and paged in one statement. Saved views and customer requests have no records in this store yet: their filters match nothing, their reads
 // are empty and their writes are refused, never silently dropped.
 
 var (
@@ -137,9 +137,12 @@ type OrderViewsInput struct {
 	ExpectedVersion string      `json:"expected_version" pattern:"^[a-f0-9]{64}$"`
 }
 
-func lifecycle(state string) string {
+func lifecycle(state string, archived bool) string {
 	if state == "cancelled" {
 		return "cancelled"
+	}
+	if archived {
+		return "archived"
 	}
 	return "open"
 }
@@ -159,7 +162,7 @@ func codes(holds []string) []string {
 
 func (s *Service) Workspace(ctx context.Context, store uuid.UUID, q WorkspaceQuery) (WorkspaceResult, error) {
 	out := WorkspaceResult{Items: []WorkspaceOrder{}}
-	f := filter{page: q.Page, perPage: q.PerPage, search: q.Q, payment: q.Payment, fulfilment: q.Fulfillment, disputed: q.Attention == "payment"}
+	f := filter{service: q.Service, archive: q.Archived, tag: q.Tag, page: q.Page, perPage: q.PerPage, search: q.Q, payment: q.Payment, fulfilment: q.Fulfillment, disputed: q.Attention == "payment"}
 	if q.After != "" {
 		if from, ok := day(q.After); ok {
 			f.from = &from
@@ -173,7 +176,7 @@ func (s *Service) Workspace(ctx context.Context, store uuid.UUID, q WorkspaceQue
 		}
 	}
 	// What the store keeps no records of matches no order.
-	nothing := q.Tag != "" || q.Archived == "archived" || (q.Service != "" && q.Service != "none") || q.Fulfillment == "unavailable"
+	nothing := q.Fulfillment == "unavailable"
 	if !nothing {
 		rows, total, more, err := s.page(ctx, store, f)
 		if err != nil {
@@ -181,8 +184,8 @@ func (s *Service) Workspace(ctx context.Context, store uuid.UUID, q WorkspaceQue
 		}
 		out.Total, out.TotalMore = total, more
 		for _, r := range rows {
-			out.Items = append(out.Items, WorkspaceOrder{OrderSummary: summary(r), Payment: r.Payment, Fulfillment: r.Fulfillment, Service: "none", Lifecycle: lifecycle(r.OrderState),
-				Tags: []string{}, Version: versionToken(r.ID, r.Version), Attention: codes(r.FulfillmentHolds)})
+			out.Items = append(out.Items, WorkspaceOrder{OrderSummary: summary(r), Payment: r.Payment, Fulfillment: r.Fulfillment, Service: r.Service, Lifecycle: lifecycle(r.OrderState, r.Archived),
+				Tags: r.Tags, Archived: r.Archived, Version: versionToken(r.ID, r.Version), Attention: codes(r.FulfillmentHolds)})
 		}
 	}
 	if q.IncludeUnmatchedWithdrawals {
@@ -225,12 +228,42 @@ func (s *Service) SaveViews(ctx context.Context, actor audit.Actor, in OrderView
 }
 
 func (s *Service) AnnotateOrder(ctx context.Context, actor audit.Actor, id int64, in AnnotationInput) (OrderAnnotations, error) {
-	_, err := load(ctx, sqlc.New(s.deps.DB), actor.StoreID, id)
-	if err == nil {
-		err = unavailable("Order tags and the archive are not available for this store yet.")
+	tags, ok := bulkTags(in.Tags)
+	if !ok || len(tags) > 20 || !operationVersion.MatchString(in.ExpectedVersion) {
+		return OrderAnnotations{}, ErrBulkAnnotationInvalid
 	}
+	out, err := s.changeAnnotations(ctx, actor, id, in.ExpectedVersion, &in.Archived, func([]string) []string { return tags })
 	s.audit(ctx, actor, audit.Write{Action: "order.annotate", ResourceType: "order", ResourceID: ref(id), Request: map[string]any{"tag_count": len(in.Tags), "archived": in.Archived}}, err)
-	return OrderAnnotations{}, err
+	return out, err
+}
+
+func (s *Service) changeAnnotations(ctx context.Context, actor audit.Actor, id int64, version string, archive *bool, change func([]string) []string) (OrderAnnotations, error) {
+	var out OrderAnnotations
+	err := s.locked(ctx, actor.StoreID, id, func(q *sqlc.Queries, o *record) error {
+		archived := o.Archived
+		if archive != nil {
+			archived = *archive
+		}
+		if archived != o.Archived && actor.SupportName != "" {
+			return refuse(403, "support_forbidden", "Support cannot change the archive.")
+		}
+		tags := change(o.Tags)
+		if archived != o.Archived || !slices.Equal(tags, o.Tags) {
+			if o.token() != version {
+				return errStale()
+			}
+			if len(tags) > 20 {
+				return ErrBulkAnnotationInvalid
+			}
+			if err := q.AdminSetOrderAnnotations(ctx, sqlc.AdminSetOrderAnnotationsParams{ID: id, Tags: tags, Archived: archived}); err != nil {
+				return err
+			}
+			o.Version++
+		}
+		out = OrderAnnotations{Archived: archived, Tags: tags, Version: o.token(), Lifecycle: lifecycle(o.OrderState, archived)}
+		return nil
+	})
+	return out, err
 }
 
 // paymentState is the order's payment as the workspace names it.
@@ -281,7 +314,7 @@ func (s *Service) Annotations(ctx context.Context, store uuid.UUID, id int64) (O
 		w.ReceivedAt = row.ReceivedAt.UTC().Format(time.RFC3339Nano)
 		declarations = append(declarations, w)
 	}
-	return OrderAnnotations{Withdrawals: declarations, Payment: paymentState(o), Fulfillment: fulfilmentState(o), Service: "none", Lifecycle: lifecycle(o.OrderState), Tags: []string{}, Version: o.token()}, nil
+	return OrderAnnotations{Withdrawals: declarations, Payment: paymentState(o), Fulfillment: fulfilmentState(o), Service: o.returnState(), Lifecycle: lifecycle(o.OrderState, o.Archived), Tags: o.Tags, Archived: o.Archived, Version: o.token()}, nil
 }
 
 type BulkAnnotationSelection struct {
@@ -316,11 +349,10 @@ func bulkTags(in []string) ([]string, bool) {
 	return out, true
 }
 
-// BulkAnnotate validates the whole request, then refuses it: the store keeps no order tags or archive yet.
 func (s *Service) BulkAnnotate(ctx context.Context, actor audit.Actor, in BulkAnnotationInput) (BulkAnnotationResult, error) {
 	add, okAdd := bulkTags(in.Add)
 	remove, okRemove := bulkTags(in.Remove)
-	if !okAdd || !okRemove || len(in.Orders) < 1 || len(in.Orders) > 100 || len(add) == 0 && len(remove) == 0 && in.Archived == nil {
+	if len(in.Add) > 20 || len(in.Remove) > 20 || !okAdd || !okRemove || len(in.Orders) < 1 || len(in.Orders) > 100 || len(add) == 0 && len(remove) == 0 && in.Archived == nil {
 		return BulkAnnotationResult{}, ErrBulkAnnotationInvalid
 	}
 	for _, tag := range add {
@@ -330,14 +362,47 @@ func (s *Service) BulkAnnotate(ctx context.Context, actor audit.Actor, in BulkAn
 	}
 	seen := map[int64]bool{}
 	for _, o := range in.Orders {
-		if o.ID < 1 || seen[o.ID] || len(o.ExpectedVersion) != 64 {
+		if o.ID < 1 || seen[o.ID] || !operationVersion.MatchString(o.ExpectedVersion) {
 			return BulkAnnotationResult{}, ErrBulkAnnotationInvalid
 		}
 		seen[o.ID] = true
 	}
-	err := unavailable("Order tags and the archive are not available for this store yet.")
-	s.audit(ctx, actor, audit.Write{Action: "orders.bulk_annotate", ResourceType: "order", Request: map[string]any{"count": len(in.Orders), "add": len(add), "remove": len(remove), "archived": in.Archived}}, err)
-	return BulkAnnotationResult{}, err
+	if actor.SupportName != "" && in.Archived != nil {
+		return BulkAnnotationResult{}, refuse(403, "support_forbidden", "Support cannot change the archive.")
+	}
+	out := BulkAnnotationResult{}
+	change := func(tags []string) []string {
+		next := []string{}
+		for _, tag := range tags {
+			if !slices.Contains(remove, tag) {
+				next = append(next, tag)
+			}
+		}
+		for _, tag := range add {
+			if !slices.Contains(next, tag) {
+				next = append(next, tag)
+			}
+		}
+		return next
+	}
+	for _, o := range in.Orders {
+		_, err := s.changeAnnotations(ctx, actor, o.ID, o.ExpectedVersion, in.Archived, change)
+		status := "applied"
+		var refusal *Refusal
+		switch {
+		case errors.Is(err, ErrNotFound):
+			status = "not_found"
+		case errors.Is(err, ErrBulkAnnotationInvalid):
+			status = "rejected"
+		case errors.As(err, &refusal) && refusal.Code == "edit_conflict":
+			status = "conflict"
+		case err != nil:
+			status = "unknown"
+		}
+		out.Items = append(out.Items, BulkAnnotationOutcome{ID: o.ID, Status: status})
+	}
+	s.audit(ctx, actor, audit.Write{Action: "orders.bulk_annotate", ResourceType: "order", Request: map[string]any{"count": len(in.Orders), "archived": in.Archived}, After: out}, nil)
+	return out, nil
 }
 
 // PackingSlipLogo is the Brand logo (commerce-settings.md "Brand"), the merchant's own image URL.

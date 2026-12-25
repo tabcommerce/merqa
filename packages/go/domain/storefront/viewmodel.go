@@ -410,6 +410,13 @@ func ProductDrop(p bridge.Product, selectedVariant string) map[string]interface{
 			}
 			if j < len(opt.ValueIDs) {
 				drop["id"] = opt.ValueIDs[j]
+				if swatch, ok := opt.Swatches[opt.ValueIDs[j]]; ok {
+					face := map[string]interface{}{"color": swatch.Color}
+					if swatch.Image != "" {
+						face["image"] = ImageDrop(&bridge.Image{Src: swatch.Image})
+					}
+					drop["swatch"] = face
+				}
 			}
 			for _, v := range p.Variants {
 				if i >= len(v.Options) || v.Options[i] != name {

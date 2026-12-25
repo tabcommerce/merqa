@@ -1,7 +1,11 @@
 package products
 
 import (
+	"encoding/json"
+	"fmt"
 	"strconv"
+	"strings"
+	"tabcommerce.io/domain/storefront/discovery"
 	"testing"
 
 	"tabcommerce.io/api/internal/adminerr"
@@ -345,5 +349,37 @@ func TestBuiltInOptionColors(t *testing.T) {
 	opts[0].Values[0].StandardColor = "unknown"
 	if _, err := create(); err == nil {
 		t.Fatal("unknown standard color accepted")
+	}
+}
+
+func TestCustomColorSwatch(t *testing.T) {
+	s, a := catalogFixture(t)
+	ctx := t.Context()
+	var media int64
+	if err := s.deps.DB.QueryRow(ctx, `INSERT INTO commerce.media_files(mime_type,url) VALUES('image/png','/media/mix.png') RETURNING id`).Scan(&media); err != nil {
+		t.Fatal(err)
+	}
+	var value ProductOptionValueInput
+	if err := json.Unmarshal([]byte(fmt.Sprintf(`{"name":"Sea glass","swatch_hex":"#125f73","swatch_image_id":%d}`, media)), &value); err != nil {
+		t.Fatal(err)
+	}
+	opts := []ProductOptionInput{{Name: "Color", Values: []ProductOptionValueInput{value}}}
+	name := "Glass"
+	create := func() Product {
+		p, err := s.Create(ctx, a, ProductInput{Name: &name, Options: &opts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := create()
+	link := p.Options[0].Values[0].MetaobjectID
+	if link == "" || create().Options[0].Values[0].MetaobjectID != link {
+		t.Fatal("missing reusable color entry")
+	}
+	rows, err := discovery.New(s.deps.DB).ProductOptions(ctx, []int64{p.ID})
+	raw, _ := json.Marshal(rows)
+	if err != nil || !strings.Contains(string(raw), "/media/mix.png") || !strings.Contains(string(raw), "#125F73") {
+		t.Fatalf("swatch: %s %v", raw, err)
 	}
 }

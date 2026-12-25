@@ -13,6 +13,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const adminAddReturnLines = `-- name: AdminAddReturnLines :exec
+INSERT INTO commerce.order_return_lines (return_id, line_id, authorized_qty, received_qty, restocked_qty, damaged_qty)
+SELECT $1::uuid, l.id, l.quantity, 0, 0, 0
+FROM jsonb_to_recordset($2::jsonb) l(id bigint, quantity int)
+`
+
+type AdminAddReturnLinesParams struct {
+	ReturnID uuid.UUID
+	Lines    []byte
+}
+
+func (q *Queries) AdminAddReturnLines(ctx context.Context, arg AdminAddReturnLinesParams) error {
+	_, err := q.db.Exec(ctx, adminAddReturnLines, arg.ReturnID, arg.Lines)
+	return err
+}
+
 const adminAppShipmentReceipt = `-- name: AdminAppShipmentReceipt :one
 SELECT r.intent_key
 FROM commerce.order_operation_receipts r
@@ -492,6 +508,24 @@ type AdminInsertStockMovementsParams struct {
 // The ledger of every balance change.
 func (q *Queries) AdminInsertStockMovements(ctx context.Context, arg AdminInsertStockMovementsParams) error {
 	_, err := q.db.Exec(ctx, adminInsertStockMovements, arg.Reason, arg.ReferenceID, arg.Movements)
+	return err
+}
+
+const adminLinkReplacement = `-- name: AdminLinkReplacement :exec
+WITH linked AS (
+    UPDATE commerce.order_returns SET replacement_order_id = $2::bigint, updated_at = now()
+    WHERE id = $1::uuid
+)
+UPDATE commerce.orders SET replacement_for_return_id = $1::uuid WHERE id = $2::bigint
+`
+
+type AdminLinkReplacementParams struct {
+	ReturnID    uuid.UUID
+	Replacement int64
+}
+
+func (q *Queries) AdminLinkReplacement(ctx context.Context, arg AdminLinkReplacementParams) error {
+	_, err := q.db.Exec(ctx, adminLinkReplacement, arg.ReturnID, arg.Replacement)
 	return err
 }
 
@@ -1290,7 +1324,7 @@ WITH shipping AS NOT MATERIALIZED (
     SELECT l.order_id, COALESCE(sum(l.quantity), 0)::int AS item_count,
            (CASE WHEN NOT bool_or(units.required > 0) THEN 'not_required'
                  WHEN NOT bool_or(sent.qty > 0) THEN 'unfulfilled'
-                 WHEN bool_or(units.required > sent.qty + received.qty) THEN 'partially_fulfilled'
+                 WHEN bool_or(units.required + LEAST(received.qty, COALESCE(l.refunded_qty, 0) + ledger.qty) > GREATEST(sent.qty, received.qty) AND NOT l.virtual) THEN 'partially_fulfilled'
                  ELSE 'fulfilled' END)::text AS fulfillment
     FROM commerce.order_lines l
     -- Manual refunds are already in refunded_qty. Only ledger refunds add units
@@ -1318,32 +1352,46 @@ WITH shipping AS NOT MATERIALIZED (
         WHERE f.order_id = l.order_id AND i->>'line_id' = l.id::text
     ) sent
     GROUP BY l.order_id
+), services AS NOT MATERIALIZED (
+    SELECT DISTINCT ON (r.order_id) r.order_id, CASE r.status
+        WHEN 'cancelled' THEN 'declined'
+        WHEN 'authorized' THEN 'approved'
+        WHEN 'partial' THEN 'approved'
+        ELSE 'completed' END AS service
+    FROM commerce.order_returns r
+    ORDER BY r.order_id, (r.status IN ('authorized', 'partial')) DESC, r.created_at DESC, r.id DESC
 ), matched AS MATERIALIZED (
     SELECT o.id, o.created_at
     FROM commerce.orders o
     WHERE (($1::text = '' AND o.order_state IS DISTINCT FROM 'checkout-draft') OR o.order_state = $1::text)
-      AND ($2::bigint = 0 OR o.customer_id = $2::bigint)
-      AND ($3::timestamptz IS NULL OR o.created_at >= $3::timestamptz)
-      AND ($4::timestamptz IS NULL OR o.created_at < $4::timestamptz)
-      AND (NOT $5::boolean OR ('dispute' = ANY(o.fulfillment_holds) OR EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
-      AND ($6::text = '' OR o.number = $6::text OR o.id::text = $6::text
+      AND ($2::text = '' OR $2::text =
+           COALESCE((SELECT service FROM services WHERE order_id = o.id), 'none'))
+      AND ($3::text IN ('', 'all')
+           OR ($3::text = 'archived' AND o.archived)
+           OR ($3::text = 'open' AND NOT o.archived AND o.order_state <> 'cancelled'))
+      AND ($4::text = '' OR $4::text = ANY(o.tags))
+      AND ($5::bigint = 0 OR o.customer_id = $5::bigint)
+      AND ($6::timestamptz IS NULL OR o.created_at >= $6::timestamptz)
+      AND ($7::timestamptz IS NULL OR o.created_at < $7::timestamptz)
+      AND (NOT $8::boolean OR ('dispute' = ANY(o.fulfillment_holds) OR EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
+      AND ($9::text = '' OR o.number = $9::text OR o.id::text = $9::text
            OR lower(concat_ws(' ', o.billing_address->>'first_name', o.billing_address->>'last_name', o.billing_address->>'email',
-                              o.billing_address->>'company')) LIKE $7::text)
-      AND ($8::text = '' OR $8::text =
+                              o.billing_address->>'company')) LIKE $10::text)
+      AND ($11::text = '' OR $11::text =
            (CASE WHEN o.order_state = 'failed' THEN 'failed'
                  WHEN o.funds_state IN ('paid', 'captured') THEN 'paid'
                  WHEN o.funds_state IN ('partially_refunded', 'refunded') THEN o.funds_state
                  WHEN o.order_state = 'on-hold' THEN 'pending'
                  ELSE 'unpaid' END))
-      AND ($9::text = '' OR $9::text =
+      AND ($12::text = '' OR $12::text =
            COALESCE((SELECT sh.fulfillment FROM shipping sh WHERE sh.order_id = o.id), 'not_required'))
     ORDER BY o.created_at DESC, o.id DESC
-    LIMIT $10::int
+    LIMIT $13::int
 ), page AS (
     SELECT m.id FROM matched m ORDER BY m.created_at DESC, m.id DESC
-    LIMIT $12::int OFFSET $11::int
+    LIMIT $15::int OFFSET $14::int
 )
-SELECT o.id, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_state, '')::text AS order_state,
+SELECT o.id, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.source, '')::text AS source,
        COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
        COALESCE(o.total_amount, 0)::text AS total_amount,
@@ -1360,6 +1408,7 @@ SELECT o.id, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_st
              WHEN o.order_state = 'on-hold' THEN 'pending'
              ELSE 'unpaid' END)::text AS payment,
        COALESCE(sh.fulfillment, 'not_required')::text AS fulfillment,
+       COALESCE((SELECT service FROM services WHERE order_id = o.id), 'none')::text AS service,
        (SELECT count(*) FROM matched) AS total
 FROM page
 JOIN commerce.orders o ON o.id = page.id
@@ -1369,6 +1418,9 @@ ORDER BY o.created_at DESC, o.id DESC
 
 type AdminOrdersParams struct {
 	Status        string
+	ServiceFilter string
+	ArchiveFilter string
+	Tag           string
 	CustomerID    int64
 	CreatedFrom   pgtype.Timestamptz
 	CreatedBefore pgtype.Timestamptz
@@ -1384,6 +1436,8 @@ type AdminOrdersParams struct {
 
 type AdminOrdersRow struct {
 	ID                 int64
+	Archived           bool
+	Tags               []string
 	Number             string
 	OrderState         string
 	FundsState         string
@@ -1400,6 +1454,7 @@ type AdminOrdersRow struct {
 	ItemCount          int32
 	Payment            string
 	Fulfillment        string
+	Service            string
 	Total              int64
 }
 
@@ -1419,6 +1474,9 @@ type AdminOrdersRow struct {
 func (q *Queries) AdminOrders(ctx context.Context, arg AdminOrdersParams) ([]AdminOrdersRow, error) {
 	rows, err := q.db.Query(ctx, adminOrders,
 		arg.Status,
+		arg.ServiceFilter,
+		arg.ArchiveFilter,
+		arg.Tag,
 		arg.CustomerID,
 		arg.CreatedFrom,
 		arg.CreatedBefore,
@@ -1440,6 +1498,8 @@ func (q *Queries) AdminOrders(ctx context.Context, arg AdminOrdersParams) ([]Adm
 		var i AdminOrdersRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Archived,
+			&i.Tags,
 			&i.Number,
 			&i.OrderState,
 			&i.FundsState,
@@ -1456,6 +1516,7 @@ func (q *Queries) AdminOrders(ctx context.Context, arg AdminOrdersParams) ([]Adm
 			&i.ItemCount,
 			&i.Payment,
 			&i.Fulfillment,
+			&i.Service,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -1469,7 +1530,7 @@ func (q *Queries) AdminOrders(ctx context.Context, arg AdminOrdersParams) ([]Adm
 }
 
 const adminOrdersByID = `-- name: AdminOrdersByID :many
-SELECT o.id, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
+SELECT o.id, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
        COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.source, '')::text AS source,
        COALESCE(o.order_state, '')::text AS order_state, COALESCE(o.funds_state, '')::text AS funds_state,
        COALESCE(o.stock_state, '')::text AS stock_state, (CASE WHEN EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
@@ -1494,6 +1555,8 @@ ORDER BY o.id
 
 type AdminOrdersByIDRow struct {
 	ID                 int64
+	Archived           bool
+	Tags               []string
 	Number             string
 	OrderKey           string
 	CheckoutID         pgtype.UUID
@@ -1542,6 +1605,8 @@ func (q *Queries) AdminOrdersByID(ctx context.Context, ids []int64) ([]AdminOrde
 		var i AdminOrdersByIDRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Archived,
+			&i.Tags,
 			&i.Number,
 			&i.OrderKey,
 			&i.CheckoutID,
@@ -1617,6 +1682,23 @@ func (q *Queries) AdminOwnerStockTotals(ctx context.Context, ownerIds []int64) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const adminReceiveReturn = `-- name: AdminReceiveReturn :exec
+UPDATE commerce.order_return_lines r SET received_qty = received_qty + l.quantity,
+    restocked_qty = restocked_qty + l.restocked, damaged_qty = damaged_qty + l.quantity - l.restocked
+FROM jsonb_to_recordset($2::jsonb) l(id bigint, quantity int, restocked int)
+WHERE r.return_id = $1::uuid AND r.line_id = l.id
+`
+
+type AdminReceiveReturnParams struct {
+	ReturnID uuid.UUID
+	Lines    []byte
+}
+
+func (q *Queries) AdminReceiveReturn(ctx context.Context, arg AdminReceiveReturnParams) error {
+	_, err := q.db.Exec(ctx, adminReceiveReturn, arg.ReturnID, arg.Lines)
+	return err
 }
 
 const adminRefundOrderLines = `-- name: AdminRefundOrderLines :exec
@@ -1714,6 +1796,40 @@ func (q *Queries) AdminRestoreStock(ctx context.Context, returned []byte) ([]Adm
 	return items, nil
 }
 
+const adminReturnReceipts = `-- name: AdminReturnReceipts :many
+SELECT COALESCE(response->'outcome'->>'return_id', '')::text AS return_id,
+       COALESCE(response->'receipt', '{}'::jsonb)::jsonb AS receipt
+FROM commerce.order_operation_receipts
+WHERE order_id = $1 AND action = 'order.operation' AND response->>'action' = 'return-receive'
+    AND response ? 'receipt'
+ORDER BY created_at, intent_key
+`
+
+type AdminReturnReceiptsRow struct {
+	ReturnID string
+	Receipt  []byte
+}
+
+func (q *Queries) AdminReturnReceipts(ctx context.Context, orderID int64) ([]AdminReturnReceiptsRow, error) {
+	rows, err := q.db.Query(ctx, adminReturnReceipts, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminReturnReceiptsRow{}
+	for rows.Next() {
+		var i AdminReturnReceiptsRow
+		if err := rows.Scan(&i.ReturnID, &i.Receipt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adminReviewOrderReceipt = `-- name: AdminReviewOrderReceipt :execrows
 UPDATE commerce.order_operation_receipts
 SET status = 'reviewed', review_note = $1::text, updated_at = now()
@@ -1732,6 +1848,22 @@ func (q *Queries) AdminReviewOrderReceipt(ctx context.Context, arg AdminReviewOr
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const adminSetOrderAnnotations = `-- name: AdminSetOrderAnnotations :exec
+UPDATE commerce.orders SET archived = $1, tags = $2,
+    updated_at = now(), version = version + 1 WHERE id = $3
+`
+
+type AdminSetOrderAnnotationsParams struct {
+	Archived bool
+	Tags     []string
+	ID       int64
+}
+
+func (q *Queries) AdminSetOrderAnnotations(ctx context.Context, arg AdminSetOrderAnnotationsParams) error {
+	_, err := q.db.Exec(ctx, adminSetOrderAnnotations, arg.Archived, arg.Tags, arg.ID)
+	return err
 }
 
 const adminSetOrderCustomerNote = `-- name: AdminSetOrderCustomerNote :execrows
@@ -1809,6 +1941,36 @@ func (q *Queries) AdminSetOrderState(ctx context.Context, arg AdminSetOrderState
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const adminSetReturnState = `-- name: AdminSetReturnState :exec
+UPDATE commerce.order_returns SET status = $1::text, updated_at = now()
+WHERE id = $2
+`
+
+type AdminSetReturnStateParams struct {
+	Status string
+	ID     uuid.UUID
+}
+
+func (q *Queries) AdminSetReturnState(ctx context.Context, arg AdminSetReturnStateParams) error {
+	_, err := q.db.Exec(ctx, adminSetReturnState, arg.Status, arg.ID)
+	return err
+}
+
+const adminStartReturn = `-- name: AdminStartReturn :exec
+INSERT INTO commerce.order_returns (id, order_id, reason, status) VALUES ($1,$2,$3::text,'authorized')
+`
+
+type AdminStartReturnParams struct {
+	ID      uuid.UUID
+	OrderID int64
+	Reason  string
+}
+
+func (q *Queries) AdminStartReturn(ctx context.Context, arg AdminStartReturnParams) error {
+	_, err := q.db.Exec(ctx, adminStartReturn, arg.ID, arg.OrderID, arg.Reason)
+	return err
 }
 
 const adminStockLocations = `-- name: AdminStockLocations :many
@@ -1958,4 +2120,27 @@ func (q *Queries) AdminUpdateFulfillment(ctx context.Context, arg AdminUpdateFul
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const adminUpdateOrderContact = `-- name: AdminUpdateOrderContact :exec
+UPDATE commerce.orders SET customer_id = $1::bigint,
+    billing_address = $2::jsonb, shipping_address = $3::jsonb,
+    updated_at = now(), version = version + 1 WHERE id = $4
+`
+
+type AdminUpdateOrderContactParams struct {
+	CustomerID pgtype.Int8
+	Billing    []byte
+	Shipping   []byte
+	ID         int64
+}
+
+func (q *Queries) AdminUpdateOrderContact(ctx context.Context, arg AdminUpdateOrderContactParams) error {
+	_, err := q.db.Exec(ctx, adminUpdateOrderContact,
+		arg.CustomerID,
+		arg.Billing,
+		arg.Shipping,
+		arg.ID,
+	)
+	return err
 }

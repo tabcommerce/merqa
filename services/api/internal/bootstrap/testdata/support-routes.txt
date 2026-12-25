@@ -254,6 +254,7 @@ deny PUT /api/v1/orders/views
 view GET /api/v1/orders/workspace
 view GET /api/v1/orders/{order_id}
 deny POST /api/v1/orders/{order_id}/cancel
+deny PATCH /api/v1/orders/{order_id}/contact
 deny PATCH /api/v1/orders/{order_id}/customer-note
 view GET /api/v1/orders/{order_id}/draft
 deny GET /api/v1/orders/{order_id}/emails/{note_id}

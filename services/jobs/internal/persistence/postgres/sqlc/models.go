@@ -755,6 +755,12 @@ type CommerceNativeMetafieldDocument struct {
 	UpdatedAt  time.Time
 }
 
+type CommerceOptionSwatch struct {
+	ValueID int64
+	Color   interface{}
+	Image   pgtype.Text
+}
+
 type CommerceOrder struct {
 	CheckoutMarketingUntil pgtype.Timestamptz
 	ID                     int64
@@ -796,6 +802,8 @@ type CommerceOrder struct {
 	CancelledAt            pgtype.Timestamptz
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
+	Archived               bool
+	Tags                   []string
 }
 
 type CommerceOrderAttachment struct {

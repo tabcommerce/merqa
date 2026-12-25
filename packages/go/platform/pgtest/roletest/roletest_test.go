@@ -153,11 +153,11 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 			"metaobject_definitions", "custom_field_definitions", "metaobject_entries", "custom_data_commands", "custom_reference_targets", "custom_reference_edges", "custom_text_index",
 			"analytics_session_buckets", "product_feed_id_claims", "recovery_generations", "recovery_sessions", "storefront_redirect_receipts", "storefront_redirect_versions"},
 		"api": {"shared_attachments", "price_intervals",
-			"review_public_media", "product_feed_id_claims", "public_metaobject_types"},
+			"review_public_media", "product_feed_id_claims", "option_swatches", "public_metaobject_types"},
 		"jobs": {
 			"shared_attachments",
 			"payment_reconciliation_runs", "metafield_filter_values",
-			"review_public_records", "review_public_media", "public_metaobjects", "public_metaobject_edges", "public_metaobject_types", "public_metaobject_fields", "custom_reference_edges", "custom_text_index",
+			"review_public_records", "review_public_media", "public_metaobjects", "public_metaobject_edges", "public_metaobject_types", "option_swatches", "public_metaobject_fields", "custom_reference_edges", "custom_text_index",
 			"recovery_sessions", "storefront_redirect_receipts", "translation_search_texts"},
 	} {
 		t.Run(role, func(t *testing.T) {

@@ -91,3 +91,9 @@ The Admin refund input accepts `refund_shipping` (default false). It requests al
 - `notify_customer` queues one customer cancellation email. No other cancellation or refund email is sent for the intent.
 - Checkout admission and settlement, refunds and fulfillment serialize against cancellation. Recheck can finish a cancellation after its refund is recorded or its stock restoration resumes. Review records the merchant's explicit decision against the current order.
 - A cancelled order with remaining captured money accepts a later `POST /api/v1/orders/{order_id}/refunds`.
+
+## Order details and available actions
+
+The operations snapshot lists allowed status transitions and indicates whether cancellation and refund are possible. Each line carries its current returnable quantity. Only shipped physical units on processing or completed orders can be authorized. Existing receipts, outstanding authorizations and refunds reduce this allowance. Return receipts dispose of stock separately from refunds. A replacement is a separate unpaid order.
+
+`PATCH /api/v1/orders/{order_id}/contact` requires orders.write and the observed order version. It changes only the order's customer link and address snapshots. Linking another account also requires customers.read. This grants the new customer access to this order. It does not rewrite the customer's address book, recalculate totals, move funds or send email. Draft edits continue to use the manual order form.

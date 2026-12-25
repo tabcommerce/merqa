@@ -29,7 +29,11 @@ SELECT id,type,name,storefront_access,revision,created_at,updated_at FROM commer
 WHERE id>$1 ORDER BY id LIMIT $2;
 
 -- name: AdminCustomEntryPage :many
-SELECT id,definition_id,handle,status,revision,created_at,updated_at FROM commerce.metaobject_entries
+SELECT id,definition_id,handle,status,revision,created_at,updated_at,
+ coalesce((SELECT values_json->>'label' FROM commerce.metaobject_definitions d WHERE d.id=e.definition_id AND d.type='merqa_color'),'')::text AS color_label,
+ coalesce((SELECT values_json->>'hex' FROM commerce.metaobject_definitions d WHERE d.id=e.definition_id AND d.type='merqa_color'),'')::text AS swatch_hex,
+ coalesce((SELECT m.url FROM commerce.metaobject_definitions d JOIN commerce.media_files m ON m.id::text=e.values_json->>'image_id' AND m.mime_type LIKE 'image/%' WHERE d.id=e.definition_id AND d.type='merqa_color'),'')::text AS swatch_image
+ FROM commerce.metaobject_entries e
 WHERE definition_id = @definition_id AND id > @after_id::bigint AND deleted_at IS NULL
  AND (@state::text='' OR status = @state) AND starts_with(handle,@prefix::text) ORDER BY id LIMIT @page_size::int;
 

@@ -2187,6 +2187,10 @@ components:
             - draft
             - active
           type: string
+        swatch_hex:
+          type: string
+        swatch_image:
+          type: string
         template_suffix:
           type: string
         updated_at:
@@ -5162,6 +5166,26 @@ components:
           type: array
       required:
         - rows
+      type: object
+    ContactInput:
+      additionalProperties: false
+      properties:
+        billing:
+          $ref: "#/components/schemas/OrderAddress"
+        customer_id:
+          format: int64
+          minimum: 0
+          type: integer
+        expected_version:
+          pattern: ^[a-f0-9]{64}$
+          type: string
+        shipping:
+          $ref: "#/components/schemas/OrderAddress"
+      required:
+        - expected_version
+        - customer_id
+        - billing
+        - shipping
       type: object
     ContentEntry:
       additionalProperties: false
@@ -15655,6 +15679,10 @@ components:
           format: int64
           minimum: 0
           type: integer
+        returnable:
+          format: int64
+          minimum: 0
+          type: integer
         total:
           type: string
         variation_id:
@@ -16296,7 +16324,15 @@ components:
     OrderOperations:
       additionalProperties: false
       properties:
+        allowed_statuses:
+          items:
+            type: string
+          type: array
+        can_cancel:
+          type: boolean
         can_mark_paid:
+          type: boolean
+        can_refund:
           type: boolean
         can_send_invoice:
           type: boolean
@@ -18724,6 +18760,15 @@ components:
             - silver
             - gold
           type: string
+        swatch_hex:
+          description: Save a reusable color entry for this value.
+          pattern: ^#[0-9a-fA-F]{6}$
+          type: string
+        swatch_image_id:
+          description: Optional store image for a patterned color.
+          format: int64
+          minimum: 1
+          type: integer
       required:
         - name
       type: object
@@ -43267,6 +43312,69 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Gateway Timeout
       summary: Cancel an order with an optional refund
+      tags:
+        - orders
+  /api/v1/orders/{order_id}/contact:
+    patch:
+      operationId: updateOrderContact
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeOrder"
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      summary: Update customer and address snapshots for an order
       tags:
         - orders
   /api/v1/orders/{order_id}/customer-note:

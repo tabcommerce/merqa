@@ -13,7 +13,7 @@ import (
 // options_by_name finds an option by its lower-case name.
 func TestOptionValuesAreShopifyDropsWithSwatches(t *testing.T) {
 	p := data.Product{ID: "9", Title: "Earbuds", InStock: true,
-		Options: []data.Option{{Name: "Color", Values: []string{"Green", "Black"}, ValueIDs: []string{"42", "43"}}},
+		Options: []data.Option{{Name: "Color", Values: []string{"Green", "Black"}, ValueIDs: []string{"42", "43"}, Swatches: map[string]data.OptionSwatch{"42": {Color: "#009999", Image: "/media/mix.jpg"}}}},
 		Variants: []data.Variant{
 			{ID: "91", Options: []string{"Green"}, InStock: true, Image: &data.Image{Src: "https://cdn.example/green.jpg"}},
 			{ID: "92", Options: []string{"Black"}, InStock: false, Image: &data.Image{Src: "https://cdn.example/black.jpg"}},
@@ -31,6 +31,10 @@ func TestOptionValuesAreShopifyDropsWithSwatches(t *testing.T) {
 	green, black := values[0].(themevalues.OptionValue), values[1].(themevalues.OptionValue)
 	if green["id"] != "42" || green["name"] != "Green" || green["selected"] != true || green["available"] != true || black["available"] != false || black["selected"] != false {
 		t.Fatalf("values %#v %#v", green, black)
+	}
+	linked := green["swatch"].(map[string]interface{})
+	if linked["color"] != "#009999" || linked["image"].(themevalues.Image)["src"] != "/media/mix.jpg" {
+		t.Fatal(linked)
 	}
 	swatch, _ := black["swatch"].(map[string]interface{})
 	img, _ := swatch["image"].(themevalues.Image)
