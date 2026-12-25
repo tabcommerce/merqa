@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"tabcommerce.io/api/internal/adminerr"
+	"tabcommerce.io/api/internal/modules/content"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/platform/db"
@@ -137,7 +138,7 @@ func applyDocumentMoves(ctx context.Context, tx pgx.Tx, store uuid.UUID, id int6
 	for i, m := range moves {
 		ids[i] = m.owner
 	}
-	owners, err := q.LockStockDocumentOwners(ctx, ids)
+	owners, err := lockDocumentOwners(ctx, q, ids)
 	if err != nil {
 		return err
 	}
@@ -168,6 +169,7 @@ func applyDocumentMoves(ctx context.Context, tx pgx.Tx, store uuid.UUID, id int6
 		}
 	}
 	postings := make([]stockPosting, len(moves))
+	statuses := make([]string, len(moves))
 	for i, m := range moves {
 		if owners[i].OwnerID != m.owner {
 			return &adminerr.ConflictError{}
@@ -183,6 +185,7 @@ func applyDocumentMoves(ctx context.Context, tx pgx.Tx, store uuid.UUID, id int6
 		if at[m.owner] > math.MaxInt32 || after > math.MaxInt32 || total > math.MaxInt32 || total < math.MinInt32 {
 			return errInvalidDocument
 		}
+		statuses[i] = TrackedStockStatus(int(total), owners[i].Backorders)
 		c := NamedCommand{ID: uuid.New(), Owner: m.owner, Location: location, Version: owners[i].Version, Expected: totals[m.owner], Delta: int64(m.delta)}
 		digest := c.digest(store)
 		postings[i] = stockPosting{Owner: m.owner, Delta: m.delta, Total: c.Expected, Command: c.ID, Version: c.Version, Digest: hex.EncodeToString(digest[:])}
@@ -200,6 +203,13 @@ func applyDocumentMoves(ctx context.Context, tx pgx.Tx, store uuid.UUID, id int6
 	}
 	if n != int64(len(moves)) {
 		return &adminerr.ConflictError{}
+	}
+	changed, err := q.RefreshStockDocumentCatalog(ctx, sqlc.RefreshStockDocumentCatalogParams{Ids: ids, Statuses: statuses})
+	if err != nil {
+		return err
+	}
+	if err := content.RecomputeProductMemberships(ctx, tx, store, changed...); err != nil {
+		return err
 	}
 	return platformevents.Publish(ctx, tx, "inventory.changed", 0, ids...)
 }

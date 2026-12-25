@@ -145,6 +145,21 @@ func (q *Queries) CreateStockDocumentLines(ctx context.Context, arg CreateStockD
 	return result.RowsAffected(), nil
 }
 
+const ensureStockDocumentOwners = `-- name: EnsureStockDocumentOwners :exec
+INSERT INTO commerce.stock_owners(owner_id)
+SELECT tracked.id FROM (
+    SELECT p.id FROM commerce.products p WHERE p.manage_stock AND p.id=ANY($1::bigint[])
+    UNION ALL
+    SELECT v.id FROM commerce.product_variants v WHERE v.manage_stock AND v.id=ANY($1::bigint[])
+) tracked ORDER BY tracked.id
+ON CONFLICT (owner_id) DO NOTHING
+`
+
+func (q *Queries) EnsureStockDocumentOwners(ctx context.Context, ids []int64) error {
+	_, err := q.db.Exec(ctx, ensureStockDocumentOwners, ids)
+	return err
+}
+
 const locationHasStockDocuments = `-- name: LocationHasStockDocuments :one
 SELECT EXISTS (SELECT FROM commerce.stock_documents
     WHERE (source_location_id = $1::bigint OR destination_location_id = $1)
@@ -186,13 +201,14 @@ func (q *Queries) LockStockDocumentBalances(ctx context.Context, ids []int64) ([
 }
 
 const lockStockDocumentOwners = `-- name: LockStockDocumentOwners :many
-SELECT o.owner_id, o.version, product.title::text AS title, product.sku::text AS sku
+SELECT o.owner_id, o.version, product.title::text AS title, product.sku::text AS sku,
+       coalesce(product.backorders,'no')::text AS backorders
 FROM commerce.stock_owners o
 JOIN (
-    SELECT p.id, p.title, coalesce(p.sku,'') AS sku
+    SELECT p.id, p.title, coalesce(p.sku,'') AS sku, p.backorders
     FROM commerce.products p WHERE p.manage_stock AND p.id=ANY($1::bigint[])
     UNION ALL
-    SELECT v.id, concat_ws(' - ',p.title,nullif(v.title,'')), coalesce(v.sku,'')
+    SELECT v.id, concat_ws(' - ',p.title,nullif(v.title,'')), coalesce(v.sku,''), v.backorders
     FROM commerce.product_variants v JOIN commerce.products p ON p.id=v.product_id
     WHERE v.manage_stock AND v.id=ANY($1::bigint[])
 ) product ON product.id=o.owner_id
@@ -200,10 +216,11 @@ ORDER BY o.owner_id FOR UPDATE OF o
 `
 
 type LockStockDocumentOwnersRow struct {
-	OwnerID int64
-	Version uuid.UUID
-	Title   string
-	Sku     string
+	OwnerID    int64
+	Version    uuid.UUID
+	Title      string
+	Sku        string
+	Backorders string
 }
 
 // Product and variant IDs share a sequence. Only independently tracked owners qualify.
@@ -221,6 +238,7 @@ func (q *Queries) LockStockDocumentOwners(ctx context.Context, ids []int64) ([]L
 			&i.Version,
 			&i.Title,
 			&i.Sku,
+			&i.Backorders,
 		); err != nil {
 			return nil, err
 		}
@@ -321,6 +339,47 @@ func (q *Queries) ReadStockDocuments(ctx context.Context, arg ReadStockDocuments
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const refreshStockDocumentCatalog = `-- name: RefreshStockDocumentCatalog :many
+WITH statuses AS (
+    SELECT unnest($1::bigint[]) AS owner_id, unnest($2::text[]) AS status
+), products_changed AS (
+    UPDATE commerce.products p SET stock_status=s.status, version=p.version+1, updated_at=now()
+    FROM statuses s WHERE p.id=s.owner_id AND p.stock_status IS DISTINCT FROM s.status
+    RETURNING p.id
+), variants_changed AS (
+    UPDATE commerce.product_variants v SET stock_status=s.status, version=v.version+1, updated_at=now()
+    FROM statuses s WHERE v.id=s.owner_id AND v.stock_status IS DISTINCT FROM s.status
+    RETURNING v.product_id
+)
+SELECT id FROM products_changed UNION SELECT product_id FROM variants_changed
+`
+
+type RefreshStockDocumentCatalogParams struct {
+	Ids      []int64
+	Statuses []string
+}
+
+// Only changed statuses can affect collections. Variants belong to their parent product.
+func (q *Queries) RefreshStockDocumentCatalog(ctx context.Context, arg RefreshStockDocumentCatalogParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, refreshStockDocumentCatalog, arg.Ids, arg.Statuses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

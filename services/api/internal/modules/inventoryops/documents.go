@@ -111,6 +111,12 @@ func (s *Service) documentRequest(ctx context.Context, store uuid.UUID, phase, a
 		if r.State != "prepared" {
 			return &adminerr.ConflictError{}
 		}
+		// Take locks in the same order as a catalog inventory adjustment.
+		if phase == "apply" {
+			if err := q.LockNativeCatalogWrites(ctx); err != nil {
+				return err
+			}
+		}
 		if err := q.LockInventoryLocations(ctx); err != nil {
 			return err
 		}
@@ -207,7 +213,7 @@ func createDocument(ctx context.Context, q *sqlc.Queries, locs Locations, m Muta
 		batch.Owners = append(batch.Owners, line.ProductID)
 		batch.Quantities = append(batch.Quantities, int32(line.Quantity))
 	}
-	owners, err := q.LockStockDocumentOwners(ctx, batch.Owners)
+	owners, err := lockDocumentOwners(ctx, q, batch.Owners)
 	if err != nil {
 		return 0, err
 	}
@@ -227,4 +233,13 @@ func createDocument(ctx context.Context, q *sqlc.Queries, locs Locations, m Muta
 		return 0, &adminerr.ConflictError{}
 	}
 	return id, nil
+}
+
+// Tracked items created without an initial count may have no ledger yet.
+// Opening the ledger must leave any existing stock version intact.
+func lockDocumentOwners(ctx context.Context, q *sqlc.Queries, ids []int64) ([]sqlc.LockStockDocumentOwnersRow, error) {
+	if err := q.EnsureStockDocumentOwners(ctx, ids); err != nil {
+		return nil, err
+	}
+	return q.LockStockDocumentOwners(ctx, ids)
 }

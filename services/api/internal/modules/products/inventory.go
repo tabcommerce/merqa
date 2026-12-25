@@ -13,6 +13,7 @@ import (
 	"tabcommerce.io/api/internal/adminerr"
 	"tabcommerce.io/api/internal/modules/audit"
 	"tabcommerce.io/api/internal/modules/content"
+	"tabcommerce.io/api/internal/modules/inventoryops"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/platform/db"
@@ -206,15 +207,13 @@ func validStockStatus(status string) bool {
 // its quantity gives it. One that does not keeps the status asked for, and is
 // in stock when none, or none the engine knows, was asked for.
 func settledStockStatus(managed bool, quantity int, backorders, requested string) string {
-	switch {
-	case !managed && validStockStatus(requested):
-		return requested
-	case !managed || quantity > 0:
-		return "instock"
-	case oneOf(backorders, "yes", "notify"):
-		return "onbackorder"
+	if managed {
+		return inventoryops.TrackedStockStatus(quantity, backorders)
 	}
-	return "outofstock"
+	if validStockStatus(requested) {
+		return requested
+	}
+	return "instock"
 }
 
 // The caller holds the catalog write lock for the transaction.

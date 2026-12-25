@@ -22,15 +22,25 @@ INSERT INTO commerce.stock_documents(kind,status,source_location_id,destination_
 VALUES (sqlc.arg(kind)::text,'draft',nullif(sqlc.arg(source_id)::bigint,0),sqlc.arg(destination_id)::bigint,sqlc.arg(supplier)::text,sqlc.arg(reference)::text,nullif(sqlc.arg(expected_date)::text,'')::date)
 RETURNING id;
 
+-- name: EnsureStockDocumentOwners :exec
+INSERT INTO commerce.stock_owners(owner_id)
+SELECT tracked.id FROM (
+    SELECT p.id FROM commerce.products p WHERE p.manage_stock AND p.id=ANY(sqlc.arg(ids)::bigint[])
+    UNION ALL
+    SELECT v.id FROM commerce.product_variants v WHERE v.manage_stock AND v.id=ANY(sqlc.arg(ids)::bigint[])
+) tracked ORDER BY tracked.id
+ON CONFLICT (owner_id) DO NOTHING;
+
 -- name: LockStockDocumentOwners :many
 -- Product and variant IDs share a sequence. Only independently tracked owners qualify.
-SELECT o.owner_id, o.version, product.title::text AS title, product.sku::text AS sku
+SELECT o.owner_id, o.version, product.title::text AS title, product.sku::text AS sku,
+       coalesce(product.backorders,'no')::text AS backorders
 FROM commerce.stock_owners o
 JOIN (
-    SELECT p.id, p.title, coalesce(p.sku,'') AS sku
+    SELECT p.id, p.title, coalesce(p.sku,'') AS sku, p.backorders
     FROM commerce.products p WHERE p.manage_stock AND p.id=ANY(sqlc.arg(ids)::bigint[])
     UNION ALL
-    SELECT v.id, concat_ws(' - ',p.title,nullif(v.title,'')), coalesce(v.sku,'')
+    SELECT v.id, concat_ws(' - ',p.title,nullif(v.title,'')), coalesce(v.sku,''), v.backorders
     FROM commerce.product_variants v JOIN commerce.products p ON p.id=v.product_id
     WHERE v.manage_stock AND v.id=ANY(sqlc.arg(ids)::bigint[])
 ) product ON product.id=o.owner_id
@@ -102,3 +112,18 @@ INSERT INTO commerce.stock_movements(owner_id,location_id,before_balance,after_b
 SELECT m.owner_id,sqlc.arg(location_id)::bigint,b.quantity-m.delta,b.quantity,m.total+m.delta,m.delta,
        sqlc.arg(reason)::text,'document',sqlc.arg(document_id)::bigint::text
 FROM moves m JOIN balances b ON b.owner_id=m.owner_id JOIN commands c ON c.owner_id=m.owner_id;
+
+-- name: RefreshStockDocumentCatalog :many
+-- Only changed statuses can affect collections. Variants belong to their parent product.
+WITH statuses AS (
+    SELECT unnest(sqlc.arg(ids)::bigint[]) AS owner_id, unnest(sqlc.arg(statuses)::text[]) AS status
+), products_changed AS (
+    UPDATE commerce.products p SET stock_status=s.status, version=p.version+1, updated_at=now()
+    FROM statuses s WHERE p.id=s.owner_id AND p.stock_status IS DISTINCT FROM s.status
+    RETURNING p.id
+), variants_changed AS (
+    UPDATE commerce.product_variants v SET stock_status=s.status, version=v.version+1, updated_at=now()
+    FROM statuses s WHERE v.id=s.owner_id AND v.stock_status IS DISTINCT FROM s.status
+    RETURNING v.product_id
+)
+SELECT id FROM products_changed UNION SELECT product_id FROM variants_changed;
