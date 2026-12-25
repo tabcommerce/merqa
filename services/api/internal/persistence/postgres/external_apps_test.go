@@ -80,7 +80,8 @@ func TestExternalAppMigrationsRoundTrip(t *testing.T) {
 	}
 	down := migration("000033_integration_kind.down")
 	// The support revocation trigger depends on the integration kind.
-	exec(t, db, migration("000057_support_alert.down")+
+	exec(t, db, migration("000058_support_availability.down")+
+		migration("000057_support_alert.down")+
 		migration("000056_support_capacity.down")+
 		migration("000055_support_operations.down")+
 		migration("000054_support_duty.down")+
@@ -92,7 +93,8 @@ func TestExternalAppMigrationsRoundTrip(t *testing.T) {
 		migration("000054_support_duty.up")+
 		migration("000055_support_operations.up")+
 		migration("000056_support_capacity.up")+
-		migration("000057_support_alert.up"))
+		migration("000057_support_alert.up")+
+		migration("000058_support_availability.up"))
 	var ok bool
 	if err := db.QueryRow(t.Context(), "SELECT kind='owner' AND user_id IS NOT NULL AND token_hash=sha256('key') FROM integration_tokens").Scan(&ok); err != nil || !ok {
 		t.Fatalf("owner: %v", err)
