@@ -4,7 +4,7 @@
 
 ```json
 {
-  "version": "2.21.2",
+  "version": "2.21.3",
   "fingerprint": "86494292f6e429aa96262000bb8c64ab213612101d6bc110a7884cb6d8419a16",
   "bytes": ["assets/consent.js", "snippets/consent.liquid", "assets/price-information.js", "templates/withdrawal.liquid", "assets/shopping-model.js", "assets/video.js"],
   "regions": {"assets/cart.js": {

@@ -65,7 +65,7 @@ const Name = "Base"
 // Version labels this starter build's release (architecture §4.2). It is for
 // display only: a release is identified by the digest of its files, so an
 // unbumped version cannot make two different file sets look the same.
-const Version = "2.21.2"
+const Version = "2.21.3"
 
 //go:embed releases.json
 var releases []byte
