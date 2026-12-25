@@ -386,6 +386,52 @@ func (q *Queries) AdminMetaobjectFields(ctx context.Context, definitionID int64)
 	return items, nil
 }
 
+const adminOptionReferencePage = `-- name: AdminOptionReferencePage :many
+SELECT o.product_id,o.id AS option_id
+FROM commerce.product_options o
+WHERE (o.product_id,o.id) > ($1::bigint,$2::bigint)
+  AND EXISTS (SELECT FROM commerce.product_option_values v WHERE v.option_id=o.id AND v.metaobject_id = $3::bigint)
+ORDER BY o.product_id,o.id LIMIT $4::int
+`
+
+type AdminOptionReferencePageParams struct {
+	AfterProduct int64
+	AfterOption  int64
+	TargetID     int64
+	PageSize     int32
+}
+
+type AdminOptionReferencePageRow struct {
+	ProductID int64
+	OptionID  int64
+}
+
+// One reference per product option, even when several values link to the same entry.
+func (q *Queries) AdminOptionReferencePage(ctx context.Context, arg AdminOptionReferencePageParams) ([]AdminOptionReferencePageRow, error) {
+	rows, err := q.db.Query(ctx, adminOptionReferencePage,
+		arg.AfterProduct,
+		arg.AfterOption,
+		arg.TargetID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminOptionReferencePageRow{}
+	for rows.Next() {
+		var i AdminOptionReferencePageRow
+		if err := rows.Scan(&i.ProductID, &i.OptionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const customSchemaRevision = `-- name: CustomSchemaRevision :one
 SELECT (coalesce(sum(d.revision),0)+coalesce((SELECT sum(f.revision) FROM commerce.native_field_definitions f),0))::bigint FROM commerce.metaobject_definitions d
 `

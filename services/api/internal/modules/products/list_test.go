@@ -71,3 +71,39 @@ func TestNativeProductUnitsSold(t *testing.T) {
 		t.Errorf("read together: %+v: %v", both, err)
 	}
 }
+
+func TestVariantListAvailability(t *testing.T) {
+	db := pgtest.DB(t)
+	store := pgtest.Store(t, db)
+	ctx := t.Context()
+	s := New(Deps{DB: db})
+	exec := func(stmt string) {
+		t.Helper()
+		if _, err := db.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES (7,'Tote','tote','variable','active');
+ INSERT INTO commerce.product_variants(id,product_id,status,manage_stock,regular_price) VALUES (8,7,'publish',true,29),(9,7,'publish',true,29),(10,7,'private',false,29);
+ INSERT INTO commerce.stock_locations(location_id,rank) VALUES(1,1);
+ INSERT INTO commerce.stock_owners(owner_id) VALUES(7),(8),(9);
+ INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES(8,1,0),(9,1,0),(7,1,4)`)
+	check := func(status string, qty int) {
+		t.Helper()
+		rows, res, err := s.List(ctx, store, ListQuery{Page: 1, PerPage: 1, StockStatus: status})
+		if err != nil || res.Total != 1 || len(rows) != 1 || rows[0].StockStatus != status || rows[0].StockQuantity == nil || *rows[0].StockQuantity != qty {
+			t.Fatalf("expected %s qty %d, got %+v %v", status, qty, rows, err)
+		}
+	}
+	check("outofstock", 0)
+	exec("UPDATE commerce.product_variants SET backorders='yes' WHERE id=9")
+	check("onbackorder", 0)
+	exec("UPDATE commerce.stock_balances SET quantity=3 WHERE owner_id=8")
+	check("instock", 3)
+	exec("INSERT INTO commerce.stock_holds(owner_id,location_id,quantity) VALUES(8,1,2)")
+	check("instock", 1)
+	exec("INSERT INTO commerce.stock_locations(location_id,rank,active) VALUES (99,99,false); INSERT INTO commerce.stock_balances VALUES(8,99,15); INSERT INTO commerce.stock_holds(owner_id,location_id,quantity) VALUES(8,99,12)")
+	check("instock", 1)
+	exec("UPDATE commerce.products SET manage_stock=true WHERE id=7; UPDATE commerce.product_variants SET manage_stock=false WHERE product_id=7")
+	check("instock", 4)
+}

@@ -186,22 +186,50 @@ SELECT coalesce((SELECT array_agg(id) FROM saved),'{}'::bigint[])::bigint[] AS s
     coalesce((SELECT array_agg(id) FROM removed),'{}'::bigint[])::bigint[] AS deleted_ids;
 
 -- name: ReadAdminProducts :one
-WITH eligible AS (
+WITH candidates AS (
     SELECT p.*, CASE WHEN p.status='active' THEN CASE WHEN coalesce(p.online_store,true) THEN 'publish' ELSE 'private' END
                      ELSE coalesce(p.metadata->>'admin_status','draft') END AS admin_status
     FROM commerce.products p WHERE (@id::bigint=0 OR p.id = @id)
       AND (@lifecycle::text='' OR p.status = @lifecycle)
       AND (@vendor::text='' OR p.vendor = @vendor)
       AND (@product_type::text='' OR p.product_type = @product_type)
-      AND (@stock_status::text='' OR coalesce(p.stock_status,'instock') = @stock_status)
       AND (NOT @limit_ids::boolean OR p.id=ANY(@include_ids::bigint[]))
       AND NOT (p.id=ANY(coalesce(@exclude_ids::bigint[],'{}'::bigint[])))
       AND strpos(lower(concat_ws(' ',p.title,p.sku)),lower(@search::text))>0
       AND (@brand_id::bigint=0 OR EXISTS (SELECT FROM commerce.product_brand_links l WHERE l.product_id=p.id AND l.brand_id = @brand_id))
       AND (@tag_id::bigint=0 OR EXISTS (SELECT FROM commerce.product_tag_links l WHERE l.product_id=p.id AND l.tag_id = @tag_id))
       AND (@collection_id::bigint=0 OR EXISTS (SELECT FROM commerce.collection_products l WHERE l.product_id=p.id AND l.collection_id = @collection_id))
+), owners AS (
+    -- Only list summaries use derived availability. Never write aggregates back via the product editor.
+    -- Sibling variants drawing on the parent share one balance.
+    SELECT DISTINCT p.id AS product_id,
+        CASE WHEN v.manage_stock THEN v.id WHEN p.manage_stock THEN p.id END AS owner_id,
+        CASE WHEN v.manage_stock OR p.manage_stock THEN NULL ELSE coalesce(v.stock_status,p.stock_status,'instock') END AS untracked,
+        CASE WHEN v.manage_stock THEN v.backorders WHEN p.manage_stock THEN p.backorders END AS policy
+    FROM candidates p JOIN commerce.product_variants v ON v.product_id=p.id AND v.status='publish'
+    WHERE @list_summary::boolean AND p.product_kind='variable'
+), available AS (
+    SELECT o.*, CASE WHEN o.owner_id IS NOT NULL THEN greatest(0,
+        coalesce((SELECT sum(greatest(0,b.quantity-coalesce((SELECT sum(h.quantity)
+                      FROM commerce.stock_holds h WHERE h.owner_id=b.owner_id AND h.location_id=b.location_id
+                        AND (h.expires_at IS NULL OR h.expires_at>now())),0)))
+                  FROM commerce.stock_balances b JOIN commerce.stock_locations l USING(location_id)
+                  WHERE b.owner_id=o.owner_id AND l.location_id>0 AND l.active AND l.fulfills_online),0)
+        - coalesce((SELECT sum(h.quantity) FROM commerce.stock_holds h WHERE h.owner_id=o.owner_id AND coalesce(h.location_id,0)=0
+                    AND (h.expires_at IS NULL OR h.expires_at>now())),0)) END AS qty
+    FROM owners o
+), variants AS (
+    SELECT product_id, CASE WHEN bool_or(qty>0 OR untracked='instock') THEN 'instock'
+        WHEN bool_or(policy IN ('yes','notify') OR untracked='onbackorder') THEN 'onbackorder' ELSE 'outofstock' END AS availability,
+        CASE WHEN bool_and(qty IS NOT NULL OR untracked='outofstock') THEN coalesce(sum(qty),0) END AS units_available
+    FROM available GROUP BY product_id
+), eligible AS (
+    SELECT p.*,CASE WHEN @list_summary AND p.product_kind='variable' THEN coalesce(v.availability,'outofstock')
+        ELSE coalesce(p.stock_status,'instock') END AS availability, v.units_available
+    FROM candidates p LEFT JOIN variants v ON p.id=v.product_id
 ), filtered AS (
-    SELECT * FROM eligible WHERE @admin_status::text IN ('','any') OR admin_status = @admin_status
+    SELECT * FROM eligible WHERE (@admin_status::text IN ('','any') OR admin_status = @admin_status)
+      AND (@stock_status::text='' OR availability = @stock_status)
 ), page AS (
     SELECT p.*,row_number() OVER (ORDER BY CASE WHEN @sort::text='title_asc' THEN lower(title) END,
         CASE WHEN @sort='title_desc' THEN lower(title) END DESC,CASE WHEN @sort='oldest' THEN created_at END,
@@ -222,8 +250,8 @@ WITH eligible AS (
         'category',metadata->>'category','catalog_visibility',coalesce(metadata->>'catalog_visibility','visible'),
         'regular_price',trim_scale(regular_price)::text,'sale_price',trim_scale(sale_price)::text,
         'price',trim_scale(CASE WHEN product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish') ELSE coalesce(sale_price,regular_price) END)::text,
-        'stock_quantity',CASE WHEN manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b WHERE b.owner_id=p.id) END,
-        'stock_status',coalesce(stock_status,'instock'),'backorders',coalesce(backorders,'no'),'tax_status',coalesce(tax_status,'taxable'),
+        'stock_quantity',CASE WHEN @list_summary AND product_kind='variable' THEN units_available WHEN manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b WHERE b.owner_id=p.id) END,
+        'stock_status',availability,'backorders',coalesce(backorders,'no'),'tax_status',coalesce(tax_status,'taxable'),
         'weight',trim_scale(weight)::text,'dimensions',jsonb_build_object('length',trim_scale(length)::text,'width',trim_scale(width)::text,'height',trim_scale(height)::text),
         'images',coalesce(images,'[]'::jsonb),'image',images->0,
         'options',coalesce((SELECT jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,'position',o.position,

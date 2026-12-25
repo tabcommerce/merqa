@@ -45,6 +45,14 @@ WHERE e.target_id = @target_id
  AND (e.entry_id,e.field_id,e.position) > (@after_entry_id::bigint,@after_field_id::bigint,@after_position::int)
 ORDER BY e.entry_id,e.field_id,e.position LIMIT @page_size::int;
 
+-- name: AdminOptionReferencePage :many
+-- One reference per product option, even when several values link to the same entry.
+SELECT o.product_id,o.id AS option_id
+FROM commerce.product_options o
+WHERE (o.product_id,o.id) > (@after_product::bigint,@after_option::bigint)
+  AND EXISTS (SELECT FROM commerce.product_option_values v WHERE v.option_id=o.id AND v.metaobject_id = @target_id::bigint)
+ORDER BY o.product_id,o.id LIMIT @page_size::int;
+
 -- name: AdminCustomFieldPage :many
 -- The two families use the same allocator. Querying by ID still binds the store.
 SELECT field.* FROM (

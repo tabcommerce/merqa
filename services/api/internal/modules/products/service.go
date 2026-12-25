@@ -84,7 +84,7 @@ func (s *Service) List(ctx context.Context, storeID uuid.UUID, q ListQuery) ([]P
 	if q.IncludeIDs != nil && len(*q.IncludeIDs) == 0 {
 		return []ProductSummary{}, adminerr.Result{}, nil
 	}
-	args := sqlc.ReadAdminProductsParams{BrandID: q.Brand, TagID: q.Tag, CollectionID: q.Collection,
+	args := sqlc.ReadAdminProductsParams{ListSummary: true, BrandID: q.Brand, TagID: q.Tag, CollectionID: q.Collection,
 		Lifecycle: q.Lifecycle, AdminStatus: q.Status, Vendor: q.Vendor, ProductType: q.ProductType, StockStatus: q.StockStatus, Search: q.Search,
 		ExcludeIds: q.ExcludeIDs, Sort: q.Sort, PageSize: int32(q.PerPage), PageOffset: int64(q.Page-1) * int64(q.PerPage)}
 	if q.IncludeIDs != nil {

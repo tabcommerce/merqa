@@ -231,6 +231,9 @@ func (w Metaobjects) listReferences(ctx context.Context, q *sqlc.Queries, s list
 		return err
 	}
 	p := sqlc.AdminCustomReferencePageParams{TargetID: s.TargetID, PageSize: int32(req.First + 1)}
+	if strings.HasPrefix(seek, "product:") {
+		return w.optionReferences(ctx, q, s, req.First, seek, out)
+	}
 	if seek != "" {
 		parts := strings.Split(seek, ":")
 		if len(parts) != 3 {
@@ -256,6 +259,42 @@ func (w Metaobjects) listReferences(ctx context.Context, q *sqlc.Queries, s list
 	if len(rows) > 0 {
 		last := rows[len(rows)-1]
 		out.PageInfo.EndCursor = s.seekCursor(w.CursorRoot, fmt.Sprintf("%d:%d:%d", last.EntryID, last.FieldID, last.Position))
+	}
+	if out.PageInfo.HasNextPage {
+		return nil
+	}
+	return w.optionReferences(ctx, q, s, req.First, "", out)
+}
+
+// Product options follow entry fields, so existing entry cursors remain valid.
+func (w Metaobjects) optionReferences(ctx context.Context, q *sqlc.Queries, s listScope, first int, seek string, out *CDReferencesResult) error {
+	remaining := first - len(out.Nodes)
+	p := sqlc.AdminOptionReferencePageParams{TargetID: s.TargetID, PageSize: int32(remaining + 1)}
+	if seek != "" {
+		parts := strings.Split(seek, ":")
+		if len(parts) != 3 {
+			return ErrInvalidEntry
+		}
+		p.AfterProduct, p.AfterOption = decimal(parts[1]), decimal(parts[2])
+		if p.AfterProduct <= 0 || p.AfterOption <= 0 {
+			return ErrInvalidEntry
+		}
+	}
+	rows, err := q.AdminOptionReferencePage(ctx, p)
+	if err != nil {
+		return err
+	}
+	if len(rows) > remaining {
+		out.PageInfo.HasNextPage = true
+		rows = rows[:remaining]
+	}
+	for _, r := range rows {
+		// For product sources the field is the option definition, not a custom data field.
+		out.Nodes = append(out.Nodes, CDReferenceEdge{SourceKind: "product", SourceID: number(r.ProductID), FieldDefinitionID: number(r.OptionID), ContextID: "0", TargetKind: "metaobject", TargetID: number(s.TargetID)})
+	}
+	if len(rows) > 0 {
+		last := rows[len(rows)-1]
+		out.PageInfo.EndCursor = s.seekCursor(w.CursorRoot, fmt.Sprintf("product:%d:%d", last.ProductID, last.OptionID))
 	}
 	return nil
 }
