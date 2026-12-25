@@ -651,6 +651,50 @@ func (q *Queries) AdminOrderDiscounts(ctx context.Context, orderID int64) ([]Adm
 	return items, nil
 }
 
+const adminOrderDisputePayments = `-- name: AdminOrderDisputePayments :many
+SELECT c.provider, c.mode, c.payment_reference,
+       (NOT jsonb_path_exists(c.disputes, '$.* ? (@ != "cleared" && @ != "lost")'))::boolean AS lost
+FROM commerce.payment_capture_history c
+JOIN commerce.orders o ON o.id = c.woo_order_id AND o.checkout_id::text = c.checkout_id
+     AND o.provider_reference = c.payment_reference
+WHERE o.id = $1::bigint AND jsonb_path_exists(c.disputes, '$.* ? (@ != "cleared")')
+LIMIT 2
+`
+
+type AdminOrderDisputePaymentsRow struct {
+	Provider         string
+	Mode             string
+	PaymentReference string
+	Lost             bool
+}
+
+// A historical order number alone does not identify the original purchase.
+// Return up to two matches so an ambiguous link can be suppressed.
+func (q *Queries) AdminOrderDisputePayments(ctx context.Context, orderID int64) ([]AdminOrderDisputePaymentsRow, error) {
+	rows, err := q.db.Query(ctx, adminOrderDisputePayments, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminOrderDisputePaymentsRow{}
+	for rows.Next() {
+		var i AdminOrderDisputePaymentsRow
+		if err := rows.Scan(
+			&i.Provider,
+			&i.Mode,
+			&i.PaymentReference,
+			&i.Lost,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adminOrderFulfillments = `-- name: AdminOrderFulfillments :many
 SELECT f.order_id, f.id, f.location_id, COALESCE(f.status, '')::text AS status, COALESCE(f.tracking_company, '')::text AS tracking_company,
        COALESCE(f.tracking_number, '')::text AS tracking_number, COALESCE(f.tracking_url, '')::text AS tracking_url,

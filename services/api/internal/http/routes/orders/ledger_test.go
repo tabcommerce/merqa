@@ -229,3 +229,53 @@ func TestAdminOrderRefundThroughPaymentsAndJobs(t *testing.T) {
 		})
 	}
 }
+
+func TestDisputeAttentionFollowsOriginalPayment(t *testing.T) {
+	s := newSite(t)
+	id, _ := s.place(1)
+	checkout := uuid.New()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := s.db.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE commerce.orders SET checkout_id=$2,provider_reference='pi_capture',funds_state='captured',payment_method='stripe' WHERE id=$1`, id, checkout)
+	exec(`INSERT INTO commerce.payment_captures(id,source,checkout_id,quote_revision,attempt_id,provider,mode,merchant,connection_generation,payment_reference,currency,captured_minor,woo_order_id,disputes)
+	 VALUES($1,'native',$2,1,1,'stripe','test','acct_example',1,'pi_capture','EUR',2380,$3,'{"dp_a":"open"}')`, uuid.New(), checkout.String(), id)
+	path := fmt.Sprintf("/api/v1/orders/%d", id)
+	read := func() []any {
+		a, _ := s.want(s.call(s.owner, "GET", path, ""), 200, "").data()["payment_attention"].([]any)
+		return a
+	}
+	issue := func() map[string]any {
+		t.Helper()
+		a := read()
+		if len(a) != 1 {
+			t.Fatalf("expected one dispute: %v", a)
+		}
+		return a[0].(map[string]any)
+	}
+	open := issue()
+	if open["code"] != "dispute_open" || open["provider"] != "stripe" || open["payment_url"] != "https://dashboard.stripe.com/test/payments/pi_capture" || open["can_dismiss"] != false {
+		t.Fatal(open)
+	}
+	s.want(s.call(s.owner, "POST", path+"/payment-attention/"+open["id"].(string)+"/handle", ""), 409, "payment_attention_conflict")
+	exec(`UPDATE commerce.orders SET checkout_id=$2 WHERE id=$1`, id, uuid.New())
+	if got := issue(); got["payment_url"] != "" {
+		t.Fatalf("linked to a different purchase: %v", got)
+	}
+	exec(`UPDATE commerce.orders SET checkout_id=$2 WHERE id=$1`, id, checkout)
+	exec(`UPDATE commerce.payment_captures SET disputes='{"dp_a":"lost","dp_b":"review"}' WHERE woo_order_id=$1`, id)
+	if issue()["code"] != "dispute_open" {
+		t.Fatal("another dispute is still open")
+	}
+	exec(`UPDATE commerce.payment_captures SET disputes='{"dp_a":"lost","dp_b":"cleared"}' WHERE woo_order_id=$1`, id)
+	if issue()["code"] != "dispute_lost" {
+		t.Fatal("lost dispute still asks for a response")
+	}
+	exec(`UPDATE commerce.payment_captures SET disputes='{"dp_a":"cleared","dp_b":"cleared"}' WHERE woo_order_id=$1`, id)
+	if len(read()) != 0 {
+		t.Fatal("cleared dispute still shown")
+	}
+}

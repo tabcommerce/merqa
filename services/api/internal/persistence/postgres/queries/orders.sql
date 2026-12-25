@@ -554,3 +554,14 @@ WITH linked AS (
     WHERE id = sqlc.arg(return_id)::uuid
 )
 UPDATE commerce.orders SET replacement_for_return_id = sqlc.arg(return_id)::uuid WHERE id = sqlc.arg(replacement)::bigint;
+
+-- name: AdminOrderDisputePayments :many
+-- A historical order number alone does not identify the original purchase.
+-- Return up to two matches so an ambiguous link can be suppressed.
+SELECT c.provider, c.mode, c.payment_reference,
+       (NOT jsonb_path_exists(c.disputes, '$.* ? (@ != "cleared" && @ != "lost")'))::boolean AS lost
+FROM commerce.payment_capture_history c
+JOIN commerce.orders o ON o.id = c.woo_order_id AND o.checkout_id::text = c.checkout_id
+     AND o.provider_reference = c.payment_reference
+WHERE o.id = sqlc.arg(order_id)::bigint AND jsonb_path_exists(c.disputes, '$.* ? (@ != "cleared")')
+LIMIT 2;

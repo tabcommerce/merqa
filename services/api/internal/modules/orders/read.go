@@ -386,9 +386,24 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 		_, shippable := pending[p.LineID]
 		return !shippable
 	})
+	issues := attention(o.FulfillmentHolds, o.ID, o.ProviderReference, o.Currency, o.UpdatedAt)
+	if len(issues) > 0 {
+		matches, err := q.AdminOrderDisputePayments(ctx, o.ID)
+		if err != nil {
+			return Order{}, err
+		}
+		if len(matches) == 1 && matches[0].PaymentReference == o.ProviderReference {
+			payment := matches[0]
+			issues[0].Provider = payment.Provider
+			issues[0].PaymentURL = disputePaymentURL(payment.Provider, payment.Mode, payment.PaymentReference)
+			if payment.Lost {
+				issues[0].Code = "dispute_lost"
+			}
+		}
+	}
 	d := o.decimals()
 	out := Order{
-		PaymentAttention: attention(o.FulfillmentHolds, o.ID, o.ProviderReference, o.Currency, o.UpdatedAt), PickupPoint: pickupPoint(o.PickupPoint),
+		PaymentAttention: issues, PickupPoint: pickupPoint(o.PickupPoint),
 		MarketID: o.MarketID, LocationNeeded: o.LocationNeeded, FulfillmentLocations: locations(plan, o.fulfillments, pending), LocationVersion: o.token(),
 		ManualDraft: o.draft(), ID: o.ID, Number: o.Number, Status: o.OrderState, Currency: o.Currency, CurrencySymbol: symbol(o.Currency),
 		PricesIncludeTax: o.PricesIncludeTax, CustomerID: o.CustomerID, CustomerNote: o.CustomerNote, Billing: address(o.BillingAddress),

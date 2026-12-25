@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 
 	"tabcommerce.io/api/internal/modules/audit"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
@@ -60,4 +61,33 @@ func (s *Service) HandlePaymentAttention(ctx context.Context, actor audit.Actor,
 	}
 	s.audit(ctx, actor, audit.Write{Action: "order.payment_attention_handle", ResourceType: "order", ResourceID: ref(id), Request: map[string]any{"attention_id": attentionID_}}, err)
 	return Order{}, err
+}
+
+var paymentRef = regexp.MustCompile(`^[A-Za-z0-9_-]{1,255}$`)
+
+// Use the mode recorded at capture, even if the store has since switched accounts.
+func disputePaymentURL(provider, mode, payment string) string {
+	if !paymentRef.MatchString(payment) {
+		return ""
+	}
+	switch provider {
+	case "stripe":
+		if !strings.HasPrefix(payment, "pi_") || len(payment) == 3 {
+			return ""
+		}
+		switch mode {
+		case "live":
+			return "https://dashboard.stripe.com/payments/" + payment
+		case "test":
+			return "https://dashboard.stripe.com/test/payments/" + payment
+		}
+	case "paypal":
+		switch mode {
+		case "live":
+			return "https://www.paypal.com/activity/payment/" + payment
+		case "test", "sandbox":
+			return "https://www.sandbox.paypal.com/activity/payment/" + payment
+		}
+	}
+	return ""
 }

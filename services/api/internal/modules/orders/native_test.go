@@ -439,3 +439,21 @@ func TestDisputeBlocksShipmentBeforeHoldProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDisputePaymentDestination(t *testing.T) {
+	for _, tc := range []struct{ provider, mode, payment, want string }{
+		{"stripe", "live", "pi_123", "https://dashboard.stripe.com/payments/pi_123"},
+		{"paypal", "live", "ABC123", "https://www.paypal.com/activity/payment/ABC123"},
+		{"paypal", "test", "ABC123", "https://www.sandbox.paypal.com/activity/payment/ABC123"},
+		{"stripe", "", "pi_123", ""},
+		{"stripe", "live", "pi_abc/../settings", ""},
+		{"stripe", "live", "pi_123?secret=abc", ""},
+		{"paypal", "sandbox", "../", ""},
+		{"mollie", "live", "tr_123", ""},
+		{"example", "test", "pi_123", ""},
+	} {
+		if got := disputePaymentURL(tc.provider, tc.mode, tc.payment); got != tc.want {
+			t.Errorf("%s %s: got %q, want %q", tc.provider, tc.mode, got, tc.want)
+		}
+	}
+}
