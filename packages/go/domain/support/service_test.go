@@ -244,6 +244,22 @@ func TestWatchUsesStorePoolHooks(t *testing.T) {
 	if checks.Load() != 1 {
 		t.Fatalf("pool admissions for three watchers = %d", checks.Load())
 	}
+	var shared <-chan struct{}
+	for range 100 {
+		snapshot, release, err := s.WatchAvailability(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+		_, changed, err := snapshot()
+		if err != nil || changed == nil || shared != nil && shared != changed {
+			t.Fatalf("availability snapshot: %v", err)
+		}
+		shared = changed
+	}
+	if checks.Load() != 2 {
+		t.Fatalf("expected one LISTEN and one settings read, got %d admissions", checks.Load())
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	if err := scoped.Ping(ctx); err != nil {
@@ -328,5 +344,25 @@ func TestRecheckOrderBeforeAppend(t *testing.T) {
 	}
 	if e := <-done; !errors.Is(e, ErrForbidden) {
 		t.Fatalf("reassigned order accepted: %v", e)
+	}
+}
+
+func TestAvailabilityReleasesIdleListener(t *testing.T) {
+	s := New(pgtest.Pool(t), t.TempDir())
+	for range 2 {
+		snapshot, release, err := s.WatchAvailability(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, changed, err := snapshot()
+		if err != nil || changed == nil {
+			release()
+			t.Fatalf("snapshot: %v", err)
+		}
+		release()
+		release()
+		if _, _, err := snapshot(); err != ErrBusy {
+			t.Fatal("released reader still active", err)
+		}
 	}
 }

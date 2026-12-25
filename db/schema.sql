@@ -1109,6 +1109,16 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION commerce.notify_support_availability() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+ PERFORM pg_notify('merqa_support','availability');
+ RETURN NULL;
+END;
+$$;
+
 CREATE FUNCTION commerce.option_value_names(option_key bigint) RETURNS jsonb
     LANGUAGE sql STABLE
     AS $$
@@ -8873,6 +8883,8 @@ CREATE TRIGGER metaobject_field_cursor_insert AFTER INSERT ON commerce.custom_fi
 CREATE TRIGGER metaobject_field_cursor_update AFTER UPDATE ON commerce.custom_field_definitions REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION commerce.touch_metaobject_cursor_revision();
 
 CREATE TRIGGER metaobject_field_reference_revision BEFORE INSERT OR UPDATE OF id, definition_id, key, public, is_list, value_type ON commerce.custom_field_definitions FOR EACH ROW EXECUTE FUNCTION commerce.assign_metaobject_reference_revision();
+
+CREATE TRIGGER notify_support_availability AFTER INSERT OR DELETE OR UPDATE OF support_enabled, support_installation_id ON commerce.store_settings FOR EACH ROW EXECUTE FUNCTION commerce.notify_support_availability();
 
 CREATE TRIGGER payment_capture_window_evidence BEFORE INSERT OR UPDATE OF window_epoch, window_revision, window_method, refund_closed_at, dispute_closed_at ON commerce.payment_captures FOR EACH ROW EXECUTE FUNCTION commerce.check_capture_window_evidence();
 

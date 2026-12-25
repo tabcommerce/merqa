@@ -42,6 +42,7 @@
   "41": {"down": true, "down_loses": ["Unreferenced purchase plans, versions and store controls. Downgrade refuses existing contracts, scopes and deliveries."]},
   "42": {"down": true, "down_loses": ["Links between product option values and metaobject entries."]},
   "43": {"down": true, "note": "Downgrade refuses stored checkout wording."},
+  "58": {"down": true, "note": "Stops live visitor access notifications. Support settings and conversations are unchanged."},
   "57": {"down": true, "note": "Refuses downgrade with support alerts subscribed or retained."},
   "56": {"down": true, "down_loses": ["Support upload limits, usage and retention history."]},
   "55": {"down": true, "down_loses": ["Support source hints, operational notes and reports."]},

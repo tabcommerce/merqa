@@ -9,7 +9,7 @@ import (
 )
 
 // Head is the newest migration included in the release.
-const Head = 57
+const Head = 58
 
 // Applied reads the version the migrator recorded, without taking its lock.
 func Applied(ctx context.Context, db *pgxpool.Pool) (version int, dirty bool, err error) {

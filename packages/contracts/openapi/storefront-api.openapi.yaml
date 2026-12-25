@@ -91,6 +91,21 @@ paths:
         '404': {description: Conversation or live store not found}
         '429': {description: Too many requests}
         '503': {description: Support unavailable}
+  /api/storefront/v1/support/availability:
+    get:
+      operationId: watchStorefrontSupportAvailability
+      summary: Observe visitor access without starting a conversation
+      description: A same-origin stream sends an availability event immediately and whenever visitor access changes. The JSON payload contains only the enabled boolean. Reconnect for a new snapshot when the stream ends.
+      responses:
+        '200':
+          description: Bounded anonymous stream, including while support is closed
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '403': {description: Invalid origin}
+        '404': {description: Unknown store}
+        '429': {description: Too many requests}
+        '503': {description: Support unavailable}
   /api/storefront/v1/support/events:
     get:
       operationId: watchStorefrontSupport

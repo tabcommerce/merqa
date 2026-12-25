@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -94,6 +95,8 @@ func TestStorefrontSupport(t *testing.T) {
 		return nil
 	}
 	request("GET", shop, "", "", nil, "", "", 404)
+	request("GET", shop, "/availability", "https://other.test", nil, "", "", 403)
+	request("GET", "https://other.test", "/availability", "", nil, "", "", 404)
 	owner := uuid.New()
 	setVisitorAccess := func(enabled bool, version int64, key string) {
 		t.Helper()
@@ -363,4 +366,59 @@ func TestStorefrontSupportIdentity(t *testing.T) {
 	call("DELETE", a, "", 401)
 	check(b, "")
 	check("", "guest-only")
+}
+func TestStorefrontSupportAvailability(t *testing.T) {
+	supportEnvironment(t)
+	db := pgtest.PristinePool(t)
+	pgtest.Store(t, db)
+	if _, err := db.Exec(t.Context(), "INSERT INTO domains(host,kind,is_primary) VALUES ('shop.test','custom',true)"); err != nil {
+		t.Fatal(err)
+	}
+	key, err := sealedbox.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := &svc.ServiceContext{Config: svc.Config{Environment: "development", AdminOrigin: "https://console.test", Secure: true, AssetsDir: t.TempDir()}, DB: db, SealingKey: key, Now: time.Now, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	modules := NewModules(sc)
+	router := NewRouter(sc, modules)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Host = "shop.test"
+		router.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	client := &http.Client{Timeout: 8 * time.Second}
+	subscribe := func() *bufio.Reader {
+		t.Helper()
+		resp, err := client.Get(server.URL + "/api/storefront/v1/support/availability")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/event-stream" || resp.Header.Get("Set-Cookie") != "" || !strings.Contains(resp.Header.Get("Cache-Control"), "no-store") {
+			resp.Body.Close()
+			t.Fatal(resp.StatusCode, resp.Header)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		return bufio.NewReader(resp.Body)
+	}
+	read := func(r *bufio.Reader, want bool) {
+		t.Helper()
+		frame := fmt.Sprintf("event: availability\ndata: {\"enabled\":%t}\n\n", want)
+		got := make([]byte, len(frame))
+		if _, err := io.ReadFull(r, got); err != nil || string(got) != frame {
+			t.Fatalf("got %q, %v, want %q", got, err, frame)
+		}
+	}
+	owner := uuid.New()
+	a, b := subscribe(), subscribe()
+	read(a, false)
+	read(b, false)
+	for i, on := range []bool{true, false, true} {
+		if _, err := modules.Support.UpdateSettings(t.Context(), owner, support.SettingsCommand{Enabled: on, ExpectedVersion: int64(i), IdempotencyKey: fmt.Sprint("toggle-", i)}); err != nil {
+			t.Fatal(err)
+		}
+		read(a, on)
+		read(b, on)
+		read(subscribe(), on)
+	}
 }

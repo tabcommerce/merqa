@@ -50,7 +50,7 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 	writes := &platformhttp.WindowLimiter{Limit: 20, Window: time.Minute}
 	downloads := &platformhttp.WindowLimiter{Limit: 30, Window: time.Minute}
 	clientKey := func(r *http.Request) string { return clientip.Resolver{}.Key(cookies.Shopper(r).IP, nil) }
-	protect := func(limiter *platformhttp.WindowLimiter, open bool, next func(http.ResponseWriter, *http.Request, *http.Cookie)) http.HandlerFunc {
+	admit := func(limiter *platformhttp.WindowLimiter, next func(http.ResponseWriter, *http.Request, sites.Site)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "private, no-store")
 			w.Header().Set("Referrer-Policy", "no-referrer")
@@ -79,6 +79,15 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 				limited(w)
 				return
 			}
+			next(w, r, site)
+		}
+	}
+	availabilityLimit := &platformhttp.WindowLimiter{Limit: 120, Window: time.Minute}
+	router.Get(path+"/availability", admit(availabilityLimit, func(w http.ResponseWriter, r *http.Request, _ sites.Site) {
+		availability(w, r, s)
+	}))
+	protect := func(limiter *platformhttp.WindowLimiter, open bool, next func(http.ResponseWriter, *http.Request, *http.Cookie)) http.HandlerFunc {
+		return admit(limiter, func(w http.ResponseWriter, r *http.Request, site sites.Site) {
 			// Turning support off closes reads and new messages immediately.
 			// A visitor can still request erasure with the original credential.
 			if r.Method != http.MethodDelete {
@@ -125,7 +134,7 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 				visitor.Value = partition(r, visitor.Value)
 			}
 			next(w, r, visitor)
-		}
+		})
 	}
 	router.Get(path, protect(reads, true, func(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
 		var after int64

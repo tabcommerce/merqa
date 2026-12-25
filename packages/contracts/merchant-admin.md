@@ -487,6 +487,8 @@ Send `POST` to the same path with the exact shop Origin. JSON accepts `text` and
 
 Use `GET /api/storefront/v1/support?after=<sequence>` to read visible messages. Continue while `more` is true. Fetch files from `/api/storefront/v1/support/files/{file_id}` with the same cookie and account context. `DELETE /api/storefront/v1/support` erases the current thread and preserves the random browser credential used by other account partitions. If the customer session has expired, writes and erasure return 401 and clear the expired login cookie. Reload account state before retrying.
 
+While the storefront is visible, open the same-origin server-sent event stream at `GET /api/storefront/v1/support/availability` without opening a conversation. The store password gate still applies. It works even while visitor access is closed and creates no visitor cookie or conversation. The first `availability` event and subsequent changes carry only `{"enabled":true}` or `{"enabled":false}`. Ignore heartbeat comments. Reconnect for a fresh snapshot after the bounded stream ends and back off on failures. This flag grants no access to messages.
+
 After creating a thread, open `GET /api/storefront/v1/support/events?after=<sequence>` with the last sequence actually read. The server-sent event stream sends at most one `changed` hint with an empty JSON object and closes. With no conversation it returns 204. Reconnect after a timeout or network interruption and use the regular read endpoint to catch up. Advance the cursor only after consuming the messages. Sequence numbers may skip internal actions.
 
 The staff inbox lists conversations in descending activity order with an opaque cursor.
