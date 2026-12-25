@@ -197,8 +197,13 @@ func (w *noStore) Write(b []byte) (int, error) {
 
 func (w *noStore) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-func (w *noStore) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
+func (w *noStore) Flush() { _ = w.FlushError() }
+
+// ResponseController follows Unwrap through the server's policy wrappers
+// and returns write failures to streaming handlers.
+func (w *noStore) FlushError() error {
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
 	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
 }

@@ -67,9 +67,13 @@ func (w *writer) Write(b []byte) (int, error) {
 }
 
 // Flush keeps streaming handlers on the same header-commit path.
-func (w *writer) Flush() {
+func (w *writer) Flush() { _ = w.FlushError() }
+
+// ResponseController follows Unwrap through the server's policy wrappers
+// and returns write failures to streaming handlers.
+func (w *writer) FlushError() error {
 	if !w.committed {
 		w.WriteHeader(http.StatusOK)
 	}
-	_ = http.NewResponseController(w.ResponseWriter).Flush()
+	return http.NewResponseController(w.ResponseWriter).Flush()
 }

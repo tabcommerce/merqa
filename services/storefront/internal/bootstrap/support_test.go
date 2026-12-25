@@ -367,6 +367,13 @@ func TestStorefrontSupportIdentity(t *testing.T) {
 	check(b, "")
 	check("", "guest-only")
 }
+
+// The single-origin server wraps storefront responses to apply its script
+// policy. It exposes Unwrap without implementing http.Flusher directly.
+type policyResponse struct{ http.ResponseWriter }
+
+func (w policyResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func TestStorefrontSupportAvailability(t *testing.T) {
 	supportEnvironment(t)
 	db := pgtest.PristinePool(t)
@@ -384,7 +391,7 @@ func TestStorefrontSupportAvailability(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Host = "shop.test"
-		router.ServeHTTP(w, r)
+		router.ServeHTTP(policyResponse{w}, r)
 	}))
 	t.Cleanup(server.Close)
 	client := &http.Client{Timeout: 8 * time.Second}
