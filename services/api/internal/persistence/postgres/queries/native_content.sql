@@ -16,6 +16,9 @@ SELECT (SELECT count(*) FROM entries) AS total,
     coalesce(jsonb_agg(jsonb_build_object(
         'id', id, 'title', title, 'slug', slug, 'status', status, 'excerpt', excerpt, 'content', body_html,
         'blog_id', blog_id, 'blog_title', blog_title, 'seo_title', seo_title, 'seo_description', seo_description,
+        'count', CASE WHEN kind='blog' THEN (
+            SELECT count(*) FROM commerce.content_entries a WHERE a.kind='article' AND a.blog_id=page.id
+        ) ELSE 0 END,
         'template_suffix', template_suffix, 'version', version::text, 'modified', updated_at,
         'image_id', (image->>'id')::bigint, 'image_url', coalesce(image->>'url', image->>'src'),
         'url', CASE kind WHEN 'page' THEN '/pages/'||slug WHEN 'article' THEN '/blogs/'||blog_slug||'/'||slug

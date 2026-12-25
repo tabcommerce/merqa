@@ -2,11 +2,49 @@ package content
 
 import (
 	"log/slog"
+	"maps"
 	"testing"
 
 	"tabcommerce.io/api/internal/modules/audit"
 	"tabcommerce.io/platform/pgtest"
 )
+
+func TestBlogCountsIncludeDraftArticles(t *testing.T) {
+	db := pgtest.Pool(t)
+	store := pgtest.Store(t, db)
+	ctx := t.Context()
+	var id int64
+	err := db.QueryRow(ctx, `
+		INSERT INTO commerce.content_entries(kind,title,slug,status)
+		VALUES ('blog','News','news','publish') RETURNING id`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(ctx, `
+		INSERT INTO commerce.content_entries(kind,blog_id,title,slug,status)
+		VALUES ('blog',NULL,'Empty','empty','publish'),
+		       ('article',$1,'First','first','publish'),
+		       ('article',$1,'Next','next','draft')`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(Deps{DB: db})
+	list, err := svc.List(ctx, store, "blogs", "", "", 1, 5, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := make(map[string]int)
+	for _, blog := range list.Items {
+		counts[blog.Slug] = blog.Count
+	}
+	if want := map[string]int{"news": 2, "empty": 0}; !maps.Equal(counts, want) {
+		t.Errorf("blog counts = %v, want %v", counts, want)
+	}
+	blog, err := svc.Get(ctx, store, "blogs", id)
+	if err != nil || blog.Count != 2 {
+		t.Fatalf("blog count = %d, want 2: %v", blog.Count, err)
+	}
+}
 
 func TestPendingPageReadAndStoreScope(t *testing.T) {
 	db := pgtest.Pool(t)
