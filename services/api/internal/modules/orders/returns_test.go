@@ -71,4 +71,13 @@ func TestReturnOnlyShippedPhysicalUnits(t *testing.T) {
 	if s.balance(s.shirt, 12) != before+1 || s.order(id).TotalRefunded != "0.00" {
 		t.Fatal("duplicate stock or payment effect")
 	}
+	refund := RefundInput{IdempotencyKey: uuid.NewString(), Amount: "23.80", Restock: true, Items: []RefundLine{{ID: shirt, Quantity: 1}}}
+	_, err = s.svc.Refund(ctx, s.actor, id, refund)
+	refused(t, err, 409, "return_already_received")
+	refund.Restock = false
+	refund.IdempotencyKey = uuid.NewString()
+	got, err := s.svc.Refund(ctx, s.actor, id, refund)
+	if err != nil || got.LineItems[0].PendingQuantity != 1 || got.TotalRefunded != "23.80" || s.balance(s.shirt, 12) != before+1 {
+		t.Fatalf("settling a received return changed shipping or stock: %+v %v", got, err)
+	}
 }
