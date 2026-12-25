@@ -47,7 +47,7 @@ func (s *Service) locationRequest(ctx context.Context, phase string, target int6
 		if input == nil || strings.TrimSpace(input.Name) == "" {
 			return locationInvalid()
 		}
-		intent := []byte(locationDigest(input))
+		intent := []byte(inventoryDigest(input))
 		if out.State == "applied" {
 			if !bytes.Equal(applied, intent) {
 				return &adminerr.ConflictError{}
@@ -85,6 +85,15 @@ func (s *Service) locationRequest(ctx context.Context, phase string, target int6
 		}
 		if !l.Active && (l.IsDefault || target == 0 && len(locs.Items) == 0) {
 			return locationInvalid()
+		}
+		if target > 0 && !l.Active {
+			open, err := q.LocationHasStockDocuments(ctx, target)
+			if err != nil {
+				return err
+			}
+			if open {
+				return &adminerr.Error{Status: 409, Code: "inventory_conflict", Message: "Close outstanding purchase orders and transfers before deactivating this location."}
+			}
 		}
 		if input.FulfillsOnline != nil {
 			l.FulfillsOnline = *input.FulfillsOnline

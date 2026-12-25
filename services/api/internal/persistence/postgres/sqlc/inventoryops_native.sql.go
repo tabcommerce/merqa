@@ -63,7 +63,7 @@ const adminInventoryMovements = `-- name: AdminInventoryMovements :many
 SELECT m.id, coalesce(m.location_id,0)::bigint AS location_id, coalesce(m.delta,0)::int AS delta,
        coalesce(m.before_balance,0)::int AS before_balance, coalesce(m.after_balance,0)::int AS after_balance,
        coalesce(m.owner_total,0)::int AS owner_total, coalesce(m.reason,'')::text AS kind,
-       (CASE WHEN m.reference_kind = 'order' AND m.reference_id ~ '^[0-9]{1,18}$' THEN m.reference_id::bigint ELSE 0 END)::bigint AS reference_id,
+       (CASE WHEN m.reference_kind IN ('order','document') AND m.reference_id ~ '^[0-9]{1,18}$' THEN m.reference_id::bigint ELSE 0 END)::bigint AS reference_id,
        (CASE WHEN m.reference_kind = 'request' THEN m.reference_id ELSE '' END)::text AS request_id,
        date_part('epoch', m.created_at)::bigint AS created_at
 FROM commerce.stock_movements m

@@ -44,14 +44,14 @@ func readLocations(ctx context.Context, q *sqlc.Queries) (Locations, error) {
 			return out, err
 		}
 		l := StockLocation{IsDefault: row.LocationID == 1, ID: row.LocationID, Name: row.Name, Active: row.Active, CountryCode: row.CountryCode, FulfillsOnline: row.FulfillsOnline, PickupEnabled: row.PickupEnabled, Rank: int(row.Rank), State: address.State, City: address.City, Postcode: address.Postcode, Address: address.Address, Phone: address.Phone}
-		l.Version = locationDigest(l)
+		l.Version = inventoryDigest(l)
 		out.Items = append(out.Items, l)
 	}
-	out.Version = locationDigest(out.Items)
+	out.Version = inventoryDigest(out.Items)
 	return out, nil
 }
 
-func locationDigest(value any) string {
+func inventoryDigest(value any) string {
 	raw, _ := json.Marshal(value)
 	return fmt.Sprintf("%x", sha256.Sum256(raw))
 }

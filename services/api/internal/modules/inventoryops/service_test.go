@@ -185,22 +185,3 @@ func TestStockRequestIdentity(t *testing.T) {
 		t.Fatalf("balances %v", got)
 	}
 }
-
-func TestDocumentsAreNotAvailable(t *testing.T) {
-	s := New(Deps{})
-	type documentPage Documents
-	var page documentPage
-	ctx := context.Background()
-	actor := audit.Actor{StoreID: uuid.New()}
-	if err := s.Read(ctx, actor.StoreID, "documents", struct{}{}, &page); err != nil || page.Items == nil || len(page.Items) != 0 || !page.ReadOnly {
-		t.Fatalf("document list = %+v, err %v", page, err)
-	}
-	for _, action := range []string{"document.create", "document.transition"} {
-		for _, phase := range []string{"prepare", "apply"} {
-			_, err := s.Request(ctx, actor, phase, action, 1, uuid.NewString(), &Mutation{})
-			if status, code := refusal(err); status != 422 || code != "inventory_document_unsupported" {
-				t.Fatalf("%s %s: %v", action, phase, err)
-			}
-		}
-	}
-}

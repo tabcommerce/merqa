@@ -138,6 +138,27 @@ func TestInventoryOperationsRoutes(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &stock); err != nil || stock.Data.Quantity != 18 || stock.Data.Balances[0].Quantity != 13 || stock.Data.Balances[1].Quantity != 5 || len(stock.Data.Movements) != 3 || stock.Data.Movements[0].Kind != "allocation" {
 		t.Fatal(raw, err)
 	}
+	create := "document.create/0/requests/" + uuid.NewString()
+	call("POST", create+"/prepare", "", store, 200)
+	purchase := fmt.Sprintf(`{"kind":"purchase","destination_id":3,"supplier":"Private supplier","lines":[{"product_id":%d,"quantity":4}]}`, item)
+	var receipt struct{ Data module.Receipt }
+	raw = call("POST", create+"/apply", purchase, store, 200)
+	if err := json.Unmarshal([]byte(raw), &receipt); err != nil || receipt.Data.ResourceID == 0 {
+		t.Fatal(raw, err)
+	}
+	docPath := fmt.Sprintf("documents/%d", receipt.Data.ResourceID)
+	call("GET", docPath, "", peerID, 404)
+	var doc struct{ Data module.StockDocument }
+	raw = call("GET", docPath, "", store, 200)
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil || doc.Data.Kind != "purchase" || doc.Data.State != "draft" {
+		t.Fatal(raw, err)
+	}
+	order := fmt.Sprintf("document.transition/%d/requests/%s", doc.Data.ID, uuid.NewString())
+	call("POST", order+"/prepare", "", store, 200)
+	call("POST", order+"/apply", fmt.Sprintf(`{"transition":"order","expected_version":%q}`, doc.Data.Version), store, 200)
+	if raw = call("GET", "documents?kind=purchase", "", store, 200); !strings.Contains(raw, `"state":"ordered"`) {
+		t.Fatal(raw)
+	}
 	if len(audited) < 5 || strings.Contains(strings.Join(audited, " "), "Private supplier") {
 		t.Fatal("unsafe or missing audit", audited)
 	}

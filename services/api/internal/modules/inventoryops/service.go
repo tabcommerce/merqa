@@ -4,12 +4,12 @@ package inventoryops
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"strings"
+
 	"tabcommerce.io/api/internal/adminerr"
 	"tabcommerce.io/api/internal/modules/audit"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
@@ -161,9 +161,24 @@ type Mutation struct {
 func (s *Service) Read(ctx context.Context, store uuid.UUID, action string, in, out any) error {
 	switch action {
 	case "documents":
-		return json.Unmarshal([]byte(`{"items":[],"next_before":0,"read_only":true}`), out)
+		input, ok := in.(struct {
+			Kind   string `json:"kind"`
+			Before int64  `json:"before"`
+		})
+		if !ok || input.Before < 0 || (input.Kind != "purchase" && input.Kind != "transfer") {
+			return errInvalidDocument
+		}
+		data, err := readDocuments(ctx, sqlc.New(s.deps.DB), sqlc.ReadStockDocumentsParams{Kind: documentKind(input.Kind), BeforeID: input.Before})
+		return assignResult(out, data, err)
 	case "document":
-		return errNoReceipt
+		input, ok := in.(struct {
+			ID int64 `json:"id"`
+		})
+		if !ok || input.ID <= 0 {
+			return errInvalidDocument
+		}
+		data, err := readDocument(ctx, sqlc.New(s.deps.DB), input.ID)
+		return assignResult(out, data, err)
 	case "locations":
 		data, err := s.locations(ctx, store)
 		return assignResult(out, data, err)
@@ -247,8 +262,8 @@ func (s *Service) Request(ctx context.Context, actor audit.Actor, phase, action 
 	var out Receipt
 	var err error
 	switch {
-	case strings.HasPrefix(action, "document."):
-		err = &adminerr.Error{Status: 422, Code: "inventory_document_unsupported", Message: "Purchase orders and transfers are not available."}
+	case action == "document.create" || action == "document.transition":
+		out, err = s.documentRequest(ctx, actor.StoreID, phase, action, target, key, input)
 	case action == "location.save":
 		out, err = s.locationRequest(ctx, phase, target, key, input)
 	case action == actionCount || action == actionAllocate:
