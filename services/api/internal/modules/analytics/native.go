@@ -82,8 +82,8 @@ func (s *Service) orderReport(ctx context.Context, store uuid.UUID, in ReportInp
 		if err != nil {
 			return errFacts
 		}
-		// Without dates: the last 30 completed shop days, or the shop's current day.
-		start, end := today.AddDate(0, 0, -30), today.AddDate(0, 0, -1)
+		// Without dates: the last 30 shop days up to today, or the shop's current day.
+		start, end := today.AddDate(0, 0, -29), today
 		switch {
 		case in.Start != "":
 			start, _ = time.Parse(time.DateOnly, in.Start)

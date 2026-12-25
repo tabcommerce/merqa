@@ -60,7 +60,7 @@ func acknowledged(err error) (any, error) {
 
 func (h *Handler) mcpOrders(tools map[string]mcpTool) {
 	if h.analytics != nil {
-		bindTool(tools, "get_sales_report", "integrationListOrders", "Compare sales, refunds, order counts and top products with the previous period. Amounts in minor units. Defaults to last 30 completed shop days. Specify today or inclusive dates up to 366 days.", queryTool, func(ctx context.Context, in salesArgs) (any, error) {
+		bindTool(tools, "get_sales_report", "integrationListOrders", "Compare sales, refunds, order counts and top products with the previous period. Amounts in minor units. Defaults to the last 30 shop days including today. Specify today or inclusive dates up to 366 days.", queryTool, func(ctx context.Context, in salesArgs) (any, error) {
 			report, err := h.analytics.Sales(ctx, admission(ctx).StoreID, analytics.ReportInput{Today: in.Today, Start: in.Start, End: in.End})
 			if errors.Is(err, analytics.ErrReportRange) {
 				return nil, platformhttp.NewHumaError(422, "invalid_report_range", err.Error())

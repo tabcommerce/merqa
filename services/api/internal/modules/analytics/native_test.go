@@ -314,13 +314,13 @@ func TestAnalyticsReportsHoursAndLowStock(t *testing.T) {
 		t.Errorf("low stock\n got %+v (%d)\nwant %+v", got.LowStock, got.LowStockTotal, stock)
 	}
 
-	// Without dates: the last 30 completed shop days, and the 30 before them.
+	// Without dates: the last 30 shop days up to today, and the 30 before them.
 	got, err = svc.CommerceReport(ctx, store, ReportInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Current.Start != "2026-02-27" || got.Current.End != "2026-03-28" || got.Previous.Start != "2026-01-28" || got.Previous.End != "2026-02-26" ||
-		len(got.Current.Daily) != 30 || len(got.Previous.Daily) != 30 || got.Current.Hourly != nil || got.Current.Totals.Sales != 1000 || got.Current.Daily[29].Sales != 1000 {
+	if got.Current.Start != "2026-02-28" || got.Current.End != "2026-03-29" || got.Previous.Start != "2026-01-29" || got.Previous.End != "2026-02-27" ||
+		len(got.Current.Daily) != 30 || len(got.Previous.Daily) != 30 || got.Current.Hourly != nil || got.Current.Totals.Sales != 10000 || got.Current.Daily[28].Sales != 1000 || got.Current.Daily[29].Sales != 9000 {
 		t.Errorf("default range: %s", dump(got))
 	}
 	// A day the shop has not reached yet is not a report.

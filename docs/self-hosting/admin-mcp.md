@@ -91,7 +91,7 @@ Give the bot only `orders.read` and `inventory.read`. If the bot supports schedu
 
 > Use Merqa. Compare yesterday's sales with the day before in store time. List unfulfilled and partially fulfilled orders separately and flag low stock. Use order numbers only and omit customer details. Do not change anything.
 
-The sales report uses shop days, excludes test orders and deducts refunds. Without dates it covers the last 30 complete days. For a single day it includes an hourly breakdown. Order queue date filters use UTC. Scheduling runs in your bot.
+The sales report uses shop days, excludes test orders and deducts refunds. Without dates it covers the last 30 days, today included. For a single day it includes an hourly breakdown. Order queue date filters use UTC. Scheduling runs in your bot.
 
 ### Approving changes
 
