@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"tabcommerce.io/api/internal/modules/themes"
 	"tabcommerce.io/domain/placements"
 	"tabcommerce.io/platform/externalapp"
 )
@@ -149,7 +150,7 @@ func TestSignedReleaseOfflineRender(t *testing.T) {
 	theme := uuid.New()
 	f.exec(t, `UPDATE themes SET role='unpublished' WHERE role='main'`)
 	f.exec(t, `INSERT INTO themes(id,name,role) VALUES($1,'Demo','main')`, theme)
-	svc := placements.New(f.db, true)
+	svc := placements.New(f.db, true).WithThemeChange(themes.RecordAppSettings)
 	draft := []placements.AppPlacement{{ID: "widget", Target: "theme.embed", Path: "blocks/widget.liquid", Position: "body_end", InstallationID: p.InstallationID}}
 	if _, err = svc.Update(ctx, f.owner, theme.String(), placements.PlacementCommand{Action: "save", IdempotencyKey: "save", Draft: draft}); err != nil {
 		t.Fatal(err)
@@ -162,6 +163,10 @@ func TestSignedReleaseOfflineRender(t *testing.T) {
 	}
 	if err = f.syncRelease(ctx, p.InstallationID, externalapp.FetchRelease); err == nil {
 		t.Fatal("expected unavailable registry")
+	}
+	var count int
+	if err := f.db.QueryRow(ctx, `SELECT count(*) FROM theme_revisions r JOIN theme_revision_placements p ON p.revision_id=r.id WHERE r.theme_id=$1 AND p.settings->0->>'id'='widget'`, theme).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("expected one saved theme revision with widget: %d %v", count, err)
 	}
 	got, err := svc.Theme(ctx, theme, "product")
 	if err != nil || got == nil || len(got.Placements) != 1 || got.Packages[p.InstallationID.String()].Files["snippets/welcome.liquid"] != "{{ shop.name }}" {

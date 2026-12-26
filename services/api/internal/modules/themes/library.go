@@ -367,6 +367,9 @@ func (s *Service) Copy(ctx context.Context, storeID, themeID uuid.UUID, name str
 		if err := q.CopyThemeFiles(ctx, sqlc.CopyThemeFilesParams{ToThemeID: t.ID, FromThemeID: themeID}); err != nil {
 			return err
 		}
+		if err := q.CopyThemePlacements(ctx, sqlc.CopyThemePlacementsParams{TargetID: t.ID, SourceID: themeID}); err != nil {
+			return err
+		}
 		if err := recordRevision(ctx, q, storeID, t.ID, "copy"); err != nil {
 			return err
 		}

@@ -4,7 +4,7 @@ WHERE user_id=$1 AND role='owner' AND suspended_at IS NULL
   AND NOT EXISTS(SELECT FROM store_exit) FOR SHARE;
 
 -- name: CheckTheme :one
-SELECT id FROM themes WHERE id=$1 FOR KEY SHARE;
+SELECT id FROM themes WHERE id=$1 FOR UPDATE;
 
 -- name: ListInstallations :many
 SELECT id,client_id,release FROM active_app_extensions

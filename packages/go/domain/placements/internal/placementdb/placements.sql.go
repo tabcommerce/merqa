@@ -47,7 +47,7 @@ func (q *Queries) CheckOwner(ctx context.Context, userID uuid.UUID) (uuid.UUID, 
 }
 
 const checkTheme = `-- name: CheckTheme :one
-SELECT id FROM themes WHERE id=$1 FOR KEY SHARE
+SELECT id FROM themes WHERE id=$1 FOR UPDATE
 `
 
 func (q *Queries) CheckTheme(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {

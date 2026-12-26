@@ -7160,6 +7160,12 @@ CREATE TABLE public.theme_publications (
     CONSTRAINT theme_publications_request_hash_check CHECK ((octet_length(request_hash) = 32))
 );
 
+CREATE TABLE public.theme_revision_placements (
+    revision_id uuid NOT NULL,
+    settings jsonb NOT NULL,
+    CONSTRAINT theme_revision_placements_settings_check CHECK ((jsonb_typeof(settings) = 'array'::text))
+);
+
 CREATE TABLE public.theme_revisions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     theme_id uuid NOT NULL,
@@ -8225,6 +8231,9 @@ ALTER TABLE ONLY public.theme_publications
 
 ALTER TABLE ONLY public.theme_revision_files
     ADD CONSTRAINT theme_revision_files_pkey PRIMARY KEY (revision_id, path);
+
+ALTER TABLE ONLY public.theme_revision_placements
+    ADD CONSTRAINT theme_revision_placements_pkey PRIMARY KEY (revision_id);
 
 ALTER TABLE ONLY public.theme_revisions
     ADD CONSTRAINT theme_revisions_pkey PRIMARY KEY (id);
@@ -9594,6 +9603,9 @@ ALTER TABLE ONLY public.theme_revisions
 
 ALTER TABLE ONLY public.theme_revision_files
     ADD CONSTRAINT theme_revision_files_store_id_revision_id_fkey FOREIGN KEY (revision_id) REFERENCES public.theme_revisions(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.theme_revision_placements
+    ADD CONSTRAINT theme_revision_placements_revision_id_fkey FOREIGN KEY (revision_id) REFERENCES public.theme_revisions(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.theme_revisions
     ADD CONSTRAINT theme_revisions_store_id_theme_id_fkey FOREIGN KEY (theme_id) REFERENCES public.themes(id) ON DELETE CASCADE;

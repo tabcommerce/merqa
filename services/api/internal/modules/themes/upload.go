@@ -176,6 +176,9 @@ func (s *Service) PrepareUpload(ctx context.Context, store uuid.UUID, req Prepar
 				if e = q.CopyRevisionFiles(ctx, sqlc.CopyRevisionFilesParams{ThemeID: target.ID, RevisionID: revision.ID}); e != nil {
 					return e
 				}
+				if err := q.RestoreThemePlacements(ctx, sqlc.RestoreThemePlacementsParams{TargetID: target.ID, RevisionID: revision.ID}); err != nil {
+					return err
+				}
 				if e = recordRevision(ctx, q, store, target.ID, "copy"); e != nil {
 					return e
 				}

@@ -331,6 +331,7 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `theme_publication_pins` | `saved-themes.zip` | Current and previous slots reference retained revisions; no delivery is resumed. | `saved-themes.zip` |
 | `theme_publications` | `theme-history.json` | publications — id, theme_id, revision_id, previous_revision_id, theme_version, theme_name, created_at. | `instance-public-theme_publications.json` |
 | `theme_revision_files` | `saved-themes.zip` | Revision ID, path, size, SHA-256 and bytes, including paths no longer in the current theme. | `saved-themes.zip` |
+| `theme_revision_placements` | operational/ephemeral | Theme revision settings reference local installations only. | `instance-public-theme_revision_placements.json` |
 | `theme_revisions` | `saved-themes.zip` | Stable revision identities, versions, predecessors, actors, sources, protocol, digests and timestamps. Starter/catalog origins are inert provenance. | `saved-themes.zip` |
 | `theme_schedules` | `theme-history.json` | schedules — id, theme_id, revision_id, theme_version, theme_name, requires_custom_data, expected main theme/revision and source revision IDs, drift acknowledgment, run_at, state, created_at, updated_at. | `instance-public-theme_schedules.json` |
 | `theme_snapshots` | derived and rebuildable | Derived usage, runtime indexes, routing projections or theme thumbnails. | derived and rebuildable |

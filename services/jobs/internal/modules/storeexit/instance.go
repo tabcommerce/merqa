@@ -37,6 +37,7 @@ var instanceTables = []string{
 	"public.external_apps",
 	"public.external_app_releases",
 	"public.external_app_placements",
+	"public.theme_revision_placements",
 	"public.application_installations",
 	"public.audit_events",
 	"public.font_families",

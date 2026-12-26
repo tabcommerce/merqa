@@ -287,6 +287,9 @@ func (s *Service) updateAttempt(ctx context.Context, storeID, themeID uuid.UUID,
 		if err := recordOrigin(ctx, q, storeID, t.ID, source.ID, uuid.Nil); err != nil {
 			return err
 		}
+		if err := q.CopyThemePlacements(ctx, sqlc.CopyThemePlacementsParams{TargetID: t.ID, SourceID: source.ID}); err != nil {
+			return err
+		}
 		if err := recordRevision(ctx, q, storeID, t.ID, "update"); err != nil {
 			return err
 		}

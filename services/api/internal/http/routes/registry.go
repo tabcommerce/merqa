@@ -43,6 +43,7 @@ import (
 	"tabcommerce.io/api/internal/modules/paymentledger"
 	purchasemodule "tabcommerce.io/api/internal/modules/purchases"
 	shippingmodule "tabcommerce.io/api/internal/modules/shipping"
+	thememodule "tabcommerce.io/api/internal/modules/themes"
 	"tabcommerce.io/api/internal/svc"
 	"tabcommerce.io/domain/placements"
 	supportmodule "tabcommerce.io/domain/support"
@@ -102,7 +103,7 @@ func NewRegistry(svcCtx *svc.ServiceContext, services *modules.Services, extensi
 		EnrollmentAccess: services.Accounts.Resolve,
 		Feeds:            feeds.Handler{Service: services.Feeds},
 		ExternalApps:     externalapps.NewHandler(services.ExternalApps),
-		Placements:       placements.New(svcCtx.DB, svcCtx.Config.Environment == "development"),
+		Placements:       placements.New(svcCtx.DB, svcCtx.Config.Environment == "development").WithThemeChange(thememodule.RecordAppSettings),
 		Integrations:     integrations.NewHandler(services.Integrations),
 		InventoryOps:     inventoryops.NewHandler(services.InventoryOps),
 		Recovery:         recovery.NewHandler(services.Recovery),

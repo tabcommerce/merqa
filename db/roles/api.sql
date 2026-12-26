@@ -94,7 +94,7 @@ GRANT SELECT, INSERT ON
   :"schema".audit_events, :"schema".developer_refresh_history, :"schema".font_faces,
   :"schema".starter_release_files, :"schema".starter_releases, :"schema".theme_catalog_release_files,
   :"schema".theme_catalog_releases, :"schema".theme_creation_receipts, :"schema".theme_origins,
-  :"schema".theme_publications, :"schema".theme_revision_files, :"schema".theme_revisions
+  :"schema".theme_revision_placements, :"schema".theme_publications, :"schema".theme_revision_files, :"schema".theme_revisions
   TO :"role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON :"schema".store_blocked_product_counts TO :"role";
 

@@ -326,7 +326,7 @@ GRANT SELECT, DELETE ON commerce.support_conversations, commerce.support_message
 GRANT SELECT, DELETE, UPDATE(retry_at) ON commerce.support_files TO :"role";
 GRANT SELECT, UPDATE, DELETE ON commerce.support_wake TO :"role";
 GRANT SELECT(id,scopes,revoked_at,deleted_at,expires_at,kind,user_id,revision) ON :"schema".integration_tokens TO :"role";
-GRANT SELECT ON :"schema".external_app_placements, :"schema".external_app_releases TO :"role";
+GRANT SELECT ON :"schema".theme_revision_placements, :"schema".external_app_placements, :"schema".external_app_releases TO :"role";
 GRANT SELECT ON commerce.digital_offers, commerce.digital_files, commerce.download_access, commerce.download_grants, commerce.download_events TO :"role";
 GRANT DELETE ON commerce.digital_files TO :"role";
 GRANT UPDATE(kind,ip,agent) ON commerce.download_events TO :"role";

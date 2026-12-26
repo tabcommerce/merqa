@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
@@ -28,12 +29,32 @@ func WithActor(ctx context.Context, id uuid.UUID) context.Context {
 	return context.WithValue(ctx, revisionActorKey{}, id)
 }
 
+// RecordAppSettings runs in the owner's placement transaction with the theme locked.
+// A settings change invalidates earlier publication reviews just like a file edit.
+func RecordAppSettings(ctx context.Context, tx pgx.Tx, actor, themeID uuid.UUID) error {
+	q := sqlc.New(tx)
+	theme, err := q.BumpThemeVersion(ctx, themeID)
+	if err != nil {
+		return err
+	}
+	if err = recordRevision(WithActor(ctx, actor), q, uuid.Nil, themeID, "save"); err != nil {
+		return err
+	}
+	if theme.Role == "main" {
+		return notifyChanged(ctx, q, theme)
+	}
+	return nil
+}
+
 // recordRevision is the common transactional snapshot boundary for all writers.
 // The caller holds the store/theme locks and has completed full validation.
 func recordRevision(ctx context.Context, q *sqlc.Queries, storeID, themeID uuid.UUID, source string) error {
 	actor, _ := ctx.Value(revisionActorKey{}).(uuid.UUID)
 	r, err := q.RecordThemeRevision(ctx, sqlc.RecordThemeRevisionParams{ThemeID: themeID, ActorID: pgtype.UUID{Bytes: actor, Valid: actor != uuid.Nil}, Source: source})
 	if err != nil {
+		return err
+	}
+	if err = q.SnapshotThemePlacements(ctx, r.ID); err != nil {
 		return err
 	}
 	if err = q.SnapshotThemeRevisionFiles(ctx, r.ID); err != nil {
@@ -239,6 +260,9 @@ func (s *Service) Restore(ctx context.Context, storeID, revisionID uuid.UUID, na
 			return err
 		}
 		if err = q.CopyRevisionFiles(ctx, sqlc.CopyRevisionFilesParams{ThemeID: created.ID, RevisionID: revisionID}); err != nil {
+			return err
+		}
+		if err := q.RestoreThemePlacements(ctx, sqlc.RestoreThemePlacementsParams{TargetID: created.ID, RevisionID: revisionID}); err != nil {
 			return err
 		}
 		if err = recordRevision(ctx, q, storeID, created.ID, "restore"); err != nil {

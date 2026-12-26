@@ -17,12 +17,19 @@ import (
 )
 
 type Service struct {
-	db          *pgxpool.Pool
-	development bool
+	db           *pgxpool.Pool
+	themeChanged func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error
+	development  bool
 }
 
 func New(db *pgxpool.Pool, development bool) *Service {
 	return &Service{db: db, development: development}
+}
+
+// WithThemeChange binds the theme library's revision writer to the same transaction.
+func (s *Service) WithThemeChange(record func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error) *Service {
+	s.themeChanged = record
+	return s
 }
 
 func authorize(ctx context.Context, q *placementdb.Queries, owner uuid.UUID, slot string) error {
@@ -162,6 +169,10 @@ func (s *Service) Update(ctx context.Context, owner uuid.UUID, slot string, c Pl
 	if current.Revision != c.ExpectedRevision {
 		return empty, ErrConflict
 	}
+	before, err := json.Marshal(current.Published)
+	if err != nil {
+		return empty, err
+	}
 	switch c.Action {
 	case "save":
 		current.Draft = c.Draft
@@ -200,6 +211,11 @@ func (s *Service) Update(ctx context.Context, owner uuid.UUID, slot string, c Pl
 	}
 	if n != 1 {
 		return empty, ErrConflict
+	}
+	if slot != "checkout" && s.themeChanged != nil && !bytes.Equal(before, published) {
+		if err = s.themeChanged(ctx, tx, owner, uuid.MustParse(slot)); err != nil {
+			return empty, err
+		}
 	}
 	if err = q.AuditChange(ctx, placementdb.AuditChangeParams{Actor: owner, Action: "app_placements." + c.Action, Slot: slot, Revision: current.Revision}); err != nil {
 		return empty, err

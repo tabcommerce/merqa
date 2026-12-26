@@ -238,3 +238,48 @@ func TestThemeRestorePinnedRevision(t *testing.T) {
 		t.Fatalf("removed history restored: %v", err)
 	}
 }
+
+func TestThemeCopyCarriesOnlySavedAppSettings(t *testing.T) {
+	ctx := context.Background()
+	s, db := newService(t)
+	store := pgtest.Store(t, db)
+	live, err := s.InstallStarter(ctx, store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const config = `[{"id":"chat","target":"theme.embed","disabled":true,"settings":{"heading":"Hello"}}]`
+	_, err = db.Exec(ctx, `INSERT INTO external_app_placements(slot,theme_id,revision,draft,published,previous,request_key,request_digest)
+ VALUES($1::uuid::text,$1,9,'[]',$2,'[]','source','x')`, live.ID, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate, err := s.Copy(ctx, store, live.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCopy := func(id uuid.UUID) {
+		t.Helper()
+		var ok bool
+		if err := db.QueryRow(ctx, `SELECT draft=published AND published=$2::jsonb AND previous IS NULL AND revision=1 AND request_key<>'source' FROM external_app_placements WHERE theme_id=$1`, id, config).Scan(&ok); err != nil || !ok {
+			t.Fatalf("theme settings were not copied independently: %v", err)
+		}
+	}
+	assertCopy(duplicate.ID)
+	history, err := s.History(ctx, store, duplicate.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(ctx, `UPDATE external_app_placements SET draft='[]',published='[]' WHERE theme_id=$1`, duplicate.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := s.Restore(ctx, store, uuid.MustParse(history[0].ID), "Restored")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCopy(restored.ID)
+	var untouched bool
+	if err := db.QueryRow(ctx, `SELECT published=$2::jsonb AND draft='[]' AND revision=9 FROM external_app_placements WHERE theme_id=$1`, live.ID, config).Scan(&untouched); err != nil || !untouched {
+		t.Fatalf("source changed: %v", err)
+	}
+}

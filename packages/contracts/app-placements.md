@@ -6,6 +6,23 @@ Placements refer to an installation UUID and a release-relative path. They
 follow updates and rollbacks of that release. They never change a theme file,
 static checkout content or app data.
 
+## Theme settings
+
+A theme owns the enabled state, settings, order and location of its app
+embeds and blocks. Saving these settings updates that theme only. On an
+unpublished theme this prepares the theme for publication without affecting
+the current storefront. Switching themes selects the destination's settings.
+A disabled embed retains its values. The checkout slot is independent.
+
+The owner API stages a draft and commits it with the current theme revision.
+Only changes to the committed configuration create a new theme revision.
+A copy or theme update inherits that configuration, including disabled
+instances, with independent history. Restoring a saved revision uses its
+configuration. Older revisions without a snapshot have no inferred settings.
+An unpublished edit, a rollback point and request receipts never transfer.
+Installation references are local to the store. They are not accepted from
+theme uploads or exposed in downloadable theme files.
+
 ## Owner API
 
 All routes below require an active owner session and return private,

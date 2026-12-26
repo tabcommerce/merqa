@@ -65,6 +65,23 @@ func (q *Queries) CopyRevisionFiles(ctx context.Context, arg CopyRevisionFilesPa
 	return err
 }
 
+const copyThemePlacements = `-- name: CopyThemePlacements :exec
+INSERT INTO external_app_placements(slot,theme_id,revision,draft,published,request_key,request_digest)
+SELECT ($1::uuid)::text,$1::uuid,1,published,published,'',''::bytea
+FROM external_app_placements WHERE theme_id=$2::uuid AND published <> '[]'::jsonb
+`
+
+type CopyThemePlacementsParams struct {
+	TargetID uuid.UUID
+	SourceID uuid.UUID
+}
+
+// A new theme has its own edit history and no request to replay.
+func (q *Queries) CopyThemePlacements(ctx context.Context, arg CopyThemePlacementsParams) error {
+	_, err := q.db.Exec(ctx, copyThemePlacements, arg.TargetID, arg.SourceID)
+	return err
+}
+
 const getThemeRevision = `-- name: GetThemeRevision :one
 SELECT id, theme_id, theme_version, predecessor_id, actor_id, source, protocol_version, digest, starter_release, starter_version, created_at, created_xid, catalog_entry_id, catalog_release_id FROM theme_revisions WHERE id=$1
 `
@@ -217,6 +234,34 @@ func (q *Queries) RecordThemeRevision(ctx context.Context, arg RecordThemeRevisi
 		&i.CatalogReleaseID,
 	)
 	return i, err
+}
+
+const restoreThemePlacements = `-- name: RestoreThemePlacements :exec
+INSERT INTO external_app_placements(slot,theme_id,revision,draft,published,request_key,request_digest)
+SELECT ($1::uuid)::text,$1::uuid,1,settings,settings,'',''::bytea
+FROM theme_revision_placements WHERE revision_id=$2::uuid
+`
+
+type RestoreThemePlacementsParams struct {
+	TargetID   uuid.UUID
+	RevisionID uuid.UUID
+}
+
+func (q *Queries) RestoreThemePlacements(ctx context.Context, arg RestoreThemePlacementsParams) error {
+	_, err := q.db.Exec(ctx, restoreThemePlacements, arg.TargetID, arg.RevisionID)
+	return err
+}
+
+const snapshotThemePlacements = `-- name: SnapshotThemePlacements :exec
+INSERT INTO theme_revision_placements (revision_id, settings)
+SELECT r.id, p.published FROM theme_revisions r
+JOIN external_app_placements p ON p.theme_id=r.theme_id
+WHERE r.id=$1 AND p.published <> '[]'::jsonb
+`
+
+func (q *Queries) SnapshotThemePlacements(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, snapshotThemePlacements, id)
+	return err
 }
 
 const snapshotThemeRevisionFiles = `-- name: SnapshotThemeRevisionFiles :exec

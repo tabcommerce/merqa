@@ -46,3 +46,20 @@ WHERE revision_id=sqlc.arg(revision_id)::uuid;
 SELECT f.path,f.sha256,f.size FROM theme_revisions r
 JOIN theme_revision_files f ON f.revision_id=r.id
 WHERE r.theme_id=$1 AND r.theme_version=$2 ORDER BY f.path;
+
+-- name: SnapshotThemePlacements :exec
+INSERT INTO theme_revision_placements (revision_id, settings)
+SELECT r.id, p.published FROM theme_revisions r
+JOIN external_app_placements p ON p.theme_id=r.theme_id
+WHERE r.id=$1 AND p.published <> '[]'::jsonb;
+
+-- name: CopyThemePlacements :exec
+-- A new theme has its own edit history and no request to replay.
+INSERT INTO external_app_placements(slot,theme_id,revision,draft,published,request_key,request_digest)
+SELECT (sqlc.arg(target_id)::uuid)::text,sqlc.arg(target_id)::uuid,1,published,published,'',''::bytea
+FROM external_app_placements WHERE theme_id=sqlc.arg(source_id)::uuid AND published <> '[]'::jsonb;
+
+-- name: RestoreThemePlacements :exec
+INSERT INTO external_app_placements(slot,theme_id,revision,draft,published,request_key,request_digest)
+SELECT (sqlc.arg(target_id)::uuid)::text,sqlc.arg(target_id)::uuid,1,settings,settings,'',''::bytea
+FROM theme_revision_placements WHERE revision_id=sqlc.arg(revision_id)::uuid;

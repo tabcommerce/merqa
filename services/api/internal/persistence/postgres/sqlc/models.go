@@ -3057,6 +3057,11 @@ type ThemeRevisionFile struct {
 	Size       int32
 }
 
+type ThemeRevisionPlacement struct {
+	RevisionID uuid.UUID
+	Settings   []byte
+}
+
 type ThemeSchedule struct {
 	ID                 uuid.UUID
 	ThemeID            uuid.UUID
