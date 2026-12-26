@@ -40,7 +40,7 @@ func TestNativeCustomerWritePublishesInTransaction(t *testing.T) {
 		_, err = h.svc.Annotate(h.ctx, h.actor, email, note, nil, record.Version)
 		return err
 	}
-	for _, expected := range []string{"customer.created", "customer.updated"} {
+	for _, expected := range []string{"customer.updated"} {
 		if err := save(expected); err != nil || topic != expected {
 			t.Fatal(expected, topic, err)
 		}

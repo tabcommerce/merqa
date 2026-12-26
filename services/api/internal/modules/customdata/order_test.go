@@ -18,7 +18,7 @@ func TestOrderMetafields(t *testing.T) {
 	ctx := t.Context()
 	w := Metaobjects{DB: db, Usage: domain.ApplyUsage, CursorRoot: "test"}
 	var types CDTypesResult
-	if err := w.read(ctx, store, "types", nil, &types); err != nil || len(types.FieldDefinitions["order"].ValueTypes) != 53 {
+	if err := w.read(ctx, store, "types", nil, &types); err != nil || len(types.FieldDefinitions["order"].ValueTypes) != 64 {
 		t.Fatal("order capabilities", err)
 	}
 	if err := w.write(ctx, store, "fields/create", []byte(orderCreate), &CDFieldsGetResult{}); err != nil {
@@ -50,7 +50,7 @@ func TestOrderMetafieldsAreNeverPublic(t *testing.T) {
 	if _, err := db.Exec(t.Context(), `INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,public_read) VALUES('order','custom','note','Note','single_line_text_field',false,true)`); err == nil {
 		t.Fatal("public order accepted")
 	}
-	if referableKind("order") {
+	if !privateFieldType("order_reference") {
 		t.Fatal("order exposed as reference")
 	}
 }

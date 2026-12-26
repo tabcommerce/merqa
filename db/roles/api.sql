@@ -336,3 +336,6 @@ GRANT SELECT, INSERT, UPDATE(uploaded_bytes) ON commerce.support_usage TO :"role
 GRANT UPDATE ON commerce.support_capacity TO :"role";
 GRANT SELECT ON commerce.support_capacity TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.support_cutoff(timestamptz), commerce.support_bigrams(text) TO :"role";
+
+GRANT SELECT, INSERT, UPDATE(name,revision) ON commerce.company_records TO :"role";
+GRANT USAGE ON SEQUENCE commerce.company_records_id_seq TO :"role";

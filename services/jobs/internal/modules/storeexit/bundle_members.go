@@ -30,7 +30,7 @@ var bundleCodecs = []bundleCodec{
 	{"analytics.json", "consent_daily,session_drops,commerce.analytics_session_buckets", writeAnalytics, restoreAnalytics},
 	{"storefront-redirects.json", "commerce.storefront_redirect_versions,commerce.storefront_redirects", WriteRedirects, RestoreRedirects},
 	{"translations.zip", "commerce.translation_fields", WriteTranslations, RestoreTranslations},
-	{"custom-data.json", "commerce.metaobject_definitions,commerce.custom_field_definitions,commerce.custom_reference_targets,commerce.metaobject_entries,commerce.native_field_definitions,commerce.native_metafield_documents,commerce.custom_data_commands", writeCustomData, restoreCustomData},
+	{"custom-data.json", "commerce.metaobject_definitions,commerce.custom_field_definitions,commerce.custom_reference_targets,commerce.metaobject_entries,commerce.company_records,commerce.native_field_definitions,commerce.native_metafield_documents,commerce.custom_data_commands", writeCustomData, restoreCustomData},
 	{"feed-rules.json", "feed_id_rules", writeFeedRules, restoreFeedRules},
 	{"tracking-settings.json", "google_tag_containers,meta_conversion_settings,site_verification_tags", writeTrackingSettings, restoreTrackingSettings},
 	{"media-storage.json", "media_storage_settings", writeMediaStorage, restoreMediaStorage},

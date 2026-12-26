@@ -49,7 +49,7 @@ func (c call) fileOrder(ctx context.Context, v Visit, in AttachmentAccess) (int6
 			return o.ID, nil
 		}
 	}
-	if in.Key != "" && (o.CustomerID == 0 && b.now().Sub(o.CreatedAt) < 24*time.Hour || emailKey(in.Email) != "" && emailKey(in.Email) == emailKey(o.Email())) {
+	if in.Key != "" && ((o.CustomerID == 0 || o.GuestCheckout) && b.now().Sub(o.CreatedAt) < 24*time.Hour || emailKey(in.Email) != "" && emailKey(in.Email) == emailKey(o.Email())) {
 		return o.ID, nil
 	}
 	return 0, ErrNoOrder

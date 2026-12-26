@@ -205,13 +205,13 @@ insert_stock_document_lines AS (
     RETURNING 1
 ),
 insert_orders AS (
-    INSERT INTO commerce.orders(id, number, order_key, checkout_marketing_until, checkout_id, customer_id, source, order_state, funds_state,
+    INSERT INTO commerce.orders(id, number, order_key, checkout_marketing_until, checkout_id, customer_id, guest_checkout, source, order_state, funds_state,
         stock_state, fulfillment_holds, market_id, locale, currency, price_decimals, exchange_rate,
         prices_include_tax, payment_method, payment_method_title, provider_reference, billing_address,
         shipping_address, pickup_point, subtotal_amount, discount_total, discount_tax, shipping_total,
         shipping_tax, tax_total, total_amount, refunded_total, location_needed, customer_note,
         replacement_for_return_id, version, paid_at, completed_at, cancelled_at, created_at, updated_at)
-    SELECT v.id, v.number, v.order_key, v.checkout_marketing_until, v.checkout_id, v.customer_id, v.source, v.order_state, v.funds_state,
+    SELECT v.id, v.number, v.order_key, v.checkout_marketing_until, v.checkout_id, v.customer_id, v.guest_checkout, v.source, v.order_state, v.funds_state,
         v.stock_state, v.fulfillment_holds, v.market_id, v.locale, v.currency, v.price_decimals,
         v.exchange_rate, v.prices_include_tax, v.payment_method, v.payment_method_title,
         v.provider_reference, v.billing_address, v.shipping_address, v.pickup_point, v.subtotal_amount,

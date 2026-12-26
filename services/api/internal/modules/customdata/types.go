@@ -37,7 +37,7 @@ type CDFieldDefinition struct {
 	Revision            string                       `json:"revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	CreatedAt           string                       `json:"created_at"`
 	UpdatedAt           string                       `json:"updated_at"`
-	OwnerType           string                       `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,metaobject"`
+	OwnerType           string                       `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,blog,company,company_location,draft_order,metaobject"`
 	OwnerDefinitionID   string                       `json:"owner_definition_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	Namespace           string                       `json:"namespace" pattern:"^(|[a-z][a-z0-9_]{0,63})$" maxLength:"64"`
 	Key                 string                       `json:"key" pattern:"^[a-z][a-z0-9_]{0,63}$" maxLength:"64"`
@@ -77,7 +77,7 @@ type CDEntrySummary struct {
 }
 
 type CDReferenceEdge struct {
-	SourceKind        string `json:"source_kind" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,metaobject"`
+	SourceKind        string `json:"source_kind" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,blog,company,company_location,draft_order,metaobject"`
 	SourceID          string `json:"source_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	FieldDefinitionID string `json:"field_definition_id" pattern:"^[1-9][0-9]{0,18}$"`
 	ContextID         string `json:"context_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
@@ -188,7 +188,7 @@ type CDFieldsGetResult struct {
 	Revision            string                       `json:"revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	CreatedAt           string                       `json:"created_at"`
 	UpdatedAt           string                       `json:"updated_at"`
-	OwnerType           string                       `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,metaobject"`
+	OwnerType           string                       `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,blog,company,company_location,draft_order,metaobject"`
 	OwnerDefinitionID   string                       `json:"owner_definition_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	Namespace           string                       `json:"namespace" pattern:"^(|[a-z][a-z0-9_]{0,63})$" maxLength:"64"`
 	Key                 string                       `json:"key" pattern:"^[a-z][a-z0-9_]{0,63}$" maxLength:"64"`
@@ -280,7 +280,7 @@ type CDMetafieldsGetResult struct {
 	EditToken       string                                     `json:"edit_token,omitempty" doc:"Opaque edit precondition for an enrolled customer document"`
 	CreatedAt       *string                                    `json:"created_at,omitempty"`
 	UpdatedAt       *string                                    `json:"updated_at,omitempty"`
-	OwnerType       string                                     `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market"`
+	OwnerType       string                                     `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,blog,company,company_location,draft_order"`
 	OwnerID         string                                     `json:"owner_id" pattern:"^(0|[1-9][0-9]{0,18}|[a-z][a-z0-9-]{0,31})$"`
 	Values          map[string]map[string]json.RawMessage      `json:"values"`
 	ReferenceIssues []CDMetafieldsGetResultReferenceIssuesItem `json:"reference_issues,omitempty"`
@@ -352,7 +352,7 @@ type CDDefinitionFieldInput struct {
 	Key                 string                           `json:"key" pattern:"^[a-z][a-z0-9_]{0,63}$" maxLength:"64"`
 	Name                string                           `json:"name" minLength:"1" maxLength:"160"`
 	Description         *string                          `json:"description,omitempty" maxLength:"65535"`
-	ValueType           string                           `json:"value_type" enum:"antenna_gain,area,article_reference,battery_charge_capacity,battery_energy_capacity,boolean,capacitance,collection_reference,color,concentration,customer_reference,data_storage_capacity,data_transfer_rate,date,date_time,dimension,display_density,distance,duration,electric_current,electrical_resistance,energy,file_reference,frequency,id,illuminance,inductance,json,language,link,luminous_flux,mass_flow_rate,metaobject_reference,mixed_reference,money,multi_line_text_field,number_decimal,number_integer,order_reference,page_reference,power,pressure,product_reference,rating,resolution,rich_text_field,rotational_speed,single_line_text_field,sound_level,speed,temperature,thermal_power,url,variant_reference,voltage,volume,volumetric_flow_rate,weight"`
+	ValueType           string                           `json:"value_type" enum:"antenna_gain,area,article_reference,blog_reference,company_reference,image_reference,video_reference,choice_list,email,battery_charge_capacity,battery_energy_capacity,boolean,capacitance,collection_reference,color,concentration,customer_reference,data_storage_capacity,data_transfer_rate,date,date_time,dimension,display_density,distance,duration,electric_current,electrical_resistance,energy,file_reference,frequency,id,illuminance,inductance,json,language,link,luminous_flux,mass_flow_rate,metaobject_reference,mixed_reference,money,multi_line_text_field,number_decimal,number_integer,order_reference,page_reference,power,pressure,product_reference,rating,resolution,rich_text_field,rotational_speed,single_line_text_field,sound_level,speed,temperature,thermal_power,url,variant_reference,voltage,volume,volumetric_flow_rate,weight"`
 	IsList              *bool                            `json:"is_list,omitempty"`
 	Required            *bool                            `json:"required,omitempty"`
 	Public              *bool                            `json:"public,omitempty"`
@@ -368,14 +368,14 @@ type CDDefinitionFieldInput struct {
 type CDFieldsCreateRequest struct {
 	IdempotencyKey         string                           `json:"idempotency_key" pattern:"^[A-Za-z0-9_.:-]{1,100}$" minLength:"1" maxLength:"100"`
 	ExpectedSchemaRevision string                           `json:"expected_schema_revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
-	OwnerType              string                           `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,metaobject"`
+	OwnerType              string                           `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,blog,company,company_location,draft_order,metaobject"`
 	OwnerDefinitionID      *string                          `json:"owner_definition_id,omitempty" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	Namespace              *string                          `json:"namespace,omitempty" pattern:"^(|[a-z][a-z0-9_]{0,63})$" maxLength:"64"`
 	Key                    string                           `json:"key" pattern:"^[a-z][a-z0-9_]{0,63}$" maxLength:"64"`
 	Name                   string                           `json:"name" minLength:"1" maxLength:"160"`
 	Description            *string                          `json:"description,omitempty" maxLength:"65535"`
 	Position               *int                             `json:"position,omitempty" nullable:"true" minimum:"0" maximum:"65535"`
-	ValueType              string                           `json:"value_type" enum:"antenna_gain,area,article_reference,battery_charge_capacity,battery_energy_capacity,boolean,capacitance,collection_reference,color,concentration,customer_reference,data_storage_capacity,data_transfer_rate,date,date_time,dimension,display_density,distance,duration,electric_current,electrical_resistance,energy,file_reference,frequency,id,illuminance,inductance,json,language,link,luminous_flux,mass_flow_rate,metaobject_reference,mixed_reference,money,multi_line_text_field,number_decimal,number_integer,order_reference,page_reference,power,pressure,product_reference,rating,resolution,rich_text_field,rotational_speed,single_line_text_field,sound_level,speed,temperature,thermal_power,url,variant_reference,voltage,volume,volumetric_flow_rate,weight"`
+	ValueType              string                           `json:"value_type" enum:"antenna_gain,area,article_reference,blog_reference,company_reference,image_reference,video_reference,choice_list,email,battery_charge_capacity,battery_energy_capacity,boolean,capacitance,collection_reference,color,concentration,customer_reference,data_storage_capacity,data_transfer_rate,date,date_time,dimension,display_density,distance,duration,electric_current,electrical_resistance,energy,file_reference,frequency,id,illuminance,inductance,json,language,link,luminous_flux,mass_flow_rate,metaobject_reference,mixed_reference,money,multi_line_text_field,number_decimal,number_integer,order_reference,page_reference,power,pressure,product_reference,rating,resolution,rich_text_field,rotational_speed,single_line_text_field,sound_level,speed,temperature,thermal_power,url,variant_reference,voltage,volume,volumetric_flow_rate,weight"`
 	IsList                 *bool                            `json:"is_list,omitempty"`
 	Required               *bool                            `json:"required,omitempty"`
 	Public                 *bool                            `json:"public,omitempty"`

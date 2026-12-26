@@ -69,7 +69,7 @@ VALUES (sqlc.arg(order_id), sqlc.arg(intent_key), 'order.conversion', sqlc.arg(s
 -- name: NativeOrder :one
 -- One order by id, or by its key alone when the id is zero; the caller checks the key, email or customer.
 SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
-       COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.order_state, '')::text AS order_state,
+       o.guest_checkout, COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.stock_state, '')::text AS stock_state,
        COALESCE(o.market_id, '')::text AS market_id, COALESCE(o.locale, '')::text AS locale, COALESCE(o.currency, '')::text AS currency,
        COALESCE(o.price_decimals, 2)::int AS price_decimals, COALESCE(o.prices_include_tax, false)::boolean AS prices_include_tax,

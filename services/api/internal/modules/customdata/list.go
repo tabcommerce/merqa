@@ -33,6 +33,9 @@ func fieldOutput(f sqlc.AdminCustomFieldPageRow) CDFieldDefinition {
 		app = &FieldApplication{Name: f.AppName, ClientID: f.AppClientID, MerchantEditable: f.MerchantEditable, PurgeAt: f.AppPurgeAt}
 	}
 	var validations CDFieldDefinitionValidations
+	if f.ValueType == "choice_list" {
+		validations.Choices = f.Choices
+	}
 	if f.ValueType == "rating" {
 		min, max := "1", "5"
 		validations.ScaleMin, validations.ScaleMax = &min, &max

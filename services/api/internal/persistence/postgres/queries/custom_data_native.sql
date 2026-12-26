@@ -4,23 +4,28 @@
 WITH wanted AS (SELECT (x.val->>'kind')::text AS kind,(x.val->>'id')::bigint AS id FROM jsonb_array_elements(@identities::jsonb) AS x(val))
 SELECT w.kind,w.id FROM wanted w
 WHERE (w.kind='shop' AND w.id=0)
- OR (w.kind IN ('page','article') AND EXISTS (SELECT FROM commerce.content_entries e WHERE e.id=w.id AND e.kind=w.kind))
+ OR (w.kind IN ('page','article','blog') AND EXISTS (SELECT FROM commerce.content_entries e WHERE e.id=w.id AND e.kind=w.kind))
  OR (w.kind='product' AND EXISTS (SELECT FROM commerce.products p WHERE p.id=w.id))
  OR (w.kind='variant' AND EXISTS (SELECT FROM commerce.product_variants v WHERE v.id=w.id))
  OR (w.kind='collection' AND EXISTS (SELECT FROM commerce.collections c WHERE c.id=w.id))
  OR (w.kind='location' AND w.id>0 AND EXISTS (SELECT FROM commerce.stock_locations l WHERE l.location_id=w.id))
  OR (w.kind='transfer' AND EXISTS (SELECT FROM commerce.stock_documents t WHERE t.id=w.id AND t.kind='transfer'))
  OR (w.kind='file' AND EXISTS (SELECT FROM commerce.media_files m WHERE m.id=w.id))
- OR (w.kind='order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id))
+ OR (w.kind='order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id AND o.order_state IS DISTINCT FROM 'checkout-draft'))
+ OR (w.kind='draft_order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id AND o.order_state='checkout-draft'))
+ OR (w.kind='company' AND EXISTS (SELECT FROM commerce.company_records c WHERE c.id=w.id AND c.parent_id IS NULL))
+ OR (w.kind='company_location' AND EXISTS (SELECT FROM commerce.company_records c WHERE c.id=w.id AND c.parent_id IS NOT NULL))
+ OR (w.kind='metaobject' AND EXISTS (SELECT FROM commerce.metaobject_entries e WHERE e.id=w.id AND e.deleted_at IS NULL))
+ OR (w.kind IN ('image','video') AND EXISTS (SELECT FROM commerce.media_files m WHERE m.id=w.id AND split_part(m.mime_type,'/',1)=w.kind))
  OR (w.kind='customer' AND EXISTS (SELECT FROM commerce.customers c WHERE c.id=w.id));
 
 -- name: CreateNativeCustomField :one
-INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,public_read,filterable,position)
-SELECT @owner_type,@namespace,@key,@name,@value_type,@is_list,@public_read,@filterable,sqlc.narg(ordinal)::integer WHERE
+INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,public_read,filterable,position,targets,choices)
+SELECT @owner_type,@namespace,@key,@name,@value_type,@is_list,@public_read,@filterable,sqlc.narg(ordinal)::integer,@targets::bigint[],@choices::text[] WHERE
  (SELECT count(*) FROM commerce.native_field_definitions f WHERE f.external_app_id IS NULL AND f.owner_type = @owner_type)<100 RETURNING id;
 
 -- name: NativeCustomFields :many
-SELECT f.id,f.owner_type,f.namespace,f.key,f.name,f.value_type,f.is_list,f.created_at,f.external_app_id,
+SELECT f.id,f.targets,f.choices,f.owner_type,f.namespace,f.key,f.name,f.value_type,f.is_list,f.created_at,f.external_app_id,
  (f.merchant_editable AND a.state='installed')::boolean AS editable, (a.purge_at IS NOT NULL AND a.purge_at<=now())::boolean AS expired
  FROM commerce.native_field_definitions f LEFT JOIN external_apps a ON a.id=f.external_app_id WHERE f.owner_type=$1 ORDER BY f.id;
 
@@ -77,3 +82,26 @@ WITH changed AS (
  WHERE d.owner_type= @owner_type AND d.values_json-> @ns::text ? @field::text
  RETURNING commerce.custom_values_bytes(old.values_json)-commerce.custom_values_bytes(new.values_json) AS delta
 ) SELECT coalesce(sum(delta),0)::bigint AS credit FROM changed;
+
+-- name: NativeTargetDefinitions :one
+SELECT count(*) FROM commerce.metaobject_definitions WHERE id=ANY(@ids::bigint[]);
+
+-- name: NativeEntryTarget :one
+SELECT EXISTS(SELECT FROM commerce.metaobject_entries WHERE id= @id AND definition_id=ANY(@targets::bigint[]) AND deleted_at IS NULL);
+
+-- name: NativeUniqueIDTaken :one
+SELECT EXISTS (SELECT FROM commerce.native_metafield_documents d WHERE d.owner_type= @owner_type AND d.id<> @except_id::bigint
+ AND d.values_json #>> ARRAY[@namespace::text,@key::text] = @candidate::text);
+
+-- name: ListCompanyRecords :many
+SELECT id,name,coalesce(parent_id,0)::bigint AS parent,revision FROM commerce.company_records
+WHERE (@only_id::bigint>0 AND id= @only_id) OR (@only_id=0 AND coalesce(parent_id,0)= @parent::bigint AND id> @after_id::bigint AND strpos(lower(name),lower(@query::text))>0)
+ORDER BY id LIMIT 51;
+
+-- name: CreateCompanyRecord :one
+INSERT INTO commerce.company_records(parent_id,name)
+SELECT nullif(@parent::bigint,0),@name::text WHERE @parent=0 OR EXISTS(SELECT FROM commerce.company_records WHERE id= @parent AND parent_id IS NULL)
+RETURNING id,revision;
+
+-- name: RenameCompanyRecord :one
+UPDATE commerce.company_records SET name= @name,revision=revision+1 WHERE id= @id AND revision= @revision RETURNING id,revision;

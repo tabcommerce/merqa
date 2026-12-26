@@ -12,18 +12,22 @@ import (
 
 func TestNativeOwnersMultiline(t *testing.T) {
 	for owner, seed := range map[string]string{
-		"shop":       "",
-		"location":   "INSERT INTO commerce.stock_locations(location_id,rank) VALUES(7,7)",
-		"transfer":   "INSERT INTO commerce.stock_documents(id,kind) VALUES(7,'transfer')",
-		"market":     `INSERT INTO public.store_markets(markets) VALUES('[{"id":"north-us"},{"id":"uk"}]') ON CONFLICT(singleton) DO UPDATE SET markets=excluded.markets`,
-		"product":    "INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES(7,'Mug','mug','simple','active')",
-		"variant":    "INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES(8,'Mug','mug','variable','active');INSERT INTO commerce.product_variants(id,product_id) VALUES(7,8)",
-		"page":       "INSERT INTO commerce.content_entries(id,kind,status) VALUES(7,'page','draft')",
-		"article":    "INSERT INTO commerce.content_entries(id,kind,status) VALUES(7,'article','draft')",
-		"collection": "INSERT INTO commerce.collections(id,mode) VALUES(7,'manual')",
-		"file":       "INSERT INTO commerce.media_files(id) VALUES(7)",
-		"customer":   "INSERT INTO commerce.customers(id) VALUES(7)",
-		"order":      "INSERT INTO commerce.orders(id) VALUES(7)",
+		"blog":             "INSERT INTO commerce.content_entries(id,kind,status) VALUES(7,'blog','publish')",
+		"company":          "INSERT INTO commerce.company_records(id,name) VALUES(7,'Books')",
+		"company_location": "INSERT INTO commerce.company_records(id,name) VALUES(8,'Books');INSERT INTO commerce.company_records(id,parent_id,name) VALUES(7,8,'North')",
+		"draft_order":      "INSERT INTO commerce.orders(id,order_state) VALUES(7,'checkout-draft')",
+		"shop":             "",
+		"location":         "INSERT INTO commerce.stock_locations(location_id,rank) VALUES(7,7)",
+		"transfer":         "INSERT INTO commerce.stock_documents(id,kind) VALUES(7,'transfer')",
+		"market":           `INSERT INTO public.store_markets(markets) VALUES('[{"id":"north-us"},{"id":"uk"}]') ON CONFLICT(singleton) DO UPDATE SET markets=excluded.markets`,
+		"product":          "INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES(7,'Mug','mug','simple','active')",
+		"variant":          "INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES(8,'Mug','mug','variable','active');INSERT INTO commerce.product_variants(id,product_id) VALUES(7,8)",
+		"page":             "INSERT INTO commerce.content_entries(id,kind,status) VALUES(7,'page','draft')",
+		"article":          "INSERT INTO commerce.content_entries(id,kind,status) VALUES(7,'article','draft')",
+		"collection":       "INSERT INTO commerce.collections(id,mode) VALUES(7,'manual')",
+		"file":             "INSERT INTO commerce.media_files(id) VALUES(7)",
+		"customer":         "INSERT INTO commerce.customers(id) VALUES(7)",
+		"order":            "INSERT INTO commerce.orders(id) VALUES(7)",
 	} {
 		t.Run(owner, func(t *testing.T) {
 			db := pgtest.IsolatedPool(t)

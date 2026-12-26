@@ -1661,6 +1661,12 @@ components:
             - antenna_gain
             - area
             - article_reference
+            - blog_reference
+            - company_reference
+            - image_reference
+            - video_reference
+            - choice_list
+            - email
             - battery_charge_capacity
             - battery_energy_capacity
             - boolean
@@ -2268,6 +2274,10 @@ components:
             - location
             - transfer
             - market
+            - blog
+            - company
+            - company_location
+            - draft_order
             - metaobject
           type: string
         position:
@@ -2447,6 +2457,10 @@ components:
             - location
             - transfer
             - market
+            - blog
+            - company
+            - company_location
+            - draft_order
             - metaobject
           type: string
         position:
@@ -2482,6 +2496,12 @@ components:
             - antenna_gain
             - area
             - article_reference
+            - blog_reference
+            - company_reference
+            - image_reference
+            - video_reference
+            - choice_list
+            - email
             - battery_charge_capacity
             - battery_energy_capacity
             - boolean
@@ -2684,6 +2704,10 @@ components:
             - location
             - transfer
             - market
+            - blog
+            - company
+            - company_location
+            - draft_order
             - metaobject
           type: string
         position:
@@ -2970,6 +2994,10 @@ components:
             - location
             - transfer
             - market
+            - blog
+            - company
+            - company_location
+            - draft_order
           type: string
         reference_issues:
           items:
@@ -3094,6 +3122,10 @@ components:
             - location
             - transfer
             - market
+            - blog
+            - company
+            - company_location
+            - draft_order
             - metaobject
           type: string
         target_id:
@@ -4889,6 +4921,67 @@ components:
         - orders
         - average_order_value
       type: object
+    CompanyChange:
+      additionalProperties: false
+      properties:
+        expected_revision:
+          pattern: ^(0|[1-9][0-9]{0,18})$
+          type: string
+        expected_schema_revision:
+          pattern: ^(0|[1-9][0-9]{0,18})$
+          type: string
+        id:
+          pattern: ^(0|[1-9][0-9]{0,18})$
+          type: string
+        idempotency_key:
+          maxLength: 100
+          minLength: 1
+          type: string
+        name:
+          maxLength: 160
+          minLength: 1
+          type: string
+        parent:
+          pattern: ^(0|[1-9][0-9]{0,18})$
+          type: string
+      required:
+        - id
+        - parent
+        - name
+        - expected_revision
+        - expected_schema_revision
+        - idempotency_key
+      type: object
+    CompanyPage:
+      additionalProperties: false
+      properties:
+        has_more:
+          type: boolean
+        nodes:
+          items:
+            $ref: "#/components/schemas/CompanyRecord"
+          type: array
+      required:
+        - nodes
+        - has_more
+      type: object
+    CompanyRecord:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        parent:
+          type: string
+        revision:
+          type: string
+      required:
+        - id
+        - parent
+        - name
+        - revision
+      type: object
     Condition:
       additionalProperties: false
       properties:
@@ -6010,6 +6103,7 @@ components:
         - note
         - tags
         - orders
+        - metafield_owner_id
         - id
         - email
         - name
@@ -6293,6 +6387,8 @@ components:
           type: string
         last_order_at:
           type: string
+        metafield_owner_id:
+          type: string
         name:
           type: string
         orders_count:
@@ -6311,6 +6407,7 @@ components:
           format: int64
           type: integer
       required:
+        - metafield_owner_id
         - id
         - email
         - name
@@ -9386,6 +9483,22 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/CommerceSnapshot"
+      required:
+        - data
+      type: object
+    EnvelopeCompanyPage:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/CompanyPage"
+      required:
+        - data
+      type: object
+    EnvelopeCompanyRecord:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/CompanyRecord"
       required:
         - data
       type: object
@@ -25434,6 +25547,8 @@ components:
           type: string
         last_order_at:
           type: string
+        metafield_owner_id:
+          type: string
         name:
           type: string
         orders_count:
@@ -25461,6 +25576,7 @@ components:
         - consent
         - tags
         - version
+        - metafield_owner_id
         - id
         - email
         - name
@@ -27827,6 +27943,172 @@ paths:
       summary: Save content with version protection
       tags:
         - content
+  /api/v1/custom-data/companies:
+    get:
+      operationId: listCompanyRecords
+      parameters:
+        - explode: false
+          in: query
+          name: parent
+          schema:
+            default: "0"
+            pattern: ^(0|[1-9][0-9]{0,18})$
+            type: string
+        - explode: false
+          in: query
+          name: id
+          schema:
+            default: "0"
+            pattern: ^(0|[1-9][0-9]{0,18})$
+            type: string
+        - explode: false
+          in: query
+          name: after
+          schema:
+            default: "0"
+            pattern: ^(0|[1-9][0-9]{0,18})$
+            type: string
+        - explode: false
+          in: query
+          name: q
+          schema:
+            maxLength: 160
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeCompanyPage"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      tags:
+        - custom-data
+    post:
+      operationId: saveCompanyRecord
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyChange"
+          application/octet-stream:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeCompanyRecord"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      tags:
+        - custom-data
   /api/v1/custom-data/contexts/{owner_type}/{owner_id}:
     get:
       operationId: customDataContextsGet
@@ -29582,6 +29864,10 @@ paths:
               - location
               - transfer
               - market
+              - blog
+              - company
+              - company_location
+              - draft_order
               - metaobject
             type: string
         - explode: false
@@ -40100,6 +40386,10 @@ paths:
               - location
               - transfer
               - market
+              - blog
+              - company
+              - company_location
+              - draft_order
               - metaobject
             type: string
         - explode: false
@@ -40579,6 +40869,10 @@ paths:
               - location
               - transfer
               - market
+              - blog
+              - company
+              - company_location
+              - draft_order
             type: string
         - in: path
           name: owner_id
@@ -40667,6 +40961,10 @@ paths:
               - location
               - transfer
               - market
+              - blog
+              - company
+              - company_location
+              - draft_order
             type: string
         - in: path
           name: owner_id

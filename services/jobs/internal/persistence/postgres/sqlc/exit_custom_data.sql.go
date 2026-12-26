@@ -31,7 +31,9 @@ SELECT page.id, page.op, page.key, page.fact FROM (
   FROM commerce.metaobject_entries e WHERE $1::text='entry' AND e.id > $2::bigint
   ORDER BY e.id LIMIT 32)
  UNION ALL
- (SELECT n.id, '', '',jsonb_build_object('external_app_id',n.external_app_id,'merchant_editable',n.merchant_editable,'id',n.id,'owner',n.owner_type,'namespace',n.namespace,'key',n.key,'name',n.name,'type',n.value_type,'list',n.is_list,'filterable',n.filterable,'position',n.position,
+ (SELECT c.id,'','',to_jsonb(c) FROM commerce.company_records c WHERE $1::text='company' AND c.id> $2::bigint ORDER BY c.id LIMIT 32)
+ UNION ALL
+ (SELECT n.id, '', '',jsonb_build_object('targets',n.targets,'choices',n.choices,'external_app_id',n.external_app_id,'merchant_editable',n.merchant_editable,'id',n.id,'owner',n.owner_type,'namespace',n.namespace,'key',n.key,'name',n.name,'type',n.value_type,'list',n.is_list,'filterable',n.filterable,'position',n.position,
     'created',to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
       'public_read',n.public_read,'revision',n.revision,'updated',to_char(n.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
   FROM commerce.native_field_definitions n WHERE NOT EXISTS (SELECT FROM external_apps a WHERE a.id=n.external_app_id AND a.purge_at<=now()) AND $1::text='native_field' AND n.id > $2::bigint ORDER BY n.id LIMIT 32)

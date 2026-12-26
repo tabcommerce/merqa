@@ -377,7 +377,7 @@ func (q *Queries) LockOrder(ctx context.Context, id int64) (LockOrderRow, error)
 
 const nativeOrder = `-- name: NativeOrder :one
 SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
-       COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.order_state, '')::text AS order_state,
+       o.guest_checkout, COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.stock_state, '')::text AS stock_state,
        COALESCE(o.market_id, '')::text AS market_id, COALESCE(o.locale, '')::text AS locale, COALESCE(o.currency, '')::text AS currency,
        COALESCE(o.price_decimals, 2)::int AS price_decimals, COALESCE(o.prices_include_tax, false)::boolean AS prices_include_tax,
@@ -404,6 +404,7 @@ type NativeOrderRow struct {
 	Number             string
 	OrderKey           string
 	CheckoutID         pgtype.UUID
+	GuestCheckout      bool
 	CustomerID         int64
 	OrderState         string
 	FundsState         string
@@ -443,6 +444,7 @@ func (q *Queries) NativeOrder(ctx context.Context, arg NativeOrderParams) (Nativ
 		&i.Number,
 		&i.OrderKey,
 		&i.CheckoutID,
+		&i.GuestCheckout,
 		&i.CustomerID,
 		&i.OrderState,
 		&i.FundsState,

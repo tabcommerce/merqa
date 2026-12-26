@@ -35,6 +35,8 @@ type wireCommand struct {
 	catalog  bool  // the command may change collections (a product's metafields): it takes the catalog lock first
 }
 
+var nativeReferenceTypes = []string{"page_reference", "article_reference", "product_reference", "variant_reference", "file_reference", "collection_reference", "blog_reference", "company_reference", "order_reference", "customer_reference", "image_reference", "video_reference"}
+
 func number(n int64) string { return strconv.FormatInt(n, 10) }
 func decimal(s string) int64 {
 	n, err := strconv.ParseInt(s, 10, 64)
@@ -59,6 +61,10 @@ func (w Metaobjects) read(ctx context.Context, store uuid.UUID, op string, in, o
 	return pgx.BeginTxFunc(ctx, w.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		switch op {
+		case "companies/list":
+			page, e := companyRecords(ctx, q, *in.(*CompanyQuery))
+			*out.(*CompanyPage) = page
+			return e
 		case "definitions/list", "entries/list", "fields/list", "references":
 			return w.list(ctx, q, store, op, in, out)
 		}
@@ -79,6 +85,16 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 		return err
 	}
 	switch op {
+	case "companies/get":
+		page, e := companyRecords(ctx, q, CompanyQuery{Parent: "0", After: "0", OnlyID: number(v.ID)})
+		if e != nil {
+			return e
+		}
+		if len(page.Nodes) != 1 {
+			return pgx.ErrNoRows
+		}
+		*out.(*CompanyRecord) = page.Nodes[0]
+		return nil
 	case "fields/get":
 		rows, err := q.AdminCustomFieldPage(ctx, sqlc.AdminCustomFieldPageParams{FieldID: v.ID, PageSize: 1})
 		if err != nil {
@@ -98,8 +114,8 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 	case "types":
 		caps := []CDTypeCapability{}
 		metaobjectTypes := []string{"single_line_text_field", "id", "metaobject_reference", "mixed_reference"}
-		nativeReferenceTypes := []string{"page_reference", "article_reference", "product_reference", "variant_reference", "file_reference", "collection_reference"}
-		for _, typ := range slices.Concat(metaobjectTypes, nativeReferenceTypes, nativeScalarTypes) {
+
+		for _, typ := range slices.Concat(metaobjectTypes, nativeReferenceTypes, nativeScalarTypes, []string{"email", "choice_list"}) {
 			editor, liquid := typ, typ
 			cap := CDTypeCapability{ValueType: typ, Supported: true, Units: []string{}, ValidationKeys: []string{}, FilterOperators: []string{}, CollectionOperators: []string{}}
 			cap.ListAllowed = nativeScalarType(typ, true)
@@ -115,6 +131,8 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 				editor, liquid = "resource", "reference"
 			}
 			switch typ {
+			case "choice_list":
+				cap.ValidationKeys = []string{"choices"}
 			case "single_line_text_field":
 				cap.ListAllowed = true
 				cap.CollectionOperators = []string{"eq", "neq", "starts_with", "contains"}
@@ -132,7 +150,7 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 			"metaobject": {ValueTypes: metaobjectTypes, CreateFields: []string{"key", "name", "value_type", "is_list", "required", "public", "filterable", "target_definition_ids"}, UpdateFields: []string{}},
 		}
 		for _, owner := range nativeOwners {
-			c := CDFieldDefinitionCapability{ValueTypes: slices.Concat([]string{"single_line_text_field"}, nativeReferenceTypes, nativeScalarTypes), CreateFields: []string{"namespace", "key", "name", "value_type", "is_list"}, UpdateFields: []string{}}
+			c := CDFieldDefinitionCapability{ValueTypes: slices.Concat(metaobjectTypes, nativeReferenceTypes, nativeScalarTypes, []string{"email", "choice_list"}), CreateFields: []string{"namespace", "key", "name", "value_type", "is_list", "target_definition_ids", "validations"}, UpdateFields: []string{}}
 			switch owner {
 			case "customer":
 				c.CreateFields = append(c.CreateFields, "public")
@@ -222,6 +240,9 @@ func (w Metaobjects) write(ctx context.Context, store uuid.UUID, op string, body
 	}
 	w.wire = wire
 	switch op {
+	case "companies/save":
+		wire.readOp = "companies/get"
+		return w.saveCompany(ctx, store, body)
 	case "fields/create":
 		var req CDFieldsCreateRequest
 		if json.Unmarshal(body, &req) != nil {

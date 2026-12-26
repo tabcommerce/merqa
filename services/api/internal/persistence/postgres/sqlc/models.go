@@ -348,6 +348,13 @@ type CommerceCollectionPublication struct {
 	Revision  uuid.UUID
 }
 
+type CommerceCompanyRecord struct {
+	ID       int64
+	ParentID pgtype.Int8
+	Name     string
+	Revision int64
+}
+
 type CommerceContentEntry struct {
 	ID             int64
 	Kind           string
@@ -763,6 +770,8 @@ type CommerceNativeFieldDefinition struct {
 	Position         pgtype.Int4
 	ExternalAppID    pgtype.UUID
 	MerchantEditable bool
+	Targets          []int64
+	Choices          []string
 }
 
 type CommerceNativeMetafieldDocument struct {
@@ -826,6 +835,7 @@ type CommerceOrder struct {
 	UpdatedAt              time.Time
 	Archived               bool
 	Tags                   []string
+	GuestCheckout          bool
 }
 
 type CommerceOrderAttachment struct {

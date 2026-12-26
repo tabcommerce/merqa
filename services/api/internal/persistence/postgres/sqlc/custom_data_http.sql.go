@@ -129,14 +129,14 @@ func (q *Queries) AdminCustomEntryPage(ctx context.Context, arg AdminCustomEntry
 }
 
 const adminCustomFieldPage = `-- name: AdminCustomFieldPage :many
-SELECT field.id, field.definition_id, field.owner_type, field.namespace, field.key, field.name, field.value_type, field.is_list, field.public, field.required, field.filterable, field.created_at, field.revision, field.updated_at, field.position, field.targets, field.app_name, field.app_client_id, field.app_purge_at, field.merchant_editable FROM (
- SELECT n.id,0::bigint AS definition_id,n.owner_type,n.namespace,n.key,n.name,n.value_type,n.is_list,n.public_read AS public,false AS required,n.filterable,n.created_at,n.revision,n.updated_at,n.position,ARRAY[]::bigint[] AS targets,coalesce(a.name,'')::text AS app_name,coalesce(a.client_id,'')::text AS app_client_id,coalesce(to_char(a.purge_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'')::text AS app_purge_at,(n.merchant_editable AND a.state='installed')::boolean AS merchant_editable
+SELECT field.id, field.definition_id, field.owner_type, field.namespace, field.key, field.name, field.value_type, field.is_list, field.public, field.required, field.filterable, field.created_at, field.revision, field.updated_at, field.position, field.targets, field.choices, field.app_name, field.app_client_id, field.app_purge_at, field.merchant_editable FROM (
+ SELECT n.id,0::bigint AS definition_id,n.owner_type,n.namespace,n.key,n.name,n.value_type,n.is_list,n.public_read AS public,false AS required,n.filterable,n.created_at,n.revision,n.updated_at,n.position,n.targets,n.choices,coalesce(a.name,'')::text AS app_name,coalesce(a.client_id,'')::text AS app_client_id,coalesce(to_char(a.purge_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'')::text AS app_purge_at,(n.merchant_editable AND a.state='installed')::boolean AS merchant_editable
  FROM commerce.native_field_definitions n LEFT JOIN external_apps a ON a.id=n.external_app_id WHERE (a.purge_at IS NULL OR a.purge_at>now()) AND n.id > $1::bigint
  AND (($2::bigint>0 AND n.id = $2) OR ($2=0 AND n.owner_type = $3))
  UNION ALL
  SELECT f.id,f.definition_id,'metaobject'::text AS owner_type,''::text AS namespace,f.key,f.name,f.value_type,f.is_list,f.public,f.required,f.filterable,f.created_at,1::bigint AS revision,f.created_at AS updated_at,
   (SELECT count(*) FROM commerce.custom_field_definitions s WHERE s.definition_id=f.definition_id AND s.id<f.id)::int AS position,
-  ARRAY(SELECT t.target_definition_id FROM commerce.custom_reference_targets t WHERE t.field_id=f.id ORDER BY t.target_definition_id)::bigint[] AS targets,''::text,''::text,''::text,false
+  ARRAY(SELECT t.target_definition_id FROM commerce.custom_reference_targets t WHERE t.field_id=f.id ORDER BY t.target_definition_id)::bigint[] AS targets,ARRAY[]::text[] AS choices,''::text,''::text,''::text,false
  FROM commerce.custom_field_definitions f WHERE f.id > $1::bigint
  AND (($2::bigint>0 AND f.id = $2) OR ($2=0 AND $3::text='metaobject' AND f.definition_id = $4::bigint))
 ) field ORDER BY id LIMIT $5::int
@@ -167,6 +167,7 @@ type AdminCustomFieldPageRow struct {
 	UpdatedAt        time.Time
 	Position         pgtype.Int4
 	Targets          []int64
+	Choices          []string
 	AppName          string
 	AppClientID      string
 	AppPurgeAt       string
@@ -206,6 +207,7 @@ func (q *Queries) AdminCustomFieldPage(ctx context.Context, arg AdminCustomField
 			&i.UpdatedAt,
 			&i.Position,
 			&i.Targets,
+			&i.Choices,
 			&i.AppName,
 			&i.AppClientID,
 			&i.AppPurgeAt,

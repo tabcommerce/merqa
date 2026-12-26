@@ -49,18 +49,14 @@ func NormalizeTags(tags []string) ([]string, error) {
 
 // customerState is what a write knows about one selected email under the store's customer lock.
 type customerState struct {
-	email     string
-	id        int64
-	version   string
-	tags      []string
-	hasOrders bool
-	first     string
-	last      string
-	phone     string
+	email   string
+	id      int64
+	version string
+	tags    []string
 }
 
-// exists: the email names a customer (a customer row, or a guest with an order).
-func (c customerState) exists() bool { return c.id > 0 || c.hasOrders }
+// Every known customer has a profile, including those who have never signed in.
+func (c customerState) exists() bool { return c.id > 0 }
 
 // annotation is the note and tags one customer ends up with.
 type annotation struct {
@@ -70,22 +66,13 @@ type annotation struct {
 }
 
 // write applies decide to each selected email in one transaction, under the lock Storefront creates
-// customers under, and reports each email's outcome. decide returns nil to leave the customer alone. A
-// guest who is annotated gets a customer row.
+// customers under, and reports each email's outcome. decide returns nil to leave the customer alone.
 func (s *Service) write(ctx context.Context, store uuid.UUID, emails []string, decide func(customerState) (*annotation, string), report func(email, status string)) error {
 	type change struct {
 		ID      int64    `json:"id"`
 		Tags    []string `json:"tags"`
 		Note    string   `json:"note"`
 		SetNote bool     `json:"set_note"`
-	}
-	type created struct {
-		Email     string   `json:"email"`
-		FirstName string   `json:"first_name"`
-		LastName  string   `json:"last_name"`
-		Phone     string   `json:"phone"`
-		Note      string   `json:"note"`
-		Tags      []string `json:"tags"`
 	}
 	outcomes := map[string]string{}
 	err := pgx.BeginFunc(ctx, s.deps.DB, func(tx pgx.Tx) error {
@@ -98,20 +85,17 @@ func (s *Service) write(ctx context.Context, store uuid.UUID, emails []string, d
 		if err != nil {
 			return err
 		}
-		changes, creations := []change{}, []created{}
+		changes := []change{}
 		for _, r := range rows {
-			state := customerState{email: r.Email, id: r.CustomerID, version: version(store, r.Email, r.Version), hasOrders: r.HasOrders, first: r.FirstName, last: r.LastName, phone: r.Phone}
+			state := customerState{email: r.Email, id: r.CustomerID, version: version(store, r.Email, r.Version)}
 			if err := json.Unmarshal(r.Tags, &state.tags); err != nil {
 				return err
 			}
 			next, status := decide(state)
 			outcomes[r.Email] = status
-			switch {
-			case next == nil:
-			case state.id > 0:
+			if next != nil && state.exists() {
 				changes = append(changes, change{ID: state.id, Tags: next.tags, Note: next.note, SetNote: next.setNote})
-			default:
-				creations = append(creations, created{Email: state.email, FirstName: state.first, LastName: state.last, Phone: state.phone, Note: next.note, Tags: next.tags})
+
 			}
 		}
 		if len(changes) > 0 {
@@ -130,17 +114,7 @@ func (s *Service) write(ctx context.Context, store uuid.UUID, emails []string, d
 		if err := platformevents.PublishCustomers(ctx, tx, store, "customer.updated", s.deps.CustomerHook, ids...); err != nil {
 			return err
 		}
-		if len(creations) > 0 {
-			raw, err := json.Marshal(creations)
-			if err != nil {
-				return err
-			}
-			ids, err := q.CreateAnnotatedNativeCustomers(ctx, raw)
-			if err != nil {
-				return tagError(err)
-			}
-			return platformevents.PublishCustomers(ctx, tx, store, "customer.created", s.deps.CustomerHook, ids...)
-		}
+
 		return nil
 	})
 	if err != nil {

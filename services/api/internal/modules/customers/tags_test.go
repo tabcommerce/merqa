@@ -108,13 +108,13 @@ func TestCustomerTagsAreNativeAndFilterable(t *testing.T) {
 		t.Fatalf("a tag is matched whole, not by prefix: %v", got)
 	}
 
-	// Bulk tags: one outcome per customer, each under its own version. A guest gets a customer row.
+	// Bulk tags: one outcome per customer, each under its own version. A guest keeps the same profile.
 	bobBefore, err := h.svc.Get(h.ctx, h.store, "bob@example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
 	guest, err := h.svc.Get(h.ctx, h.store, "guest@example.test")
-	if err != nil || guest.Registered || guest.MetafieldOwnerID != "" {
+	if err != nil || guest.Registered || guest.MetafieldOwnerID == "" {
 		t.Fatalf("guest before: %+v %v", guest, err)
 	}
 	result, err := h.svc.BulkTags(h.ctx, h.actor, BulkTagsInput{Add: []string{"Wholesale", "vip"}, Remove: []string{"ÉTÉ"}, Customers: []CustomerSelection{
@@ -140,7 +140,7 @@ func TestCustomerTagsAreNativeAndFilterable(t *testing.T) {
 		t.Fatalf("customers tagged wholesale: %v", got)
 	}
 	// Annotating a guest does not make them an account, and their orders still are theirs.
-	if again, err := h.svc.Get(h.ctx, h.store, "guest@example.test"); err != nil || again.Registered || again.MetafieldOwnerID == "" || again.OrdersCount != 1 || again.Name != "Order Name" || again.Version == guest.Version {
+	if again, err := h.svc.Get(h.ctx, h.store, "guest@example.test"); err != nil || again.Registered || again.MetafieldOwnerID != guest.MetafieldOwnerID || again.OrdersCount != 1 || again.Name != "Order Name" || again.Version == guest.Version {
 		t.Fatalf("guest after: %+v %v", again, err)
 	}
 	var stranger int

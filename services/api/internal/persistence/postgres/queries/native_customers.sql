@@ -1,8 +1,4 @@
--- The Admin's customers, read and written on the store's own rows. A customer is an email address: the
--- customer master row (commerce.customers) when there is one, joined with the orders placed by that
--- customer or, for guests, under that billing email. An order belongs to its customer's current email
--- when it names a customer, else to its billing email.
-
+-- The directory is rooted in persistent profiles. Only linked orders contribute to a profile.
 -- name: NativeCustomerDirectory :many
 -- One page of the directory after filters, in the requested order, with the number of matches.
 -- Money is in the shop currency: a paid order in another currency is divided by the order's rate, and
@@ -16,26 +12,25 @@ WITH people AS (
     WHERE btrim(coalesce(c.email, '')) <> ''
     ORDER BY lower(btrim(c.email)), c.id
 ), placed AS (
-    SELECT coalesce(nullif(lower(btrim(c.email)), ''), nullif(lower(btrim(o.billing_address ->> 'email')), '')) AS email,
+    SELECT o.customer_id,
         o.id, o.created_at, o.paid_at, coalesce(o.total_amount, 0) AS total, coalesce(o.refunded_total, 0) AS refunded,
         CASE WHEN o.currency = sqlc.arg(currency)::text THEN 1::numeric
              WHEN o.exchange_rate ~ '^[0-9]{1,20}(\.[0-9]{1,12})?$' THEN nullif(o.exchange_rate::numeric, 0) END AS rate
     FROM commerce.orders o
-    LEFT JOIN commerce.customers c ON c.id = o.customer_id
     WHERE o.order_state IS DISTINCT FROM 'checkout-draft'
 ), facts AS (
-    SELECT p.email, count(*)::integer AS orders_count, (count(*) FILTER (WHERE p.paid_at IS NOT NULL))::integer AS paid_orders_count,
+    SELECT p.customer_id, count(*)::integer AS orders_count, (count(*) FILTER (WHERE p.paid_at IS NOT NULL))::integer AS paid_orders_count,
         coalesce(sum(round(p.total / p.rate, sqlc.arg(price_decimals)::integer) - round(p.refunded / p.rate, sqlc.arg(price_decimals)::integer))
                  FILTER (WHERE p.paid_at IS NOT NULL), 0)::numeric AS spent,
         max(p.created_at)::timestamptz AS last_order_at,
         ((array_agg(p.id ORDER BY p.created_at DESC, p.id DESC))[1])::bigint AS last_order_id
-    FROM placed p WHERE p.email IS NOT NULL GROUP BY p.email
+    FROM placed p WHERE p.customer_id IS NOT NULL GROUP BY p.customer_id
 ), tagged AS (
     -- The tag filter in the form the GIN index (customers_tags_idx) answers.
     SELECT t.id FROM commerce.customers t
     WHERE t.tags @> jsonb_build_array(sqlc.arg(tag)::text)
 ), directory AS (
-    SELECT coalesce(p.email, f.email)::text AS email, coalesce(p.id, 0)::bigint AS customer_id, coalesce(p.registered, false)::boolean AS registered,
+    SELECT p.email::text AS email, p.id::bigint AS customer_id, coalesce(p.registered, false)::boolean AS registered,
         p.created_at AS customer_since, coalesce(p.version, 0)::bigint AS version,
         coalesce(nullif(btrim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')), ''),
                  btrim(coalesce(lo.billing_address ->> 'first_name', '') || ' ' || coalesce(lo.billing_address ->> 'last_name', '')))::text AS name,
@@ -53,7 +48,7 @@ WITH people AS (
                 'postcode', coalesce(sa.postcode, ''), 'country', coalesce(sa.country_code, ''))
               ELSE coalesce(lo.shipping_address, '{}'::jsonb) END)::jsonb AS shipping
     FROM people p
-    FULL JOIN facts f ON f.email = p.email
+    LEFT JOIN facts f ON f.customer_id = p.id
     LEFT JOIN commerce.orders lo ON lo.id = f.last_order_id
     LEFT JOIN commerce.customer_addresses ba ON ba.customer_id = p.id AND ba.id = p.default_billing_address_id
     LEFT JOIN commerce.customer_addresses sa ON sa.customer_id = p.id AND sa.id = p.default_shipping_address_id
@@ -92,7 +87,7 @@ SELECT o.id, coalesce(o.number, '')::text AS number, coalesce(o.order_state, '')
 FROM commerce.orders o
 LEFT JOIN commerce.customers c ON c.id = o.customer_id
 WHERE o.order_state IS DISTINCT FROM 'checkout-draft'
-  AND coalesce(nullif(lower(btrim(c.email)), ''), nullif(lower(btrim(o.billing_address ->> 'email')), '')) = sqlc.arg(email)::text
+  AND lower(btrim(c.email)) = sqlc.arg(email)::text
 ORDER BY o.created_at DESC, o.id DESC
 LIMIT sqlc.arg(page_size)::integer;
 
@@ -105,8 +100,6 @@ SELECT pg_advisory_xact_lock(hashtextextended('storefront-customers:' || (SELECT
 SELECT c.id FROM commerce.customers c WHERE lower(c.email) = lower(sqlc.arg(email)::text) AND c.email <> '';
 
 -- name: LockNativeCustomerStates :many
--- What a write needs to know about each selected email, with the customer rows locked: the row (if any),
--- and, for an email without one, the name on its newest order (no order: the email names nobody).
 WITH wanted AS (
     SELECT DISTINCT lower(btrim(e)) AS email FROM unnest(sqlc.arg(emails)::text[]) AS e
 ), held AS (
@@ -115,25 +108,12 @@ WITH wanted AS (
     FROM commerce.customers c
     WHERE lower(btrim(c.email)) IN (SELECT w.email FROM wanted w)
     ORDER BY c.id FOR UPDATE
-), placed AS (
-    SELECT coalesce(nullif(lower(btrim(c.email)), ''), nullif(lower(btrim(o.billing_address ->> 'email')), '')) AS email, o.id, o.created_at, o.billing_address
-    FROM commerce.orders o
-    LEFT JOIN commerce.customers c ON c.id = o.customer_id
-    WHERE o.order_state IS DISTINCT FROM 'checkout-draft' AND lower(btrim(o.billing_address ->> 'email')) IN (SELECT w.email FROM wanted w)
-), newest AS (
-    SELECT DISTINCT ON (p.email) p.email, p.billing_address
-    FROM placed p WHERE p.email IN (SELECT w.email FROM wanted w)
-    ORDER BY p.email, p.created_at DESC, p.id DESC
 )
 SELECT w.email::text AS email, coalesce(h.id, 0)::bigint AS customer_id, coalesce(h.version, 0)::bigint AS version,
     coalesce(h.tags, '[]'::jsonb)::jsonb AS tags, coalesce(h.note, '')::text AS note,
-    coalesce(h.billing_id, 0)::bigint AS billing_id, coalesce(h.shipping_id, 0)::bigint AS shipping_id,
-    (n.email IS NOT NULL)::boolean AS has_orders,
-    coalesce(n.billing_address ->> 'first_name', '')::text AS first_name, coalesce(n.billing_address ->> 'last_name', '')::text AS last_name,
-    coalesce(n.billing_address ->> 'phone', '')::text AS phone
+    coalesce(h.billing_id, 0)::bigint AS billing_id, coalesce(h.shipping_id, 0)::bigint AS shipping_id
 FROM wanted w
 LEFT JOIN LATERAL (SELECT * FROM held x WHERE x.email = w.email ORDER BY x.id LIMIT 1) h ON true
-LEFT JOIN newest n ON n.email = w.email
 ORDER BY w.email;
 
 -- name: AnnotateNativeCustomers :execrows
@@ -143,13 +123,6 @@ UPDATE commerce.customers c
 SET tags = lower(x.tags::text)::jsonb, note = CASE WHEN x.set_note THEN x.note ELSE c.note END, version = c.version + 1, updated_at = now()
 FROM jsonb_to_recordset(sqlc.arg(changes)::jsonb) AS x(id bigint, tags jsonb, note text, set_note boolean)
 WHERE c.id = x.id;
-
--- name: CreateAnnotatedNativeCustomers :many
--- A guest gets a customer row the first time the merchant annotates them; Storefront finds it by email
--- when that person later signs in. Called under LockNativeCustomers after LockNativeCustomerStates found none.
-INSERT INTO commerce.customers (email, first_name, last_name, phone, accepts_marketing, note, tags, metadata)
-SELECT x.email, x.first_name, x.last_name, x.phone, false, x.note, lower(x.tags::text)::jsonb, '{}'::jsonb
-FROM jsonb_to_recordset(sqlc.arg(customers)::jsonb) AS x(email text, first_name text, last_name text, phone text, note text, tags jsonb) RETURNING id;
 
 -- name: SaveNativeCustomerProfile :execrows
 UPDATE commerce.customers
@@ -196,7 +169,7 @@ WHERE r.source_id = sqlc.arg(source_id)::uuid AND r.id = sqlc.arg(id)
   AND NOT EXISTS (SELECT FROM store_exit e);
 
 -- name: NativeCustomerName :one
--- The names on the customer row of an email; no row for a guest.
+-- The names on the customer row of an email.
 SELECT coalesce(c.first_name, '')::text AS first_name, coalesce(c.last_name, '')::text AS last_name
 FROM commerce.customers c
 WHERE lower(btrim(c.email)) = sqlc.arg(email)::text

@@ -1,24 +1,22 @@
 # Customer operations workspace
 
-> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
-
-Woo owns customer profiles, native consent, annotations and segment definitions. No customer or order replica is stored in PostgreSQL.
+The store owns customer profiles in `commerce.customers`. A profile exists independently of a login, consent or a saved address.
 
 ## Identity and profile writes
 
-Customer URLs retain the existing normalized email identity; this slice does not change login email, credentials or roles. Registered profiles edit native Woo billing/shipping details and customer names. Guest profiles use a merchant-owned WordPress option keyed by email hash, without creating an account. Profile writes never change historical order names, addresses, totals or associations. Reads prefer current account/profile data over historical order addresses.
+A placed guest order with a valid billing email creates or reuses a customer in the same transaction. Active checkout recovery, confirmed subscriptions and account sign-in also establish profiles. The normalized email identifies the profile within the store. Orders keep a separate `guest_checkout` flag for receipt access. A profile association never authenticates the shopper. The directory reads profiles and groups orders by customer ID. The `registered` flag reflects an account binding.
+
+Customer URLs use an opaque identifier derived from the normalized email. Use the required `metafield_owner_id` string from the customer summary or detail to read and write fields, including before first login. Profile writes never change historical order addresses, totals or associations.
 
 `GET/PUT /api/v1/customers/{customer_id}/profile` reads or conditionally replaces first_name, last_name, phone, billing and shipping addresses with expected_version. Version covers only the editable profile. Identical desired intent is replayable; different stale writes return 409. Inputs are bounded, country codes validated, and account roles/credentials/email are never accepted as writable fields. Authorization requires customers.read or customers.write.
 
-Consent is read from native `merqa_subscription` records: not_subscribed, pending, subscribed, unsubscribed, with recorded timestamps. Profile changes, segment changes and tags cannot grant consent. Confirmation and unsubscribe continue through the existing storefront subscription flow. The new checkout opt-in from main reuses this flow.
+Consent is read from native `marketing_subscriptions` records: not_subscribed, pending, subscribed, unsubscribed, with recorded timestamps. Profile changes, segment changes and tags cannot grant consent. Confirmation and unsubscribe continue through the existing storefront subscription flow. The new checkout opt-in from main reuses this flow.
 
 ## Segmentation and bulk work
 
 `GET /api/v1/customers/workspace` accepts q, page/per_page, country, registered, consent, tag, min_orders, min_spent, last_order_before. All predicates combine with AND before counting and pagination. Monetary thresholds use store-currency decimals, not browser floating-point arithmetic. Stable order is latest_order descending, email ascending. Native data is reread on each request.
 
-Tag filtering decodes legacy serialized annotation metadata before pagination; above 10000 candidate customers it explicitly requests narrower filters rather than returning a partial total. Other predicates run natively before SQL count/page.
-
-`GET/PUT /api/v1/customers/segments` manages at most 20 shared named UUID filter definitions in Woo under an expected version. No membership snapshot is saved. A segment automatically reflects later orders, profile or consent changes.
+`GET/PUT /api/v1/customers/segments` manages at most 20 shared named UUID filter definitions in the store under an expected version. No membership snapshot is saved. A segment automatically reflects later orders, profile or consent changes.
 
 `POST /api/v1/customers/bulk-tags` accepts at most 100 explicit customer identities with their annotation versions and a bounded set of tags to add/remove. Each item returns applied/conflict/not_found/rejected/unknown. Retries of an already satisfied add/remove intent are idempotent. Other tags and notes are preserved; there is no claim of an all-or-nothing batch. Single-customer annotation writes use the same conditional/version rules.
 
@@ -26,6 +24,6 @@ Tag filtering decodes legacy serialized annotation metadata before pagination; a
 
 ## Acceptance
 
-Real Woo fixtures prove registered and guest edits, unchanged historical orders, stale-write rejection, native consent visibility without opt-in by profile edit, segment filters before totals, immediate changes after native order edits, per-item bulk conflicts and cleanup. API tests prove tenant identity and validation; pure tests cover URL/filter transitions and CSV formula neutralization. Local desktop/mobile browser acceptance covers editing, saved segments, bulk results and export.
+Database fixtures prove registered and guest edits, unchanged historical orders, stale-write rejection, native consent visibility without opt-in by profile edit, segment filters before totals, immediate changes after native order edits, per-item bulk conflicts and cleanup. API tests prove tenant identity and validation; pure tests cover URL/filter transitions and CSV formula neutralization. Local desktop/mobile browser acceptance covers editing, saved segments, bulk results and export.
 
 `GET /api/v1/customers/by-review/{review_id}` (`customers.read`) answers `{id}`, the customer id of a product review's author, or 404 when the review has no author email (product-reviews.md). The Admin route `/customers/by-review/:reviewId` resolves it and replaces itself with the customer page.

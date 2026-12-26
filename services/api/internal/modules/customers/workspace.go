@@ -109,8 +109,7 @@ type CustomerExport struct {
 	Count    int    `json:"count"`
 }
 
-// Profile is the customer's current profile and email consent. A guest's profile is what their newest
-// order says and cannot be edited; a customer row can.
+// Profile reads the same saved profile for all customers, independent of sign-in.
 func (s *Service) Profile(ctx context.Context, store uuid.UUID, email string) (Profile, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	rows, _, err := s.directory(ctx, store, WorkspaceQuery{Page: 1, PerPage: 1}, []string{email})
@@ -156,15 +155,12 @@ func (s *Service) SaveProfile(ctx context.Context, actor audit.Actor, email stri
 		if err != nil {
 			return err
 		}
-		if len(rows) == 0 || rows[0].CustomerID == 0 && !rows[0].HasOrders {
+		if len(rows) == 0 || rows[0].CustomerID == 0 {
 			return ErrNotFound
 		}
 		state := rows[0]
 		if current := version(actor.StoreID, email, state.Version); current != in.ExpectedVersion {
 			return &adminerr.ConflictError{CurrentVersion: current}
-		}
-		if state.CustomerID == 0 {
-			return &adminerr.Error{Status: http.StatusConflict, Code: "customer_profile_not_editable", Message: "A guest's details come from their orders and cannot be edited."}
 		}
 		address := func(kind string, id int64, a CustomerAddress) (int64, error) {
 			return q.SaveNativeCustomerAddress(ctx, sqlc.SaveNativeCustomerAddressParams{CustomerID: state.CustomerID, AddressID: id, Kind: kind,

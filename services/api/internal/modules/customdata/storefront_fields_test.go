@@ -27,7 +27,7 @@ func TestProductAndVariantFieldsOpenToTheOnlineStore(t *testing.T) {
 	}
 	for _, owner := range []string{"product", "variant"} {
 		c := types.FieldDefinitions[owner]
-		if !reflect.DeepEqual(c.CreateFields, []string{"namespace", "key", "name", "value_type", "is_list", "public", "filterable", "position"}) || !reflect.DeepEqual(c.UpdateFields, []string{"public", "filterable", "position"}) {
+		if !reflect.DeepEqual(c.CreateFields, []string{"namespace", "key", "name", "value_type", "is_list", "target_definition_ids", "validations", "public", "filterable", "position"}) || !reflect.DeepEqual(c.UpdateFields, []string{"public", "filterable", "position"}) {
 			t.Fatalf("%s capabilities do not offer online store access: %+v", owner, c)
 		}
 	}

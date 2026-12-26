@@ -30,34 +30,6 @@ func (q *Queries) AnnotateNativeCustomers(ctx context.Context, changes []byte) (
 	return result.RowsAffected(), nil
 }
 
-const createAnnotatedNativeCustomers = `-- name: CreateAnnotatedNativeCustomers :many
-INSERT INTO commerce.customers (email, first_name, last_name, phone, accepts_marketing, note, tags, metadata)
-SELECT x.email, x.first_name, x.last_name, x.phone, false, x.note, lower(x.tags::text)::jsonb, '{}'::jsonb
-FROM jsonb_to_recordset($1::jsonb) AS x(email text, first_name text, last_name text, phone text, note text, tags jsonb) RETURNING id
-`
-
-// A guest gets a customer row the first time the merchant annotates them; Storefront finds it by email
-// when that person later signs in. Called under LockNativeCustomers after LockNativeCustomerStates found none.
-func (q *Queries) CreateAnnotatedNativeCustomers(ctx context.Context, customers []byte) ([]int64, error) {
-	rows, err := q.db.Query(ctx, createAnnotatedNativeCustomers, customers)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []int64{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockNativeCustomerStates = `-- name: LockNativeCustomerStates :many
 WITH wanted AS (
     SELECT DISTINCT lower(btrim(e)) AS email FROM unnest($1::text[]) AS e
@@ -67,25 +39,12 @@ WITH wanted AS (
     FROM commerce.customers c
     WHERE lower(btrim(c.email)) IN (SELECT w.email FROM wanted w)
     ORDER BY c.id FOR UPDATE
-), placed AS (
-    SELECT coalesce(nullif(lower(btrim(c.email)), ''), nullif(lower(btrim(o.billing_address ->> 'email')), '')) AS email, o.id, o.created_at, o.billing_address
-    FROM commerce.orders o
-    LEFT JOIN commerce.customers c ON c.id = o.customer_id
-    WHERE o.order_state IS DISTINCT FROM 'checkout-draft' AND lower(btrim(o.billing_address ->> 'email')) IN (SELECT w.email FROM wanted w)
-), newest AS (
-    SELECT DISTINCT ON (p.email) p.email, p.billing_address
-    FROM placed p WHERE p.email IN (SELECT w.email FROM wanted w)
-    ORDER BY p.email, p.created_at DESC, p.id DESC
 )
 SELECT w.email::text AS email, coalesce(h.id, 0)::bigint AS customer_id, coalesce(h.version, 0)::bigint AS version,
     coalesce(h.tags, '[]'::jsonb)::jsonb AS tags, coalesce(h.note, '')::text AS note,
-    coalesce(h.billing_id, 0)::bigint AS billing_id, coalesce(h.shipping_id, 0)::bigint AS shipping_id,
-    (n.email IS NOT NULL)::boolean AS has_orders,
-    coalesce(n.billing_address ->> 'first_name', '')::text AS first_name, coalesce(n.billing_address ->> 'last_name', '')::text AS last_name,
-    coalesce(n.billing_address ->> 'phone', '')::text AS phone
+    coalesce(h.billing_id, 0)::bigint AS billing_id, coalesce(h.shipping_id, 0)::bigint AS shipping_id
 FROM wanted w
 LEFT JOIN LATERAL (SELECT id, email, version, tags, note, billing_id, shipping_id FROM held x WHERE x.email = w.email ORDER BY x.id LIMIT 1) h ON true
-LEFT JOIN newest n ON n.email = w.email
 ORDER BY w.email
 `
 
@@ -97,14 +56,8 @@ type LockNativeCustomerStatesRow struct {
 	Note       string
 	BillingID  int64
 	ShippingID int64
-	HasOrders  bool
-	FirstName  string
-	LastName   string
-	Phone      string
 }
 
-// What a write needs to know about each selected email, with the customer rows locked: the row (if any),
-// and, for an email without one, the name on its newest order (no order: the email names nobody).
 func (q *Queries) LockNativeCustomerStates(ctx context.Context, emails []string) ([]LockNativeCustomerStatesRow, error) {
 	rows, err := q.db.Query(ctx, lockNativeCustomerStates, emails)
 	if err != nil {
@@ -122,10 +75,6 @@ func (q *Queries) LockNativeCustomerStates(ctx context.Context, emails []string)
 			&i.Note,
 			&i.BillingID,
 			&i.ShippingID,
-			&i.HasOrders,
-			&i.FirstName,
-			&i.LastName,
-			&i.Phone,
 		); err != nil {
 			return nil, err
 		}
@@ -160,7 +109,6 @@ func (q *Queries) NativeCustomerByEmail(ctx context.Context, email string) (int6
 }
 
 const nativeCustomerDirectory = `-- name: NativeCustomerDirectory :many
-
 WITH people AS (
     SELECT DISTINCT ON (lower(btrim(c.email)))
         lower(btrim(c.email)) AS email, c.id, c.first_name, c.last_name, c.phone, c.accepts_marketing, c.note, c.tags, c.version, c.created_at,
@@ -170,26 +118,25 @@ WITH people AS (
     WHERE btrim(coalesce(c.email, '')) <> ''
     ORDER BY lower(btrim(c.email)), c.id
 ), placed AS (
-    SELECT coalesce(nullif(lower(btrim(c.email)), ''), nullif(lower(btrim(o.billing_address ->> 'email')), '')) AS email,
+    SELECT o.customer_id,
         o.id, o.created_at, o.paid_at, coalesce(o.total_amount, 0) AS total, coalesce(o.refunded_total, 0) AS refunded,
         CASE WHEN o.currency = $16::text THEN 1::numeric
              WHEN o.exchange_rate ~ '^[0-9]{1,20}(\.[0-9]{1,12})?$' THEN nullif(o.exchange_rate::numeric, 0) END AS rate
     FROM commerce.orders o
-    LEFT JOIN commerce.customers c ON c.id = o.customer_id
     WHERE o.order_state IS DISTINCT FROM 'checkout-draft'
 ), facts AS (
-    SELECT p.email, count(*)::integer AS orders_count, (count(*) FILTER (WHERE p.paid_at IS NOT NULL))::integer AS paid_orders_count,
+    SELECT p.customer_id, count(*)::integer AS orders_count, (count(*) FILTER (WHERE p.paid_at IS NOT NULL))::integer AS paid_orders_count,
         coalesce(sum(round(p.total / p.rate, $17::integer) - round(p.refunded / p.rate, $17::integer))
                  FILTER (WHERE p.paid_at IS NOT NULL), 0)::numeric AS spent,
         max(p.created_at)::timestamptz AS last_order_at,
         ((array_agg(p.id ORDER BY p.created_at DESC, p.id DESC))[1])::bigint AS last_order_id
-    FROM placed p WHERE p.email IS NOT NULL GROUP BY p.email
+    FROM placed p WHERE p.customer_id IS NOT NULL GROUP BY p.customer_id
 ), tagged AS (
     -- The tag filter in the form the GIN index (customers_tags_idx) answers.
     SELECT t.id FROM commerce.customers t
     WHERE t.tags @> jsonb_build_array($7::text)
 ), directory AS (
-    SELECT coalesce(p.email, f.email)::text AS email, coalesce(p.id, 0)::bigint AS customer_id, coalesce(p.registered, false)::boolean AS registered,
+    SELECT p.email::text AS email, p.id::bigint AS customer_id, coalesce(p.registered, false)::boolean AS registered,
         p.created_at AS customer_since, coalesce(p.version, 0)::bigint AS version,
         coalesce(nullif(btrim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')), ''),
                  btrim(coalesce(lo.billing_address ->> 'first_name', '') || ' ' || coalesce(lo.billing_address ->> 'last_name', '')))::text AS name,
@@ -207,7 +154,7 @@ WITH people AS (
                 'postcode', coalesce(sa.postcode, ''), 'country', coalesce(sa.country_code, ''))
               ELSE coalesce(lo.shipping_address, '{}'::jsonb) END)::jsonb AS shipping
     FROM people p
-    FULL JOIN facts f ON f.email = p.email
+    LEFT JOIN facts f ON f.customer_id = p.id
     LEFT JOIN commerce.orders lo ON lo.id = f.last_order_id
     LEFT JOIN commerce.customer_addresses ba ON ba.customer_id = p.id AND ba.id = p.default_billing_address_id
     LEFT JOIN commerce.customer_addresses sa ON sa.customer_id = p.id AND sa.id = p.default_shipping_address_id
@@ -263,7 +210,7 @@ type NativeCustomerDirectoryRow struct {
 	Email           string
 	CustomerID      int64
 	Registered      bool
-	CustomerSince   pgtype.Timestamptz
+	CustomerSince   time.Time
 	Version         int64
 	Name            string
 	Phone           string
@@ -279,10 +226,7 @@ type NativeCustomerDirectoryRow struct {
 	Total           int64
 }
 
-// The Admin's customers, read and written on the store's own rows. A customer is an email address: the
-// customer master row (commerce.customers) when there is one, joined with the orders placed by that
-// customer or, for guests, under that billing email. An order belongs to its customer's current email
-// when it names a customer, else to its billing email.
+// The directory is rooted in persistent profiles. Only linked orders contribute to a profile.
 // One page of the directory after filters, in the requested order, with the number of matches.
 // Money is in the shop currency: a paid order in another currency is divided by the order's rate, and
 // contributes nothing when the order carries no usable rate. Paid means paid_at is set.
@@ -354,7 +298,7 @@ type NativeCustomerNameRow struct {
 	LastName  string
 }
 
-// The names on the customer row of an email; no row for a guest.
+// The names on the customer row of an email.
 func (q *Queries) NativeCustomerName(ctx context.Context, email string) (NativeCustomerNameRow, error) {
 	row := q.db.QueryRow(ctx, nativeCustomerName, email)
 	var i NativeCustomerNameRow
@@ -369,7 +313,7 @@ SELECT o.id, coalesce(o.number, '')::text AS number, coalesce(o.order_state, '')
 FROM commerce.orders o
 LEFT JOIN commerce.customers c ON c.id = o.customer_id
 WHERE o.order_state IS DISTINCT FROM 'checkout-draft'
-  AND coalesce(nullif(lower(btrim(c.email)), ''), nullif(lower(btrim(o.billing_address ->> 'email')), '')) = $1::text
+  AND lower(btrim(c.email)) = $1::text
 ORDER BY o.created_at DESC, o.id DESC
 LIMIT $2::integer
 `

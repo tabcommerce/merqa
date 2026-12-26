@@ -202,7 +202,8 @@ GRANT SELECT, INSERT(singleton), UPDATE(used_rows,used_bytes) ON commerce.extens
 GRANT SELECT(id,type,name,storefront_access,revision,created_at,updated_at) ON commerce.metaobject_definitions TO :"role";
 GRANT SELECT(id,definition_id,key,name,value_type,public,required,is_list,filterable,created_at) ON commerce.custom_field_definitions TO :"role";
 GRANT SELECT(id,definition_id,handle,status,values_json,revision,deleted_at,created_at,updated_at) ON commerce.metaobject_entries TO :"role";
-GRANT SELECT(id,owner_type,namespace,key,name,value_type,is_list,external_app_id,merchant_editable,created_at,filterable,position,public_read,revision,updated_at) ON commerce.native_field_definitions TO :"role";
+GRANT SELECT ON commerce.company_records TO :"role";
+GRANT SELECT(targets,choices,id,owner_type,namespace,key,name,value_type,is_list,external_app_id,merchant_editable,created_at,filterable,position,public_read,revision,updated_at) ON commerce.native_field_definitions TO :"role";
 GRANT SELECT(id,source_id,owner_type,owner_id,owner_key,values_json,revision,created_at,updated_at) ON commerce.native_metafield_documents TO :"role";
 GRANT SELECT(field_id,target_definition_id) ON commerce.custom_reference_targets TO :"role";
 GRANT SELECT(operation,idempotency_key,request_digest,result_id,result_revision,expires_at,result_json) ON commerce.custom_data_commands TO :"role";

@@ -328,7 +328,7 @@ func TestFirstLoginClaimsGuestOrders(t *testing.T) {
 	if c.Count(`SELECT count(*) FROM commerce.orders WHERE customer_id=$1`, in.Customer.ID) != 1 {
 		t.Fatal("guest order missing")
 	}
-	if c.Count(`SELECT count(*) FROM commerce.orders WHERE customer_id=$1`, other.Customer.ID) != 1 || c.Count(`SELECT count(*) FROM commerce.orders WHERE customer_id IS NULL AND billing_address->>'email'='guest@example.test'`) != 1 {
+	if c.Count(`SELECT count(*) FROM commerce.orders WHERE customer_id=$1`, other.Customer.ID) != 1 || c.Count(`SELECT count(*) FROM commerce.orders o JOIN commerce.customers c ON o.customer_id=c.id WHERE c.email='guest@example.test' AND o.guest_checkout`) != 1 {
 		t.Fatal("unrelated orders reassigned")
 	}
 }

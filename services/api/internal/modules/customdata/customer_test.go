@@ -25,7 +25,7 @@ func TestCustomerFieldVisibilityCAS(t *testing.T) {
 	}
 	capability := types.FieldDefinitions["customer"]
 	if !reflect.DeepEqual(capability.ValueTypes, types.FieldDefinitions["order"].ValueTypes) ||
-		!reflect.DeepEqual(capability.CreateFields, []string{"namespace", "key", "name", "value_type", "is_list", "public"}) ||
+		!reflect.DeepEqual(capability.CreateFields, []string{"namespace", "key", "name", "value_type", "is_list", "target_definition_ids", "validations", "public"}) ||
 		!reflect.DeepEqual(capability.UpdateFields, []string{"public"}) || capability.Deletable {
 		t.Fatalf("unexpected customer definition capabilities: %+v", capability)
 	}

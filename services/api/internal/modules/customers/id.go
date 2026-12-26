@@ -17,7 +17,7 @@ const idPrefix = "c1_"
 var idAAD = []byte("customer-id-v1")
 
 // IDs turns a customer's email into the id the Admin and the public API put in URLs, and back
-// (audit R8 API3-05). Guests have no Woo id, so the id must lead back to the email; it is a
+// (audit R8 API3-05). The URL identifier is independent of the profile primary key. It is a
 // deterministic AES-GCM encryption of the lower-cased email whose nonce is an HMAC of it. The
 // same email always gives the same id (stable links, audit filters), and only the API, which
 // holds the key, can open it.

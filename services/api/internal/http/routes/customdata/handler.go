@@ -259,7 +259,7 @@ func (h *Handler) FieldsGet(ctx context.Context, in *FieldsGetInput) (*output[cu
 type FieldsListInput struct {
 	First             int    `query:"first" json:"first,omitempty" minimum:"1" maximum:"50" default:"25"`
 	After             string `query:"after" json:"after,omitempty"`
-	OwnerType         string `query:"owner_type" json:"owner_type" required:"true" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,metaobject"`
+	OwnerType         string `query:"owner_type" json:"owner_type" required:"true" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,blog,company,company_location,draft_order,metaobject"`
 	OwnerDefinitionID string `query:"owner_definition_id" json:"owner_definition_id,omitempty" pattern:"^(0|[1-9][0-9]{0,18})$"`
 }
 
@@ -353,7 +353,7 @@ func (h *Handler) EntriesList(ctx context.Context, in *EntriesListInput) (*outpu
 }
 
 type MetafieldsGetInput struct {
-	OwnerType string `path:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market"`
+	OwnerType string `path:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,blog,company,company_location,draft_order"`
 	OwnerID   string `path:"owner_id" pattern:"^(0|[1-9][0-9]{0,18}|[a-z][a-z0-9-]{0,31})$"`
 }
 
@@ -368,7 +368,7 @@ func (h *Handler) MetafieldsGet(ctx context.Context, in *MetafieldsGetInput) (*o
 }
 
 type MetafieldsPatchInput struct {
-	OwnerType string `path:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market"`
+	OwnerType string `path:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,blog,company,company_location,draft_order"`
 	OwnerID   string `path:"owner_id" pattern:"^(0|[1-9][0-9]{0,18}|[a-z][a-z0-9-]{0,31})$"`
 	Body      customdata.CDMetafieldsPatchRequest
 	RawBody   []byte
@@ -407,12 +407,14 @@ func (h *Handler) Register(api huma.API) {
 	h.registerContexts(api)
 	h.registerObjectPreview(api)
 	huma.Register(api, huma.Operation{OperationID: "customDataTypes", Method: "GET", Path: "/api/v1/custom-data/types", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.Types)
+	huma.Register(api, huma.Operation{OperationID: "listCompanyRecords", Method: "GET", Path: "/api/v1/custom-data/companies", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.CompanyList)
 	huma.Register(api, huma.Operation{OperationID: "customDataDefinitionsCreate", Method: "POST", Path: "/api/v1/metaobject-definitions", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.DefinitionsCreate)
 	huma.Register(api, huma.Operation{OperationID: "customDataDefinitionsUpdate", Method: "PATCH", Path: "/api/v1/metaobject-definitions/{id}", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.DefinitionsUpdate)
 	huma.Register(api, huma.Operation{OperationID: "customDataDefinitionsDelete", Method: "DELETE", Path: "/api/v1/metaobject-definitions/{id}", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.DefinitionsDelete)
 	huma.Register(api, huma.Operation{OperationID: "customDataDefinitionsGet", Method: "GET", Path: "/api/v1/metaobject-definitions/{id}", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.DefinitionsGet)
 	huma.Register(api, huma.Operation{OperationID: "customDataDefinitionsList", Method: "GET", Path: "/api/v1/metaobject-definitions", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.DefinitionsList)
 	huma.Register(api, huma.Operation{OperationID: "customDataFieldsCreate", Method: "POST", Path: "/api/v1/metafield-definitions", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.FieldsCreate)
+	huma.Register(api, huma.Operation{OperationID: "saveCompanyRecord", Method: "POST", Path: "/api/v1/custom-data/companies", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.CompanySave)
 	huma.Register(api, huma.Operation{OperationID: "customDataFieldsUpdate", Method: "PATCH", Path: "/api/v1/metafield-definitions/{id}", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.FieldsUpdate)
 	huma.Register(api, huma.Operation{OperationID: "customDataFieldsReindex", Method: "POST", Path: "/api/v1/metafield-definitions/{id}/reindex", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.FieldsReindex)
 	huma.Register(api, huma.Operation{OperationID: "customDataFieldsDelete", Method: "DELETE", Path: "/api/v1/metafield-definitions/{id}", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.FieldsDelete)
@@ -426,4 +428,29 @@ func (h *Handler) Register(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "customDataMetafieldsGet", Method: "GET", Path: "/api/v1/metafields/{owner_type}/{owner_id}", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.MetafieldsGet)
 	huma.Register(api, huma.Operation{OperationID: "customDataMetafieldsPatch", Method: "PATCH", Path: "/api/v1/metafields/{owner_type}/{owner_id}", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.MetafieldsPatch)
 	huma.Register(api, huma.Operation{OperationID: "customDataReferences", Method: "GET", Path: "/api/v1/custom-data/references", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.References)
+}
+
+type CompanySaveInput struct {
+	Body    customdata.CompanyChange
+	RawBody []byte
+}
+
+func (h *Handler) CompanySave(ctx context.Context, in *CompanySaveInput) (*output[customdata.CompanyRecord], error) {
+	var result customdata.CompanyRecord
+	actor, err := identity.Actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = h.service.Write(ctx, actor, "companies/save", appendIdentity(in.RawBody, nil), &result)
+	return reply(result, err)
+}
+
+func (h *Handler) CompanyList(ctx context.Context, in *customdata.CompanyQuery) (*output[customdata.CompanyPage], error) {
+	var result customdata.CompanyPage
+	store, err := identity.Store(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = h.service.Read(ctx, store, "companies/list", in, &result)
+	return reply(result, err)
 }

@@ -12,17 +12,17 @@ and query vocabulary below describes semantics where enabled. Reject unsupported
 operations explicitly. The [Admin API](custom-data-admin.md), [public rendering](custom-data-storefront.md)
 and [filter contract](custom-data-filters.md) describe the available surfaces.
 
-- Native owners are `shop`, `page`, `article`, `product`, `variant`, `customer`,
-  `order`, `collection`, `file`, `location`, `transfer` and `market`.
-  Pass the native ID as a string in every owner route. Use the stable market key
-  (such as `north-us`), `0` for the shop and canonical positive decimal strings
-  for numbered records. Echo the document edit token for customers and markets.
-  Removing a market deletes its fields’ values. Renaming it retains its key. Customer details expose
-  `metafield_owner_id` when a profile exists, independent of account registration.
-- All native owners support the scalar types and lists in the table below except
-  unique IDs, plus the measurement families. All accept page, article, product, variant, file and collection references and reference lists. File and collection references remain private. Customer
-  fields other than single-line scalar text are always private. App-owned fields
-  retain the narrower app contract.
+- Native owners are `product`, `variant`, `collection`, `customer`, `order`,
+  `draft_order`, `company`, `company_location`, `location`, `transfer`, `page`,
+  `blog`, `article`, `market`, `shop` and `file`. Pass the native ID as a string.
+  Use the stable key for markets, `0` for the shop and positive decimal strings
+  for numbered records. Customers always expose `metafield_owner_id`, independent
+  of sign-in. Echo the edit token for customers and markets.
+- Native owners use a shared type catalog. Validate choices against the definition,
+  enforce unique IDs within the definition, and constrain references to existing
+  records of the permitted types. Mixed references use the allowed set of
+  metaobject definition IDs. Customer, company and order references are private.
+  App-owned fields retain the narrower app contract.
 - Namespace and key each match `^[a-z][a-z0-9_]{0,63}$`. The `app_` prefix belongs
   to [external apps](external-apps.md#9-app-metafields). App fields are private,
   excluded from translation, filtering, specifications and collection rules.

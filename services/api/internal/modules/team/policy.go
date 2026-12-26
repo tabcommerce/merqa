@@ -188,8 +188,8 @@ var operationPermissions = func() map[string]string {
 		"orders.read":        "listOrderAttachments getOrderAttachmentFile downloadOrderArtwork listOrderDownloads getPurchaseWorkspace listShippingProviders listOrderShippingLabels quoteOrderShippingLabel getShippingLabelDocument listPaymentReceipts getPaymentReceipt getPaymentReceiptByOrder comparePaymentReceipt listUnmatchedWithdrawals getOrderEmailSender getOrderEmail getOrderPackingSlips listCheckoutRecoveries getCheckoutRecovery getOrderOperations getOrderAnnotations queryOrderWorkspace getOrderViews previewOrderShipments getManualOrderDraft listOrders getOrder listReviewInvitations",
 		"orders.write":       "uploadOrderAttachment changeOrderAttachment manageOrderDownloads stopPurchaseContract quoteManualOrderShipping buyOrderShippingLabel voidOrderShippingLabel replenishPaymentStock approvePaymentDiscrepancy createPreviewTestOrder handleOrderPaymentAttention handleUnmatchedWithdrawal bulkAnnotateOrders issueCheckoutRecoveryLink revokeCheckoutRecoveryLink dismissCheckoutRecovery editOrderLines cancelOrder changeOrderLocations markOrderPaid sendOrderInvoice previewOrderInvoice resendOrderEmail authorizeOrderReturn receiveOrderReturn exchangeOrderReturn closeOrderReturn recheckOrderOperation reviewOrderOperation saveOrderViews annotateOrder resolveOrderServiceRequest createOrderShipments saveManualOrder updateOrderContact setOrderCustomerNote addOrderNote addOrderShipment deleteOrderShipment updateOrderShipment setOrderStatus sendReviewInvitation",
 		"orders.refund":      "refundOrder claimPaymentRefund",
-		"customers.read":     "listCustomers listRegisteredAccounts listGuestContributions getCustomer findReviewCustomer queryCustomerWorkspace getCustomerSegments getCustomerProfile exportCustomers",
-		"customers.write":    "annotateCustomer saveCustomerProfile saveCustomerSegments bulkTagCustomers",
+		"customers.read":     "listCompanyRecords listCustomers listRegisteredAccounts listGuestContributions getCustomer findReviewCustomer queryCustomerWorkspace getCustomerSegments getCustomerProfile exportCustomers",
+		"customers.write":    "saveCompanyRecord annotateCustomer saveCustomerProfile saveCustomerSegments bulkTagCustomers",
 		"discounts.read":     "listDiscounts getDiscount listNativeDiscountRules getNativeDiscountRule listIssuedDiscountCodes listDiscountCodeBatches getDiscountCodeBatch simulateDiscountRules validateDiscountExpression",
 		"discounts.write":    "createDiscount updateDiscount deleteDiscount previewDiscountPriorPriceImpact createNativeDiscountRule replaceNativeDiscountRule archiveNativeDiscountRule issueDiscountCode renameDiscountCode archiveDiscountCode createDiscountCodeBatch",
 		"support.read":       "listSupportConversations readSupportConversation downloadSupportAttachment",
@@ -254,17 +254,17 @@ func Required(operation, kind, ownerType string) (string, bool) {
 	case "customDataMetafieldsGet", "customDataMetafieldsPatch", "customDataContextsGet", "customDataContextsPatch":
 		family := ""
 		switch ownerType {
-		case "product", "variant", "collection":
+		case "product", "variant", "collection", "transfer":
 			family = "products"
-		case "page", "article", "metaobject":
+		case "page", "article", "blog", "metaobject":
 			family = "content"
 		case "file":
 			family = "files"
-		case "customer":
+		case "customer", "company", "company_location":
 			family = "customers"
-		case "order":
+		case "order", "draft_order":
 			family = "orders"
-		case "shop":
+		case "location", "market", "shop":
 			return "settings.manage", true
 		default:
 			return "", false

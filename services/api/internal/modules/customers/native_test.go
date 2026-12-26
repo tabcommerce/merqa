@@ -130,8 +130,7 @@ func (h *harness) order(store uuid.UUID, o order) int64 {
 	return id
 }
 
-// The directory is the store's own rows: customer master rows and guest orders by email, with order facts
-// in the shop currency. This is what the Bridge used to aggregate from Woo orders.
+// The directory reads profiles and their linked orders in shop currency.
 func TestCustomerDirectoryReadsNativeRows(t *testing.T) {
 	h := newHarness(t)
 	ada := h.customer(h.store, "Ada@Example.test", "Ada", "Lovelace", true)
@@ -235,8 +234,7 @@ func TestCustomerDirectoryReadsNativeRows(t *testing.T) {
 	}
 }
 
-// A customer row's profile is edited in place under its version; a guest's comes from their orders and is
-// read-only. Orders keep the addresses they were placed with.
+// Profiles are editable independently of sign-in. Order addresses remain snapshots.
 func TestCustomerProfileIsNative(t *testing.T) {
 	h := newHarness(t)
 	ada := h.customer(h.store, "ada@example.test", "Ada", "Lovelace", true)
@@ -275,12 +273,12 @@ func TestCustomerProfileIsNative(t *testing.T) {
 	}
 
 	guest, err := h.svc.Profile(h.ctx, h.store, "guest@example.test")
-	if err != nil || guest.Editable || guest.Profile.FirstName != "Order" || guest.Profile.ShippingAddress.City != "Paris" {
+	if err != nil || !guest.Editable || guest.Profile.FirstName != "Order" || guest.Profile.ShippingAddress.City != "Paris" {
 		t.Fatalf("guest profile: %+v %v", guest, err)
 	}
-	var refused *adminerr.Error
-	if _, err := h.svc.SaveProfile(h.ctx, h.actor, "guest@example.test", ProfileInput{ExpectedVersion: guest.Version}); !errors.As(err, &refused) || refused.Code != "customer_profile_not_editable" {
-		t.Fatalf("a guest's profile is read-only: %v", err)
+	guest.Profile.FirstName = "Updated"
+	if saved, err := h.svc.SaveProfile(h.ctx, h.actor, "guest@example.test", ProfileInput{ExpectedVersion: guest.Version, Profile: guest.Profile}); err != nil || saved.Profile.FirstName != "Updated" {
+		t.Fatal(saved, err)
 	}
 	if _, err := h.svc.Profile(h.ctx, h.store, "stranger@example.test"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown email: %v", err)
@@ -354,5 +352,25 @@ func TestCustomerCSVFormulaSafety(t *testing.T) {
 	}
 	if len(records) != 2 || records[1][1] != "'  =HYPERLINK(\"bad\")" || records[1][7] != "'+SUM(1,1)" || records[1][6] != "unsubscribed" {
 		t.Fatalf("unsafe or malformed export: %#v", records)
+	}
+}
+
+func TestCustomerProfileExistsAtGuestCheckout(t *testing.T) {
+	h := newHarness(t)
+	for _, email := range []string{"Guest@Example.test", "guest@example.test"} {
+		h.order(h.store, order{email: email, country: "fr", total: "19.00", at: "2026-02-01T03:30:00Z"})
+	}
+	c, err := h.svc.Get(h.ctx, h.store, "guest@example.test")
+	if err != nil || c.Registered || c.MetafieldOwnerID == "" || c.OrdersCount != 2 {
+		t.Fatalf("missing guest profile %v %+v", err, c)
+	}
+	var n int
+	if err := h.db.QueryRow(h.ctx, `SELECT count(*) FROM commerce.orders WHERE customer_id::text=$1`, c.MetafieldOwnerID).Scan(&n); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	h.exec(`INSERT INTO customer_account_bindings(source_id,customer_id) SELECT $1,id FROM commerce.customers WHERE email='guest@example.test'`, h.store)
+	after, err := h.svc.Get(h.ctx, h.store, "guest@example.test")
+	if err != nil || !after.Registered || after.MetafieldOwnerID != c.MetafieldOwnerID || after.OrdersCount != 2 {
+		t.Fatal(err, after)
 	}
 }

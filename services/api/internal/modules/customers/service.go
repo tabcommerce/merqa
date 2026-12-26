@@ -1,8 +1,4 @@
-// Package customers is the Admin's view of a store's customers, guests included, read from and written to
-// the store's own rows (PRD FR-05). A customer is an email address: the customer master row
-// (commerce.customers) when there is one, joined with the orders placed by that customer or, for guests,
-// under that billing email. The merchant's note and tags live on the customer master row; annotating a
-// guest creates that row, and Storefront finds it by email when the person later signs in.
+// Package customers manages customer profiles independently of account sign-in.
 package customers
 
 import (
@@ -65,17 +61,18 @@ func New(deps Deps) *Service {
 	return &Service{deps: deps}
 }
 
-// ID is the customer's id in URLs and audit rows (IDs): a guest has no customer row to name.
+// ID is the customer's id in URLs and audit rows (IDs).
 func (s *Service) ID(email string) string { return s.deps.IDs.ID(email) }
 
 // Email opens an id from a URL or a request body.
 func (s *Service) Email(id string) (string, bool) { return s.deps.IDs.Email(id) }
 
 type CustomerSummary struct {
-	ID          string `json:"id"`
-	Email       string `json:"email"`
-	Name        string `json:"name"`
-	OrdersCount int    `json:"orders_count"`
+	MetafieldOwnerID string `json:"metafield_owner_id"`
+	ID               string `json:"id"`
+	Email            string `json:"email"`
+	Name             string `json:"name"`
+	OrdersCount      int    `json:"orders_count"`
 	// PaidOrdersCount is the orders TotalSpent counts, for averages.
 	PaidOrdersCount int    `json:"paid_orders_count"`
 	TotalSpent      string `json:"total_spent" doc:"Paid orders net of refunds, decimal in the shop currency"`
@@ -109,8 +106,7 @@ type CustomerOrder struct {
 }
 
 type Customer struct {
-	MetafieldOwnerID string `json:"metafield_owner_id,omitempty"`
-	profileID        int64
+	profileID int64
 	CustomerSummary
 	Consent         string           `json:"consent"`
 	Phone           string           `json:"phone"`
@@ -124,7 +120,7 @@ type Customer struct {
 }
 
 // version is the customer's edit version as the API shows it: opaque, and different after every change of
-// the customer row. A guest (no row yet) has the version of row version 0.
+// the customer row.
 func version(store uuid.UUID, email string, row int64) string {
 	sum := sha256.Sum256([]byte("customer/v1\x00" + store.String() + "\x00" + strings.ToLower(email) + "\x00" + strconv.FormatInt(row, 10)))
 	return hex.EncodeToString(sum[:])
@@ -177,15 +173,15 @@ func (s *Service) directory(ctx context.Context, store uuid.UUID, in WorkspaceQu
 	out, total := make([]Customer, len(rows)), 0
 	for i, r := range rows {
 		total = int(r.Total)
-		c := Customer{profileID: r.CustomerID, CustomerSummary: CustomerSummary{ID: s.ID(r.Email), Email: r.Email, Name: r.Name, OrdersCount: int(r.OrdersCount), PaidOrdersCount: int(r.PaidOrdersCount),
+		c := Customer{profileID: r.CustomerID, CustomerSummary: CustomerSummary{MetafieldOwnerID: strconv.FormatInt(r.CustomerID, 10), ID: s.ID(r.Email), Email: r.Email, Name: r.Name, OrdersCount: int(r.OrdersCount), PaidOrdersCount: int(r.PaidOrdersCount),
 			TotalSpent: r.TotalSpent, Registered: r.Registered}, Consent: r.Consent, Phone: r.Phone, Version: version(store, r.Email, r.Version), Note: r.Note, Tags: []string{}}
 		if r.LastOrderAt.Valid {
 			c.LastOrderAt = r.LastOrderAt.Time.UTC().Format(time.RFC3339)
 		}
 		if r.Registered {
 			c.UserID = r.CustomerID
-			if r.CustomerSince.Valid {
-				c.RegisteredAt = r.CustomerSince.Time.UTC().Format(time.RFC3339)
+			if !r.CustomerSince.IsZero() {
+				c.RegisteredAt = r.CustomerSince.UTC().Format(time.RFC3339)
 			}
 		}
 		if err := json.Unmarshal(r.Tags, &c.Tags); err != nil {
@@ -242,9 +238,6 @@ func (s *Service) Get(ctx context.Context, storeID uuid.UUID, email string) (Cus
 		return Customer{}, ErrNotFound
 	}
 	c := rows[0]
-	if c.profileID > 0 {
-		c.MetafieldOwnerID = strconv.FormatInt(c.profileID, 10)
-	}
 	orders, err := sqlc.New(s.deps.DB).NativeCustomerOrders(ctx, sqlc.NativeCustomerOrdersParams{Email: email, PageSize: 20})
 	if err != nil {
 		return Customer{}, err

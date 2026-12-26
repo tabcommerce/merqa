@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"encoding/json"
 	"errors"
+	"net/mail"
 	"reflect"
 	"regexp"
 	"slices"
@@ -29,7 +30,7 @@ type nativeID struct {
 	ID   string `json:"id"`
 }
 
-var nativeOwners = []string{"product", "variant", "page", "article", "shop", "order", "collection", "file", "customer", "location", "transfer", "market"}
+var nativeOwners = []string{"product", "variant", "page", "article", "shop", "order", "collection", "file", "customer", "location", "transfer", "market", "blog", "draft_order", "company", "company_location"}
 
 func nativeOwner(owner string) bool { return slices.Contains(nativeOwners, owner) }
 
@@ -48,7 +49,7 @@ func catalogValue(owner, typ string, list bool) bool {
 }
 func nativeSettings(owner, typ string, list, public, filterable bool, position *int) (pgtype.Int4, error) {
 	var ordinal pgtype.Int4
-	if public && (typ == "file_reference" || typ == "collection_reference") {
+	if public && privateFieldType(typ) {
 		return ordinal, ErrUnsupported
 	}
 	if owner == "customer" && public && (typ != "single_line_text_field" || list) {
@@ -72,23 +73,36 @@ func (w Metaobjects) createNativeField(ctx context.Context, store uuid.UUID, f C
 	if !nativeOwner(f.OwnerType) {
 		return ErrUnsupported
 	}
-	ref, isReference := strings.CutSuffix(f.ValueType, "_reference")
+	_, isReference := strings.CutSuffix(f.ValueType, "_reference")
 	scalar := nativeScalarType(f.ValueType, value(f.IsList, false))
-	if !scalar && (!isReference || !(referableKind(ref) || ref == "collection" || ref == "file")) {
+	if !scalar && (!isReference || !slices.Contains(nativeReferenceTypes, f.ValueType) && f.ValueType != "metaobject_reference" && f.ValueType != "mixed_reference") {
 		return ErrUnsupported
 	}
 	if !identifier.MatchString(ns) || !identifier.MatchString(f.Key) || !validName(f.Name) || strings.HasPrefix(ns, "app_") || ns == "system" || f.Key == "system" || value(f.OwnerDefinitionID, "0") != "0" {
 		return ErrInvalidEntry
 	}
-	if value(f.Description, "") != "" || !storefrontReadable(f.OwnerType) && value(f.Public, false) || value(f.Required, false) || value(f.CollectionCondition, false) || value(f.Translatable, false) || value(f.MarketLocalizable, false) || value(f.Sortable, false) || value(f.Searchable, false) || len(f.TargetDefinitionIDS) > 0 || !reflect.DeepEqual(f.Validations, CDFieldsCreateRequestValidations{}) {
+	if value(f.Description, "") != "" || !storefrontReadable(f.OwnerType) && value(f.Public, false) || value(f.Required, false) || value(f.CollectionCondition, false) || value(f.Translatable, false) || value(f.MarketLocalizable, false) || value(f.Sortable, false) || value(f.Searchable, false) {
 		return ErrUnsupported
+	}
+	targets, choices, err := nativeConstraints(f)
+	if err != nil {
+		return err
 	}
 	ordinal, err := nativeSettings(f.OwnerType, f.ValueType, value(f.IsList, false), value(f.Public, false), value(f.Filterable, false), f.Position)
 	if err != nil {
 		return err
 	}
 	_, err = w.command(ctx, store, "field.create", f.IdempotencyKey, nil, func(_ pgx.Tx, q *sqlc.Queries) (Version, error) {
-		id, err := q.CreateNativeCustomField(ctx, sqlc.CreateNativeCustomFieldParams{OwnerType: f.OwnerType, Namespace: ns, Key: f.Key, Name: f.Name, ValueType: f.ValueType, IsList: value(f.IsList, false), PublicRead: value(f.Public, false), Filterable: value(f.Filterable, false), Ordinal: ordinal})
+		if len(targets) > 0 {
+			count, e := q.NativeTargetDefinitions(ctx, targets)
+			if e != nil {
+				return Version{}, e
+			}
+			if count != int64(len(targets)) {
+				return Version{}, ErrInvalidEntry
+			}
+		}
+		id, err := q.CreateNativeCustomField(ctx, sqlc.CreateNativeCustomFieldParams{Targets: targets, Choices: choices, OwnerType: f.OwnerType, Namespace: ns, Key: f.Key, Name: f.Name, ValueType: f.ValueType, IsList: value(f.IsList, false), PublicRead: value(f.Public, false), Filterable: value(f.Filterable, false), Ordinal: ordinal})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Version{}, ErrInvalidEntry
 		}
@@ -230,7 +244,7 @@ func nativeRefs(raw json.RawMessage, f sqlc.NativeCustomFieldsRow) ([]nativeID, 
 		return nil, ErrInvalidEntry
 	}
 	if nativeScalarType(f.ValueType, f.IsList) {
-		if !validNativeScalar(f.ValueType, f.IsList, raw) {
+		if !validNativeScalar(f.ValueType, f.IsList, raw) || (f.ValueType == "choice_list" && !validChoice(raw, f.Choices)) {
 			return nil, ErrInvalidEntry
 		}
 		return nil, nil
@@ -253,7 +267,11 @@ func nativeRefs(raw json.RawMessage, f sqlc.NativeCustomFieldsRow) ([]nativeID, 
 			return nil, ErrInvalidEntry
 		}
 		ref := nativeID{obj["kind"], obj["id"]}
-		if ref.Kind+"_reference" != f.ValueType || decimal(ref.ID) <= 0 || seen[ref] {
+		expected := strings.TrimSuffix(f.ValueType, "_reference")
+		if expected == "mixed" {
+			expected = "metaobject"
+		}
+		if ref.Kind != expected || decimal(ref.ID) <= 0 || seen[ref] {
 			return nil, ErrInvalidEntry
 		}
 		seen[ref] = true
@@ -315,6 +333,15 @@ func nativeRules(ctx context.Context, q *sqlc.Queries, p sqlc.NativeCustomDocume
 				return nil, nil, &InvalidMetafield{Path: path, Reason: invalidValueReason(f), Index: -1}
 			}
 			for _, ref := range refs {
+				if ref.Kind == "metaobject" {
+					matches, e := q.NativeEntryTarget(ctx, sqlc.NativeEntryTargetParams{ID: decimal(ref.ID), Targets: f.Targets})
+					if e != nil {
+						return nil, nil, e
+					}
+					if !matches {
+						return rules, []CDMetafieldsGetResultReferenceIssuesItem{{Code: "invalid_reference", Path: path}}, nil
+					}
+				}
 				paths[ref] = append(paths[ref], path)
 			}
 		}
@@ -494,7 +521,7 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 		}
 		check.Values[ns] = values
 	}
-	_, issues, err := nativeRules(ctx, q, p, check)
+	rules, issues, err := nativeRules(ctx, q, p, check)
 	if len(issues) > 0 {
 		err = &InvalidMetafield{Path: issues[0].Path, Reason: "Choose a reference that exists.", Index: -1}
 	}
@@ -505,6 +532,27 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 			}
 		}
 		return Version{}, err
+	}
+	for path, idx := range indexes {
+		f := rules[path]
+		if f.ValueType != "id" {
+			continue
+		}
+		rawID := doc.Values[f.Namespace][f.Key]
+		if len(rawID) == 0 {
+			continue
+		}
+		var candidate string
+		if json.Unmarshal(rawID, &candidate) != nil {
+			return Version{}, ErrInvalidEntry
+		}
+		taken, e := q.NativeUniqueIDTaken(ctx, sqlc.NativeUniqueIDTakenParams{OwnerType: kind, ExceptID: decimal(value(doc.ID, "0")), Namespace: f.Namespace, Key: f.Key, Candidate: candidate})
+		if e != nil {
+			return Version{}, e
+		}
+		if taken {
+			return Version{}, &InvalidMetafield{Path: path, Reason: "This ID is already in use.", Index: idx}
+		}
 	}
 	raw, err := json.Marshal(doc.Values)
 	if err != nil {
@@ -548,6 +596,11 @@ var exactInteger = regexp.MustCompile(`^-?[0-9]+$`)
 // ValidProductLiteral checks the canonical string operand or assignment for a scalar definition.
 func ValidProductLiteral(typ, s string) bool {
 	switch typ {
+	case "id", "choice_list":
+		return strings.TrimSpace(s) != "" && ValidProductLiteral("single_line_text_field", s)
+	case "email":
+		parsed, err := mail.ParseAddress(s)
+		return err == nil && parsed.Address == s && ValidProductLiteral("single_line_text_field", s)
 	case "single_line_text_field":
 		return !strings.ContainsAny(s, "\r\n\x00") && utf8.RuneCountInString(s) <= 255
 	case "url":
@@ -702,4 +755,46 @@ func validValueEscapes(raw []byte) bool {
 		}
 	}
 	return true
+}
+
+func privateFieldType(typ string) bool {
+	kind, ref := strings.CutSuffix(typ, "_reference")
+	return (ref && !referableKind(kind)) || typ == "id" || typ == "choice_list" || typ == "email"
+}
+func nativeConstraints(f CDFieldsCreateRequest) ([]int64, []string, error) {
+	targets, choices := []int64{}, []string{}
+	if f.ValueType == "mixed_reference" || f.ValueType == "metaobject_reference" {
+		if len(f.TargetDefinitionIDS) < 1 || len(f.TargetDefinitionIDS) > 16 || f.ValueType == "metaobject_reference" && len(f.TargetDefinitionIDS) != 1 {
+			return nil, nil, ErrInvalidEntry
+		}
+		for _, s := range f.TargetDefinitionIDS {
+			id := decimal(s)
+			if id <= 0 || slices.Contains(targets, id) {
+				return nil, nil, ErrInvalidEntry
+			}
+			targets = append(targets, id)
+		}
+	} else if len(f.TargetDefinitionIDS) > 0 {
+		return nil, nil, ErrInvalidEntry
+	}
+	if f.ValueType == "choice_list" {
+		if len(f.Validations.Choices) < 1 || len(f.Validations.Choices) > 100 {
+			return nil, nil, ErrInvalidEntry
+		}
+		for _, s := range f.Validations.Choices {
+			if !ValidProductLiteral("choice_list", s) || slices.Contains(choices, s) {
+				return nil, nil, ErrInvalidEntry
+			}
+			choices = append(choices, s)
+		}
+		f.Validations.Choices = nil
+	}
+	if !reflect.DeepEqual(f.Validations, CDFieldsCreateRequestValidations{}) {
+		return nil, nil, ErrUnsupported
+	}
+	return targets, choices, nil
+}
+func validChoice(raw json.RawMessage, choices []string) bool {
+	var s string
+	return json.Unmarshal(raw, &s) == nil && slices.Contains(choices, s)
 }

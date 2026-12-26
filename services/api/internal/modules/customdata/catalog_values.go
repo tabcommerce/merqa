@@ -21,6 +21,9 @@ var nativeScalarTypes = append([]string{
 }, slices.Sorted(maps.Keys(measurementUnits))...)
 
 func nativeScalarType(typ string, list bool) bool {
+	if typ == "email" || typ == "choice_list" || typ == "id" {
+		return !list
+	}
 	if typ != "single_line_text_field" && !slices.Contains(nativeScalarTypes, typ) {
 		return false
 	}

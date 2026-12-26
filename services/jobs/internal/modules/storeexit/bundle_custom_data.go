@@ -18,7 +18,7 @@ type customFact struct {
 }
 
 func writeCustomData(ctx context.Context, q *sqlc.Queries, store uuid.UUID, cutoff time.Time, w io.Writer) (int64, error) {
-	kinds := []string{"definition", "field", "entry", "native_field", "native_doc", "command"}
+	kinds := []string{"definition", "field", "entry", "company", "native_field", "native_doc", "command"}
 	p := sqlc.ExitCustomDataPageParams{Cutoff: pgtype.Timestamptz{Time: cutoff, Valid: true}}
 	return writeRows(w, func() ([]customFact, error) {
 		for len(kinds) > 0 {

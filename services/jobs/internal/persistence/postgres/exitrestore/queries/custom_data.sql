@@ -13,9 +13,12 @@ WITH facts AS (
 ), entries AS (
  INSERT INTO commerce.metaobject_entries(id,definition_id,handle,status,values_json,revision,deleted_at,created_at,updated_at)
  SELECT (f->>'id')::bigint,(f->>'parent')::bigint,f->>'handle',f->>'status',f->'values',(f->>'revision')::bigint,(f->>'deleted')::timestamptz,coalesce((f->>'created')::timestamptz,@cutoff::timestamptz),coalesce((f->>'updated')::timestamptz,@cutoff::timestamptz) FROM facts WHERE kind='entry' RETURNING id
+), companies AS (
+ INSERT INTO commerce.company_records(id,parent_id,name,revision)
+ SELECT (f->>'id')::bigint,(f->>'parent_id')::bigint,f->>'name',(f->>'revision')::bigint FROM facts WHERE kind='company' RETURNING id
 ), native_fields AS (
- INSERT INTO commerce.native_field_definitions(external_app_id,merchant_editable,id,owner_type,namespace,key,name,value_type,is_list,created_at,filterable,position,public_read,revision,updated_at)
- SELECT (f->>'external_app_id')::uuid,(f->>'merchant_editable')::boolean,(f->>'id')::bigint,f->>'owner',f->>'namespace',f->>'key',f->>'name',f->>'type',(f->>'list')::boolean,(f->>'created')::timestamptz,
+ INSERT INTO commerce.native_field_definitions(targets,choices,external_app_id,merchant_editable,id,owner_type,namespace,key,name,value_type,is_list,created_at,filterable,position,public_read,revision,updated_at)
+ SELECT ARRAY(SELECT jsonb_array_elements_text(f->'targets')::bigint),ARRAY(SELECT jsonb_array_elements_text(f->'choices')),(f->>'external_app_id')::uuid,(f->>'merchant_editable')::boolean,(f->>'id')::bigint,f->>'owner',f->>'namespace',f->>'key',f->>'name',f->>'type',(f->>'list')::boolean,(f->>'created')::timestamptz,
   (f->>'filterable')::boolean,(f->>'position')::integer,(f->>'public_read')::boolean,(f->>'revision')::bigint,(f->>'updated')::timestamptz
  FROM facts WHERE kind='native_field' RETURNING id
 ), native_docs AS (
@@ -30,7 +33,7 @@ WITH facts AS (
   (f->>'op'='metafields.patch' AND f->>'id'='0' AND f->>'revision'='0' AND f->'response'='null'::jsonb AND f->>'digest'=repeat('00',32))
  ) RETURNING result_id
 )
-SELECT ((SELECT count(*) FROM defs)+(SELECT count(*) FROM fields)+(SELECT count(*) FROM entries)+(SELECT count(*) FROM native_fields)+(SELECT count(*) FROM native_docs)+(SELECT count(*) FROM commands))::bigint;
+SELECT ((SELECT count(*) FROM defs)+(SELECT count(*) FROM fields)+(SELECT count(*) FROM entries)+(SELECT count(*) FROM companies)+(SELECT count(*) FROM native_fields)+(SELECT count(*) FROM native_docs)+(SELECT count(*) FROM commands))::bigint;
 
 -- name: RebuildCustomEdges :exec
 -- Resolve only after all entries exist, including forward references and cycles.
@@ -59,6 +62,7 @@ ON CONFLICT (singleton) DO UPDATE SET used_rows=u.used_rows+excluded.used_rows,u
 SELECT setval('commerce.discounts_id_seq',(SELECT max(r.id) FROM commerce.discounts r)),
  setval('commerce.discount_codes_id_seq',(SELECT max(id) FROM commerce.discount_codes)),
  setval('commerce.discount_redemptions_id_seq',(SELECT max(r.id) FROM commerce.discount_redemptions r)),
+ setval('commerce.company_records_id_seq',(SELECT max(c.id) FROM commerce.company_records c)),
  setval('commerce.metaobject_definitions_id_seq',(SELECT max(d.id) FROM commerce.metaobject_definitions d)),
  setval('commerce.custom_field_definitions_id_seq',greatest((SELECT max(f.id) FROM commerce.custom_field_definitions f),(SELECT max(n.id) FROM commerce.native_field_definitions n))),
  setval('commerce.native_metafield_documents_id_seq',(SELECT max(n.id) FROM commerce.native_metafield_documents n)),

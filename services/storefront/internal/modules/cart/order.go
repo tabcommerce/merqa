@@ -489,7 +489,7 @@ func access(o *orders.Order, customer Customer, email string, now time.Time) str
 		return "order"
 	case email != "" && strings.EqualFold(strings.TrimSpace(email), o.Email()):
 		return "order"
-	case o.CustomerID > 0:
+	case o.CustomerID > 0 && !o.GuestCheckout:
 		return "login_required"
 	case now.Sub(o.CreatedAt) < guestWindow:
 		return "order"

@@ -133,4 +133,4 @@ UPDATE commerce.download_events e SET ip='',agent=''
 FROM commerce.download_access a JOIN commerce.orders o ON o.id=a.order_id
 WHERE a.id=e.grant_id AND (e.ip<>'' OR e.agent<>'') AND
  ((@customer::bigint>0 AND o.customer_id= @customer AND @source::uuid=(SELECT store_id FROM public.store_identity))
-  OR (coalesce(o.customer_id,0)=0 AND @email::text<>'' AND lower(btrim(o.billing_address->>'email'))= @email));
+  OR (o.guest_checkout AND @email::text<>'' AND lower(btrim(o.billing_address->>'email'))= @email));

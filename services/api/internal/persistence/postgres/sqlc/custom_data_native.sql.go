@@ -111,6 +111,29 @@ func (q *Queries) CreateAppField(ctx context.Context, arg CreateAppFieldParams) 
 	return revision, err
 }
 
+const createCompanyRecord = `-- name: CreateCompanyRecord :one
+INSERT INTO commerce.company_records(parent_id,name)
+SELECT nullif($1::bigint,0),$2::text WHERE $1=0 OR EXISTS(SELECT FROM commerce.company_records WHERE id= $1 AND parent_id IS NULL)
+RETURNING id,revision
+`
+
+type CreateCompanyRecordParams struct {
+	Parent int64
+	Name   string
+}
+
+type CreateCompanyRecordRow struct {
+	ID       int64
+	Revision int64
+}
+
+func (q *Queries) CreateCompanyRecord(ctx context.Context, arg CreateCompanyRecordParams) (CreateCompanyRecordRow, error) {
+	row := q.db.QueryRow(ctx, createCompanyRecord, arg.Parent, arg.Name)
+	var i CreateCompanyRecordRow
+	err := row.Scan(&i.ID, &i.Revision)
+	return i, err
+}
+
 const createNativeCustomDocument = `-- name: CreateNativeCustomDocument :one
 INSERT INTO commerce.native_metafield_documents(source_id,owner_type,owner_id,owner_key,values_json)
  VALUES($1,$2,CASE WHEN $2::text<>'market' THEN CAST($3::text AS bigint) END,
@@ -142,8 +165,8 @@ func (q *Queries) CreateNativeCustomDocument(ctx context.Context, arg CreateNati
 }
 
 const createNativeCustomField = `-- name: CreateNativeCustomField :one
-INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,public_read,filterable,position)
-SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9::integer WHERE
+INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,public_read,filterable,position,targets,choices)
+SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9::integer,$10::bigint[],$11::text[] WHERE
  (SELECT count(*) FROM commerce.native_field_definitions f WHERE f.external_app_id IS NULL AND f.owner_type = $1)<100 RETURNING id
 `
 
@@ -157,6 +180,8 @@ type CreateNativeCustomFieldParams struct {
 	PublicRead bool
 	Filterable bool
 	Ordinal    pgtype.Int4
+	Targets    []int64
+	Choices    []string
 }
 
 func (q *Queries) CreateNativeCustomField(ctx context.Context, arg CreateNativeCustomFieldParams) (int64, error) {
@@ -170,6 +195,8 @@ func (q *Queries) CreateNativeCustomField(ctx context.Context, arg CreateNativeC
 		arg.PublicRead,
 		arg.Filterable,
 		arg.Ordinal,
+		arg.Targets,
+		arg.Choices,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -204,14 +231,19 @@ const knownNativeCustomIdentities = `-- name: KnownNativeCustomIdentities :many
 WITH wanted AS (SELECT (x.val->>'kind')::text AS kind,(x.val->>'id')::bigint AS id FROM jsonb_array_elements($1::jsonb) AS x(val))
 SELECT w.kind,w.id FROM wanted w
 WHERE (w.kind='shop' AND w.id=0)
- OR (w.kind IN ('page','article') AND EXISTS (SELECT FROM commerce.content_entries e WHERE e.id=w.id AND e.kind=w.kind))
+ OR (w.kind IN ('page','article','blog') AND EXISTS (SELECT FROM commerce.content_entries e WHERE e.id=w.id AND e.kind=w.kind))
  OR (w.kind='product' AND EXISTS (SELECT FROM commerce.products p WHERE p.id=w.id))
  OR (w.kind='variant' AND EXISTS (SELECT FROM commerce.product_variants v WHERE v.id=w.id))
  OR (w.kind='collection' AND EXISTS (SELECT FROM commerce.collections c WHERE c.id=w.id))
  OR (w.kind='location' AND w.id>0 AND EXISTS (SELECT FROM commerce.stock_locations l WHERE l.location_id=w.id))
  OR (w.kind='transfer' AND EXISTS (SELECT FROM commerce.stock_documents t WHERE t.id=w.id AND t.kind='transfer'))
  OR (w.kind='file' AND EXISTS (SELECT FROM commerce.media_files m WHERE m.id=w.id))
- OR (w.kind='order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id))
+ OR (w.kind='order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id AND o.order_state IS DISTINCT FROM 'checkout-draft'))
+ OR (w.kind='draft_order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id AND o.order_state='checkout-draft'))
+ OR (w.kind='company' AND EXISTS (SELECT FROM commerce.company_records c WHERE c.id=w.id AND c.parent_id IS NULL))
+ OR (w.kind='company_location' AND EXISTS (SELECT FROM commerce.company_records c WHERE c.id=w.id AND c.parent_id IS NOT NULL))
+ OR (w.kind='metaobject' AND EXISTS (SELECT FROM commerce.metaobject_entries e WHERE e.id=w.id AND e.deleted_at IS NULL))
+ OR (w.kind IN ('image','video') AND EXISTS (SELECT FROM commerce.media_files m WHERE m.id=w.id AND split_part(m.mime_type,'/',1)=w.kind))
  OR (w.kind='customer' AND EXISTS (SELECT FROM commerce.customers c WHERE c.id=w.id))
 `
 
@@ -232,6 +264,56 @@ func (q *Queries) KnownNativeCustomIdentities(ctx context.Context, identities []
 	for rows.Next() {
 		var i KnownNativeCustomIdentitiesRow
 		if err := rows.Scan(&i.Kind, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCompanyRecords = `-- name: ListCompanyRecords :many
+SELECT id,name,coalesce(parent_id,0)::bigint AS parent,revision FROM commerce.company_records
+WHERE ($1::bigint>0 AND id= $1) OR ($1=0 AND coalesce(parent_id,0)= $2::bigint AND id> $3::bigint AND strpos(lower(name),lower($4::text))>0)
+ORDER BY id LIMIT 51
+`
+
+type ListCompanyRecordsParams struct {
+	OnlyID  int64
+	Parent  int64
+	AfterID int64
+	Query   string
+}
+
+type ListCompanyRecordsRow struct {
+	ID       int64
+	Name     string
+	Parent   int64
+	Revision int64
+}
+
+func (q *Queries) ListCompanyRecords(ctx context.Context, arg ListCompanyRecordsParams) ([]ListCompanyRecordsRow, error) {
+	rows, err := q.db.Query(ctx, listCompanyRecords,
+		arg.OnlyID,
+		arg.Parent,
+		arg.AfterID,
+		arg.Query,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCompanyRecordsRow{}
+	for rows.Next() {
+		var i ListCompanyRecordsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Parent,
+			&i.Revision,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -349,13 +431,15 @@ func (q *Queries) NativeCustomField(ctx context.Context, id int64) (NativeCustom
 }
 
 const nativeCustomFields = `-- name: NativeCustomFields :many
-SELECT f.id,f.owner_type,f.namespace,f.key,f.name,f.value_type,f.is_list,f.created_at,f.external_app_id,
+SELECT f.id,f.targets,f.choices,f.owner_type,f.namespace,f.key,f.name,f.value_type,f.is_list,f.created_at,f.external_app_id,
  (f.merchant_editable AND a.state='installed')::boolean AS editable, (a.purge_at IS NOT NULL AND a.purge_at<=now())::boolean AS expired
  FROM commerce.native_field_definitions f LEFT JOIN external_apps a ON a.id=f.external_app_id WHERE f.owner_type=$1 ORDER BY f.id
 `
 
 type NativeCustomFieldsRow struct {
 	ID            int64
+	Targets       []int64
+	Choices       []string
 	OwnerType     string
 	Namespace     string
 	Key           string
@@ -379,6 +463,8 @@ func (q *Queries) NativeCustomFields(ctx context.Context, ownerType string) ([]N
 		var i NativeCustomFieldsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Targets,
+			&i.Choices,
 			&i.OwnerType,
 			&i.Namespace,
 			&i.Key,
@@ -398,6 +484,81 @@ func (q *Queries) NativeCustomFields(ctx context.Context, ownerType string) ([]N
 		return nil, err
 	}
 	return items, nil
+}
+
+const nativeEntryTarget = `-- name: NativeEntryTarget :one
+SELECT EXISTS(SELECT FROM commerce.metaobject_entries WHERE id= $1 AND definition_id=ANY($2::bigint[]) AND deleted_at IS NULL)
+`
+
+type NativeEntryTargetParams struct {
+	ID      int64
+	Targets []int64
+}
+
+func (q *Queries) NativeEntryTarget(ctx context.Context, arg NativeEntryTargetParams) (bool, error) {
+	row := q.db.QueryRow(ctx, nativeEntryTarget, arg.ID, arg.Targets)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const nativeTargetDefinitions = `-- name: NativeTargetDefinitions :one
+SELECT count(*) FROM commerce.metaobject_definitions WHERE id=ANY($1::bigint[])
+`
+
+func (q *Queries) NativeTargetDefinitions(ctx context.Context, ids []int64) (int64, error) {
+	row := q.db.QueryRow(ctx, nativeTargetDefinitions, ids)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const nativeUniqueIDTaken = `-- name: NativeUniqueIDTaken :one
+SELECT EXISTS (SELECT FROM commerce.native_metafield_documents d WHERE d.owner_type= $1 AND d.id<> $2::bigint
+ AND d.values_json #>> ARRAY[$3::text,$4::text] = $5::text)
+`
+
+type NativeUniqueIDTakenParams struct {
+	OwnerType string
+	ExceptID  int64
+	Namespace string
+	Key       string
+	Candidate string
+}
+
+func (q *Queries) NativeUniqueIDTaken(ctx context.Context, arg NativeUniqueIDTakenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, nativeUniqueIDTaken,
+		arg.OwnerType,
+		arg.ExceptID,
+		arg.Namespace,
+		arg.Key,
+		arg.Candidate,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const renameCompanyRecord = `-- name: RenameCompanyRecord :one
+UPDATE commerce.company_records SET name= $1,revision=revision+1 WHERE id= $2 AND revision= $3 RETURNING id,revision
+`
+
+type RenameCompanyRecordParams struct {
+	Name     string
+	ID       int64
+	Revision int64
+}
+
+type RenameCompanyRecordRow struct {
+	ID       int64
+	Revision int64
+}
+
+func (q *Queries) RenameCompanyRecord(ctx context.Context, arg RenameCompanyRecordParams) (RenameCompanyRecordRow, error) {
+	row := q.db.QueryRow(ctx, renameCompanyRecord, arg.Name, arg.ID, arg.Revision)
+	var i RenameCompanyRecordRow
+	err := row.Scan(&i.ID, &i.Revision)
+	return i, err
 }
 
 const saveNativeCustomDocument = `-- name: SaveNativeCustomDocument :one

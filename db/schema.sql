@@ -912,7 +912,7 @@ DECLARE
 BEGIN
     IF owner = 'content' THEN
         owner := OLD.kind;
-        IF owner NOT IN ('page', 'article') THEN RETURN OLD; END IF;
+        IF owner NOT IN ('page', 'article','blog') THEN RETURN OLD; END IF;
     END IF;
     IF owner='market' THEN
         remaining := CASE WHEN TG_OP='DELETE' THEN '[]'::jsonb ELSE NEW.markets END;
@@ -926,7 +926,7 @@ BEGIN
     -- Same receipt handling as commerce.erase_customer_custom_data: a replayed patch finds no result.
     WITH erased AS (
         DELETE FROM commerce.native_metafield_documents d
-        WHERE d.source_id = store AND d.owner_type = owner AND (
+        WHERE d.source_id = store AND (d.owner_type = owner OR (owner='order' AND d.owner_type='draft_order')) AND (
           d.owner_id = target_id OR (owner='market' AND NOT EXISTS (
             SELECT FROM jsonb_array_elements(remaining) m WHERE m->>'id'=d.owner_key)))
         RETURNING d.id, d.values_json
@@ -968,6 +968,24 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION commerce.ensure_customer_profile(address text, details jsonb, since timestamp with time zone) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    normalized text := lower(btrim(address));
+    profile bigint;
+BEGIN
+    IF normalized IS NULL OR normalized !~ '^[^@[:space:]]+@[^@[:space:]]+$' THEN RETURN NULL; END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('storefront-customers:' || (SELECT store_id FROM public.store_identity)::text,0));
+    SELECT id INTO profile FROM commerce.customers WHERE lower(email)=normalized AND email<>'';
+    IF FOUND THEN RETURN profile; END IF;
+    INSERT INTO commerce.customers(email,first_name,last_name,phone,accepts_marketing,note,tags,metadata,created_at)
+    VALUES(normalized,coalesce(details->>'first_name',''),coalesce(details->>'last_name',''),coalesce(details->>'phone',''),false,'','[]','{}',since)
+    RETURNING id INTO profile;
+    RETURN profile;
+END $_$;
+
 CREATE TABLE commerce.custom_data_commands (
     operation text NOT NULL,
     idempotency_key text NOT NULL,
@@ -992,7 +1010,7 @@ CREATE TABLE commerce.native_metafield_documents (
     owner_key text,
     CONSTRAINT native_metafield_documents_check CHECK ((((owner_type = 'market'::text) AND (owner_id IS NULL) AND (owner_key IS NOT NULL) AND (owner_key ~ '^[a-z][a-z0-9-]{0,31}$'::text)) OR ((owner_key IS NULL) AND (owner_type <> 'market'::text) AND (owner_id IS NOT NULL) AND (((owner_type = 'shop'::text) AND (owner_id = 0)) OR ((owner_type <> 'shop'::text) AND (owner_id > 0)))))),
     CONSTRAINT native_metafield_documents_id_check CHECK ((id > 0)),
-    CONSTRAINT native_metafield_documents_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text, 'collection'::text, 'file'::text, 'market'::text, 'location'::text, 'transfer'::text]))),
+    CONSTRAINT native_metafield_documents_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text, 'collection'::text, 'file'::text, 'market'::text, 'location'::text, 'transfer'::text, 'blog'::text, 'draft_order'::text, 'company'::text, 'company_location'::text]))),
     CONSTRAINT native_metafield_documents_revision_check CHECK ((revision > 0)),
     CONSTRAINT native_metafield_documents_source_id_check CHECK ((source_id <> '00000000-0000-0000-0000-000000000000'::uuid)),
     CONSTRAINT native_metafield_documents_values_json_check CHECK ((jsonb_typeof(values_json) = 'object'::text))
@@ -1063,7 +1081,7 @@ BEGIN
  WITH erased AS (
    DELETE FROM commerce.native_metafield_documents d USING commerce.orders o
    WHERE d.source_id=src AND d.owner_type='order' AND d.owner_id=o.id
-     AND COALESCE(o.customer_id,0)=0 AND lower(btrim(o.billing_address->>'email'))=target_email
+     AND o.guest_checkout AND lower(btrim(o.billing_address->>'email'))=target_email
    RETURNING d.id,d.values_json
  ), expired AS (
    DELETE FROM commerce.custom_data_commands c USING erased e
@@ -1153,6 +1171,31 @@ BEGIN
  RETURN NEW;
 END
 $$;
+
+CREATE FUNCTION commerce.link_contact_profile() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF TG_TABLE_NAME='recovery_generations' THEN
+        PERFORM commerce.ensure_customer_profile(NEW.email,'{}',NEW.created_at);
+    ELSE
+        NEW.customer_id := commerce.ensure_customer_profile(NEW.email,'{}',NEW.confirmed_at);
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION commerce.link_order_profile() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.order_state='checkout-draft' OR coalesce(NEW.customer_id,0)>0 THEN RETURN NEW; END IF;
+    IF TG_OP='UPDATE' AND OLD.order_state IS DISTINCT FROM 'checkout-draft' THEN RETURN NEW; END IF;
+    NEW.guest_checkout := true;
+    NEW.customer_id := commerce.ensure_customer_profile(NEW.billing_address->>'email',NEW.billing_address,NEW.created_at);
+    RETURN NEW;
+END $$;
 
 CREATE FUNCTION commerce.notify_support_availability() RETURNS trigger
     LANGUAGE plpgsql
@@ -2077,6 +2120,7 @@ CREATE TABLE commerce.orders (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     archived boolean DEFAULT false NOT NULL,
     tags text[] DEFAULT '{}'::text[] NOT NULL,
+    guest_checkout boolean DEFAULT false NOT NULL,
     CONSTRAINT orders_version_check CHECK ((version > 0))
 );
 
@@ -3492,6 +3536,24 @@ ALTER TABLE commerce.collections ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDE
     CACHE 1
 );
 
+CREATE TABLE commerce.company_records (
+    id bigint NOT NULL,
+    parent_id bigint,
+    name text NOT NULL,
+    revision bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT company_records_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 160))),
+    CONSTRAINT company_records_revision_check CHECK ((revision > 0))
+);
+
+ALTER TABLE commerce.company_records ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME commerce.company_records_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
 CREATE TABLE commerce.content_entries (
     id bigint NOT NULL,
     kind text NOT NULL,
@@ -4147,15 +4209,17 @@ CREATE TABLE commerce.native_field_definitions (
     "position" integer,
     external_app_id uuid,
     merchant_editable boolean DEFAULT false NOT NULL,
+    targets bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    choices text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT native_field_definitions_check CHECK (((NOT is_list) OR (value_type ~~ '%\_reference'::text) OR (value_type = ANY (ARRAY['single_line_text_field'::text, 'number_integer'::text, 'number_decimal'::text, 'date'::text, 'date_time'::text, 'color'::text, 'url'::text, 'link'::text, 'rating'::text, 'antenna_gain'::text, 'area'::text, 'battery_charge_capacity'::text, 'battery_energy_capacity'::text, 'capacitance'::text, 'concentration'::text, 'data_storage_capacity'::text, 'data_transfer_rate'::text, 'dimension'::text, 'display_density'::text, 'distance'::text, 'duration'::text, 'electric_current'::text, 'electrical_resistance'::text, 'energy'::text, 'frequency'::text, 'illuminance'::text, 'inductance'::text, 'luminous_flux'::text, 'mass_flow_rate'::text, 'power'::text, 'pressure'::text, 'resolution'::text, 'rotational_speed'::text, 'sound_level'::text, 'speed'::text, 'temperature'::text, 'thermal_power'::text, 'voltage'::text, 'volume'::text, 'volumetric_flow_rate'::text, 'weight'::text])))),
-    CONSTRAINT native_field_definitions_customer_check CHECK ((((NOT public_read) OR ((owner_type = ANY (ARRAY['customer'::text, 'product'::text, 'variant'::text])) AND (value_type <> ALL (ARRAY['file_reference'::text, 'collection_reference'::text])))) AND ((owner_type <> 'customer'::text) OR ((NOT public_read) OR ((value_type = 'single_line_text_field'::text) AND (NOT is_list)))))),
+    CONSTRAINT native_field_definitions_customer_check CHECK ((((NOT public_read) OR ((owner_type = ANY (ARRAY['customer'::text, 'product'::text, 'variant'::text])) AND (value_type <> ALL (ARRAY['file_reference'::text, 'collection_reference'::text, 'blog_reference'::text, 'company_reference'::text, 'customer_reference'::text, 'order_reference'::text, 'mixed_reference'::text, 'metaobject_reference'::text, 'image_reference'::text, 'video_reference'::text, 'id'::text, 'email'::text, 'choice_list'::text])))) AND ((owner_type <> 'customer'::text) OR ((NOT public_read) OR ((value_type = 'single_line_text_field'::text) AND (NOT is_list)))))),
     CONSTRAINT native_field_definitions_filterable_check CHECK (((NOT filterable) OR (public_read AND (owner_type = ANY (ARRAY['product'::text, 'variant'::text])) AND ((value_type = 'single_line_text_field'::text) OR ((NOT is_list) AND (value_type = ANY (ARRAY['number_integer'::text, 'number_decimal'::text, 'boolean'::text]))))))),
     CONSTRAINT native_field_definitions_key_check CHECK ((key ~ '^[a-z][a-z0-9_]{0,63}$'::text)),
     CONSTRAINT native_field_definitions_name_check CHECK (((length(name) >= 1) AND (length(name) <= 160))),
     CONSTRAINT native_field_definitions_namespace_check CHECK ((namespace ~ '^[a-z][a-z0-9_]{0,63}$'::text)),
-    CONSTRAINT native_field_definitions_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text, 'collection'::text, 'file'::text, 'market'::text, 'location'::text, 'transfer'::text]))),
+    CONSTRAINT native_field_definitions_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text, 'collection'::text, 'file'::text, 'market'::text, 'location'::text, 'transfer'::text, 'blog'::text, 'draft_order'::text, 'company'::text, 'company_location'::text]))),
     CONSTRAINT native_field_definitions_revision_check CHECK ((revision > 0)),
-    CONSTRAINT native_field_definitions_value_type_check CHECK (((value_type = ANY (ARRAY['single_line_text_field'::text, 'number_integer'::text, 'number_decimal'::text, 'date'::text, 'date_time'::text, 'color'::text, 'url'::text, 'link'::text, 'rating'::text, 'antenna_gain'::text, 'area'::text, 'battery_charge_capacity'::text, 'battery_energy_capacity'::text, 'capacitance'::text, 'concentration'::text, 'data_storage_capacity'::text, 'data_transfer_rate'::text, 'dimension'::text, 'display_density'::text, 'distance'::text, 'duration'::text, 'electric_current'::text, 'electrical_resistance'::text, 'energy'::text, 'frequency'::text, 'illuminance'::text, 'inductance'::text, 'luminous_flux'::text, 'mass_flow_rate'::text, 'power'::text, 'pressure'::text, 'resolution'::text, 'rotational_speed'::text, 'sound_level'::text, 'speed'::text, 'temperature'::text, 'thermal_power'::text, 'voltage'::text, 'volume'::text, 'volumetric_flow_rate'::text, 'weight'::text, 'boolean'::text, 'multi_line_text_field'::text, 'rich_text_field'::text, 'json'::text, 'money'::text, 'language'::text])) OR (value_type = ANY (ARRAY['single_line_text_field'::text, 'page_reference'::text, 'article_reference'::text, 'product_reference'::text, 'variant_reference'::text, 'file_reference'::text, 'collection_reference'::text])))),
+    CONSTRAINT native_field_definitions_value_type_check CHECK (((value_type = ANY (ARRAY['single_line_text_field'::text, 'number_integer'::text, 'number_decimal'::text, 'date'::text, 'date_time'::text, 'color'::text, 'url'::text, 'link'::text, 'rating'::text, 'antenna_gain'::text, 'area'::text, 'battery_charge_capacity'::text, 'battery_energy_capacity'::text, 'capacitance'::text, 'concentration'::text, 'data_storage_capacity'::text, 'data_transfer_rate'::text, 'dimension'::text, 'display_density'::text, 'distance'::text, 'duration'::text, 'electric_current'::text, 'electrical_resistance'::text, 'energy'::text, 'frequency'::text, 'illuminance'::text, 'inductance'::text, 'luminous_flux'::text, 'mass_flow_rate'::text, 'power'::text, 'pressure'::text, 'resolution'::text, 'rotational_speed'::text, 'sound_level'::text, 'speed'::text, 'temperature'::text, 'thermal_power'::text, 'voltage'::text, 'volume'::text, 'volumetric_flow_rate'::text, 'weight'::text, 'boolean'::text, 'multi_line_text_field'::text, 'rich_text_field'::text, 'json'::text, 'money'::text, 'language'::text])) OR (value_type = ANY (ARRAY['single_line_text_field'::text, 'page_reference'::text, 'article_reference'::text, 'product_reference'::text, 'variant_reference'::text, 'file_reference'::text, 'collection_reference'::text, 'blog_reference'::text, 'company_reference'::text, 'customer_reference'::text, 'order_reference'::text, 'mixed_reference'::text, 'metaobject_reference'::text, 'image_reference'::text, 'video_reference'::text, 'id'::text, 'email'::text, 'choice_list'::text])))),
     CONSTRAINT private_app_fields CHECK (
 CASE
     WHEN (external_app_id IS NULL) THEN (NOT merchant_editable)
@@ -7391,6 +7455,9 @@ ALTER TABLE ONLY commerce.collections
 ALTER TABLE ONLY commerce.collections
     ADD CONSTRAINT collections_store_id_slug_key UNIQUE (slug);
 
+ALTER TABLE ONLY commerce.company_records
+    ADD CONSTRAINT company_records_pkey PRIMARY KEY (id);
+
 ALTER TABLE ONLY commerce.content_entries
     ADD CONSTRAINT content_entries_pkey PRIMARY KEY (id);
 
@@ -8399,6 +8466,8 @@ CREATE INDEX collection_products_position ON commerce.collection_products USING 
 
 CREATE INDEX collection_products_product ON commerce.collection_products USING btree (product_id, collection_id);
 
+CREATE INDEX company_record_parent ON commerce.company_records USING btree (parent_id, id);
+
 CREATE UNIQUE INDEX content_entries_slug_key ON commerce.content_entries USING btree (kind, COALESCE(blog_id, (0)::bigint), slug) WHERE (slug <> ''::text);
 
 CREATE INDEX custom_data_commands_expiry ON commerce.custom_data_commands USING btree (expires_at);
@@ -8969,6 +9038,10 @@ CREATE TRIGGER klaviyo_customer_consent AFTER UPDATE OF accepts_marketing, email
 
 CREATE TRIGGER klaviyo_customer_deleted AFTER DELETE ON commerce.customers FOR EACH ROW EXECUTE FUNCTION public.klaviyo_cancel_customer();
 
+CREATE TRIGGER link_order_profile BEFORE INSERT OR UPDATE OF order_state ON commerce.orders FOR EACH ROW EXECUTE FUNCTION commerce.link_order_profile();
+
+CREATE TRIGGER link_recovery_profile AFTER INSERT ON commerce.recovery_generations FOR EACH ROW WHEN ((new.state = 'active'::text)) EXECUTE FUNCTION commerce.link_contact_profile();
+
 CREATE TRIGGER marketing_bind_customer AFTER INSERT OR UPDATE OF email ON commerce.customers FOR EACH ROW EXECUTE FUNCTION public.marketing_bind_customer();
 
 CREATE TRIGGER marketing_withdraw_customer AFTER UPDATE OF accepts_marketing ON commerce.customers FOR EACH ROW WHEN ((new.accepts_marketing IS FALSE)) EXECUTE FUNCTION public.marketing_withdraw_customer();
@@ -9024,6 +9097,10 @@ CREATE TRIGGER release_order_discount_usage AFTER UPDATE OF order_state ON comme
 CREATE TRIGGER remove_collection_metafields AFTER DELETE ON commerce.collections FOR EACH ROW EXECUTE FUNCTION commerce.delete_owner_metafields('collection');
 
 CREATE TRIGGER remove_collection_translations AFTER DELETE ON commerce.collections FOR EACH ROW EXECUTE FUNCTION commerce.delete_object_translations('merqa_collection');
+
+CREATE TRIGGER remove_company_fields AFTER DELETE ON commerce.company_records FOR EACH ROW WHEN ((old.parent_id IS NULL)) EXECUTE FUNCTION commerce.delete_owner_metafields('company');
+
+CREATE TRIGGER remove_company_location_fields AFTER DELETE ON commerce.company_records FOR EACH ROW WHEN ((old.parent_id IS NOT NULL)) EXECUTE FUNCTION commerce.delete_owner_metafields('company_location');
 
 CREATE TRIGGER remove_content_metafields AFTER DELETE ON commerce.content_entries FOR EACH ROW EXECUTE FUNCTION commerce.delete_owner_metafields('content');
 
@@ -9181,6 +9258,8 @@ CREATE TRIGGER klaviyo_settings_changed AFTER DELETE OR UPDATE ON public.klaviyo
 
 CREATE TRIGGER klaviyo_snapshot_discounts BEFORE INSERT ON public.klaviyo_deliveries FOR EACH ROW WHEN ((new.kind = ANY (ARRAY['order.created'::text, 'order.placed'::text, 'order.paid'::text, 'order.fulfilled'::text]))) EXECUTE FUNCTION commerce.snapshot_klaviyo_discounts();
 
+CREATE TRIGGER link_subscription_profile BEFORE UPDATE OF confirmed_at ON public.marketing_subscriptions FOR EACH ROW WHEN (((old.confirmed_at IS NULL) AND (new.confirmed_at IS NOT NULL))) EXECUTE FUNCTION commerce.link_contact_profile();
+
 CREATE TRIGGER marketing_cancel_subscription AFTER DELETE ON public.marketing_subscriptions FOR EACH ROW EXECUTE FUNCTION public.marketing_cancel_subscription();
 
 CREATE TRIGGER placements_first_publish AFTER INSERT ON public.external_app_placements FOR EACH ROW WHEN ((new.published <> '[]'::jsonb)) EXECUTE FUNCTION public.edge_pause_changed();
@@ -9274,6 +9353,9 @@ ALTER TABLE ONLY commerce.collection_products
 
 ALTER TABLE ONLY commerce.collection_products
     ADD CONSTRAINT collection_products_store_id_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.company_records
+    ADD CONSTRAINT company_records_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES commerce.company_records(id);
 
 ALTER TABLE ONLY commerce.content_entries
     ADD CONSTRAINT content_entries_store_id_blog_id_fkey FOREIGN KEY (blog_id) REFERENCES commerce.content_entries(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
