@@ -245,10 +245,14 @@ func (o *record) pending(f facts, except uuid.UUID) map[int64]int {
 }
 
 func lineName(l sqlc.AdminOrderLinesRow) string {
-	if l.VariantTitle != "" {
-		return l.Title + " - " + l.VariantTitle
+	return orderLineTitle(l.Title, l.VariantTitle)
+}
+
+func orderLineTitle(title, variant string) string {
+	if variant != "" {
+		return title + " - " + variant
 	}
-	return l.Title
+	return title
 }
 
 func author(kind, name string) string {

@@ -94,11 +94,25 @@ type PendingOperation struct {
 	Status string `json:"status"`
 }
 
+// ExchangeSource points to the received return that created this replacement.
+type ExchangeSource struct {
+	OrderID     int64                `json:"order_id"`
+	OrderNumber string               `json:"order_number"`
+	ReturnID    string               `json:"return_id" format:"uuid"`
+	Lines       []ExchangeSourceLine `json:"lines"`
+}
+
+type ExchangeSourceLine struct {
+	Name     string `json:"name"`
+	Quantity int    `json:"quantity" minimum:"1"`
+}
+
 // Operations is the order state the Admin acts on; CanMarkPaid and CanSendInvoice say what the store accepts now.
 type Operations struct {
-	AllowedStatuses []string `json:"allowed_statuses,omitempty"`
-	CanCancel       bool     `json:"can_cancel,omitempty"`
-	CanRefund       bool     `json:"can_refund,omitempty"`
+	ExchangeSource  *ExchangeSource `json:"exchange_source,omitempty"`
+	AllowedStatuses []string        `json:"allowed_statuses,omitempty"`
+	CanCancel       bool            `json:"can_cancel,omitempty"`
+	CanRefund       bool            `json:"can_refund,omitempty"`
 
 	ID                     int64                `json:"id"`
 	Version                string               `json:"version"`
@@ -122,7 +136,8 @@ func (o *record) payable() bool {
 }
 
 func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Operations, error) {
-	o, err := load(ctx, sqlc.New(s.deps.DB), store, id)
+	q := sqlc.New(s.deps.DB)
+	o, err := load(ctx, q, store, id)
 	if err != nil {
 		return Operations{}, err
 	}
@@ -153,8 +168,19 @@ func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Op
 			out.Returns[i].Lines = append(out.Returns[i].Lines, ReturnLine{ID: r.LineID, Quantity: int(r.AuthorizedQty), Received: int(r.ReceivedQty), Restocked: int(r.RestockedQty)})
 		}
 	}
+	source, err := q.AdminExchangeSource(ctx, o.ID)
+	if err != nil {
+		return Operations{}, err
+	}
+	if len(source) > 0 {
+		first := source[0]
+		out.ExchangeSource = &ExchangeSource{OrderID: first.OrderID, OrderNumber: first.OrderNumber, ReturnID: first.ReturnID.String()}
+		for _, r := range source {
+			out.ExchangeSource.Lines = append(out.ExchangeSource.Lines, ExchangeSourceLine{Name: orderLineTitle(r.Title, r.VariantTitle), Quantity: int(r.Quantity)})
+		}
+	}
 	if len(out.Returns) > 0 {
-		rows, err := sqlc.New(s.deps.DB).AdminReturnReceipts(ctx, o.ID)
+		rows, err := q.AdminReturnReceipts(ctx, o.ID)
 		if err != nil {
 			return Operations{}, err
 		}

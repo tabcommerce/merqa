@@ -11286,6 +11286,40 @@ components:
       required:
         - message
       type: object
+    ExchangeSource:
+      additionalProperties: false
+      properties:
+        lines:
+          items:
+            $ref: "#/components/schemas/ExchangeSourceLine"
+          type: array
+        order_id:
+          format: int64
+          type: integer
+        order_number:
+          type: string
+        return_id:
+          format: uuid
+          type: string
+      required:
+        - order_id
+        - order_number
+        - return_id
+        - lines
+      type: object
+    ExchangeSourceLine:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        quantity:
+          format: int64
+          minimum: 1
+          type: integer
+      required:
+        - name
+        - quantity
+      type: object
     ExitArchive:
       additionalProperties: false
       properties:
@@ -16356,6 +16390,8 @@ components:
           type: string
         editable:
           type: boolean
+        exchange_source:
+          $ref: "#/components/schemas/ExchangeSource"
         gateway_refund_available:
           description: The order was paid through a payment provider that accepts refunds. An absent flag means record only.
           type: boolean

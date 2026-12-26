@@ -42,6 +42,7 @@
   "41": {"down": true, "down_loses": ["Unreferenced purchase plans, versions and store controls. Downgrade refuses existing contracts, scopes and deliveries."]},
   "42": {"down": true, "down_loses": ["Links between product option values and metaobject entries."]},
   "43": {"down": true, "note": "Downgrade refuses stored checkout wording."},
+  "62": {"down": true, "note": "Drops the replacement order lookup index. Orders and return links are preserved."},
   "61": {"down": true, "note": "Drops the derived option swatch view. Color entries and links are retained."},
   "60": {"down": true, "down_loses": ["Order archive flags and tags."]},
   "59": {"down": true, "note": "Only drops an index."},

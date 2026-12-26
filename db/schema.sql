@@ -8376,6 +8376,8 @@ CREATE INDEX order_refunds_order ON commerce.order_refunds USING btree (order_id
 
 CREATE INDEX order_returns_order ON commerce.order_returns USING btree (order_id);
 
+CREATE UNIQUE INDEX order_returns_replacement ON commerce.order_returns USING btree (replacement_order_id) WHERE (replacement_order_id IS NOT NULL);
+
 CREATE INDEX order_shipping_lines_order ON commerce.order_shipping_lines USING btree (order_id);
 
 CREATE INDEX orders_checkout ON commerce.orders USING btree (checkout_id) WHERE (checkout_id IS NOT NULL);

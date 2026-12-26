@@ -223,6 +223,55 @@ func (q *Queries) AdminDisputedOrders(ctx context.Context, pageSize int32) ([]Ad
 	return items, nil
 }
 
+const adminExchangeSource = `-- name: AdminExchangeSource :many
+SELECT r.order_id, COALESCE(o.number, o.id::text)::text AS order_number, r.id AS return_id,
+       COALESCE(l.title, '')::text AS title, COALESCE(l.variant_title, '')::text AS variant_title,
+       rl.received_qty::int AS quantity
+FROM commerce.order_returns r
+JOIN commerce.orders o ON o.id = r.order_id
+JOIN commerce.order_return_lines rl ON rl.return_id = r.id
+JOIN commerce.order_lines l ON l.order_id = r.order_id AND l.id = rl.line_id
+WHERE r.replacement_order_id = $1::bigint AND rl.received_qty > 0
+ORDER BY l.id
+`
+
+type AdminExchangeSourceRow struct {
+	OrderID      int64
+	OrderNumber  string
+	ReturnID     uuid.UUID
+	Title        string
+	VariantTitle string
+	Quantity     int32
+}
+
+// Read the original order snapshot, not the current catalog or the new replacement items.
+func (q *Queries) AdminExchangeSource(ctx context.Context, replacementID int64) ([]AdminExchangeSourceRow, error) {
+	rows, err := q.db.Query(ctx, adminExchangeSource, replacementID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminExchangeSourceRow{}
+	for rows.Next() {
+		var i AdminExchangeSourceRow
+		if err := rows.Scan(
+			&i.OrderID,
+			&i.OrderNumber,
+			&i.ReturnID,
+			&i.Title,
+			&i.VariantTitle,
+			&i.Quantity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adminInsertFulfillment = `-- name: AdminInsertFulfillment :one
 INSERT INTO commerce.order_fulfillments(order_id, location_id, status, tracking_company, tracking_number, tracking_url, items, notify_customer,
     created_at, updated_at)

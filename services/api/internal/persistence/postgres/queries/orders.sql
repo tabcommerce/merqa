@@ -228,6 +228,18 @@ LEFT JOIN commerce.order_return_lines l ON l.return_id = r.id
 WHERE r.order_id = ANY(sqlc.arg(order_ids)::bigint[])
 ORDER BY r.order_id, r.created_at, r.id, l.line_id LIMIT 5000;
 
+-- name: AdminExchangeSource :many
+-- Read the original order snapshot, not the current catalog or the new replacement items.
+SELECT r.order_id, COALESCE(o.number, o.id::text)::text AS order_number, r.id AS return_id,
+       COALESCE(l.title, '')::text AS title, COALESCE(l.variant_title, '')::text AS variant_title,
+       rl.received_qty::int AS quantity
+FROM commerce.order_returns r
+JOIN commerce.orders o ON o.id = r.order_id
+JOIN commerce.order_return_lines rl ON rl.return_id = r.id
+JOIN commerce.order_lines l ON l.order_id = r.order_id AND l.id = rl.line_id
+WHERE r.replacement_order_id = sqlc.arg(replacement_id)::bigint AND rl.received_qty > 0
+ORDER BY l.id;
+
 -- name: AdminReturnReceipts :many
 SELECT COALESCE(response->'outcome'->>'return_id', '')::text AS return_id,
        COALESCE(response->'receipt', '{}'::jsonb)::jsonb AS receipt

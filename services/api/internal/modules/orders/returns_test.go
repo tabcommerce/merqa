@@ -1,6 +1,7 @@
 package orders
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/google/uuid"
@@ -67,6 +68,29 @@ func TestReturnOnlyShippedPhysicalUnits(t *testing.T) {
 	}
 	if replay, err := exchange(); err != nil || replay.ReplacementID != result.ReplacementID {
 		t.Fatalf("replayed: %+v %v", replay, err)
+	}
+	original, err := s.svc.Operations(ctx, s.actor.StoreID, id)
+	if err != nil || len(original.Returns) != 1 || original.Returns[0].ReplacementID != result.ReplacementID {
+		t.Fatalf("missing forward link: %+v %v", original, err)
+	}
+	replacement, err := s.svc.Operations(ctx, s.actor.StoreID, result.ReplacementID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := replacement.ExchangeSource
+	if src == nil {
+		t.Fatal("no exchange source")
+	}
+	if src.OrderID != id || src.OrderNumber != order.Number || src.ReturnID != ret.ReturnID || len(src.Lines) != 1 || src.Lines[0].Quantity != 2 || src.Lines[0].Name != order.LineItems[0].Name {
+		t.Fatalf("wrong exchange source: %+v", src)
+	}
+	raw, _ := json.Marshal(original)
+	var plain map[string]any
+	if err := json.Unmarshal(raw, &plain); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := plain["exchange_source"]; ok {
+		t.Fatal("an original order is not a replacement")
 	}
 	if s.balance(s.shirt, 12) != before+1 || s.order(id).TotalRefunded != "0.00" {
 		t.Fatal("duplicate stock or payment effect")
