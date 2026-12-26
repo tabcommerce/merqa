@@ -105,7 +105,7 @@ func snapshot(t *testing.T, db *pgxpool.Pool) string {
 	var result string
 	if err := db.QueryRow(t.Context(), `SELECT jsonb_build_array(
  (select to_jsonb(p)-'packing_group'-'attributes' from commerce.products p where id=812),
- (select to_jsonb(o)-'archived'-'tags' from commerce.orders o where id=813),
+ (select to_jsonb(o)-'archived'-'tags'-'guest_checkout' from commerce.orders o where id=813),
  (select to_jsonb(d) from commerce.discounts d where id=814),
  (select to_jsonb(k) from public.klaviyo_settings k),
  (select to_jsonb(c) from commerce.payment_captures c where source='fixture')
@@ -156,6 +156,12 @@ func TestUpgradeFromFrozenBaselineMatchesFreshInstall(t *testing.T) {
 	t.Setenv("MIGRATIONS_DIR", baseline)
 	up(t)
 	seed(t, db)
+	if _, err := db.Exec(t.Context(), `INSERT INTO commerce.orders(id,order_state,billing_address) VALUES
+      (815,'processing','{"email":" Guest@example.test "}'),
+      (816,'completed','{"email":"guest@example.test"}'),
+      (817,'checkout-draft','{"email":"draft@example.test"}')`); err != nil {
+		t.Fatal(err)
+	}
 	data := snapshot(t, db)
 	t.Setenv("MIGRATIONS_DIR", dir)
 	sql := fixtureSQL(t, "append")
@@ -165,8 +171,16 @@ func TestUpgradeFromFrozenBaselineMatchesFreshInstall(t *testing.T) {
 		t.Fatal("upgrade changed original rows")
 	}
 	var defaultsOK bool
-	if err := db.QueryRow(t.Context(), "SELECT NOT archived AND tags = '{}'::text[] FROM commerce.orders WHERE id=813").Scan(&defaultsOK); err != nil || !defaultsOK {
+	if err := db.QueryRow(t.Context(), "SELECT NOT archived AND tags = '{}'::text[] AND NOT guest_checkout AND customer_id IS NULL FROM commerce.orders WHERE id=813").Scan(&defaultsOK); err != nil || !defaultsOK {
 		t.Fatalf("existing order should remain active and untagged after upgrade: %v", err)
+	}
+	if err := db.QueryRow(t.Context(), `SELECT count(*)=2 AND count(DISTINCT c.id)=1
+      AND (SELECT billing_address->>'email'=' Guest@example.test ' FROM commerce.orders WHERE id=815)
+      AND (SELECT customer_id IS NULL AND NOT guest_checkout FROM commerce.orders WHERE id=817)
+      AND NOT EXISTS (SELECT FROM commerce.customers WHERE email='draft@example.test')
+      FROM commerce.orders o JOIN commerce.customers c ON o.customer_id=c.id
+      WHERE o.id IN(815,816) AND o.guest_checkout AND c.email='guest@example.test' AND NOT c.accepts_marketing`).Scan(&defaultsOK); err != nil || !defaultsOK {
+		t.Fatalf("guest profiles or historical billing data changed unexpectedly: %v", err)
 	}
 	var title string
 	if err := db.QueryRow(t.Context(), "SELECT title FROM public.upgrade_product_names WHERE id=812").Scan(&title); err != nil || title != "Tea" {

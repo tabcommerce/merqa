@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestConfirmedEmailIdentityAndLaterCustomer(t *testing.T) {
+func TestConfirmedEmailCreatesProfileWithoutAccount(t *testing.T) {
 	db := pgtest.IsolatedPool(t)
 	ctx := t.Context()
 	store := pgtest.Store(t, db)
@@ -46,23 +46,11 @@ func TestConfirmedEmailIdentityAndLaterCustomer(t *testing.T) {
 	if _, err := s.Subscription(ctx, "shop.test", storeapi.Shopper{}, storeapi.SubscriptionInput{Action: "confirm", Token: confirm}); err == nil {
 		t.Fatal("replayed token")
 	}
-	var linked *int64
-	scan := func() {
-		t.Helper()
-		if err := db.QueryRow(ctx, "SELECT customer_id FROM marketing_subscriptions WHERE id=$1", receipt.ID).Scan(&linked); err != nil {
-			t.Fatal(err)
-		}
-	}
-	scan()
-	if linked != nil {
-		t.Fatal("guest became a customer")
-	}
-	if _, err = db.Exec(ctx, "INSERT INTO commerce.customers(id,email) VALUES(88,'Guest@EXAMPLE.test')"); err != nil {
-		t.Fatal(err)
-	}
-	scan()
-	if linked == nil || *linked != 88 {
-		t.Fatal("missing backfill")
+	var linked bool
+	if err := db.QueryRow(ctx, `SELECT c.email=m.email AND NOT EXISTS
+       (SELECT FROM customer_account_bindings b WHERE b.customer_id=c.id AND b.source_id=$2)
+       FROM marketing_subscriptions m JOIN commerce.customers c ON c.id=m.customer_id WHERE m.id=$1`, receipt.ID, store).Scan(&linked); err != nil || !linked {
+		t.Fatal("confirmation must create a profile without signing the guest in", err)
 	}
 	if _, err = s.Subscription(ctx, "shop.test", storeapi.Shopper{}, storeapi.SubscriptionInput{Action: "unsubscribe", Token: leave}); err != nil {
 		t.Fatal(err)

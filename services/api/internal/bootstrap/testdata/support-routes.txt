@@ -31,6 +31,8 @@ edit POST /api/v1/content/{kind}
 edit DELETE /api/v1/content/{kind}/{content_id}
 view GET /api/v1/content/{kind}/{content_id}
 edit PATCH /api/v1/content/{kind}/{content_id}
+deny GET /api/v1/custom-data/companies
+deny POST /api/v1/custom-data/companies
 deny GET /api/v1/custom-data/contexts/{owner_type}/{owner_id}
 deny PATCH /api/v1/custom-data/contexts/{owner_type}/{owner_id}
 deny GET /api/v1/custom-data/references
