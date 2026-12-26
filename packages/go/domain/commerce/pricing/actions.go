@@ -94,10 +94,16 @@ func QuoteCartActions(cart DiscountSnapshot, facts ActionFacts, rules []CartActi
 	return s.ActionQuote, nil
 }
 
+// Products and variants use one catalog ID sequence. A parent selection
+// includes all its variants, while a variant selection stays specific.
+func (a CartAction) counts(line DiscountLine) bool {
+	return len(a.Variants) == 0 || slices.Contains(a.Variants, line.ProductID) || slices.Contains(a.Variants, line.Variant)
+}
+
 func (s *actionState) apply(a CartAction) error {
 	eligible := slices.Clone(s.units)
 	for i := range eligible {
-		if len(a.Variants) > 0 && !slices.Contains(a.Variants, s.Cart.Lines[i].Variant) {
+		if !a.counts(s.Cart.Lines[i]) {
 			eligible[i] = 0
 		}
 	}

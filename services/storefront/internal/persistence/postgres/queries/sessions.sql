@@ -15,3 +15,7 @@ ON CONFLICT (bucket_start, channel, source, landing, device, country) WHERE batc
 DO UPDATE SET sessions = session_buffer.sessions + EXCLUDED.sessions,
   cart_sessions = session_buffer.cart_sessions + EXCLUDED.cart_sessions,
   checkout_sessions = session_buffer.checkout_sessions + EXCLUDED.checkout_sessions;
+
+-- name: SaveCheckoutVisit :exec
+INSERT INTO commerce.analytics_pending_sessions(order_id,session_hash,started_at,channel,source,landing,device,country)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8);

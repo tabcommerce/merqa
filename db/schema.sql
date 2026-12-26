@@ -850,6 +850,40 @@ SELECT CASE sort
 FROM commerce.products m, commerce.products t WHERE m.id=member AND t.id=target;
 $$;
 
+CREATE FUNCTION commerce.count_session_conversion() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    oid_value bigint;
+    visit commerce.analytics_pending_sessions%ROWTYPE;
+BEGIN
+    IF TG_TABLE_NAME = 'orders' THEN
+        oid_value := NEW.id;
+    ELSE
+        oid_value := NEW.order_id;
+    END IF;
+    DELETE FROM commerce.analytics_pending_sessions s USING commerce.orders o
+    WHERE s.order_id = oid_value AND o.id = s.order_id
+      AND o.order_state IN ('processing','on-hold','completed')
+      AND o.payment_method IS DISTINCT FROM 'merqa_test'
+      AND s.started_at BETWEEN now()-interval '30 days' AND now()
+    RETURNING s.* INTO visit;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+
+    INSERT INTO commerce.analytics_conversions VALUES (visit.session_hash, visit.started_at)
+    ON CONFLICT DO NOTHING;
+    IF FOUND THEN
+        INSERT INTO commerce.analytics_session_buckets AS b
+            (bucket_start, channel, source, landing, device, country, sessions, cart_sessions, checkout_sessions, converted_sessions)
+        VALUES (date_bin(interval '15 minutes',visit.started_at,timestamptz '2000-01-01Z'),
+                visit.channel,visit.source,visit.landing,visit.device,visit.country,0,0,0,1)
+        ON CONFLICT (bucket_start,channel,source,landing,device,country) DO UPDATE
+        SET converted_sessions = b.converted_sessions + 1;
+    END IF;
+    RETURN NULL;
+END $$;
+
 CREATE FUNCTION commerce.custom_values_bytes(doc jsonb) RETURNS bigint
     LANGUAGE sql IMMUTABLE STRICT
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -3152,17 +3186,44 @@ BEGIN
 END;
 $$;
 
+CREATE TABLE commerce.analytics_conversions (
+    session_hash bytea NOT NULL,
+    started_at timestamp with time zone NOT NULL
+);
+
+CREATE TABLE commerce.analytics_pending_sessions (
+    order_id bigint NOT NULL,
+    session_hash bytea NOT NULL,
+    started_at timestamp with time zone NOT NULL,
+    channel text NOT NULL,
+    source text NOT NULL,
+    landing text NOT NULL,
+    device text NOT NULL,
+    country text NOT NULL,
+    CONSTRAINT analytics_pending_sessions_session_hash_check CHECK ((octet_length(session_hash) = 32))
+);
+
 CREATE TABLE commerce.analytics_session_buckets (
     bucket_start timestamp with time zone NOT NULL,
     channel text NOT NULL,
     sessions bigint NOT NULL,
     cart_sessions bigint NOT NULL,
     checkout_sessions bigint NOT NULL,
+    source text DEFAULT ''::text NOT NULL,
+    landing text DEFAULT ''::text NOT NULL,
+    device text DEFAULT ''::text NOT NULL,
+    country text DEFAULT ''::text NOT NULL,
+    converted_sessions bigint,
     CONSTRAINT analytics_session_buckets_bucket_start_check CHECK ((bucket_start = date_bin('00:15:00'::interval, bucket_start, '2000-01-01 00:00:00+00'::timestamp with time zone))),
     CONSTRAINT analytics_session_buckets_cart_sessions_check CHECK ((cart_sessions >= 0)),
     CONSTRAINT analytics_session_buckets_channel_check CHECK ((channel = ANY (ARRAY['direct'::text, 'organic_search'::text, 'social'::text, 'email'::text, 'paid'::text, 'referral'::text, 'paid_search'::text, 'paid_social'::text, 'paid_other'::text, 'organic_social'::text]))),
     CONSTRAINT analytics_session_buckets_checkout_sessions_check CHECK ((checkout_sessions >= 0)),
-    CONSTRAINT analytics_session_buckets_sessions_check CHECK ((sessions >= 0))
+    CONSTRAINT analytics_session_buckets_converted_sessions_check CHECK ((converted_sessions >= 0)),
+    CONSTRAINT analytics_session_buckets_country_check CHECK ((country ~ '^([A-Z]{2})?$'::text)),
+    CONSTRAINT analytics_session_buckets_device_check CHECK ((device = ANY (ARRAY[''::text, 'mobile'::text, 'desktop'::text, 'tablet'::text]))),
+    CONSTRAINT analytics_session_buckets_landing_check CHECK ((length(landing) <= 200)),
+    CONSTRAINT analytics_session_buckets_sessions_check CHECK ((sessions >= 0)),
+    CONSTRAINT analytics_session_buckets_source_check CHECK ((length(source) <= 255))
 );
 
 CREATE TABLE commerce.catalog_prices (
@@ -7269,8 +7330,14 @@ CREATE TABLE public.tracking_import_reports (
     CONSTRAINT tracking_import_reports_singleton_check CHECK (singleton)
 );
 
+ALTER TABLE ONLY commerce.analytics_conversions
+    ADD CONSTRAINT analytics_conversions_pkey PRIMARY KEY (session_hash);
+
+ALTER TABLE ONLY commerce.analytics_pending_sessions
+    ADD CONSTRAINT analytics_pending_sessions_pkey PRIMARY KEY (order_id);
+
 ALTER TABLE ONLY commerce.analytics_session_buckets
-    ADD CONSTRAINT analytics_session_buckets_pkey PRIMARY KEY (bucket_start, channel);
+    ADD CONSTRAINT analytics_session_buckets_pkey PRIMARY KEY (bucket_start, channel, source, landing, device, country);
 
 ALTER TABLE ONLY commerce.catalog_prices
     ADD CONSTRAINT catalog_prices_pkey PRIMARY KEY (catalog_id, concrete_id);
@@ -8277,6 +8344,10 @@ ALTER TABLE ONLY public.users
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
 
+CREATE INDEX analytics_conversion_expiry ON commerce.analytics_conversions USING btree (started_at);
+
+CREATE INDEX analytics_pending_expiry ON commerce.analytics_pending_sessions USING btree (started_at);
+
 CREATE INDEX cdn_purge_outbox_backlog_idx ON commerce.cdn_purge_outbox USING btree (status, created_at) WHERE (status <> 'delivered'::text);
 
 CREATE INDEX cdn_purge_outbox_due_idx ON commerce.cdn_purge_outbox USING btree (next_attempt_at) WHERE (status = 'pending'::text);
@@ -8793,6 +8864,10 @@ CREATE INDEX themes_store_created ON public.themes USING btree (created_at);
 
 CREATE INDEX users_unverified_signup_age ON public.users USING btree (created_at, id) WHERE (email_verified_at IS NULL);
 
+CREATE TRIGGER analytics_deferred_placement AFTER UPDATE OF order_state ON commerce.orders FOR EACH ROW WHEN (((new.order_state = ANY (ARRAY['processing'::text, 'on-hold'::text, 'completed'::text])) AND (old.order_state IS DISTINCT FROM new.order_state))) EXECUTE FUNCTION commerce.count_session_conversion();
+
+CREATE TRIGGER analytics_immediate_placement AFTER INSERT ON commerce.analytics_pending_sessions FOR EACH ROW EXECUTE FUNCTION commerce.count_session_conversion();
+
 CREATE TRIGGER announce_native_paid_conversion AFTER UPDATE OF paid_at ON commerce.orders FOR EACH ROW WHEN (((old.paid_at IS NULL) AND (new.paid_at IS NOT NULL) AND (new.funds_state = 'paid'::text) AND (new.payment_method IS DISTINCT FROM 'merqa_test'::text))) EXECUTE FUNCTION commerce.announce_native_paid_conversion();
 
 CREATE TRIGGER anonymize_order_metafields AFTER UPDATE OF customer_id, billing_address ON commerce.orders FOR EACH ROW WHEN ((((old.customer_id > 0) AND (COALESCE(new.customer_id, (0)::bigint) = 0)) OR ((COALESCE(btrim((old.billing_address ->> 'email'::text)), ''::text) <> ''::text) AND (COALESCE(btrim((new.billing_address ->> 'email'::text)), ''::text) = ''::text)))) EXECUTE FUNCTION commerce.delete_owner_metafields('order');
@@ -9156,6 +9231,9 @@ CREATE TRIGGER theme_revision_immutable BEFORE UPDATE ON public.theme_revisions 
 CREATE TRIGGER theme_upload_files_gc_reference AFTER INSERT OR UPDATE ON public.theme_upload_files FOR EACH ROW WHEN (new.ready) EXECUTE FUNCTION public.reset_theme_gc_candidate();
 
 CREATE TRIGGER theme_upload_object_fence BEFORE INSERT OR UPDATE OF ready ON public.theme_upload_files FOR EACH ROW EXECUTE FUNCTION public.enforce_theme_content_generation();
+
+ALTER TABLE ONLY commerce.analytics_pending_sessions
+    ADD CONSTRAINT analytics_pending_sessions_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY commerce.native_field_definitions
     ADD CONSTRAINT app_field_owner FOREIGN KEY (external_app_id, namespace) REFERENCES public.external_apps(id, metafield_namespace) DEFERRABLE INITIALLY DEFERRED;

@@ -84,7 +84,7 @@ func TestSessionDeliveryChoosesOneSinkPerStore(t *testing.T) {
 	}
 	var n, c, k, remaining int
 	if err := db.QueryRow(ctx, `SELECT coalesce(sum(sessions),0),coalesce(sum(cart_sessions),0),coalesce(sum(checkout_sessions),0),
-	 (SELECT count(*) FROM session_buffer) FROM commerce.analytics_session_buckets WHERE channel='email'`).Scan(&n, &c, &k, &remaining); err != nil {
+	 (SELECT count(*) FROM session_buffer) FROM commerce.analytics_session_buckets WHERE channel='email' AND source='private' AND landing='/private' AND device='desktop' AND country='GB' AND converted_sessions=0`).Scan(&n, &c, &k, &remaining); err != nil {
 		t.Fatal(err)
 	}
 	if n != 7 || c != 3 || k != 1 || remaining != 0 || localSent.Load() != 0 || legacySent.Load() != 0 {

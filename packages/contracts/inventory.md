@@ -16,7 +16,7 @@ Inputs:
 
 Invalid inputs fail explicitly. Filtering happens before counting and pagination; sort ties use the stock owner id. A page beyond the end returns an empty list with the true total.
 
-`low` means a tracked quantity at or below the item's low-stock threshold, including zero and negative values. A missing quantity is not zero.
+`low` means a positive tracked quantity at or below the item's low-stock threshold. At zero or below, the selected balance is on backorder if the owner allows backorders and out of stock otherwise. A missing quantity is not zero. Untracked items retain their manual status. Product list summaries and the Home restock queue use online availability after holds. Inventory adjustments still use the actual balance at the selected locations.
 
 ## Rows are stock owners
 

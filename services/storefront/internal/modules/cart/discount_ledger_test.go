@@ -193,3 +193,22 @@ func TestSimpleGiftAtCheckout(t *testing.T) {
 	}
 
 }
+
+func TestScopedVolumePricingAtCheckout(t *testing.T) {
+	s := newShop(t)
+	jar := s.Product("Jar", "jar", "95")
+	other := s.Product("Other", "other", "95")
+	s.Exec(`INSERT INTO commerce.discounts(title,method,status,starts_at,definition) VALUES('Volume','automatic','active',now(),$1::jsonb)`, fmt.Sprintf(`{"version":2,"action":{"kind":"tiered","variants":[%d],"steps":[{"minimum":2,"amount":8500}]}}`, jar))
+	_, token := s.add(t, "", jar, 2)
+	s.add(t, token, other, 1)
+	q := s.addressed(t, token).Cart
+	if q.DiscountTotal != 2000 {
+		t.Fatalf("discount %d", q.DiscountTotal)
+	}
+	if _, err := s.submit(t, s.visit(token), q.Total, "cod"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Count(`SELECT count(*) FROM commerce.order_discount_allocations a JOIN commerce.order_lines l ON l.id=a.order_line_id WHERE l.product_id=$1 AND a.amount_minor=2000 AND a.occupied_quantity=2`, jar) != 1 {
+		t.Fatal("missing volume allocation")
+	}
+}

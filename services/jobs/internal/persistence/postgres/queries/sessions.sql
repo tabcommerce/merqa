@@ -3,7 +3,11 @@
 -- name: ExpireSessionBuffer :exec
 -- Counts still undelivered after the retention window are dropped and
 -- recorded per store and UTC day, so reports can disclose the gap.
-WITH gone AS (
+WITH expired_visits AS (
+ DELETE FROM commerce.analytics_pending_sessions WHERE started_at < now()-interval '31 days'
+), expired_markers AS (
+ DELETE FROM commerce.analytics_conversions WHERE started_at < now()-interval '31 days'
+), gone AS (
  DELETE FROM session_buffer WHERE bucket_start < sqlc.arg(cutoff)::timestamptz RETURNING bucket_start,sessions
 )
 INSERT INTO session_drops(day,sessions)

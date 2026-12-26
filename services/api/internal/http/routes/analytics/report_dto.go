@@ -113,19 +113,20 @@ type CommerceStock struct {
 }
 
 type CommerceReport struct {
-	Currency         string            `json:"currency"`
-	Decimals         int               `json:"decimals"`
-	Timezone         string            `json:"timezone"`
-	Today            string            `json:"today"`
-	GeneratedAt      string            `json:"generated_at"`
-	Current          CommercePeriod    `json:"current"`
-	Previous         CommercePeriod    `json:"previous"`
-	Products         []CommerceProduct `json:"products"`
-	LowStock         []CommerceStock   `json:"low_stock"`
-	LowStockTotal    int64             `json:"low_stock_total"`
-	SessionsSince    *string           `json:"sessions_since" doc:"First shop day with first-party session counts"`
-	ConversionsSince *string           `json:"conversions_since" doc:"First shop day converted sessions were counted; null while conversions are not counted"`
-	SessionsDropped  int64             `json:"sessions_dropped" doc:"Sessions in the current period dropped before they were stored"`
+	Currency          string            `json:"currency"`
+	Decimals          int               `json:"decimals"`
+	Timezone          string            `json:"timezone"`
+	Today             string            `json:"today"`
+	GeneratedAt       string            `json:"generated_at"`
+	Current           CommercePeriod    `json:"current"`
+	Previous          CommercePeriod    `json:"previous"`
+	Products          []CommerceProduct `json:"products"`
+	ProductSalesTotal int64             `json:"product_sales_total" doc:"Sales across all product lines before the top 50 cutoff, including item taxes and deducting allocated refunds, in shop minor units."`
+	LowStock          []CommerceStock   `json:"low_stock"`
+	LowStockTotal     int64             `json:"low_stock_total"`
+	SessionsSince     *string           `json:"sessions_since" doc:"First shop day with first-party session counts"`
+	ConversionsSince  *string           `json:"conversions_since" doc:"First shop day converted sessions were counted; null while conversions are not counted"`
+	SessionsDropped   int64             `json:"sessions_dropped" doc:"Sessions in the current period dropped before they were stored"`
 }
 
 type AttributionReport struct {

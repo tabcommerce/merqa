@@ -159,3 +159,42 @@ func TestSimulationChecksExpressionsAgainstExplicitFacts(t *testing.T) {
 		t.Fatalf("quote %+v, %v", q, err)
 	}
 }
+
+func TestVolumePricingCountsOnlySelectedItems(t *testing.T) {
+	s := simulationService(t)
+	_, err := s.deps.DB.Exec(t.Context(), `
+ INSERT INTO commerce.store_settings(currency,price_decimals) VALUES('USD',2);
+ INSERT INTO commerce.products(id,title,slug,product_kind,status,online_store,regular_price) VALUES
+ (4,'Jar','jar','simple','active',true,95),(1,'Pot','pot','variable','active',true,95);
+ INSERT INTO commerce.product_variants(id,product_id,title,regular_price,status) VALUES (2,1,'M',95,'publish'),(3,1,'L',95,'publish')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name               string
+		ids                []int64
+		qty, medium, units int64
+	}{
+		{"below", []int64{4}, 1, 1, 0},
+		{"simple", []int64{4}, 2, 1, 2},
+		{"sibling does not count", []int64{2}, 1, 1, 0},
+		{"two of one variant", []int64{2}, 1, 2, 2},
+		{"parent", []int64{1}, 2, 1, 2},
+		{"overlap", []int64{1, 2}, 2, 1, 2},
+		{"mixed", []int64{4, 2}, 2, 1, 3},
+		{"all", nil, 2, 1, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cart := SimulationCart{Currency: "USD", Lines: []SimulationLine{
+				{ProductID: 4, Quantity: tc.qty, BaseMinor: 9500 * tc.qty},
+				{ProductID: 1, Variant: 2, Quantity: tc.medium, BaseMinor: 9500 * tc.medium},
+				{ProductID: 1, Variant: 3, Quantity: 1, BaseMinor: 9500},
+			}}
+			rule := SimulationRule{ID: 1, Revision: 1, Definition: pricing.Definition{Version: 2, Action: pricing.Action{Kind: "tiered", Variants: tc.ids, Steps: []pricing.PromotionStep{{Minimum: 2, Amount: 8500}, {Minimum: 5, Amount: 7500}}}}}
+			q, err := s.Simulate(t.Context(), "", cart, []SimulationRule{rule})
+			if err != nil || q.TotalMinor != 1000*tc.units || len(q.Outcomes) != 1 || q.Outcomes[0].AffectedQuantity != tc.units || q.Outcomes[0].Applied != (tc.units > 0) {
+				t.Fatalf("discount %d outcomes %+v: %v", q.TotalMinor, q.Outcomes, err)
+			}
+		})
+	}
+}

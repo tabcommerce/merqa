@@ -14,7 +14,11 @@ Percent actions floor the aggregate integer product divided by 10000. Distribute
 
 Use minor units. Assign units in priority order, breaking ties by ascending rule ID
 and then original line order. Each unit participates in at most one quantity action.
-An empty `variants` list admits all paid lines. Bundles specify their component
+An empty `variants` list admits all paid lines. For counted items, IDs share
+the catalog sequence. A product ID includes all its variants or the simple
+product itself. A variant ID includes only that variant. A line matching
+both is counted once. Explicit product lookups also resolve published
+variant IDs to their parent name, variant title and SKU. Bundles specify their component
 variants. Monetary actions apply to remaining balances only.
 
 | Kind | Parameters and examples |

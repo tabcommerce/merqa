@@ -85,7 +85,11 @@ func (q *Queries) DeleteSessionBatch(ctx context.Context, batchID pgtype.UUID) e
 
 const expireSessionBuffer = `-- name: ExpireSessionBuffer :exec
 
-WITH gone AS (
+WITH expired_visits AS (
+ DELETE FROM commerce.analytics_pending_sessions WHERE started_at < now()-interval '31 days'
+), expired_markers AS (
+ DELETE FROM commerce.analytics_conversions WHERE started_at < now()-interval '31 days'
+), gone AS (
  DELETE FROM session_buffer WHERE bucket_start < $1::timestamptz RETURNING bucket_start,sessions
 )
 INSERT INTO session_drops(day,sessions)

@@ -47,6 +47,7 @@ export function compare(markdown, sql) {
 // New relations do not inherit an exclusion by prefix or by prose rationale.
 const auxiliaryDecisions = new Map([
   ...['stock_holds', 'inventory_operation_receipts', 'order_operation_receipts'].map(name => [name, 'operational/ephemeral']),
+  ['analytics_pending_sessions', 'operational/ephemeral'], ['analytics_conversions', 'operational/ephemeral'],
   ['cdn_purge_outbox', 'operational/ephemeral'],
   ['metafield_filter_values', 'derived and rebuildable'],
   ['discount_code_batches', 'operational/ephemeral'],

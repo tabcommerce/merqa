@@ -24,7 +24,7 @@ func TestPaymentRoleAndCredentialIsolation(t *testing.T) {
 	for _, relation := range []string{
 		"support_conversations", "support_messages", "support_files", "support_wake", "support_origins", "support_records", "support_daily", "support_duty", "support_duty_tokens", "support_waiting", "support_duty_receipts", "support_capacity", "support_capacity_receipts", "support_usage", "support_settings_receipts",
 		"disputed_orders", "order_attachments", "shared_attachments", "digital_files", "digital_offers", "download_access", "download_events", "download_grants",
-		"withdrawal_receipts", "shipping_labels", "forms", "form_submissions", "analytics_session_buckets", "cdn_purge_outbox", "catalog_prices",
+		"withdrawal_receipts", "shipping_labels", "forms", "form_submissions", "analytics_session_buckets", "analytics_pending_sessions", "analytics_conversions", "cdn_purge_outbox", "catalog_prices",
 		"catalog_settings", "collection_publications", "conversion_receipts", "custom_data_commands",
 		"custom_field_definitions", "custom_reference_edges", "custom_reference_targets", "custom_text_index",
 		"discount_code_batches", "discounts", "discount_codes", "discount_usage", "discount_redemptions", "order_discount_allocations",

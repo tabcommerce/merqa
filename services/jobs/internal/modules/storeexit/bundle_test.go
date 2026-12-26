@@ -167,7 +167,7 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 		for _, query := range []string{
 			`INSERT INTO consent_daily(day,market,shown,accepted,rejected) SELECT date '2026-01-01', lpad(n::text,3,'0'), $1::bigint+n, n, 7 FROM generate_series(0,256) n`,
 			`INSERT INTO session_drops(day,sessions) SELECT date '2026-01-01'+n, $1::bigint+n FROM generate_series(0,256) n`,
-			`INSERT INTO commerce.analytics_session_buckets(bucket_start,channel,sessions,cart_sessions,checkout_sessions) SELECT timestamptz '2026-01-01T05:00:00+05'+((n+1)/2)*interval '15 minutes', CASE WHEN n%2=0 THEN 'social' ELSE 'email' END, $1::bigint+n, 42, n FROM generate_series(0,256) n`,
+			`INSERT INTO commerce.analytics_session_buckets(bucket_start,channel,sessions,cart_sessions,checkout_sessions,source,landing,device,country,converted_sessions) SELECT timestamptz '2026-01-02T08:00:00Z', 'social', $1::bigint+n, 42, n,'social.example','/'||n,'tablet','CA',n FROM generate_series(0,256) n`,
 		} {
 			if _, err := db.Exec(ctx, query, base); err != nil {
 				t.Fatal(err)
@@ -654,7 +654,7 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 		t.Fatal("wrong restored usage or translation", err)
 	}
 	var analyticFacts bool
-	if err := target.QueryRow(ctx, `SELECT c.shown=9007199254741249 AND c.accepted=256 AND c.rejected=7 AND d.sessions=c.shown AND s.sessions=c.shown AND s.cart_sessions=42 AND s.checkout_sessions=256 FROM consent_daily c JOIN session_drops d ON true JOIN commerce.analytics_session_buckets s ON true WHERE c.day=date '2026-01-01' AND c.market='256' AND d.day=date '2026-01-01'+256 AND s.bucket_start=timestamptz '2026-01-02T08:00:00Z' AND s.channel='social'`).Scan(&analyticFacts); err != nil || !analyticFacts {
+	if err := target.QueryRow(ctx, `SELECT c.shown=9007199254741249 AND c.accepted=256 AND c.rejected=7 AND d.sessions=c.shown AND s.sessions=c.shown AND s.cart_sessions=42 AND s.checkout_sessions=256 FROM consent_daily c JOIN session_drops d ON true JOIN commerce.analytics_session_buckets s ON true WHERE c.day=date '2026-01-01' AND c.market='256' AND d.day=date '2026-01-01'+256 AND s.bucket_start=timestamptz '2026-01-02T08:00:00Z' AND s.channel='social' AND s.source='social.example' AND s.landing='/256' AND s.device='tablet' AND s.country='CA' AND s.converted_sessions=256`).Scan(&analyticFacts); err != nil || !analyticFacts {
 		t.Fatalf("lost analytics counts at page boundary: %v", err)
 	}
 	var offer, pathValue string

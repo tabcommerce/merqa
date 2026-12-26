@@ -243,7 +243,9 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.storefront_redirects` | `storefront-redirects.json` | Merchant paths, typed targets and stable resource IDs. | `storefront-redirects.json` |
 | `commerce.storefront_redirect_receipts` | operational/ephemeral | Expiring mutation deduplication, not category conversion history. | operational/ephemeral |
 | `commerce.translation_fields` | `translations.zip` | Sparse per-source field values, market, locale, source digest and revision. | `translations.zip` |
-| `commerce.analytics_session_buckets` | `analytics.json` | Counts per UTC quarter-hour and channel; no session identifiers. | `analytics.json` |
+| `commerce.analytics_session_buckets` | `analytics.json` | Counts per UTC quarter-hour, channel, source, landing page, device and country, including measured conversions. | `analytics.json` |
+| `commerce.analytics_pending_sessions` | operational/ephemeral | Checkout visit pending placement, expires after 31 days. | operational/ephemeral |
+| `commerce.analytics_conversions` | operational/ephemeral | Session digest for conversion deduplication, expires after 31 days. | operational/ephemeral |
 | `commerce.product_feed_id_claims` | `feed-identifiers.json` | Store and source UUID, rule, item/group, owner, preferred and assigned IDs, sorted by primary key. | `feed-identifiers.json` |
 | `commerce.extension_usage` | derived and rebuildable | Recount from restored custom data rows and their byte sizes. | derived and rebuildable |
 | `migrator_runs` | operational/ephemeral | The migration session's sealed pairing key, source address and preview job, and the older disposable dry-run cursor bound to an installation and verified source. | operational/ephemeral |

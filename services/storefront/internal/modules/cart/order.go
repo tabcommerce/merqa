@@ -32,6 +32,8 @@ import (
 	"tabcommerce.io/storefront/internal/modules/commerceread"
 	"tabcommerce.io/storefront/internal/modules/markets"
 	"tabcommerce.io/storefront/internal/modules/orders"
+	"tabcommerce.io/storefront/internal/modules/sessions"
+	"tabcommerce.io/storefront/internal/modules/sites"
 	"tabcommerce.io/storefront/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/storefront/internal/storeapi"
 )
@@ -274,9 +276,11 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 	}
 	customer := pgtype.Int8{Int64: v.customer.ID, Valid: v.customer.ID > 0}
 	var marketingUntil pgtype.Timestamptz
+	var analytics bool
 	if v.Tracking != nil {
 		now := s.now()
 		permission := policy.ReadConsent(v.Tracking, v.store.String(), v.sel.ConsentRequired(), v.Secure, now)
+		analytics = permission.Analytics
 		if permission.Marketing {
 			until := now.Add(180 * 24 * time.Hour)
 			if permission.Expires > 0 {
@@ -294,6 +298,14 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 		CustomerNote: text(qt.state.Note), PaidAt: paidAt})
 	if err != nil {
 		return placed{}, err
+	}
+	if _, preview := sites.CurrentPreview(ctx); analytics && !preview && method.ID != "merqa_test" {
+		if session, ok := sessions.CheckoutVisit(v.Tracking, v.Shopper.UserAgent, v.Country, s.now()); ok {
+			session.OrderID = out.id
+			if err := q.SaveCheckoutVisit(ctx, session); err != nil {
+				return placed{}, err
+			}
+		}
 	}
 	out.number = strconv.FormatInt(out.id, 10)
 	if err := q.SetOrderNumber(ctx, out.id); err != nil {

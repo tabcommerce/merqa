@@ -117,12 +117,33 @@ type CheckoutHealthCount struct {
 	N       int64
 }
 
+type CommerceAnalyticsConversion struct {
+	SessionHash []byte
+	StartedAt   time.Time
+}
+
+type CommerceAnalyticsPendingSession struct {
+	OrderID     int64
+	SessionHash []byte
+	StartedAt   time.Time
+	Channel     string
+	Source      string
+	Landing     string
+	Device      string
+	Country     string
+}
+
 type CommerceAnalyticsSessionBucket struct {
-	BucketStart      time.Time
-	Channel          string
-	Sessions         int64
-	CartSessions     int64
-	CheckoutSessions int64
+	BucketStart       time.Time
+	Channel           string
+	Sessions          int64
+	CartSessions      int64
+	CheckoutSessions  int64
+	Source            string
+	Landing           string
+	Device            string
+	Country           string
+	ConvertedSessions pgtype.Int8
 }
 
 type CommerceCatalogPrice struct {

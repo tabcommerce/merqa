@@ -9,6 +9,7 @@ SELECT v.day, v.sessions
 FROM jsonb_to_recordset(sqlc.arg(entries)::jsonb) AS v(day date, sessions bigint);
 
 -- name: RestoreExitSessionBuckets :exec
-INSERT INTO commerce.analytics_session_buckets (bucket_start, channel, sessions, cart_sessions, checkout_sessions)
-SELECT v.bucket_start, v.channel, v.sessions, v.cart_sessions, v.checkout_sessions
-FROM jsonb_to_recordset(sqlc.arg(entries)::jsonb) AS v(bucket_start timestamptz, channel text, sessions bigint, cart_sessions bigint, checkout_sessions bigint);
+INSERT INTO commerce.analytics_session_buckets (bucket_start, channel, source, landing, device, country, sessions, cart_sessions, checkout_sessions, converted_sessions)
+SELECT v.bucket_start, v.channel, coalesce(v.source,''), coalesce(v.landing,''), coalesce(v.device,''), coalesce(v.country,''),
+       v.sessions, v.cart_sessions, v.checkout_sessions, v.converted_sessions
+FROM jsonb_to_recordset(sqlc.arg(entries)::jsonb) AS v(bucket_start timestamptz, channel text, source text, landing text, device text, country text, sessions bigint, cart_sessions bigint, checkout_sessions bigint, converted_sessions bigint);

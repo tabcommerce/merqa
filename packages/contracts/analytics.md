@@ -18,7 +18,10 @@ Unmarked claims from older workers are Woo claims: an unknown response does not 
 
 The `session_delivery` sweep uses the same verified-connection eligibility, per-store timeout, failure backoff and buffer retention for both sinks.
 
-The retained fact is three nonnegative counts (session starts, first cart additions, checkout starts) per store, 15-minute UTC bucket and classified channel. No session/customer/order key, IP, UA, source, campaign, path, device, country or raw event is retained here. Milestones are counted in the bucket in which they occurred, not forced into the start date. The bucket rows, not a copy of the report, are merchant data for Exit Bundle export/restore; store deletion deletes them. Local-day and channel reports can be recomputed from these rows without a delivery receipt, event log or Woo read. See [commerce analytics](./commerce-analytics.md#commerce-v2-non-order-read-model-p5-f).
+Native stores retain session starts, first cart additions, checkout starts and converted sessions per UTC quarter-hour, channel, classified source, sanitized landing path, device class and verified country (empty if unavailable). Aggregate buckets contain no session, customer or order keys, IPs, raw user agents or raw events.
+
+At checkout with analytics consent, the native store validates the current visit as described under Converted sessions. It links the pending order to the start time, dimensions and SHA-256 digest of the nonce (or start and dimensions for older visits). First placement consumes that link and atomically increments the start bucket once per digest. Test payments and preview visits are excluded. Session delivery preserves conversions already counted. Jobs expires outstanding links and deduplication markers after 31 days. Only aggregate buckets travel in store exports. Stop old workers before migrating and restart with matching service roles and binaries.
+ Milestones are counted in the bucket in which they occurred, not forced into the start date. The bucket rows, not a copy of the report, are merchant data for Exit Bundle export/restore; store deletion deletes them. Local-day and channel reports can be recomputed from these rows without a delivery receipt, event log or Woo read. See [commerce analytics](./commerce-analytics.md#commerce-v2-non-order-read-model-p5-f).
 
 ## First-party sessions (2026-10-25)
 

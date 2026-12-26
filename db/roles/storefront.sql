@@ -178,3 +178,4 @@ GRANT INSERT ON commerce.support_origins TO :"role";
 GRANT SELECT, INSERT, UPDATE(uploaded_bytes) ON commerce.support_usage TO :"role";
 GRANT SELECT ON commerce.support_capacity TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.support_cutoff(timestamptz), commerce.support_bigrams(text) TO :"role";
+GRANT INSERT ON commerce.analytics_pending_sessions TO :"role";

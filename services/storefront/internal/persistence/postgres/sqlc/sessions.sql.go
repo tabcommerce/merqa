@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -53,6 +54,36 @@ func (q *Queries) AddSessionCounts(ctx context.Context, arg AddSessionCountsPara
 		arg.Sessions,
 		arg.CartSessions,
 		arg.CheckoutSessions,
+	)
+	return err
+}
+
+const saveCheckoutVisit = `-- name: SaveCheckoutVisit :exec
+INSERT INTO commerce.analytics_pending_sessions(order_id,session_hash,started_at,channel,source,landing,device,country)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+`
+
+type SaveCheckoutVisitParams struct {
+	OrderID     int64
+	SessionHash []byte
+	StartedAt   time.Time
+	Channel     string
+	Source      string
+	Landing     string
+	Device      string
+	Country     string
+}
+
+func (q *Queries) SaveCheckoutVisit(ctx context.Context, arg SaveCheckoutVisitParams) error {
+	_, err := q.db.Exec(ctx, saveCheckoutVisit,
+		arg.OrderID,
+		arg.SessionHash,
+		arg.StartedAt,
+		arg.Channel,
+		arg.Source,
+		arg.Landing,
+		arg.Device,
+		arg.Country,
 	)
 	return err
 }

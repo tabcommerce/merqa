@@ -4754,6 +4754,10 @@ components:
           type: integer
         previous:
           $ref: "#/components/schemas/CommercePeriod"
+        product_sales_total:
+          description: Sales across all product lines before the top 50 cutoff, including item taxes and deducting allocated refunds, in shop minor units.
+          format: int64
+          type: integer
         products:
           items:
             $ref: "#/components/schemas/CommerceProduct"
@@ -4780,6 +4784,7 @@ components:
         - current
         - previous
         - products
+        - product_sales_total
         - low_stock
         - low_stock_total
         - sessions_since

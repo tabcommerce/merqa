@@ -79,7 +79,7 @@ For export membership and exclusions see the [migration bundle contract](package
 | Reviews | `commerce.review_records`, `commerce.review_moderation_receipts`, `commerce.review_media_uploads`, `review_settings`, `review_deliveries`, `oneclick_unsubscribes` |
 | Custom data | `commerce.metaobject_definitions`, `commerce.custom_field_definitions`, `commerce.metaobject_entries`, `commerce.custom_data_commands`, `commerce.custom_reference_targets`, `commerce.custom_reference_edges`, `commerce.custom_text_index`, `commerce.native_field_definitions`, `commerce.native_metafield_documents`, `commerce.metafield_filter_values` |
 | Storefront content | `commerce.conversion_receipts`, `commerce.storefront_redirect_versions`, `commerce.storefront_redirects`, `commerce.storefront_redirect_receipts`, `commerce.translation_fields` |
-| Analytics | `commerce.analytics_session_buckets`, `consent_daily`, `consent_minute_budget`, `session_buffer`, `session_drops` |
+| Analytics | `commerce.analytics_session_buckets`, `commerce.analytics_pending_sessions`, `commerce.analytics_conversions`, `consent_daily`, `consent_minute_budget`, `session_buffer`, `session_drops` |
 | Staff and identity | `users`, `sessions`, `account_codes`, `account_mail_limits`, `memberships`, `team_members`, `team_invitations`, `team_roles`, `developer_attempts`, `developer_grants`, `developer_refresh_history`, `host_sso_keys`, `host_sso_tickets` |
 | Store lifecycle | `store_identity`, `store_restore_state`, `runtime_lease`, `stores`, `store_job_status`, `audit_events`, `sealing_key_directory` |
 | Shipping and markets | `shipping_options`, `commerce.shipping_labels`, `shipping_provider_connections`, `store_markets` |

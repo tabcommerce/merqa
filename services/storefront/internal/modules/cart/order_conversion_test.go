@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -346,4 +347,29 @@ func TestCheckoutStoresMarketingPermissionSeparatelyFromMailConsent(t *testing.T
 			t.Fatalf("consent %v, saved %v, deliveries %d", consent, granted, deliveries)
 		}
 	}
+}
+
+func TestCheckoutAnalyticsConsentAndDeduplication(t *testing.T) {
+	s, tee := converting(t)
+	visit := func(granted bool) Visit {
+		v := s.shopper(false)
+		if !granted {
+			v.Tracking.Header.Set("Cookie", "merqa_tracking=denied")
+		}
+		visit := `{"v":1,"cur":{"s":` + strconv.FormatInt(time.Now().Add(-time.Minute).UnixMilli(), 10) + `,"n":"caac3a884d4a48e492eea8632a6bde30","d":{"p":"/products/tee"}}}`
+		v.Tracking.AddCookie(&http.Cookie{Name: "merqa_attribution", Value: url.PathEscape(visit)})
+		return v
+	}
+	count := func(want int) {
+		var got int
+		if err := s.DB.QueryRow(t.Context(), `SELECT coalesce(sum(converted_sessions),0) FROM commerce.analytics_session_buckets WHERE landing='/products/tee'`).Scan(&got); err != nil || got != want {
+			t.Fatalf("got %d sessions, want %d: %v", got, want, err)
+		}
+	}
+	s.buy(t, visit(false), tee, "cod")
+	s.buy(t, visit(true), tee, "merqa_test")
+	count(0)
+	s.buy(t, visit(true), tee, "cod")
+	s.buy(t, visit(true), tee, "cod")
+	count(1)
 }

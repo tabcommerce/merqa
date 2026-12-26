@@ -24,7 +24,7 @@ func TestInventoryListRoute(t *testing.T) {
 	for _, stmt := range []string{
 		`INSERT INTO commerce.stock_locations(location_id,rank) VALUES(0,0)`,
 		`INSERT INTO commerce.stock_owners(owner_id) SELECT id FROM commerce.products WHERE true`,
-		`INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) SELECT id,0,0 FROM commerce.products WHERE true`,
+		`INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) SELECT id,0,1 FROM commerce.products WHERE true`,
 	} {
 		if _, err := db.Exec(t.Context(), stmt); err != nil {
 			t.Fatal(err)
@@ -53,7 +53,7 @@ func TestInventoryListRoute(t *testing.T) {
 	}
 	q := "?q=SKU&page=2&view=low&sort=quantity_asc"
 	r := request(q, true)
-	if r.Code != 200 || r.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(r.Body.String(), `"quantity":0`) || !strings.Contains(r.Body.String(), `"total_count":26`) || !strings.Contains(r.Body.String(), `"has_previous_page":true`) || !strings.Contains(r.Body.String(), `"has_next_page":false`) {
+	if r.Code != 200 || r.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(r.Body.String(), `"quantity":1`) || !strings.Contains(r.Body.String(), `"total_count":26`) || !strings.Contains(r.Body.String(), `"has_previous_page":true`) || !strings.Contains(r.Body.String(), `"has_next_page":false`) {
 		t.Fatalf("list: %d %s", r.Code, r.Body.String())
 	}
 }
@@ -101,7 +101,10 @@ func TestInventoryListLocationFilter(t *testing.T) {
 	if r := call("?location_id=0"); r.Code != 200 || !strings.Contains(r.Body.String(), `"quantity":6`) {
 		t.Fatalf("expected 200 for location_id=0, got %d %s", r.Code, r.Body.String())
 	}
-	if r := call("?location_id=12&per_page=1&sort=quantity_asc&view=low"); r.Code != 200 || !strings.Contains(r.Body.String(), `"id":9`) || !strings.Contains(r.Body.String(), `"quantity":0`) || !strings.Contains(r.Body.String(), `"total_count":1`) {
+	if r := call("?location_id=12&per_page=1&sort=quantity_asc&view=low"); r.Code != 200 || !strings.Contains(r.Body.String(), `"total_count":0`) {
+		t.Fatalf("zero included in low stock: %d %s", r.Code, r.Body.String())
+	}
+	if r := call("?location_id=12&per_page=1&sort=quantity_asc&view=outofstock"); r.Code != 200 || !strings.Contains(r.Body.String(), `"id":9`) || !strings.Contains(r.Body.String(), `"quantity":0`) || !strings.Contains(r.Body.String(), `"total_count":1`) {
 		t.Fatalf("expected 200 for location_id=12, got %d %s", r.Code, r.Body.String())
 	}
 	if r := call(""); r.Code != 200 {

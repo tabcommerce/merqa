@@ -328,25 +328,29 @@ func (q *Queries) AnalyticsShopClock(ctx context.Context, arg AnalyticsShopClock
 }
 
 const analyticsTopProducts = `-- name: AnalyticsTopProducts :many
-SELECT coalesce(l.product_id, 0)::bigint AS product_id, coalesce(l.variant_id, 0)::bigint AS variant_id,
-       coalesce(max(concat_ws(' - ', nullif(l.title, ''), nullif(l.variant_title, '')) COLLATE "C"), '')::text AS name,
-       sum(coalesce(l.quantity, 0) - coalesce(l.refunded_qty, 0))::float8 AS quantity,
-       sum(round((coalesce(l.total_net, 0) + coalesce(l.total_tax, 0) - coalesce(l.refunded_net, 0) - coalesce(l.refunded_tax, 0))
-                 * power(10::numeric, $1::int) / o.rate))::bigint AS sales
-FROM (
-    SELECT s.id,
-           CASE WHEN s.currency IS NULL OR s.currency = $2::text THEN 1::numeric
-                WHEN s.exchange_rate ~ '^[0-9]+(\.[0-9]+)?$' THEN nullif(s.exchange_rate::numeric, 0) END AS rate
-    FROM commerce.orders s
-    WHERE s.order_state IN ('processing', 'completed', 'refunded')
-      AND coalesce(s.payment_method, '') <> 'merqa_test'
-      AND s.created_at >= timezone('UTC', ($3::text::date - 1)::timestamp)
-      AND s.created_at < timezone('UTC', ($4::text::date + 2)::timestamp)
-      AND (s.created_at AT TIME ZONE $5::text)::date BETWEEN $3::text::date AND $4::text::date
-) o
-JOIN commerce.order_lines l ON l.order_id = o.id
-WHERE o.rate IS NOT NULL
-GROUP BY 1, 2
+WITH grouped AS (
+    SELECT coalesce(l.product_id, 0)::bigint AS product_id, coalesce(l.variant_id, 0)::bigint AS variant_id,
+           coalesce(max(concat_ws(' - ', nullif(l.title, ''), nullif(l.variant_title, '')) COLLATE "C"), '')::text AS name,
+           sum(coalesce(l.quantity, 0) - coalesce(l.refunded_qty, 0))::float8 AS quantity,
+           sum(round((coalesce(l.total_net, 0) + coalesce(l.total_tax, 0) - coalesce(l.refunded_net, 0) - coalesce(l.refunded_tax, 0))
+                     * power(10::numeric, $1::int) / o.rate))::bigint AS sales
+    FROM (
+        SELECT s.id,
+               CASE WHEN s.currency IS NULL OR s.currency = $2::text THEN 1::numeric
+                    WHEN s.exchange_rate ~ '^[0-9]+(\.[0-9]+)?$' THEN nullif(s.exchange_rate::numeric, 0) END AS rate
+        FROM commerce.orders s
+        WHERE s.order_state IN ('processing', 'completed', 'refunded')
+          AND coalesce(s.payment_method, '') <> 'merqa_test'
+          AND s.created_at >= timezone('UTC', ($3::text::date - 1)::timestamp)
+          AND s.created_at < timezone('UTC', ($4::text::date + 2)::timestamp)
+          AND (s.created_at AT TIME ZONE $5::text)::date BETWEEN $3::text::date AND $4::text::date
+    ) o
+    JOIN commerce.order_lines l ON l.order_id = o.id
+    WHERE o.rate IS NOT NULL
+    GROUP BY 1, 2
+)
+SELECT grouped.product_id, grouped.variant_id, grouped.name, grouped.quantity, grouped.sales, sum(grouped.sales) OVER ()::bigint AS product_sales_total
+FROM grouped
 ORDER BY 5 DESC, 1, 2
 LIMIT 50
 `
@@ -360,11 +364,12 @@ type AnalyticsTopProductsParams struct {
 }
 
 type AnalyticsTopProductsRow struct {
-	ProductID int64
-	VariantID int64
-	Name      string
-	Quantity  float64
-	Sales     int64
+	ProductID         int64
+	VariantID         int64
+	Name              string
+	Quantity          float64
+	Sales             int64
+	ProductSalesTotal int64
 }
 
 // The 50 products and variants that sold most in the period: line totals with tax, less what was refunded
@@ -390,6 +395,7 @@ func (q *Queries) AnalyticsTopProducts(ctx context.Context, arg AnalyticsTopProd
 			&i.Name,
 			&i.Quantity,
 			&i.Sales,
+			&i.ProductSalesTotal,
 		); err != nil {
 			return nil, err
 		}

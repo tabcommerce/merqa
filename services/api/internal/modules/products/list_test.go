@@ -107,3 +107,39 @@ func TestVariantListAvailability(t *testing.T) {
 	exec("UPDATE commerce.products SET manage_stock=true WHERE id=7; UPDATE commerce.product_variants SET manage_stock=false WHERE product_id=7")
 	check("instock", 4)
 }
+
+func TestTrackedAvailabilityIgnoresStaleStatus(t *testing.T) {
+	db := pgtest.DB(t)
+	store := pgtest.Store(t, db)
+	ctx := t.Context()
+	s := New(Deps{DB: db})
+	_, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,product_kind,status,manage_stock,stock_status,backorders) VALUES
+ (10,'Jar','jar','simple','active',true,'instock','no'),
+ (11,'Pot','pot','simple','active',true,'instock','notify'),
+ (12,'Cup','cup','simple','active',true,'outofstock','no'),
+ (13,'Tote','tote','variable','active',false,'instock','no');
+ INSERT INTO commerce.product_variants(id,product_id,status,manage_stock,stock_status) VALUES(14,13,'publish',true,'instock');
+ INSERT INTO commerce.stock_locations(location_id,rank) VALUES(1,1);
+ INSERT INTO commerce.stock_owners(owner_id) VALUES(10),(11),(12),(14);
+ INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES(10,1,0),(11,1,0),(12,1,1),(14,1,0)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for status, want := range map[string]int{"outofstock": 2, "onbackorder": 1, "instock": 1} {
+		rows, page, err := s.List(ctx, store, ListQuery{Page: 1, PerPage: 1, StockStatus: status})
+		if err != nil || page.Total != want || len(rows) != 1 || rows[0].StockStatus != status {
+			t.Errorf("products %s: total %d, rows %+v, %v", status, page.Total, rows, err)
+		}
+	}
+	for view, want := range map[string]map[int64]string{"outofstock": {10: "outofstock", 14: "outofstock"}, "low": {12: "instock"}, "tracked": {10: "outofstock", 11: "onbackorder", 12: "instock", 14: "outofstock"}} {
+		page, err := s.ListInventory(ctx, store, InventoryQuery{Page: 1, PerPage: 10, View: view})
+		if err != nil || page.Total != len(want) || len(page.Items) != len(want) {
+			t.Errorf("inventory %s: %+v %v", view, page, err)
+		}
+		for _, item := range page.Items {
+			if want[item.ID] != item.StockStatus {
+				t.Errorf("%s: unexpected item %+v", view, item)
+			}
+		}
+	}
+}

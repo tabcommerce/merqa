@@ -218,6 +218,9 @@ func TestAnalyticsReadsNativeOrders(t *testing.T) {
 		{ProductID: 12, VariationID: 121, Name: "Shirt - Blue", Quantity: 1, Sales: 3300},
 		{ProductID: 13, Name: "Cap", Quantity: 1, Sales: 1001},
 	}
+	if got.ProductSalesTotal != 14201 {
+		t.Errorf("line sales with tax and allocated refunds = %d", got.ProductSalesTotal)
+	}
 	if !reflect.DeepEqual(got.Products, products) {
 		t.Errorf("top products\n got %+v\nwant %+v", got.Products, products)
 	}

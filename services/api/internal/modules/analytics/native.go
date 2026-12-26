@@ -187,6 +187,7 @@ func (s *Service) orderReport(ctx context.Context, store uuid.UUID, in ReportInp
 			return err
 		}
 		for _, p := range products {
+			out.ProductSalesTotal = p.ProductSalesTotal
 			out.Products = append(out.Products, CommerceProduct{ProductID: p.ProductID, VariationID: p.VariantID, Name: p.Name, Quantity: p.Quantity, Sales: p.Sales})
 		}
 

@@ -364,3 +364,63 @@ func TestReportTestOrdersPassThrough(t *testing.T) {
 		t.Fatalf("a report without the count must not show zero test orders: %s", body)
 	}
 }
+
+func TestNativeSessionBreakdownsAndConversions(t *testing.T) {
+	db := pgtest.Pool(t)
+	store := pgtest.Store(t, db)
+	_, err := db.Exec(t.Context(), `
+ INSERT INTO commerce.analytics_session_buckets(bucket_start,channel,sessions,cart_sessions,checkout_sessions)
+ VALUES ('2026-10-01 12:00Z','direct',10,1,1);
+ INSERT INTO commerce.analytics_session_buckets(bucket_start,channel,source,landing,device,country,sessions,cart_sessions,checkout_sessions,converted_sessions)
+ VALUES ('2026-10-02 12:00Z','email','list','/a','mobile','US',3,2,1,0),
+ ('2026-10-02 12:00Z','email','list','/b','desktop','CA',1,1,1,2);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := reportRequest(reportRouter(db, store), "/api/v1/analytics/commerce?start=2026-10-02&end=2026-10-02", "valid", store.String())
+	var out struct{ Data module.CommerceReport }
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	r := out.Data
+	s := r.Current.Sessions
+	if s == nil || r.ConversionsSince == nil || *r.ConversionsSince != "2026-10-02" || r.Previous.Sessions.Totals.ConvertedSessions != nil || len(r.Previous.Sessions.Devices) != 0 || s.Totals.ConvertedSessions == nil || *s.Totals.ConvertedSessions != 2 || *s.Daily[0].ConvertedSessions != 2 || *s.Hourly[12].ConvertedSessions != 2 || *s.Hourly[11].ConvertedSessions != 0 {
+		t.Fatalf("coverage: %s", rec.Body)
+	}
+	for key, rows := range map[string][]module.SessionBreakdown{"email": s.Channels, "list": s.Sources, "/a": s.LandingPages, "mobile": s.Devices, "US": s.Countries} {
+		if len(rows) == 0 || rows[0].Key != key || rows[0].ConvertedSessions == nil || (len(rows) == 1 && *rows[0].ConvertedSessions != 2) || (len(rows) == 2 && *rows[1].ConvertedSessions != 1) {
+			t.Fatalf("%s: %+v", key, rows)
+		}
+	}
+}
+
+func TestProductSalesTotalBeforeTopFiftyLimit(t *testing.T) {
+	db := pgtest.Pool(t)
+	store := pgtest.Store(t, db)
+	_, err := db.Exec(t.Context(), `
+ INSERT INTO commerce.orders(id,order_state,funds_state,currency,price_decimals,payment_method,subtotal_amount,shipping_total,total_amount,created_at)
+ VALUES (1,'processing','captured','USD',2,'stripe',51,5,56,'2026-10-01 12:00Z');
+ INSERT INTO commerce.order_lines(order_id,product_id,title,quantity,total_net)
+ SELECT 1,i,'Product '||i,1,1 FROM generate_series(1,51) i`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := reportRequest(reportRouter(db, store), "/api/v1/analytics/commerce?start=2026-10-01&end=2026-10-01", "valid", store.String())
+	var out struct {
+		Data struct {
+			Products []CommerceProduct `json:"products"`
+			Total    int64             `json:"product_sales_total"`
+			Current  CommercePeriod    `json:"current"`
+		}
+	}
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	var visible int64
+	for _, p := range out.Data.Products {
+		visible += p.Sales
+	}
+	if len(out.Data.Products) != 50 || visible != 5000 || out.Data.Total != 5100 || out.Data.Current.Totals.Sales != 5600 {
+		t.Fatalf("rows %d visible %d all %d store %d", len(out.Data.Products), visible, out.Data.Total, out.Data.Current.Totals.Sales)
+	}
+}

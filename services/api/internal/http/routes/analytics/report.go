@@ -84,7 +84,7 @@ func sessionsDTO(in *module.SessionPeriod) *SessionPeriod {
 	return out
 }
 func reportDTO(in module.CommerceReport) CommerceReport {
-	out := CommerceReport{Currency: in.Currency, Decimals: in.Decimals, Timezone: in.Timezone, Today: in.Today, GeneratedAt: in.GeneratedAt, Current: periodDTO(in.Current), Previous: periodDTO(in.Previous), Products: make([]CommerceProduct, 0, len(in.Products)), LowStock: make([]CommerceStock, 0, len(in.LowStock)), LowStockTotal: in.LowStockTotal,
+	out := CommerceReport{Currency: in.Currency, Decimals: in.Decimals, Timezone: in.Timezone, Today: in.Today, GeneratedAt: in.GeneratedAt, Current: periodDTO(in.Current), Previous: periodDTO(in.Previous), ProductSalesTotal: in.ProductSalesTotal, Products: make([]CommerceProduct, 0, len(in.Products)), LowStock: make([]CommerceStock, 0, len(in.LowStock)), LowStockTotal: in.LowStockTotal,
 		SessionsSince: in.SessionsSince, ConversionsSince: in.ConversionsSince, SessionsDropped: in.SessionsDropped}
 	for _, p := range in.Products {
 		out.Products = append(out.Products, CommerceProduct(p))

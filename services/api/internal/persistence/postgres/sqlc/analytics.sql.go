@@ -10,16 +10,26 @@ import (
 )
 
 const firstSessionTrafficDay = `-- name: FirstSessionTrafficDay :one
-SELECT coalesce(to_char(min(bucket_start), 'YYYY-MM-DD'), '')::text AS first_day
-FROM commerce.analytics_session_buckets
+SELECT coalesce(to_char(min(bucket_start),'YYYY-MM-DD'),'')::text AS first_day,
+       coalesce(to_char(greatest(min(bucket_start::date) FILTER (WHERE converted_sessions IS NOT NULL),
+          max(bucket_start::date) FILTER (WHERE converted_sessions IS NULL)+1),'YYYY-MM-DD'),'')::text AS tracked_day,
+       (count(converted_sessions)>0)::boolean AS tracking
+FROM commerce.analytics_session_buckets WHERE sessions>0
 `
 
-// The transaction uses the shop timezone for grouping and coverage.
-func (q *Queries) FirstSessionTrafficDay(ctx context.Context) (string, error) {
+type FirstSessionTrafficDayRow struct {
+	FirstDay   string
+	TrackedDay string
+	Tracking   bool
+}
+
+// A conversion can arrive before the first closed traffic batch. A day
+// containing legacy visits has only partial coverage and stays unknown.
+func (q *Queries) FirstSessionTrafficDay(ctx context.Context) (FirstSessionTrafficDayRow, error) {
 	row := q.db.QueryRow(ctx, firstSessionTrafficDay)
-	var first_day string
-	err := row.Scan(&first_day)
-	return first_day, err
+	var i FirstSessionTrafficDayRow
+	err := row.Scan(&i.FirstDay, &i.TrackedDay, &i.Tracking)
+	return i, err
 }
 
 const listSessionTraffic = `-- name: ListSessionTraffic :many
@@ -81,16 +91,80 @@ func (q *Queries) ListSessionTraffic(ctx context.Context, arg ListSessionTraffic
 	return items, nil
 }
 
+const reportSessionGroups = `-- name: ReportSessionGroups :many
+WITH counts AS (
+    SELECT d.kind::text AS kind, d.label::text AS label, sum(b.sessions)::bigint AS visits,
+           sum(b.cart_sessions)::bigint AS carts, sum(b.checkout_sessions)::bigint AS checkouts,
+           coalesce(sum(b.converted_sessions) FILTER (WHERE b.bucket_start::date >= nullif($1::text,'')::date),0)::bigint AS converted
+    FROM commerce.analytics_session_buckets b
+    CROSS JOIN LATERAL (VALUES ('channel',b.channel),('source',b.source),('landing',b.landing),
+                               ('device',b.device),('country',b.country)) AS d(kind,label)
+    WHERE b.bucket_start >= timezone('UTC', ($2::text::date - 1)::timestamp)
+      AND b.bucket_start < timezone('UTC', ($3::text::date + 2)::timestamp)
+      AND b.bucket_start::date BETWEEN $2::text::date AND $3::text::date
+      AND (d.kind='channel' OR b.device<>'')
+    GROUP BY d.kind,d.label HAVING sum(b.sessions)>0
+), ranked AS (
+    SELECT kind, label, visits, carts, checkouts, converted,row_number() OVER (PARTITION BY kind ORDER BY visits DESC,label COLLATE "C") AS pos FROM counts
+)
+SELECT kind::text AS dimension,label::text AS name,visits,carts,checkouts,least(visits,converted)::bigint AS conversions
+FROM ranked WHERE pos<=10 ORDER BY kind,pos
+`
+
+type ReportSessionGroupsParams struct {
+	TrackedDay string
+	StartDay   string
+	EndDay     string
+}
+
+type ReportSessionGroupsRow struct {
+	Dimension   string
+	Name        string
+	Visits      int64
+	Carts       int64
+	Checkouts   int64
+	Conversions int64
+}
+
+// Rank in PostgreSQL so even a year of distinct paths returns at most 50 groups.
+func (q *Queries) ReportSessionGroups(ctx context.Context, arg ReportSessionGroupsParams) ([]ReportSessionGroupsRow, error) {
+	rows, err := q.db.Query(ctx, reportSessionGroups, arg.TrackedDay, arg.StartDay, arg.EndDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportSessionGroupsRow{}
+	for rows.Next() {
+		var i ReportSessionGroupsRow
+		if err := rows.Scan(
+			&i.Dimension,
+			&i.Name,
+			&i.Visits,
+			&i.Carts,
+			&i.Checkouts,
+			&i.Conversions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reportSessionHours = `-- name: ReportSessionHours :many
 SELECT to_char(bucket_start, 'YYYY-MM-DD')::text AS day,
-       date_part('hour', bucket_start)::int AS hour, channel,
+       date_part('hour', bucket_start)::int AS hour,
        sum(sessions)::bigint AS sessions, sum(cart_sessions)::bigint AS cart_sessions,
-       sum(checkout_sessions)::bigint AS checkout_sessions
+       sum(checkout_sessions)::bigint AS checkout_sessions,
+       coalesce(sum(converted_sessions),0)::bigint AS converted
 FROM commerce.analytics_session_buckets
 WHERE bucket_start >= timezone('UTC', ($1::text::date - 1)::timestamp)
   AND bucket_start < timezone('UTC', ($2::text::date + 2)::timestamp)
   AND bucket_start::date BETWEEN $1::text::date AND $2::text::date
-GROUP BY 1,2,channel ORDER BY 1,2,channel
+GROUP BY 1,2 ORDER BY 1,2
 `
 
 type ReportSessionHoursParams struct {
@@ -101,10 +175,10 @@ type ReportSessionHoursParams struct {
 type ReportSessionHoursRow struct {
 	Day              string
 	Hour             int32
-	Channel          string
 	Sessions         int64
 	CartSessions     int64
 	CheckoutSessions int64
+	Converted        int64
 }
 
 func (q *Queries) ReportSessionHours(ctx context.Context, arg ReportSessionHoursParams) ([]ReportSessionHoursRow, error) {
@@ -119,10 +193,10 @@ func (q *Queries) ReportSessionHours(ctx context.Context, arg ReportSessionHours
 		if err := rows.Scan(
 			&i.Day,
 			&i.Hour,
-			&i.Channel,
 			&i.Sessions,
 			&i.CartSessions,
 			&i.CheckoutSessions,
+			&i.Converted,
 		); err != nil {
 			return nil, err
 		}

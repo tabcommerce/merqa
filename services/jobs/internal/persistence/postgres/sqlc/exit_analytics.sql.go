@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -60,34 +61,63 @@ func (q *Queries) ExitConsentCounts(ctx context.Context, arg ExitConsentCountsPa
 }
 
 const exitSessionBuckets = `-- name: ExitSessionBuckets :many
-SELECT  bucket_start, channel, sessions, cart_sessions, checkout_sessions
+SELECT  bucket_start, channel, source, landing, device, country, sessions, cart_sessions, checkout_sessions, converted_sessions
 FROM commerce.analytics_session_buckets
 WHERE ($1::timestamptz IS NULL OR
-       (bucket_start, channel COLLATE "C") > ($1::timestamptz, $2::text COLLATE "C"))
-ORDER BY bucket_start, channel COLLATE "C"
+       (bucket_start, channel COLLATE "C", source COLLATE "C", landing COLLATE "C", device COLLATE "C", country COLLATE "C") > ($1::timestamptz, $2::text COLLATE "C", $3::text COLLATE "C", $4::text COLLATE "C", $5::text COLLATE "C", $6::text COLLATE "C"))
+ORDER BY bucket_start, channel COLLATE "C", source COLLATE "C", landing COLLATE "C", device COLLATE "C", country COLLATE "C"
 LIMIT 256
 `
 
 type ExitSessionBucketsParams struct {
 	AfterBucket  pgtype.Timestamptz
 	AfterChannel string
+	AfterSource  string
+	AfterLanding string
+	AfterDevice  string
+	AfterCountry string
 }
 
-func (q *Queries) ExitSessionBuckets(ctx context.Context, arg ExitSessionBucketsParams) ([]CommerceAnalyticsSessionBucket, error) {
-	rows, err := q.db.Query(ctx, exitSessionBuckets, arg.AfterBucket, arg.AfterChannel)
+type ExitSessionBucketsRow struct {
+	BucketStart       time.Time
+	Channel           string
+	Source            string
+	Landing           string
+	Device            string
+	Country           string
+	Sessions          int64
+	CartSessions      int64
+	CheckoutSessions  int64
+	ConvertedSessions pgtype.Int8
+}
+
+func (q *Queries) ExitSessionBuckets(ctx context.Context, arg ExitSessionBucketsParams) ([]ExitSessionBucketsRow, error) {
+	rows, err := q.db.Query(ctx, exitSessionBuckets,
+		arg.AfterBucket,
+		arg.AfterChannel,
+		arg.AfterSource,
+		arg.AfterLanding,
+		arg.AfterDevice,
+		arg.AfterCountry,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []CommerceAnalyticsSessionBucket{}
+	items := []ExitSessionBucketsRow{}
 	for rows.Next() {
-		var i CommerceAnalyticsSessionBucket
+		var i ExitSessionBucketsRow
 		if err := rows.Scan(
 			&i.BucketStart,
 			&i.Channel,
+			&i.Source,
+			&i.Landing,
+			&i.Device,
+			&i.Country,
 			&i.Sessions,
 			&i.CartSessions,
 			&i.CheckoutSessions,
+			&i.ConvertedSessions,
 		); err != nil {
 			return nil, err
 		}

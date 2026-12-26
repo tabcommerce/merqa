@@ -3,6 +3,12 @@ WITH resources(kind,id,title,subtitle,url,image_url,dated) AS (
     SELECT 'product', p.id,p.title,p.sku,'/products/'||p.slug,p.images->0->>'src',NULL::timestamptz
     FROM commerce.products p WHERE p.status='active' AND p.online_store
     UNION ALL
+    -- Resolve saved variant selections by ID only. Search still lists parents once.
+    SELECT 'product',v.id,concat_ws(' - ',p.title,nullif(v.title,'')),v.sku,
+           '/products/'||p.slug||'?variant='||v.id,coalesce(v.image->>'src',p.images->0->>'src'),NULL
+    FROM commerce.product_variants v JOIN commerce.products p ON p.id=v.product_id
+    WHERE @kind::text='' AND v.status='publish' AND p.status='active' AND p.online_store
+    UNION ALL
     SELECT 'collection',c.id,c.title,concat(n,CASE WHEN n=1 THEN ' product' ELSE ' products' END),'/collections/'||c.slug,c.image->>'src',NULL
     FROM commerce.collections c CROSS JOIN LATERAL (
         SELECT count(*) n FROM commerce.collection_products cp WHERE cp.collection_id=c.id

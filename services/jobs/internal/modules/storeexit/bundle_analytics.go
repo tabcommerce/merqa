@@ -43,7 +43,8 @@ func writeAnalytics(ctx context.Context, q *sqlc.Queries, id uuid.UUID, _ time.T
 			rows, err := q.ExitSessionBuckets(ctx, b)
 			page := make([]row, len(rows))
 			for i, r := range rows {
-				page[i] = row{"bucket_start": r.BucketStart.UTC(), "channel": r.Channel, "sessions": r.Sessions, "cart_sessions": r.CartSessions, "checkout_sessions": r.CheckoutSessions}
+				page[i] = row{"bucket_start": r.BucketStart.UTC(), "channel": r.Channel, "source": r.Source, "landing": r.Landing, "device": r.Device, "country": r.Country, "converted_sessions": r.ConvertedSessions, "sessions": r.Sessions, "cart_sessions": r.CartSessions, "checkout_sessions": r.CheckoutSessions}
+				b.AfterSource, b.AfterLanding, b.AfterDevice, b.AfterCountry = r.Source, r.Landing, r.Device, r.Country
 				b.AfterBucket, b.AfterChannel = pgtype.Timestamptz{Time: r.BucketStart, Valid: true}, r.Channel
 			}
 			return page, err

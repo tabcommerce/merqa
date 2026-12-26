@@ -20,7 +20,7 @@ There is no currency, revenue, order or refund count, converted-session count, c
 - Platform Markets foreign currency converts by dividing by the order's recorded `_merqa_rate`, rounding each order total and its combined refund amount in shop minor units. Same-currency amounts use rate 1. Foreign currency without a valid stored rate fails the whole report explicitly; never adds unlike currencies. Current shop currency is the reporting currency; historical store-currency changes without a recorded conversion are not supported.
 - Daily totals contain every date, including zero days. Prior period is independent and aligned by day index for chart comparison. Today is a partial calendar day; prior-day comparison covers that whole day and the UI says so.
 - Customers: distinct normalized billing emails (registered and guests combined); account ID fallback if no email, otherwise unknown orders explicitly counted. New = first qualifying order within period; returning = qualifying order before period. Customers first acquired in the period remain new even if they order twice. Returning rate denominator excludes unknown identities. Identity is used only inside Bridge and never returned.
-- Top 50 products/variants by line sales including line tax, net of allocated line refunds. Quantity is net of refunded quantity. Deleted products retain order-line names/IDs. Unallocated refunds, shipping and fees cannot be attributed to a product; product sums need not equal store sales.
+- Top 50 products/variants by line sales including line tax, net of allocated line refunds. Quantity is net of refunded quantity. The commerce report returns `product_sales_total` in shop minor units across **all** these groups before the top-50 limit. The product headline and shares use this total. Shares are unavailable when it is nonpositive. Deleted products retain order-line names/IDs. Unallocated refunds, shipping and fees cannot be attributed to a product; product sums need not equal store sales.
 - Low stock: current published products/variants with an actual managed stock quantity at or below product-specific or Woo default low-stock threshold, including zero/negative stock. This panel is explicitly **current**, not historical or affected by date filtering. Returns first 50 by stock then ID and total count.
 
 ## Boundary and errors
@@ -47,7 +47,7 @@ When the range is one day (`start == end`, including `today=true`), `current` an
 
 ## Sessions (2026-10-25)
 
-The v2 report reads retained, store-scoped first-party session buckets in PostgreSQL. It returns session, cart and checkout counts by shop day, hour and channel, with coverage beginning at the earliest retained bucket. Conversion counts remain null because retained v2 buckets do not record a conversion. Sources, landing pages, devices and countries are empty when unmeasured.
+The v2 report reads retained, store-scoped first-party session buckets in PostgreSQL. It returns session, cart and checkout counts by shop day, hour and channel, with coverage beginning at the earliest retained bucket. Native reports include the ten leading groups per dimension, sorted by sessions descending and key ascending. The first measured traffic day after all legacy days starts conversion coverage. Days containing legacy sessions have null conversion counts, and historical aggregates without dimensions contribute only to channels and overall traffic. A measured day with no placed sessions reports zero.
 
 Historical Woo session report semantics:
 

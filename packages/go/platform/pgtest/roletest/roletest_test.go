@@ -151,8 +151,8 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 			"review_moderation_receipts", "review_media_uploads",
 			"extension_usage", "exit_archives", "exit_archive_objects", "privacy_erasures",
 			"metaobject_definitions", "custom_field_definitions", "metaobject_entries", "custom_data_commands", "custom_reference_targets", "custom_reference_edges", "custom_text_index",
-			"analytics_session_buckets", "product_feed_id_claims", "recovery_generations", "recovery_sessions", "storefront_redirect_receipts", "storefront_redirect_versions"},
-		"api": {"shared_attachments", "price_intervals",
+			"analytics_session_buckets", "analytics_conversions", "product_feed_id_claims", "recovery_generations", "recovery_sessions", "storefront_redirect_receipts", "storefront_redirect_versions"},
+		"api": {"analytics_conversions", "analytics_pending_sessions", "shared_attachments", "price_intervals",
 			"review_public_media", "product_feed_id_claims", "option_swatches", "public_metaobject_types"},
 		"jobs": {
 			"shared_attachments",
@@ -162,6 +162,7 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 	} {
 		t.Run(role, func(t *testing.T) {
 			p := Begin(t, db, "../../../../../db/roles/"+role+".sql", "merqa_role_")
+			p.Refuses("SELECT session_hash FROM commerce.analytics_pending_sessions", "SELECT session_hash FROM commerce.analytics_conversions")
 			denied := map[string]string{"payment_captures": "payments process only", "payment_refunds": "payments process only"}
 			refused = append(refused, "payment_grants", "checkout_policy_witnesses", "recurring_bindings", "purchase_attempts")
 			if role == "api" {

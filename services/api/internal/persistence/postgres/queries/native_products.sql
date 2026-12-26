@@ -45,11 +45,11 @@ SELECT EXISTS (SELECT FROM commerce.store_settings WHERE inventory_locked) AS lo
 WITH owners AS (
     SELECT p.id, p.id AS product_id, 0::bigint AS variation_id, p.title AS name, '' AS variant, p.sku,
         p.images->0->>'src' AS image_url, CASE p.product_kind WHEN 'variable' THEN 'shared' ELSE 'simple' END AS kind,
-        coalesce(p.manage_stock,false) AS manage_stock, coalesce(p.stock_status,'instock') AS stock_status, p.low_stock_threshold
+        coalesce(p.manage_stock,false) AS manage_stock, coalesce(p.stock_status,'instock') AS stock_status, p.backorders, p.low_stock_threshold
     FROM commerce.products p WHERE (p.product_kind='simple' OR p.manage_stock)
     UNION ALL
     SELECT v.id,p.id,v.id,p.title,v.title,v.sku,coalesce(v.image->>'src',p.images->0->>'src'),'variation',
-        coalesce(v.manage_stock,false),coalesce(v.stock_status,'instock'),p.low_stock_threshold
+        coalesce(v.manage_stock,false),coalesce(v.stock_status,'instock'),v.backorders,p.low_stock_threshold
     FROM commerce.product_variants v JOIN commerce.products p ON p.id=v.product_id
     WHERE (v.manage_stock OR NOT coalesce(p.manage_stock,false))
 ), quantities AS (
@@ -57,7 +57,11 @@ WITH owners AS (
 
     GROUP BY b.owner_id
 ), items AS (
-    SELECT o.id,o.product_id,o.variation_id,o.name,o.variant,o.sku,o.image_url,o.kind,o.manage_stock,o.stock_status,
+    SELECT o.id,o.product_id,o.variation_id,o.name,o.variant,o.sku,o.image_url,o.kind,o.manage_stock,
+        CASE WHEN NOT o.manage_stock OR q.quantity IS NULL THEN o.stock_status
+             WHEN q.quantity>0 THEN 'instock'
+             WHEN o.backorders IN ('yes','notify') THEN 'onbackorder'
+             ELSE 'outofstock' END AS stock_status,
         CASE WHEN o.manage_stock THEN q.quantity END AS quantity,
         coalesce(o.low_stock_threshold,(SELECT s.low_stock_threshold FROM commerce.store_settings s),2) AS low_stock_threshold
     FROM owners o LEFT JOIN quantities q ON q.owner_id=o.id
@@ -68,7 +72,7 @@ WITH owners AS (
 ), filtered AS (
     SELECT * FROM items WHERE CASE @view::text
         WHEN 'tracked' THEN manage_stock WHEN 'untracked' THEN NOT manage_stock
-        WHEN 'low' THEN quantity<=low_stock_threshold WHEN 'outofstock' THEN coalesce(quantity<=0,stock_status='outofstock')
+        WHEN 'low' THEN quantity>0 AND quantity<=low_stock_threshold WHEN 'outofstock' THEN stock_status='outofstock'
         ELSE true END
 ), page AS (
     SELECT f.*, row_number() OVER (ORDER BY
@@ -208,6 +212,9 @@ WITH candidates AS (
         CASE WHEN v.manage_stock THEN v.backorders WHEN p.manage_stock THEN p.backorders END AS policy
     FROM candidates p JOIN commerce.product_variants v ON v.product_id=p.id AND v.status='publish'
     WHERE @list_summary::boolean AND p.product_kind='variable'
+    UNION ALL
+    SELECT p.id,p.id,NULL,p.backorders FROM candidates p
+    WHERE @list_summary AND p.product_kind='simple' AND p.manage_stock
 ), available AS (
     SELECT o.*, CASE WHEN o.owner_id IS NOT NULL THEN greatest(0,
         coalesce((SELECT sum(greatest(0,b.quantity-coalesce((SELECT sum(h.quantity)
@@ -218,15 +225,15 @@ WITH candidates AS (
         - coalesce((SELECT sum(h.quantity) FROM commerce.stock_holds h WHERE h.owner_id=o.owner_id AND coalesce(h.location_id,0)=0
                     AND (h.expires_at IS NULL OR h.expires_at>now())),0)) END AS qty
     FROM owners o
-), variants AS (
+), summaries AS (
     SELECT product_id, CASE WHEN bool_or(qty>0 OR untracked='instock') THEN 'instock'
         WHEN bool_or(policy IN ('yes','notify') OR untracked='onbackorder') THEN 'onbackorder' ELSE 'outofstock' END AS availability,
         CASE WHEN bool_and(qty IS NOT NULL OR untracked='outofstock') THEN coalesce(sum(qty),0) END AS units_available
     FROM available GROUP BY product_id
 ), eligible AS (
-    SELECT p.*,CASE WHEN @list_summary AND p.product_kind='variable' THEN coalesce(v.availability,'outofstock')
+    SELECT p.*,CASE WHEN @list_summary AND (p.product_kind='variable' OR p.manage_stock) THEN coalesce(v.availability,'outofstock')
         ELSE coalesce(p.stock_status,'instock') END AS availability, v.units_available
-    FROM candidates p LEFT JOIN variants v ON p.id=v.product_id
+    FROM candidates p LEFT JOIN summaries v ON p.id=v.product_id
 ), filtered AS (
     SELECT * FROM eligible WHERE (@admin_status::text IN ('','any') OR admin_status = @admin_status)
       AND (@stock_status::text='' OR availability = @stock_status)
@@ -250,7 +257,7 @@ WITH candidates AS (
         'category',metadata->>'category','catalog_visibility',coalesce(metadata->>'catalog_visibility','visible'),
         'regular_price',trim_scale(regular_price)::text,'sale_price',trim_scale(sale_price)::text,
         'price',trim_scale(CASE WHEN product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish') ELSE coalesce(sale_price,regular_price) END)::text,
-        'stock_quantity',CASE WHEN @list_summary AND product_kind='variable' THEN units_available WHEN manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b WHERE b.owner_id=p.id) END,
+        'stock_quantity',CASE WHEN @list_summary THEN units_available WHEN manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b WHERE b.owner_id=p.id) END,
         'stock_status',availability,'backorders',coalesce(backorders,'no'),'tax_status',coalesce(tax_status,'taxable'),
         'weight',trim_scale(weight)::text,'dimensions',jsonb_build_object('length',trim_scale(length)::text,'width',trim_scale(width)::text,'height',trim_scale(height)::text),
         'images',coalesce(images,'[]'::jsonb),'image',images->0,

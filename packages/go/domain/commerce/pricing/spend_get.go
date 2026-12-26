@@ -13,7 +13,7 @@ func (s *actionState) spendGet(a CartAction, eligible []int64, e *actionEffect) 
 	var subtotal int64
 	for i, v := range bases {
 		l := s.Cart.Lines[i]
-		if len(a.Variants) > 0 && !slices.Contains(a.Variants, l.Variant) {
+		if !a.counts(l) {
 			bases[i] = 0
 			continue
 		}

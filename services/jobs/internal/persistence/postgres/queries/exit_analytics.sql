@@ -14,9 +14,9 @@ ORDER BY day
 LIMIT 256;
 
 -- name: ExitSessionBuckets :many
-SELECT  bucket_start, channel, sessions, cart_sessions, checkout_sessions
+SELECT  bucket_start, channel, source, landing, device, country, sessions, cart_sessions, checkout_sessions, converted_sessions
 FROM commerce.analytics_session_buckets
 WHERE (sqlc.narg(after_bucket)::timestamptz IS NULL OR
-       (bucket_start, channel COLLATE "C") > (sqlc.narg(after_bucket)::timestamptz, sqlc.arg(after_channel)::text COLLATE "C"))
-ORDER BY bucket_start, channel COLLATE "C"
+       (bucket_start, channel COLLATE "C", source COLLATE "C", landing COLLATE "C", device COLLATE "C", country COLLATE "C") > (sqlc.narg(after_bucket)::timestamptz, sqlc.arg(after_channel)::text COLLATE "C", sqlc.arg(after_source)::text COLLATE "C", sqlc.arg(after_landing)::text COLLATE "C", sqlc.arg(after_device)::text COLLATE "C", sqlc.arg(after_country)::text COLLATE "C"))
+ORDER BY bucket_start, channel COLLATE "C", source COLLATE "C", landing COLLATE "C", device COLLATE "C", country COLLATE "C"
 LIMIT 256;
