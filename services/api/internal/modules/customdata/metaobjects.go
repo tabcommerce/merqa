@@ -109,7 +109,7 @@ func (w Metaobjects) command(ctx context.Context, store uuid.UUID, op, key strin
 			if err != nil {
 				return err
 			}
-			if !known[owner] {
+			if _, ok := known[owner]; !ok {
 				return pgx.ErrNoRows
 			}
 		}

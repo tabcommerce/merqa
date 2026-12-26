@@ -149,7 +149,8 @@ func (w Metaobjects) updateNativeFieldSettings(ctx context.Context, store uuid.U
 }
 
 // knownNative checks numbered resources and the shop in one query.
-func knownNative(ctx context.Context, q *sqlc.Queries, ids []nativeID) (map[nativeID]bool, error) {
+// knownNative maps existing identities to the entry definition ID, or zero for non-entries.
+func knownNative(ctx context.Context, q *sqlc.Queries, ids []nativeID) (map[nativeID]int64, error) {
 	raw, err := json.Marshal(ids)
 	if err != nil {
 		return nil, err
@@ -158,9 +159,9 @@ func knownNative(ctx context.Context, q *sqlc.Queries, ids []nativeID) (map[nati
 	if err != nil {
 		return nil, err
 	}
-	known := make(map[nativeID]bool, len(rows))
+	known := make(map[nativeID]int64, len(rows))
 	for _, r := range rows {
-		known[nativeID{r.Kind, number(r.ID)}] = true
+		known[nativeID{r.Kind, number(r.ID)}] = r.DefinitionID
 	}
 	return known, nil
 }
@@ -196,7 +197,7 @@ func (w Metaobjects) nativeDocument(ctx context.Context, q *sqlc.Queries, p sqlc
 		if err != nil {
 			return doc, err
 		}
-		if !known[owner] {
+		if _, ok := known[owner]; !ok {
 			return doc, pgx.ErrNoRows
 		}
 	}
@@ -333,15 +334,6 @@ func nativeRules(ctx context.Context, q *sqlc.Queries, p sqlc.NativeCustomDocume
 				return nil, nil, &InvalidMetafield{Path: path, Reason: invalidValueReason(f), Index: -1}
 			}
 			for _, ref := range refs {
-				if ref.Kind == "metaobject" {
-					matches, e := q.NativeEntryTarget(ctx, sqlc.NativeEntryTargetParams{ID: decimal(ref.ID), Targets: f.Targets})
-					if e != nil {
-						return nil, nil, e
-					}
-					if !matches {
-						return rules, []CDMetafieldsGetResultReferenceIssuesItem{{Code: "invalid_reference", Path: path}}, nil
-					}
-				}
 				paths[ref] = append(paths[ref], path)
 			}
 		}
@@ -359,8 +351,11 @@ func nativeRules(ctx context.Context, q *sqlc.Queries, p sqlc.NativeCustomDocume
 	}
 	var missing []string
 	for ref, pp := range paths {
-		if !known[ref] {
-			missing = append(missing, pp...)
+		definition, exists := known[ref]
+		for _, path := range pp {
+			if !exists || (ref.Kind == "metaobject" && !slices.Contains(rules[path].Targets, definition)) {
+				missing = append(missing, path)
+			}
 		}
 	}
 	if len(missing) > 0 {
@@ -533,7 +528,8 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 		}
 		return Version{}, err
 	}
-	for path, idx := range indexes {
+	candidates := make(map[string]string)
+	for path := range indexes {
 		f := rules[path]
 		if f.ValueType != "id" {
 			continue
@@ -546,12 +542,20 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 		if json.Unmarshal(rawID, &candidate) != nil {
 			return Version{}, ErrInvalidEntry
 		}
-		taken, e := q.NativeUniqueIDTaken(ctx, sqlc.NativeUniqueIDTakenParams{OwnerType: kind, ExceptID: decimal(value(doc.ID, "0")), Namespace: f.Namespace, Key: f.Key, Candidate: candidate})
+		candidates[path] = candidate
+	}
+	if len(candidates) > 0 {
+		values, e := json.Marshal(candidates)
 		if e != nil {
 			return Version{}, e
 		}
-		if taken {
-			return Version{}, &InvalidMetafield{Path: path, Reason: "This ID is already in use.", Index: idx}
+		conflicts, e := q.NativeUniqueIDConflicts(ctx, sqlc.NativeUniqueIDConflictsParams{OwnerType: kind, ExceptID: decimal(value(doc.ID, "0")), Candidates: values})
+		if e != nil {
+			return Version{}, e
+		}
+		if len(conflicts) > 0 {
+			path := conflicts[0]
+			return Version{}, &InvalidMetafield{Path: path, Reason: "This ID is already in use.", Index: indexes[path]}
 		}
 	}
 	raw, err := json.Marshal(doc.Values)

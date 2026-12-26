@@ -66,7 +66,7 @@ For export membership and exclusions see the [migration bundle contract](package
 | Catalog | `commerce.products`, `commerce.product_options`, `commerce.product_option_values`, `commerce.variant_option_values`, `commerce.product_variants`, `commerce.product_brands`, `commerce.product_brand_links`, `commerce.product_tags`, `commerce.product_tag_links`, `commerce.collections`, `commerce.collection_products` |
 | Order attachment history | `commerce.order_attachments` (private objects, customer access through a restricted view) |
 | Private digital delivery | `commerce.digital_files`, `commerce.digital_offers`, `commerce.download_grants`, `commerce.download_events` |
-| Content, media and customers | `commerce.content_entries`, `commerce.menus`, `commerce.media_files`, `media_storage_settings`, `commerce.customers`, `commerce.customer_addresses` |
+| Content, media and customers | `commerce.content_entries`, `commerce.menus`, `commerce.media_files`, `media_storage_settings`, `commerce.company_records`, `commerce.customers`, `commerce.customer_addresses` |
 | Stock holds and movements | `commerce.stock_holds`, `commerce.stock_movements`, `commerce.stock_documents`, `commerce.stock_document_lines`, `commerce.inventory_operation_receipts` |
 | Orders | `commerce.orders`, `commerce.order_lines`, `commerce.order_shipping_lines`, `commerce.order_discounts`, `commerce.order_fulfillment_plans`, `commerce.order_fulfillments`, `commerce.order_returns`, `commerce.order_refunds`, `commerce.order_notes`, `commerce.order_operation_receipts`, `commerce.order_return_lines`, `commerce.withdrawal_receipts` |
 | Captures and refunds | `commerce.payment_captures`, `commerce.payment_refunds` |

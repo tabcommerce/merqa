@@ -229,7 +229,8 @@ func (q *Queries) DeleteAppField(ctx context.Context, arg DeleteAppFieldParams) 
 
 const knownNativeCustomIdentities = `-- name: KnownNativeCustomIdentities :many
 WITH wanted AS (SELECT (x.val->>'kind')::text AS kind,(x.val->>'id')::bigint AS id FROM jsonb_array_elements($1::jsonb) AS x(val))
-SELECT w.kind,w.id FROM wanted w
+SELECT w.kind,w.id,coalesce(mo.definition_id,0)::bigint AS definition_id FROM wanted w
+LEFT JOIN commerce.metaobject_entries mo ON w.kind='metaobject' AND mo.id=w.id AND mo.deleted_at IS NULL
 WHERE (w.kind='shop' AND w.id=0)
  OR (w.kind IN ('page','article','blog') AND EXISTS (SELECT FROM commerce.content_entries e WHERE e.id=w.id AND e.kind=w.kind))
  OR (w.kind='product' AND EXISTS (SELECT FROM commerce.products p WHERE p.id=w.id))
@@ -242,14 +243,15 @@ WHERE (w.kind='shop' AND w.id=0)
  OR (w.kind='draft_order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id AND o.order_state='checkout-draft'))
  OR (w.kind='company' AND EXISTS (SELECT FROM commerce.company_records c WHERE c.id=w.id AND c.parent_id IS NULL))
  OR (w.kind='company_location' AND EXISTS (SELECT FROM commerce.company_records c WHERE c.id=w.id AND c.parent_id IS NOT NULL))
- OR (w.kind='metaobject' AND EXISTS (SELECT FROM commerce.metaobject_entries e WHERE e.id=w.id AND e.deleted_at IS NULL))
+ OR (w.kind='metaobject' AND mo.id IS NOT NULL)
  OR (w.kind IN ('image','video') AND EXISTS (SELECT FROM commerce.media_files m WHERE m.id=w.id AND split_part(m.mime_type,'/',1)=w.kind))
  OR (w.kind='customer' AND EXISTS (SELECT FROM commerce.customers c WHERE c.id=w.id))
 `
 
 type KnownNativeCustomIdentitiesRow struct {
-	Kind string
-	ID   int64
+	Kind         string
+	ID           int64
+	DefinitionID int64
 }
 
 // The owner or reference target must be a row of the store's own masters: a page or an article in
@@ -263,7 +265,7 @@ func (q *Queries) KnownNativeCustomIdentities(ctx context.Context, identities []
 	items := []KnownNativeCustomIdentitiesRow{}
 	for rows.Next() {
 		var i KnownNativeCustomIdentitiesRow
-		if err := rows.Scan(&i.Kind, &i.ID); err != nil {
+		if err := rows.Scan(&i.Kind, &i.ID, &i.DefinitionID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -486,22 +488,6 @@ func (q *Queries) NativeCustomFields(ctx context.Context, ownerType string) ([]N
 	return items, nil
 }
 
-const nativeEntryTarget = `-- name: NativeEntryTarget :one
-SELECT EXISTS(SELECT FROM commerce.metaobject_entries WHERE id= $1 AND definition_id=ANY($2::bigint[]) AND deleted_at IS NULL)
-`
-
-type NativeEntryTargetParams struct {
-	ID      int64
-	Targets []int64
-}
-
-func (q *Queries) NativeEntryTarget(ctx context.Context, arg NativeEntryTargetParams) (bool, error) {
-	row := q.db.QueryRow(ctx, nativeEntryTarget, arg.ID, arg.Targets)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const nativeTargetDefinitions = `-- name: NativeTargetDefinitions :one
 SELECT count(*) FROM commerce.metaobject_definitions WHERE id=ANY($1::bigint[])
 `
@@ -513,30 +499,38 @@ func (q *Queries) NativeTargetDefinitions(ctx context.Context, ids []int64) (int
 	return count, err
 }
 
-const nativeUniqueIDTaken = `-- name: NativeUniqueIDTaken :one
-SELECT EXISTS (SELECT FROM commerce.native_metafield_documents d WHERE d.owner_type= $1 AND d.id<> $2::bigint
- AND d.values_json #>> ARRAY[$3::text,$4::text] = $5::text)
+const nativeUniqueIDConflicts = `-- name: NativeUniqueIDConflicts :many
+WITH wanted AS (SELECT jsonb_object_keys($3::jsonb)::text AS path)
+SELECT DISTINCT w.path::text AS path FROM wanted w
+JOIN commerce.native_metafield_documents d ON d.owner_type= $1 AND d.id<> $2::bigint
+ AND d.values_json #>> string_to_array(w.path,'.') = ($3::jsonb ->> w.path)
+ORDER BY path
 `
 
-type NativeUniqueIDTakenParams struct {
-	OwnerType string
-	ExceptID  int64
-	Namespace string
-	Key       string
-	Candidate string
+type NativeUniqueIDConflictsParams struct {
+	OwnerType  string
+	ExceptID   int64
+	Candidates []byte
 }
 
-func (q *Queries) NativeUniqueIDTaken(ctx context.Context, arg NativeUniqueIDTakenParams) (bool, error) {
-	row := q.db.QueryRow(ctx, nativeUniqueIDTaken,
-		arg.OwnerType,
-		arg.ExceptID,
-		arg.Namespace,
-		arg.Key,
-		arg.Candidate,
-	)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+func (q *Queries) NativeUniqueIDConflicts(ctx context.Context, arg NativeUniqueIDConflictsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, nativeUniqueIDConflicts, arg.OwnerType, arg.ExceptID, arg.Candidates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, err
+		}
+		items = append(items, path)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const renameCompanyRecord = `-- name: RenameCompanyRecord :one

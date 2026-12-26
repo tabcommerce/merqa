@@ -2,7 +2,8 @@
 -- commerce.content_entries, a product, a variant, a customer. A category is not a collection.
 -- name: KnownNativeCustomIdentities :many
 WITH wanted AS (SELECT (x.val->>'kind')::text AS kind,(x.val->>'id')::bigint AS id FROM jsonb_array_elements(@identities::jsonb) AS x(val))
-SELECT w.kind,w.id FROM wanted w
+SELECT w.kind,w.id,coalesce(mo.definition_id,0)::bigint AS definition_id FROM wanted w
+LEFT JOIN commerce.metaobject_entries mo ON w.kind='metaobject' AND mo.id=w.id AND mo.deleted_at IS NULL
 WHERE (w.kind='shop' AND w.id=0)
  OR (w.kind IN ('page','article','blog') AND EXISTS (SELECT FROM commerce.content_entries e WHERE e.id=w.id AND e.kind=w.kind))
  OR (w.kind='product' AND EXISTS (SELECT FROM commerce.products p WHERE p.id=w.id))
@@ -15,7 +16,7 @@ WHERE (w.kind='shop' AND w.id=0)
  OR (w.kind='draft_order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id AND o.order_state='checkout-draft'))
  OR (w.kind='company' AND EXISTS (SELECT FROM commerce.company_records c WHERE c.id=w.id AND c.parent_id IS NULL))
  OR (w.kind='company_location' AND EXISTS (SELECT FROM commerce.company_records c WHERE c.id=w.id AND c.parent_id IS NOT NULL))
- OR (w.kind='metaobject' AND EXISTS (SELECT FROM commerce.metaobject_entries e WHERE e.id=w.id AND e.deleted_at IS NULL))
+ OR (w.kind='metaobject' AND mo.id IS NOT NULL)
  OR (w.kind IN ('image','video') AND EXISTS (SELECT FROM commerce.media_files m WHERE m.id=w.id AND split_part(m.mime_type,'/',1)=w.kind))
  OR (w.kind='customer' AND EXISTS (SELECT FROM commerce.customers c WHERE c.id=w.id));
 
@@ -86,12 +87,12 @@ WITH changed AS (
 -- name: NativeTargetDefinitions :one
 SELECT count(*) FROM commerce.metaobject_definitions WHERE id=ANY(@ids::bigint[]);
 
--- name: NativeEntryTarget :one
-SELECT EXISTS(SELECT FROM commerce.metaobject_entries WHERE id= @id AND definition_id=ANY(@targets::bigint[]) AND deleted_at IS NULL);
-
--- name: NativeUniqueIDTaken :one
-SELECT EXISTS (SELECT FROM commerce.native_metafield_documents d WHERE d.owner_type= @owner_type AND d.id<> @except_id::bigint
- AND d.values_json #>> ARRAY[@namespace::text,@key::text] = @candidate::text);
+-- name: NativeUniqueIDConflicts :many
+WITH wanted AS (SELECT jsonb_object_keys(@candidates::jsonb)::text AS path)
+SELECT DISTINCT w.path::text AS path FROM wanted w
+JOIN commerce.native_metafield_documents d ON d.owner_type= @owner_type AND d.id<> @except_id::bigint
+ AND d.values_json #>> string_to_array(w.path,'.') = (@candidates::jsonb ->> w.path)
+ORDER BY path;
 
 -- name: ListCompanyRecords :many
 SELECT id,name,coalesce(parent_id,0)::bigint AS parent,revision FROM commerce.company_records
