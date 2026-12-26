@@ -63,7 +63,14 @@ func (s *Service) saveEntry(ctx context.Context, a audit.Actor, kind string, id 
 			if err != nil || replay {
 				return err
 			}
-		} else {
+		}
+		// Keep cover selection and file alt edits in the same lock order as catalog writes.
+		if in.ImageID > 0 {
+			if err := q.LockNativeCatalogWrites(ctx); err != nil {
+				return err
+			}
+		}
+		if !create {
 			var err error
 			rev, err = entryRevision(ctx, q, a.StoreID, kind, id, version)
 			if err != nil {

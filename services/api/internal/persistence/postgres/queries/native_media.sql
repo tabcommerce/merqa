@@ -26,6 +26,34 @@ SELECT (SELECT count(*) FROM eligible) AS total, coalesce(jsonb_agg(
 UPDATE commerce.media_files SET name=sqlc.arg(name)::text,alt_text=sqlc.arg(alt_text)::text,version=version+1,updated_at=now()
 WHERE id = @file_id AND version = @expected_version;
 
+-- name: SyncMediaAltText :exec
+-- Only the file was edited. Keep the referencing records' revisions and timestamps.
+WITH media AS (
+    SELECT f.id::text AS file_id, to_jsonb(f.alt_text) AS alt
+    FROM commerce.media_files f WHERE f.id = @file_id
+), products AS (
+    UPDATE commerce.products p SET images = (
+        SELECT jsonb_agg(CASE WHEN img->>'id' = m.file_id THEN jsonb_set(img, '{alt}', m.alt)
+                              ELSE img END ORDER BY pos)
+        FROM jsonb_array_elements(p.images) WITH ORDINALITY AS images(img, pos)
+    )
+    FROM media m WHERE EXISTS (
+        SELECT FROM jsonb_array_elements(p.images) img
+        WHERE img->>'id' = m.file_id AND img->'alt' IS DISTINCT FROM m.alt
+    )
+), variants AS (
+    UPDATE commerce.product_variants v SET image = jsonb_set(v.image, '{alt}', m.alt)
+    FROM media m WHERE v.image->>'id' = m.file_id AND v.image->'alt' IS DISTINCT FROM m.alt
+), brands AS (
+    UPDATE commerce.product_brands b SET image = jsonb_set(b.image, '{alt}', m.alt)
+    FROM media m WHERE b.image->>'id' = m.file_id AND b.image->'alt' IS DISTINCT FROM m.alt
+), collections AS (
+    UPDATE commerce.collections c SET image = jsonb_set(c.image, '{alt}', m.alt)
+    FROM media m WHERE c.image->>'id' = m.file_id AND c.image->'alt' IS DISTINCT FROM m.alt
+)
+UPDATE commerce.content_entries e SET image = jsonb_set(e.image, '{alt}', m.alt)
+FROM media m WHERE e.image->>'id' = m.file_id AND e.image->'alt' IS DISTINCT FROM m.alt;
+
 -- name: DeleteMediaMetadata :one
 DELETE FROM commerce.media_files WHERE id = @file_id AND version = @expected_version
 RETURNING coalesce(storage_key,'')::text AS storage_key;

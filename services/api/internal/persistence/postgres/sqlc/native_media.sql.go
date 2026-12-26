@@ -183,6 +183,40 @@ func (q *Queries) ReadMediaLibrary(ctx context.Context, arg ReadMediaLibraryPara
 	return i, err
 }
 
+const syncMediaAltText = `-- name: SyncMediaAltText :exec
+WITH media AS (
+    SELECT f.id::text AS file_id, to_jsonb(f.alt_text) AS alt
+    FROM commerce.media_files f WHERE f.id = $1
+), products AS (
+    UPDATE commerce.products p SET images = (
+        SELECT jsonb_agg(CASE WHEN img->>'id' = m.file_id THEN jsonb_set(img, '{alt}', m.alt)
+                              ELSE img END ORDER BY pos)
+        FROM jsonb_array_elements(p.images) WITH ORDINALITY AS images(img, pos)
+    )
+    FROM media m WHERE EXISTS (
+        SELECT FROM jsonb_array_elements(p.images) img
+        WHERE img->>'id' = m.file_id AND img->'alt' IS DISTINCT FROM m.alt
+    )
+), variants AS (
+    UPDATE commerce.product_variants v SET image = jsonb_set(v.image, '{alt}', m.alt)
+    FROM media m WHERE v.image->>'id' = m.file_id AND v.image->'alt' IS DISTINCT FROM m.alt
+), brands AS (
+    UPDATE commerce.product_brands b SET image = jsonb_set(b.image, '{alt}', m.alt)
+    FROM media m WHERE b.image->>'id' = m.file_id AND b.image->'alt' IS DISTINCT FROM m.alt
+), collections AS (
+    UPDATE commerce.collections c SET image = jsonb_set(c.image, '{alt}', m.alt)
+    FROM media m WHERE c.image->>'id' = m.file_id AND c.image->'alt' IS DISTINCT FROM m.alt
+)
+UPDATE commerce.content_entries e SET image = jsonb_set(e.image, '{alt}', m.alt)
+FROM media m WHERE e.image->>'id' = m.file_id AND e.image->'alt' IS DISTINCT FROM m.alt
+`
+
+// Only the file was edited. Keep the referencing records' revisions and timestamps.
+func (q *Queries) SyncMediaAltText(ctx context.Context, fileID int64) error {
+	_, err := q.db.Exec(ctx, syncMediaAltText, fileID)
+	return err
+}
+
 const updateMediaMetadata = `-- name: UpdateMediaMetadata :execrows
 UPDATE commerce.media_files SET name=$1::text,alt_text=$2::text,version=version+1,updated_at=now()
 WHERE id = $3 AND version = $4

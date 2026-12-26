@@ -90,12 +90,24 @@ func (s *Service) SaveFile(ctx context.Context, a audit.Actor, id int64, version
 				return &adminerr.Error{Status: 404, Message: "File not found."}
 			}
 			before = old.Items[0]
+			altChanged := before.AltText != in.AltText
+			if altChanged {
+				// Serialize with catalog writers that copy the file into new references.
+				if err := q.LockNativeCatalogWrites(ctx); err != nil {
+					return err
+				}
+			}
 			count, err := q.UpdateMediaMetadata(ctx, sqlc.UpdateMediaMetadataParams{FileID: id, ExpectedVersion: rev, Name: in.Name, AltText: in.AltText})
 			if err != nil {
 				return err
 			}
 			if count == 0 {
 				return &adminerr.ConflictError{}
+			}
+			if altChanged {
+				if err := q.SyncMediaAltText(ctx, id); err != nil {
+					return err
+				}
 			}
 			saved, err := readFiles(ctx, q, args)
 			if err != nil {
