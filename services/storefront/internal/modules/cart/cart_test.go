@@ -684,7 +684,9 @@ func TestStateValidation(t *testing.T) {
 
 func TestInvalidStateRemovesRates(t *testing.T) {
 	s := newShop(t)
-	_, token := s.add(t, "", s.Product("Vase", "vase", "38"), 1)
+	id := s.Product("Vase", "vase", "38")
+	s.TrackProduct(id, 3)
+	_, token := s.add(t, "", id, 1)
 	if len(s.addressed(t, token).ShippingPackages) == 0 {
 		t.Fatal("expected shipping")
 	}
@@ -693,6 +695,9 @@ func TestInvalidStateRemovesRates(t *testing.T) {
 	c, _, err := s.svc.UpdateCustomer(t.Context(), s.visit(token), storeapi.CustomerInput{BillingAddress: bad, ShippingAddress: bad})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(c.Cart.Items) != 1 || c.Cart.Total != 3800 {
+		t.Fatal("invalid state must preserve tracked items and remove shipping", c.Cart.Total)
 	}
 	for _, pkg := range c.ShippingPackages {
 		if len(pkg.Rates) != 0 {

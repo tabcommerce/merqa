@@ -230,7 +230,11 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 		return nil, err
 	}
 	policy.WeightUnit = shop.WeightUnit
+	policy.Country, policy.State, policy.Money = destination.Country, destination.State, market.Money
 	if invalidUSState(destination.Country, destination.State) {
+		// An incomplete destination must not exclude stock locations. Keep
+		// the cart intact while withholding rates until the state is valid.
+		policy.Country, policy.State = "", ""
 		policy.Options = nil
 		out.problem("invalid_state", "Select a valid state.")
 	}
@@ -241,7 +245,6 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 			}
 		}
 	}
-	policy.Country, policy.State, policy.Money = destination.Country, destination.State, market.Money
 
 	var owners []int64
 	for _, p := range sellable {
