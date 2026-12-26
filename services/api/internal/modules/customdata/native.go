@@ -29,7 +29,7 @@ type nativeID struct {
 	ID   string `json:"id"`
 }
 
-var nativeOwners = []string{"product", "variant", "page", "article", "shop", "order", "collection", "file", "customer"}
+var nativeOwners = []string{"product", "variant", "page", "article", "shop", "order", "collection", "file", "customer", "location", "transfer", "market"}
 
 func nativeOwner(owner string) bool { return slices.Contains(nativeOwners, owner) }
 
@@ -48,6 +48,9 @@ func catalogValue(owner, typ string, list bool) bool {
 }
 func nativeSettings(owner, typ string, list, public, filterable bool, position *int) (pgtype.Int4, error) {
 	var ordinal pgtype.Int4
+	if public && (typ == "file_reference" || typ == "collection_reference") {
+		return ordinal, ErrUnsupported
+	}
 	if owner == "customer" && public && (typ != "single_line_text_field" || list) {
 		return ordinal, ErrUnsupported
 	}
@@ -65,13 +68,13 @@ func nativeSettings(owner, typ string, list, public, filterable bool, position *
 
 func (w Metaobjects) createNativeField(ctx context.Context, store uuid.UUID, f CDFieldsCreateRequest) error {
 	ns := value(f.Namespace, "")
-	customer := f.OwnerType == "customer"
+
 	if !nativeOwner(f.OwnerType) {
 		return ErrUnsupported
 	}
 	ref, isReference := strings.CutSuffix(f.ValueType, "_reference")
 	scalar := productValueType(f.ValueType, value(f.IsList, false))
-	if !scalar && (customer || !isReference || !referableKind(ref)) {
+	if !scalar && (!isReference || !(referableKind(ref) || ref == "collection" || ref == "file")) {
 		return ErrUnsupported
 	}
 	if !identifier.MatchString(ns) || !identifier.MatchString(f.Key) || !validName(f.Name) || strings.HasPrefix(ns, "app_") || ns == "system" || f.Key == "system" || value(f.OwnerDefinitionID, "0") != "0" {
@@ -153,22 +156,36 @@ func knownNative(ctx context.Context, q *sqlc.Queries, ids []nativeID) (map[nati
 // Storefront reads customer fields under and privacy erasure deletes by. The owner must be a row of the
 // store's own tables; a customer document also needs the key its edit token is signed with.
 func (w Metaobjects) nativeDocument(ctx context.Context, q *sqlc.Queries, p sqlc.NativeCustomDocumentParams, raw bool) (CDMetafieldsGetResult, error) {
-	doc := CDMetafieldsGetResult{OwnerType: p.OwnerType, OwnerID: number(p.OwnerID), Revision: "0", Values: map[string]map[string]json.RawMessage{}}
+	doc := CDMetafieldsGetResult{OwnerType: p.OwnerType, OwnerID: p.OwnerID, Revision: "0", Values: map[string]map[string]json.RawMessage{}}
 	switch {
-	case p.OwnerType == "customer":
+	case p.OwnerType == "customer" || p.OwnerType == "market":
 		if w.CursorRoot == "" {
 			return doc, ErrCustomerAuthority
 		}
 	case !nativeOwner(p.OwnerType):
 		return doc, ErrUnsupported
 	}
-	owner := nativeID{p.OwnerType, doc.OwnerID}
-	known, err := knownNative(ctx, q, []nativeID{owner})
-	if err != nil {
-		return doc, err
-	}
-	if !known[owner] {
-		return doc, pgx.ErrNoRows
+	var emptyGeneration int64
+	if p.OwnerType == "market" {
+		// A newly created market may reuse a deleted market's key. Fence a first
+		// write with the version that established the empty document.
+		version, err := q.MetafieldMarketVersion(ctx, p.OwnerID)
+		if err != nil {
+			return doc, err
+		}
+		emptyGeneration = -version
+	} else {
+		if decimal(p.OwnerID) < 0 {
+			return doc, ErrInvalidEntry
+		}
+		owner := nativeID{p.OwnerType, p.OwnerID}
+		known, err := knownNative(ctx, q, []nativeID{owner})
+		if err != nil {
+			return doc, err
+		}
+		if !known[owner] {
+			return doc, pgx.ErrNoRows
+		}
 	}
 	schema, err := q.CustomSchemaRevision(ctx)
 	if err != nil {
@@ -177,8 +194,8 @@ func (w Metaobjects) nativeDocument(ctx context.Context, q *sqlc.Queries, p sqlc
 	doc.SchemaRevision = number(schema)
 	r, err := q.NativeCustomDocument(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
-		if p.OwnerType == "customer" {
-			doc.EditToken = w.customerEditToken(p, 0)
+		if p.OwnerType == "customer" || p.OwnerType == "market" {
+			doc.EditToken = w.ownerEditToken(p, emptyGeneration)
 		}
 		return doc, nil
 	}
@@ -187,8 +204,8 @@ func (w Metaobjects) nativeDocument(ctx context.Context, q *sqlc.Queries, p sqlc
 	}
 	id, created, updated := number(r.ID), timestamp(r.CreatedAt), timestamp(r.UpdatedAt)
 	doc.ID, doc.Revision, doc.CreatedAt, doc.UpdatedAt = &id, number(r.Revision), &created, &updated
-	if p.OwnerType == "customer" {
-		doc.EditToken = w.customerEditToken(p, r.ID)
+	if p.OwnerType == "customer" || p.OwnerType == "market" {
+		doc.EditToken = w.ownerEditToken(p, r.ID)
 	}
 	if err = json.Unmarshal(r.ValuesJson, &doc.Values); err != nil {
 		return doc, err
@@ -327,7 +344,7 @@ func nativeRules(ctx context.Context, q *sqlc.Queries, p sqlc.NativeCustomDocume
 	return rules, nil, nil
 }
 
-func (w Metaobjects) patchNative(ctx context.Context, store uuid.UUID, kind string, id int64, req CDMetafieldsPatchRequest) error {
+func (w Metaobjects) patchNative(ctx context.Context, store uuid.UUID, kind, id string, req CDMetafieldsPatchRequest) error {
 	if w.Usage == nil {
 		return errors.New("custom data admission not configured")
 	}
@@ -335,13 +352,13 @@ func (w Metaobjects) patchNative(ctx context.Context, store uuid.UUID, kind stri
 		return ErrInvalidEntry
 	}
 	if kind == "customer" {
-		if id <= 0 {
+		if decimal(id) <= 0 {
 			return ErrInvalidEntry
 		}
 		if w.CursorRoot == "" {
 			return ErrCustomerAuthority
 		}
-		w.wire.customer = id
+		w.wire.customer = decimal(id)
 	}
 	w.wire.catalog = kind == "product"
 	_, err := w.command(ctx, store, "metafields.patch", req.IdempotencyKey, nil, func(tx pgx.Tx, q *sqlc.Queries) (Version, error) {
@@ -350,14 +367,14 @@ func (w Metaobjects) patchNative(ctx context.Context, store uuid.UUID, kind stri
 	return err
 }
 
-func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, store uuid.UUID, kind string, id int64, req CDMetafieldsPatchRequest, grant namespaceGrant, out *CDMetafieldsGetResult) (Version, error) {
+func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, store uuid.UUID, kind, id string, req CDMetafieldsPatchRequest, grant namespaceGrant, out *CDMetafieldsGetResult) (Version, error) {
 	appNS := grant.name
 	p := sqlc.NativeCustomDocumentParams{SourceID: nativesource.ID(store), OwnerType: kind, OwnerID: id}
 	doc, err := w.nativeDocument(ctx, q, p, true)
 	if err != nil {
 		return Version{}, err
 	}
-	if doc.Revision != req.ExpectedRevision || appNS == "" && kind == "customer" && !hmac.Equal([]byte(req.EditToken), []byte(doc.EditToken)) {
+	if doc.Revision != req.ExpectedRevision || appNS == "" && (kind == "customer" || kind == "market") && !hmac.Equal([]byte(req.EditToken), []byte(doc.EditToken)) {
 		return Version{}, ErrEditConflict
 	}
 	var old, rowDelta int64
@@ -515,7 +532,7 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 		v = Version(r)
 	}
 	if len(changedKeys) > 0 && w.ProductFieldsChanged != nil {
-		if err := w.ProductFieldsChanged(ctx, tx, store, id, changedKeys); err != nil {
+		if err := w.ProductFieldsChanged(ctx, tx, store, decimal(id), changedKeys); err != nil {
 			return v, err
 		}
 	}

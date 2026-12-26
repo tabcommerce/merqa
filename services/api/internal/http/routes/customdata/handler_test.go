@@ -143,10 +143,10 @@ func TestAppendIdentityPreservesDuplicateKeysForBridgeRejection(t *testing.T) {
 func TestAdminCustomDataCapabilities(t *testing.T) {
 	call, store, _ := customDataFixture(t)
 	got := customDataResponse[customdata.CDTypesResult](t, call(store, "GET", "/api/v1/custom-data/types", "", 200))
-	if len(got.Types) != 54 || len(got.FieldDefinitions) != 10 {
+	if len(got.Types) != 56 || len(got.FieldDefinitions) != 13 {
 		t.Fatalf("incomplete capabilities: %+v", got)
 	}
-	kinds := map[string]string{"number_integer": "", "number_decimal": "", "boolean": "", "date": "", "single_line_text_field": "", "id": "", "metaobject_reference": "metaobject", "mixed_reference": "metaobject", "product_reference": "product", "variant_reference": "variant", "page_reference": "page", "article_reference": "article"}
+	kinds := map[string]string{"number_integer": "", "number_decimal": "", "boolean": "", "date": "", "single_line_text_field": "", "id": "", "metaobject_reference": "metaobject", "mixed_reference": "metaobject", "product_reference": "product", "variant_reference": "variant", "page_reference": "page", "article_reference": "article", "collection_reference": "collection", "file_reference": "file"}
 	scalars := []string{"number_integer", "number_decimal", "boolean", "date", "date_time", "multi_line_text_field", "rich_text_field", "url", "link", "color", "money", "rating", "json", "language", "antenna_gain", "area", "battery_charge_capacity", "battery_energy_capacity", "capacitance", "concentration", "data_storage_capacity", "data_transfer_rate", "dimension", "display_density", "distance", "duration", "electric_current", "electrical_resistance", "energy", "frequency", "illuminance", "inductance", "luminous_flux", "mass_flow_rate", "power", "pressure", "resolution", "rotational_speed", "sound_level", "speed", "temperature", "thermal_power", "voltage", "volume", "volumetric_flow_rate", "weight"}
 	for _, typ := range scalars {
 		kinds[typ] = ""
@@ -159,7 +159,7 @@ func TestAdminCustomDataCapabilities(t *testing.T) {
 		}
 		delete(kinds, typ.ValueType)
 	}
-	native := customdata.CDFieldDefinitionCapability{ValueTypes: []string{"single_line_text_field", "page_reference", "article_reference", "product_reference", "variant_reference"}, CreateFields: []string{"namespace", "key", "name", "value_type", "is_list"}, UpdateFields: []string{}}
+	native := customdata.CDFieldDefinitionCapability{ValueTypes: []string{"single_line_text_field", "page_reference", "article_reference", "product_reference", "variant_reference", "file_reference", "collection_reference"}, CreateFields: []string{"namespace", "key", "name", "value_type", "is_list"}, UpdateFields: []string{}}
 	native.ValueTypes = append(native.ValueTypes, scalars...)
 	product := native
 	product.ValueTypes = append([]string(nil), native.ValueTypes...)
@@ -174,10 +174,10 @@ func TestAdminCustomDataCapabilities(t *testing.T) {
 	variant.UpdateFields = product.UpdateFields
 
 	want := map[string]customdata.CDFieldDefinitionCapability{
-		"customer":   {ValueTypes: append([]string{"single_line_text_field"}, scalars...), CreateFields: []string{"namespace", "key", "name", "value_type", "is_list", "public"}, UpdateFields: []string{"public"}},
+		"customer":   {ValueTypes: native.ValueTypes, CreateFields: []string{"namespace", "key", "name", "value_type", "is_list", "public"}, UpdateFields: []string{"public"}},
 		"metaobject": {ValueTypes: []string{"single_line_text_field", "id", "metaobject_reference", "mixed_reference"}, CreateFields: []string{"key", "name", "value_type", "is_list", "required", "public", "filterable", "target_definition_ids"}, UpdateFields: []string{}},
 		"product":    product, "variant": variant, "page": native, "article": native, "shop": native,
-		"collection": native, "file": native, "order": native,
+		"collection": native, "file": native, "order": native, "transfer": native, "market": native, "location": native,
 	}
 	if !reflect.DeepEqual(got.FieldDefinitions, want) {
 		t.Fatalf("owner capabilities: %+v", got.FieldDefinitions)

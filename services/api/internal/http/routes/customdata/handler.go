@@ -259,7 +259,7 @@ func (h *Handler) FieldsGet(ctx context.Context, in *FieldsGetInput) (*output[cu
 type FieldsListInput struct {
 	First             int    `query:"first" json:"first,omitempty" minimum:"1" maximum:"50" default:"25"`
 	After             string `query:"after" json:"after,omitempty"`
-	OwnerType         string `query:"owner_type" json:"owner_type" required:"true" enum:"product,variant,collection,page,article,file,customer,order,shop,metaobject"`
+	OwnerType         string `query:"owner_type" json:"owner_type" required:"true" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,metaobject"`
 	OwnerDefinitionID string `query:"owner_definition_id" json:"owner_definition_id,omitempty" pattern:"^(0|[1-9][0-9]{0,18})$"`
 }
 
@@ -353,8 +353,8 @@ func (h *Handler) EntriesList(ctx context.Context, in *EntriesListInput) (*outpu
 }
 
 type MetafieldsGetInput struct {
-	OwnerType string `path:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop"`
-	OwnerID   string `path:"owner_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
+	OwnerType string `path:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market"`
+	OwnerID   string `path:"owner_id" pattern:"^(0|[1-9][0-9]{0,18}|[a-z][a-z0-9-]{0,31})$"`
 }
 
 func (h *Handler) MetafieldsGet(ctx context.Context, in *MetafieldsGetInput) (*output[customdata.CDMetafieldsGetResult], error) {
@@ -368,8 +368,8 @@ func (h *Handler) MetafieldsGet(ctx context.Context, in *MetafieldsGetInput) (*o
 }
 
 type MetafieldsPatchInput struct {
-	OwnerType string `path:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop"`
-	OwnerID   string `path:"owner_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
+	OwnerType string `path:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market"`
+	OwnerID   string `path:"owner_id" pattern:"^(0|[1-9][0-9]{0,18}|[a-z][a-z0-9-]{0,31})$"`
 	Body      customdata.CDMetafieldsPatchRequest
 	RawBody   []byte
 }

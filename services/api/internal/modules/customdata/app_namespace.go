@@ -147,7 +147,7 @@ func (s *Service) AppDocument(ctx context.Context, a integrations.Admission, kin
 		var doc CDMetafieldsGetResult
 		var err error
 		if patch == nil {
-			doc, err = w.nativeDocument(ctx, q, sqlc.NativeCustomDocumentParams{OwnerType: kind, OwnerID: id, SourceID: nativesource.ID(a.StoreID)}, true)
+			doc, err = w.nativeDocument(ctx, q, sqlc.NativeCustomDocumentParams{OwnerType: kind, OwnerID: number(id), SourceID: nativesource.ID(a.StoreID)}, true)
 		} else {
 			if len(patch.Operations) == 0 || len(patch.Operations) > 100 {
 				return ErrInvalidEntry
@@ -158,7 +158,7 @@ func (s *Service) AppDocument(ctx context.Context, a integrations.Admission, kin
 				}
 				patch.Operations[i].Namespace = &ns
 			}
-			_, err = w.patchDocument(ctx, tx, q, a.StoreID, kind, id, *patch, grant, &doc)
+			_, err = w.patchDocument(ctx, tx, q, a.StoreID, kind, number(id), *patch, grant, &doc)
 		}
 		if err != nil {
 			return err

@@ -36,7 +36,7 @@ SELECT page.id, page.op, page.key, page.fact FROM (
       'public_read',n.public_read,'revision',n.revision,'updated',to_char(n.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
   FROM commerce.native_field_definitions n WHERE NOT EXISTS (SELECT FROM external_apps a WHERE a.id=n.external_app_id AND a.purge_at<=now()) AND $1::text='native_field' AND n.id > $2::bigint ORDER BY n.id LIMIT 32)
  UNION ALL
- (SELECT n.id, '', '',jsonb_build_object('id',n.id,'owner',n.owner_type,'owner_id',n.owner_id,'source',n.source_id,'revision',n.revision,'values',n.values_json-ARRAY(SELECT a.metafield_namespace FROM external_apps a WHERE a.purge_at<=now() AND a.metafield_namespace IS NOT NULL),
+ (SELECT n.id, '', '',jsonb_build_object('id',n.id,'owner',n.owner_type,'owner_id',coalesce(to_jsonb(n.owner_key),to_jsonb(n.owner_id)),'source',n.source_id,'revision',n.revision,'values',n.values_json-ARRAY(SELECT a.metafield_namespace FROM external_apps a WHERE a.purge_at<=now() AND a.metafield_namespace IS NOT NULL),
     'created',to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'updated',to_char(n.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
   FROM commerce.native_metafield_documents n WHERE $1::text='native_doc' AND n.id > $2::bigint ORDER BY n.id LIMIT 32)
  UNION ALL

@@ -63,7 +63,7 @@ func (w Metaobjects) read(ctx context.Context, store uuid.UUID, op string, in, o
 			return w.list(ctx, q, store, op, in, out)
 		}
 		if op == "metafields/get" {
-			doc, err := w.nativeDocument(ctx, q, sqlc.NativeCustomDocumentParams{SourceID: nativesource.ID(store), OwnerType: ids["owner_type"], OwnerID: decimal(ids["owner_id"])}, false)
+			doc, err := w.nativeDocument(ctx, q, sqlc.NativeCustomDocumentParams{SourceID: nativesource.ID(store), OwnerType: ids["owner_type"], OwnerID: ids["owner_id"]}, false)
 			if err == nil {
 				*out.(*CDMetafieldsGetResult) = doc
 			}
@@ -98,7 +98,7 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 	case "types":
 		caps := []CDTypeCapability{}
 		metaobjectTypes := []string{"single_line_text_field", "id", "metaobject_reference", "mixed_reference"}
-		nativeReferenceTypes := []string{"page_reference", "article_reference", "product_reference", "variant_reference"}
+		nativeReferenceTypes := []string{"page_reference", "article_reference", "product_reference", "variant_reference", "file_reference", "collection_reference"}
 		productTypes := catalogTypes
 		for _, typ := range slices.Concat(metaobjectTypes, nativeReferenceTypes, productTypes) {
 			editor, liquid := typ, typ
@@ -136,7 +136,6 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 			c := CDFieldDefinitionCapability{ValueTypes: slices.Concat([]string{"single_line_text_field"}, nativeReferenceTypes, productTypes), CreateFields: []string{"namespace", "key", "name", "value_type", "is_list"}, UpdateFields: []string{}}
 			switch owner {
 			case "customer":
-				c.ValueTypes = slices.Concat([]string{"single_line_text_field"}, productTypes)
 				c.CreateFields = append(c.CreateFields, "public")
 				c.UpdateFields = []string{"public"}
 			case "product", "variant":
@@ -249,7 +248,7 @@ func (w Metaobjects) write(ctx context.Context, store uuid.UUID, op string, body
 		}
 		kind, _ := wire.payload["owner_type"].(string)
 		id, _ := wire.payload["owner_id"].(string)
-		return w.patchNative(ctx, store, kind, decimal(id), req)
+		return w.patchNative(ctx, store, kind, id, req)
 	case "definitions/create":
 		var req CDDefinitionsCreateRequest
 		if json.Unmarshal(body, &req) != nil {

@@ -13,11 +13,14 @@ operations explicitly. The [Admin API](custom-data-admin.md), [public rendering]
 and [filter contract](custom-data-filters.md) describe the available surfaces.
 
 - Native owners are `shop`, `page`, `article`, `product`, `variant`, `customer`,
-  `order`, `collection` and `file`. Use native IDs. Customer details expose
+  `order`, `collection`, `file`, `location`, `transfer` and `market`.
+  Pass the native ID as a string in every owner route. Use the stable market key
+  (such as `north-us`), `0` for the shop and canonical positive decimal strings
+  for numbered records. Echo the document edit token for customers and markets.
+  Removing a market deletes its fields’ values. Renaming it retains its key. Customer details expose
   `metafield_owner_id` when a profile exists, independent of account registration.
 - All native owners support the scalar types and lists in the table below except
-  unique IDs, plus the measurement families. All except customers also accept
-  page, article, product and variant references and reference lists. Customer
+  unique IDs, plus the measurement families. All accept page, article, product, variant, file and collection references and reference lists. File and collection references remain private. Customer
   fields other than single-line scalar text are always private. App-owned fields
   retain the narrower app contract.
 - Namespace and key each match `^[a-z][a-z0-9_]{0,63}$`. The `app_` prefix belongs

@@ -37,7 +37,7 @@ type CDFieldDefinition struct {
 	Revision            string                       `json:"revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	CreatedAt           string                       `json:"created_at"`
 	UpdatedAt           string                       `json:"updated_at"`
-	OwnerType           string                       `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,metaobject"`
+	OwnerType           string                       `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,metaobject"`
 	OwnerDefinitionID   string                       `json:"owner_definition_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	Namespace           string                       `json:"namespace" pattern:"^(|[a-z][a-z0-9_]{0,63})$" maxLength:"64"`
 	Key                 string                       `json:"key" pattern:"^[a-z][a-z0-9_]{0,63}$" maxLength:"64"`
@@ -77,7 +77,7 @@ type CDEntrySummary struct {
 }
 
 type CDReferenceEdge struct {
-	SourceKind        string `json:"source_kind" enum:"product,variant,collection,page,article,file,customer,order,shop,metaobject"`
+	SourceKind        string `json:"source_kind" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,metaobject"`
 	SourceID          string `json:"source_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	FieldDefinitionID string `json:"field_definition_id" pattern:"^[1-9][0-9]{0,18}$"`
 	ContextID         string `json:"context_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
@@ -188,7 +188,7 @@ type CDFieldsGetResult struct {
 	Revision            string                       `json:"revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	CreatedAt           string                       `json:"created_at"`
 	UpdatedAt           string                       `json:"updated_at"`
-	OwnerType           string                       `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,metaobject"`
+	OwnerType           string                       `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,metaobject"`
 	OwnerDefinitionID   string                       `json:"owner_definition_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	Namespace           string                       `json:"namespace" pattern:"^(|[a-z][a-z0-9_]{0,63})$" maxLength:"64"`
 	Key                 string                       `json:"key" pattern:"^[a-z][a-z0-9_]{0,63}$" maxLength:"64"`
@@ -280,8 +280,8 @@ type CDMetafieldsGetResult struct {
 	EditToken       string                                     `json:"edit_token,omitempty" doc:"Opaque edit precondition for an enrolled customer document"`
 	CreatedAt       *string                                    `json:"created_at,omitempty"`
 	UpdatedAt       *string                                    `json:"updated_at,omitempty"`
-	OwnerType       string                                     `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop"`
-	OwnerID         string                                     `json:"owner_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
+	OwnerType       string                                     `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market"`
+	OwnerID         string                                     `json:"owner_id" pattern:"^(0|[1-9][0-9]{0,18}|[a-z][a-z0-9-]{0,31})$"`
 	Values          map[string]map[string]json.RawMessage      `json:"values"`
 	ReferenceIssues []CDMetafieldsGetResultReferenceIssuesItem `json:"reference_issues,omitempty"`
 	SchemaRevision  string                                     `json:"schema_revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
@@ -368,7 +368,7 @@ type CDDefinitionFieldInput struct {
 type CDFieldsCreateRequest struct {
 	IdempotencyKey         string                           `json:"idempotency_key" pattern:"^[A-Za-z0-9_.:-]{1,100}$" minLength:"1" maxLength:"100"`
 	ExpectedSchemaRevision string                           `json:"expected_schema_revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
-	OwnerType              string                           `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,metaobject"`
+	OwnerType              string                           `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,metaobject"`
 	OwnerDefinitionID      *string                          `json:"owner_definition_id,omitempty" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	Namespace              *string                          `json:"namespace,omitempty" pattern:"^(|[a-z][a-z0-9_]{0,63})$" maxLength:"64"`
 	Key                    string                           `json:"key" pattern:"^[a-z][a-z0-9_]{0,63}$" maxLength:"64"`
@@ -463,7 +463,7 @@ type CDMetafieldsPatchRequest struct {
 	IdempotencyKey         string        `json:"idempotency_key" pattern:"^[A-Za-z0-9_.:-]{1,100}$" minLength:"1" maxLength:"100"`
 	ExpectedSchemaRevision string        `json:"expected_schema_revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	ExpectedRevision       string        `json:"expected_revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
-	EditToken              string        `json:"edit_token,omitempty" maxLength:"43" doc:"Required for enrolled customer writes; echo the token from the document read"`
+	EditToken              string        `json:"edit_token,omitempty" maxLength:"43" doc:"Required for customer and market writes; echo the token from the document read"`
 	Operations             []CDOperation `json:"operations" maxItems:"100"`
 }
 

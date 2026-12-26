@@ -206,7 +206,7 @@ func (q *Queries) ImportedSpecificationKeys(ctx context.Context) ([]ImportedSpec
 
 const importedSpecificationNames = `-- name: ImportedSpecificationNames :many
 SELECT d.id,d.key,d.name FROM commerce.native_field_definitions d
-JOIN commerce.native_metafield_documents m ON m.owner_type=d.owner_type AND m.owner_id = $1
+JOIN commerce.native_metafield_documents m ON m.owner_type=d.owner_type AND m.owner_id = $1::bigint
 WHERE d.owner_type='product' AND d.namespace='custom' AND d.key=ANY($2::text[])
  AND m.source_id=(SELECT store_id FROM public.store_identity) AND m.values_json->'custom' ? d.key
 `
@@ -348,7 +348,7 @@ WITH attrs AS (
  UNION ALL
  SELECT a.src,'metafield_value',commerce.translation_child_id(d.id,a.val)
  FROM attrs a JOIN commerce.native_field_definitions d ON d.owner_type='product' AND d.namespace='custom' AND d.key=a.key
- JOIN commerce.native_metafield_documents m ON m.owner_type='product' AND m.owner_id= $2
+ JOIN commerce.native_metafield_documents m ON m.owner_type='product' AND m.owner_id= $2::bigint
  AND m.values_json->'custom'->d.key ? a.val
 )
 INSERT INTO commerce.migrator_receipts(run_id,source_kind,source_id,target_type,target_id,content_digest)

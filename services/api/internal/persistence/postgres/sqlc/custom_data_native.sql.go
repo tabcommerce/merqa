@@ -112,13 +112,15 @@ func (q *Queries) CreateAppField(ctx context.Context, arg CreateAppFieldParams) 
 }
 
 const createNativeCustomDocument = `-- name: CreateNativeCustomDocument :one
-INSERT INTO commerce.native_metafield_documents(source_id,owner_type,owner_id,values_json) VALUES($1,$2,$3,$4) RETURNING id,revision
+INSERT INTO commerce.native_metafield_documents(source_id,owner_type,owner_id,owner_key,values_json)
+ VALUES($1,$2,CASE WHEN $2::text<>'market' THEN CAST($3::text AS bigint) END,
+ CASE WHEN $2::text='market' THEN $3::text END,$4) RETURNING id,revision
 `
 
 type CreateNativeCustomDocumentParams struct {
 	SourceID   uuid.UUID
 	OwnerType  string
-	OwnerID    int64
+	OwnerID    string
 	ValuesJson []byte
 }
 
@@ -206,6 +208,8 @@ WHERE (w.kind='shop' AND w.id=0)
  OR (w.kind='product' AND EXISTS (SELECT FROM commerce.products p WHERE p.id=w.id))
  OR (w.kind='variant' AND EXISTS (SELECT FROM commerce.product_variants v WHERE v.id=w.id))
  OR (w.kind='collection' AND EXISTS (SELECT FROM commerce.collections c WHERE c.id=w.id))
+ OR (w.kind='location' AND w.id>0 AND EXISTS (SELECT FROM commerce.stock_locations l WHERE l.location_id=w.id))
+ OR (w.kind='transfer' AND EXISTS (SELECT FROM commerce.stock_documents t WHERE t.id=w.id AND t.kind='transfer'))
  OR (w.kind='file' AND EXISTS (SELECT FROM commerce.media_files m WHERE m.id=w.id))
  OR (w.kind='order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id))
  OR (w.kind='customer' AND EXISTS (SELECT FROM commerce.customers c WHERE c.id=w.id))
@@ -260,21 +264,33 @@ func (q *Queries) LockAppNamespace(ctx context.Context, arg LockAppNamespacePara
 	return i, err
 }
 
+const metafieldMarketVersion = `-- name: MetafieldMarketVersion :one
+SELECT version FROM public.store_markets WHERE markets @> jsonb_build_array(jsonb_build_object('id',$1::text))
+`
+
+func (q *Queries) MetafieldMarketVersion(ctx context.Context, marketKey string) (int64, error) {
+	row := q.db.QueryRow(ctx, metafieldMarketVersion, marketKey)
+	var version int64
+	err := row.Scan(&version)
+	return version, err
+}
+
 const nativeCustomDocument = `-- name: NativeCustomDocument :one
 SELECT id,owner_type,owner_id,revision,values_json,created_at,updated_at FROM commerce.native_metafield_documents
-WHERE source_id=$1 AND owner_type=$2 AND owner_id=$3
+WHERE source_id=$1 AND owner_type=$2 AND
+ (owner_key=$3::text OR owner_id=CASE WHEN $2::text<>'market' THEN CAST($3::text AS bigint) END)
 `
 
 type NativeCustomDocumentParams struct {
 	SourceID  uuid.UUID
 	OwnerType string
-	OwnerID   int64
+	OwnerID   string
 }
 
 type NativeCustomDocumentRow struct {
 	ID         int64
 	OwnerType  string
-	OwnerID    int64
+	OwnerID    pgtype.Int8
 	Revision   int64
 	ValuesJson []byte
 	CreatedAt  time.Time

@@ -8,6 +8,8 @@ WHERE (w.kind='shop' AND w.id=0)
  OR (w.kind='product' AND EXISTS (SELECT FROM commerce.products p WHERE p.id=w.id))
  OR (w.kind='variant' AND EXISTS (SELECT FROM commerce.product_variants v WHERE v.id=w.id))
  OR (w.kind='collection' AND EXISTS (SELECT FROM commerce.collections c WHERE c.id=w.id))
+ OR (w.kind='location' AND w.id>0 AND EXISTS (SELECT FROM commerce.stock_locations l WHERE l.location_id=w.id))
+ OR (w.kind='transfer' AND EXISTS (SELECT FROM commerce.stock_documents t WHERE t.id=w.id AND t.kind='transfer'))
  OR (w.kind='file' AND EXISTS (SELECT FROM commerce.media_files m WHERE m.id=w.id))
  OR (w.kind='order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id))
  OR (w.kind='customer' AND EXISTS (SELECT FROM commerce.customers c WHERE c.id=w.id));
@@ -29,12 +31,18 @@ SELECT id,owner_type,namespace,key,name,value_type,is_list,created_at,public_rea
 UPDATE commerce.native_field_definitions SET public_read = @public_read,filterable = @filterable,position=CASE WHEN @set_position::boolean THEN sqlc.narg(ordinal)::integer ELSE position END,revision=revision+1,updated_at=now()
 WHERE external_app_id IS NULL AND id = @id AND owner_type IN ('customer','product','variant') AND revision = @revision RETURNING id,revision;
 
+-- name: MetafieldMarketVersion :one
+SELECT version FROM public.store_markets WHERE markets @> jsonb_build_array(jsonb_build_object('id',@market_key::text));
+
 -- name: NativeCustomDocument :one
 SELECT id,owner_type,owner_id,revision,values_json,created_at,updated_at FROM commerce.native_metafield_documents
-WHERE source_id=$1 AND owner_type=$2 AND owner_id=$3;
+WHERE source_id=sqlc.arg(source_id) AND owner_type=sqlc.arg(owner_type) AND
+ (owner_key=sqlc.arg(owner_id)::text OR owner_id=CASE WHEN sqlc.arg(owner_type)::text<>'market' THEN CAST(sqlc.arg(owner_id)::text AS bigint) END);
 
 -- name: CreateNativeCustomDocument :one
-INSERT INTO commerce.native_metafield_documents(source_id,owner_type,owner_id,values_json) VALUES($1,$2,$3,$4) RETURNING id,revision;
+INSERT INTO commerce.native_metafield_documents(source_id,owner_type,owner_id,owner_key,values_json)
+ VALUES(sqlc.arg(source_id),sqlc.arg(owner_type),CASE WHEN sqlc.arg(owner_type)::text<>'market' THEN CAST(sqlc.arg(owner_id)::text AS bigint) END,
+ CASE WHEN sqlc.arg(owner_type)::text='market' THEN sqlc.arg(owner_id)::text END,sqlc.arg(values_json)) RETURNING id,revision;
 
 -- name: SaveNativeCustomDocument :one
 UPDATE commerce.native_metafield_documents SET values_json=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$2 AND source_id=$4 RETURNING id,revision;

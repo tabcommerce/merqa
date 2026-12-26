@@ -42,6 +42,7 @@
   "41": {"down": true, "down_loses": ["Unreferenced purchase plans, versions and store controls. Downgrade refuses existing contracts, scopes and deliveries."]},
   "42": {"down": true, "down_loses": ["Links between product option values and metaobject entries."]},
   "43": {"down": true, "note": "Downgrade refuses stored checkout wording."},
+  "68": {"down": true, "note": "Refuses to remove named owners or references that are still in use."},
   "67": {"down": true, "note": "Refuses incompatible field definitions and documents without deleting data."},
   "66": {"down": true, "note": "Refuses incompatible catalog definitions. Restores the previous conversion rule for future visits."},
   "65": {"down": true, "note": "Refuses downgrade if any order line has buyer customizations."},

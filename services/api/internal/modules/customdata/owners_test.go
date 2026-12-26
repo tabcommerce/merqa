@@ -1,7 +1,9 @@
 package customdata
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	domain "tabcommerce.io/domain/customdata"
@@ -11,6 +13,9 @@ import (
 func TestNativeOwnersMultiline(t *testing.T) {
 	for owner, seed := range map[string]string{
 		"shop":       "",
+		"location":   "INSERT INTO commerce.stock_locations(location_id,rank) VALUES(7,7)",
+		"transfer":   "INSERT INTO commerce.stock_documents(id,kind) VALUES(7,'transfer')",
+		"market":     `INSERT INTO public.store_markets(markets) VALUES('[{"id":"north-us"},{"id":"uk"}]') ON CONFLICT(singleton) DO UPDATE SET markets=excluded.markets`,
 		"product":    "INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES(7,'Mug','mug','simple','active')",
 		"variant":    "INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES(8,'Mug','mug','variable','active');INSERT INTO commerce.product_variants(id,product_id) VALUES(7,8)",
 		"page":       "INSERT INTO commerce.content_entries(id,kind,status) VALUES(7,'page','draft')",
@@ -32,6 +37,9 @@ func TestNativeOwnersMultiline(t *testing.T) {
 				}
 			}
 			w := Metaobjects{DB: db, Usage: domain.ApplyUsage, CursorRoot: "test"}
+			if owner == "market" {
+				id = "north-us"
+			}
 			create := fmt.Sprintf(`{"idempotency_key":"field","expected_schema_revision":"0","owner_type":%q,"namespace":"custom","key":"note","name":"Note","value_type":"multi_line_text_field"}`, owner)
 			if err := w.write(ctx, store, "fields/create", []byte(create), &CDFieldsGetResult{}); err != nil {
 				t.Fatal(err)
@@ -45,7 +53,7 @@ func TestNativeOwnersMultiline(t *testing.T) {
 				return doc
 			}
 			token := ""
-			if owner == "customer" {
+			if owner == "customer" || owner == "market" {
 				token = fmt.Sprintf(`,"edit_token":%q`, get().EditToken)
 			}
 			patch := fmt.Sprintf(`{"idempotency_key":"patch","expected_schema_revision":"1","owner_type":%q,"owner_id":%q,"expected_revision":"0"%s,"operations":[{"op":"set","namespace":"custom","key":"note","value":"one\ntwo"}]}`, owner, id, token)
@@ -55,8 +63,25 @@ func TestNativeOwnersMultiline(t *testing.T) {
 			if doc := get(); string(doc.Values["custom"]["note"]) != `"one\ntwo"` {
 				t.Fatal(doc)
 			}
-			if table := map[string]string{"collection": "collections", "file": "media_files"}[owner]; table != "" {
-				if _, err := db.Exec(ctx, "DELETE FROM commerce."+table+" WHERE id=7"); err != nil {
+			if owner == "market" {
+				if _, err := db.Exec(ctx, `UPDATE public.store_markets SET version=version+1,markets='[{"id":"uk"},{"id":"north-us","name":"North"}]'`); err != nil {
+					t.Fatal(err)
+				}
+				if get().Revision != "1" {
+					t.Fatal("rename lost market field")
+				}
+				if _, err := db.Exec(ctx, `UPDATE public.store_markets SET version=version+1,markets='[{"id":"uk"}]';UPDATE public.store_markets SET version=version+1,markets='[{"id":"north-us"}]'`); err != nil {
+					t.Fatal(err)
+				}
+				if doc := get(); doc.Revision != "0" || len(doc.Values) != 0 {
+					t.Fatal("reused market leaked values")
+				}
+				if err := w.write(ctx, store, "metafields/patch", []byte(strings.Replace(patch, "patch", "stale", 1)), &CDMetafieldsGetResult{}); !errors.Is(err, ErrEditConflict) {
+					t.Fatalf("stale write: %v", err)
+				}
+			}
+			if remove := map[string]string{"collection": "DELETE FROM commerce.collections WHERE id=7", "file": "DELETE FROM commerce.media_files WHERE id=7", "location": "DELETE FROM commerce.stock_locations WHERE location_id=7", "transfer": "DELETE FROM commerce.stock_documents WHERE id=7"}[owner]; remove != "" {
+				if _, err := db.Exec(ctx, remove); err != nil {
 					t.Fatal(err)
 				}
 				var count int

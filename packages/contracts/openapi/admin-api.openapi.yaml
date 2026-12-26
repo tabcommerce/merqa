@@ -1452,7 +1452,7 @@ components:
       additionalProperties: false
       properties:
         edit_token:
-          description: Required for enrolled customer writes; echo the token from the document read
+          description: Required for customer and market writes; echo the token from the document read
           maxLength: 43
           type: string
         expected_revision:
@@ -2265,6 +2265,9 @@ components:
             - customer
             - order
             - shop
+            - location
+            - transfer
+            - market
             - metaobject
           type: string
         position:
@@ -2441,6 +2444,9 @@ components:
             - customer
             - order
             - shop
+            - location
+            - transfer
+            - market
             - metaobject
           type: string
         position:
@@ -2675,6 +2681,9 @@ components:
             - customer
             - order
             - shop
+            - location
+            - transfer
+            - market
             - metaobject
           type: string
         position:
@@ -2945,7 +2954,7 @@ components:
           pattern: ^[1-9][0-9]{0,18}$
           type: string
         owner_id:
-          pattern: ^(0|[1-9][0-9]{0,18})$
+          pattern: ^(0|[1-9][0-9]{0,18}|[a-z][a-z0-9-]{0,31})$
           type: string
         owner_type:
           enum:
@@ -2958,6 +2967,9 @@ components:
             - customer
             - order
             - shop
+            - location
+            - transfer
+            - market
           type: string
         reference_issues:
           items:
@@ -2998,7 +3010,7 @@ components:
       additionalProperties: false
       properties:
         edit_token:
-          description: Required for enrolled customer writes; echo the token from the document read
+          description: Required for customer and market writes; echo the token from the document read
           maxLength: 43
           type: string
         expected_revision:
@@ -3079,6 +3091,9 @@ components:
             - customer
             - order
             - shop
+            - location
+            - transfer
+            - market
             - metaobject
           type: string
         target_id:
@@ -29568,6 +29583,9 @@ paths:
               - customer
               - order
               - shop
+              - location
+              - transfer
+              - market
               - metaobject
             type: string
         - explode: false
@@ -40083,6 +40101,9 @@ paths:
               - customer
               - order
               - shop
+              - location
+              - transfer
+              - market
               - metaobject
             type: string
         - explode: false
@@ -40559,12 +40580,15 @@ paths:
               - customer
               - order
               - shop
+              - location
+              - transfer
+              - market
             type: string
         - in: path
           name: owner_id
           required: true
           schema:
-            pattern: ^(0|[1-9][0-9]{0,18})$
+            pattern: ^(0|[1-9][0-9]{0,18}|[a-z][a-z0-9-]{0,31})$
             type: string
       responses:
         "200":
@@ -40644,12 +40668,15 @@ paths:
               - customer
               - order
               - shop
+              - location
+              - transfer
+              - market
             type: string
         - in: path
           name: owner_id
           required: true
           schema:
-            pattern: ^(0|[1-9][0-9]{0,18})$
+            pattern: ^(0|[1-9][0-9]{0,18}|[a-z][a-z0-9-]{0,31})$
             type: string
       requestBody:
         content:

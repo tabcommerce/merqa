@@ -87,8 +87,8 @@ WITH facts AS (
   (f->>'filterable')::boolean,(f->>'position')::integer,(f->>'public_read')::boolean,(f->>'revision')::bigint,(f->>'updated')::timestamptz
  FROM facts WHERE kind='native_field' RETURNING id
 ), native_docs AS (
- INSERT INTO commerce.native_metafield_documents(id,owner_type,owner_id,source_id,revision,values_json,created_at,updated_at)
- SELECT (f->>'id')::bigint,f->>'owner',(f->>'owner_id')::bigint,(f->>'source')::uuid,(f->>'revision')::bigint,f->'values',(f->>'created')::timestamptz,(f->>'updated')::timestamptz FROM facts WHERE kind='native_doc' RETURNING id
+ INSERT INTO commerce.native_metafield_documents(id,owner_type,owner_id,owner_key,source_id,revision,values_json,created_at,updated_at)
+ SELECT (f->>'id')::bigint,f->>'owner',CASE WHEN f->>'owner'<>'market' THEN (f->>'owner_id')::bigint END,CASE WHEN f->>'owner'='market' THEN f->>'owner_id' END,(f->>'source')::uuid,(f->>'revision')::bigint,f->'values',(f->>'created')::timestamptz,(f->>'updated')::timestamptz FROM facts WHERE kind='native_doc' RETURNING id
 ), commands AS (
  INSERT INTO commerce.custom_data_commands(operation,idempotency_key,request_digest,result_id,result_revision,expires_at,result_json)
  SELECT f->>'op',f->>'key',decode(f->>'digest','hex'),(f->>'id')::bigint,(f->>'revision')::bigint,(f->>'expires')::timestamptz,NULLIF(f->'response','null'::jsonb) FROM facts

@@ -905,6 +905,8 @@ CREATE FUNCTION commerce.delete_owner_metafields() RETURNS trigger
 DECLARE
     store uuid := (SELECT i.store_id FROM public.store_identity i);
     owner text := TG_ARGV[0];
+    target_id bigint;
+    remaining jsonb;
     freed_rows bigint;
     freed_bytes bigint;
 BEGIN
@@ -912,12 +914,21 @@ BEGIN
         owner := OLD.kind;
         IF owner NOT IN ('page', 'article') THEN RETURN OLD; END IF;
     END IF;
+    IF owner='market' THEN
+        remaining := CASE WHEN TG_OP='DELETE' THEN '[]'::jsonb ELSE NEW.markets END;
+    ELSIF owner='location' THEN
+        target_id := OLD.location_id;
+    ELSE
+        target_id := OLD.id;
+    END IF;
     IF store IS NULL THEN RETURN OLD; END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('custom-data:' || store::text, 0));
     -- Same receipt handling as commerce.erase_customer_custom_data: a replayed patch finds no result.
     WITH erased AS (
         DELETE FROM commerce.native_metafield_documents d
-        WHERE d.source_id = store AND d.owner_type = owner AND d.owner_id = OLD.id
+        WHERE d.source_id = store AND d.owner_type = owner AND (
+          d.owner_id = target_id OR (owner='market' AND NOT EXISTS (
+            SELECT FROM jsonb_array_elements(remaining) m WHERE m->>'id'=d.owner_key)))
         RETURNING d.id, d.values_json
     ), expired AS (
         DELETE FROM commerce.custom_data_commands c USING erased e
@@ -973,14 +984,15 @@ CREATE TABLE commerce.native_metafield_documents (
     id bigint NOT NULL,
     source_id uuid NOT NULL,
     owner_type text NOT NULL,
-    owner_id bigint NOT NULL,
+    owner_id bigint,
     revision bigint DEFAULT 1 NOT NULL,
     values_json jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT native_metafield_documents_check CHECK ((((owner_type = 'shop'::text) AND (owner_id = 0)) OR ((owner_type <> 'shop'::text) AND (owner_id > 0)))),
+    owner_key text,
+    CONSTRAINT native_metafield_documents_check CHECK ((((owner_type = 'market'::text) AND (owner_id IS NULL) AND (owner_key IS NOT NULL) AND (owner_key ~ '^[a-z][a-z0-9-]{0,31}$'::text)) OR ((owner_key IS NULL) AND (owner_type <> 'market'::text) AND (owner_id IS NOT NULL) AND (((owner_type = 'shop'::text) AND (owner_id = 0)) OR ((owner_type <> 'shop'::text) AND (owner_id > 0)))))),
     CONSTRAINT native_metafield_documents_id_check CHECK ((id > 0)),
-    CONSTRAINT native_metafield_documents_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text, 'collection'::text, 'file'::text]))),
+    CONSTRAINT native_metafield_documents_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text, 'collection'::text, 'file'::text, 'market'::text, 'location'::text, 'transfer'::text]))),
     CONSTRAINT native_metafield_documents_revision_check CHECK ((revision > 0)),
     CONSTRAINT native_metafield_documents_source_id_check CHECK ((source_id <> '00000000-0000-0000-0000-000000000000'::uuid)),
     CONSTRAINT native_metafield_documents_values_json_check CHECK ((jsonb_typeof(values_json) = 'object'::text))
@@ -4136,14 +4148,14 @@ CREATE TABLE commerce.native_field_definitions (
     external_app_id uuid,
     merchant_editable boolean DEFAULT false NOT NULL,
     CONSTRAINT native_field_definitions_check CHECK (((NOT is_list) OR (value_type ~~ '%\_reference'::text) OR (value_type = ANY (ARRAY['single_line_text_field'::text, 'number_integer'::text, 'number_decimal'::text, 'date'::text, 'date_time'::text, 'color'::text, 'url'::text, 'link'::text, 'rating'::text, 'antenna_gain'::text, 'area'::text, 'battery_charge_capacity'::text, 'battery_energy_capacity'::text, 'capacitance'::text, 'concentration'::text, 'data_storage_capacity'::text, 'data_transfer_rate'::text, 'dimension'::text, 'display_density'::text, 'distance'::text, 'duration'::text, 'electric_current'::text, 'electrical_resistance'::text, 'energy'::text, 'frequency'::text, 'illuminance'::text, 'inductance'::text, 'luminous_flux'::text, 'mass_flow_rate'::text, 'power'::text, 'pressure'::text, 'resolution'::text, 'rotational_speed'::text, 'sound_level'::text, 'speed'::text, 'temperature'::text, 'thermal_power'::text, 'voltage'::text, 'volume'::text, 'volumetric_flow_rate'::text, 'weight'::text])))),
-    CONSTRAINT native_field_definitions_customer_check CHECK ((((NOT public_read) OR (owner_type = ANY (ARRAY['customer'::text, 'product'::text, 'variant'::text]))) AND ((owner_type <> 'customer'::text) OR ((value_type !~~ '%\_reference'::text) AND ((NOT public_read) OR ((value_type = 'single_line_text_field'::text) AND (NOT is_list))))))),
+    CONSTRAINT native_field_definitions_customer_check CHECK ((((NOT public_read) OR ((owner_type = ANY (ARRAY['customer'::text, 'product'::text, 'variant'::text])) AND (value_type <> ALL (ARRAY['file_reference'::text, 'collection_reference'::text])))) AND ((owner_type <> 'customer'::text) OR ((NOT public_read) OR ((value_type = 'single_line_text_field'::text) AND (NOT is_list)))))),
     CONSTRAINT native_field_definitions_filterable_check CHECK (((NOT filterable) OR (public_read AND (owner_type = ANY (ARRAY['product'::text, 'variant'::text])) AND ((value_type = 'single_line_text_field'::text) OR ((NOT is_list) AND (value_type = ANY (ARRAY['number_integer'::text, 'number_decimal'::text, 'boolean'::text]))))))),
     CONSTRAINT native_field_definitions_key_check CHECK ((key ~ '^[a-z][a-z0-9_]{0,63}$'::text)),
     CONSTRAINT native_field_definitions_name_check CHECK (((length(name) >= 1) AND (length(name) <= 160))),
     CONSTRAINT native_field_definitions_namespace_check CHECK ((namespace ~ '^[a-z][a-z0-9_]{0,63}$'::text)),
-    CONSTRAINT native_field_definitions_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text, 'collection'::text, 'file'::text]))),
+    CONSTRAINT native_field_definitions_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text, 'collection'::text, 'file'::text, 'market'::text, 'location'::text, 'transfer'::text]))),
     CONSTRAINT native_field_definitions_revision_check CHECK ((revision > 0)),
-    CONSTRAINT native_field_definitions_value_type_check CHECK (((value_type = ANY (ARRAY['single_line_text_field'::text, 'number_integer'::text, 'number_decimal'::text, 'date'::text, 'date_time'::text, 'color'::text, 'url'::text, 'link'::text, 'rating'::text, 'antenna_gain'::text, 'area'::text, 'battery_charge_capacity'::text, 'battery_energy_capacity'::text, 'capacitance'::text, 'concentration'::text, 'data_storage_capacity'::text, 'data_transfer_rate'::text, 'dimension'::text, 'display_density'::text, 'distance'::text, 'duration'::text, 'electric_current'::text, 'electrical_resistance'::text, 'energy'::text, 'frequency'::text, 'illuminance'::text, 'inductance'::text, 'luminous_flux'::text, 'mass_flow_rate'::text, 'power'::text, 'pressure'::text, 'resolution'::text, 'rotational_speed'::text, 'sound_level'::text, 'speed'::text, 'temperature'::text, 'thermal_power'::text, 'voltage'::text, 'volume'::text, 'volumetric_flow_rate'::text, 'weight'::text, 'boolean'::text, 'multi_line_text_field'::text, 'rich_text_field'::text, 'json'::text, 'money'::text, 'language'::text])) OR (value_type = ANY (ARRAY['single_line_text_field'::text, 'page_reference'::text, 'article_reference'::text, 'product_reference'::text, 'variant_reference'::text])))),
+    CONSTRAINT native_field_definitions_value_type_check CHECK (((value_type = ANY (ARRAY['single_line_text_field'::text, 'number_integer'::text, 'number_decimal'::text, 'date'::text, 'date_time'::text, 'color'::text, 'url'::text, 'link'::text, 'rating'::text, 'antenna_gain'::text, 'area'::text, 'battery_charge_capacity'::text, 'battery_energy_capacity'::text, 'capacitance'::text, 'concentration'::text, 'data_storage_capacity'::text, 'data_transfer_rate'::text, 'dimension'::text, 'display_density'::text, 'distance'::text, 'duration'::text, 'electric_current'::text, 'electrical_resistance'::text, 'energy'::text, 'frequency'::text, 'illuminance'::text, 'inductance'::text, 'luminous_flux'::text, 'mass_flow_rate'::text, 'power'::text, 'pressure'::text, 'resolution'::text, 'rotational_speed'::text, 'sound_level'::text, 'speed'::text, 'temperature'::text, 'thermal_power'::text, 'voltage'::text, 'volume'::text, 'volumetric_flow_rate'::text, 'weight'::text, 'boolean'::text, 'multi_line_text_field'::text, 'rich_text_field'::text, 'json'::text, 'money'::text, 'language'::text])) OR (value_type = ANY (ARRAY['single_line_text_field'::text, 'page_reference'::text, 'article_reference'::text, 'product_reference'::text, 'variant_reference'::text, 'file_reference'::text, 'collection_reference'::text])))),
     CONSTRAINT private_app_fields CHECK (
 CASE
     WHEN (external_app_id IS NULL) THEN (NOT merchant_editable)
@@ -8437,6 +8449,8 @@ CREATE INDEX metaobject_entries_public_prefix_idx ON commerce.metaobject_entries
 
 CREATE INDEX native_doc_namespaces ON commerce.native_metafield_documents USING gin (values_json);
 
+CREATE UNIQUE INDEX native_named_owner ON commerce.native_metafield_documents USING btree (source_id, owner_type, owner_key) WHERE (owner_key IS NOT NULL);
+
 CREATE INDEX order_attachment_history ON commerce.order_attachments USING btree (order_id, id, revision DESC);
 
 CREATE UNIQUE INDEX order_checkout_publication ON commerce.order_operation_receipts USING btree (order_id, action) WHERE (action = ANY (ARRAY['publish.order.created'::text, 'publish.order.paid'::text]));
@@ -9023,6 +9037,8 @@ CREATE TRIGGER remove_file_metafields AFTER DELETE ON commerce.media_files FOR E
 
 CREATE TRIGGER remove_image_translations AFTER DELETE ON commerce.media_files FOR EACH ROW EXECUTE FUNCTION commerce.delete_object_translations('image');
 
+CREATE TRIGGER remove_location_metafields AFTER DELETE ON commerce.stock_locations FOR EACH ROW EXECUTE FUNCTION commerce.delete_owner_metafields('location');
+
 CREATE TRIGGER remove_menu_item_translations AFTER DELETE OR UPDATE OF items ON commerce.menus FOR EACH ROW EXECUTE FUNCTION commerce.cleanup_child_translations();
 
 CREATE TRIGGER remove_option_translations AFTER DELETE ON commerce.product_options FOR EACH ROW EXECUTE FUNCTION commerce.delete_object_translations('product_option');
@@ -9038,6 +9054,8 @@ CREATE TRIGGER remove_post_translations AFTER DELETE ON commerce.content_entries
 CREATE TRIGGER remove_product_metafields AFTER DELETE ON commerce.products FOR EACH ROW EXECUTE FUNCTION commerce.delete_owner_metafields('product');
 
 CREATE TRIGGER remove_product_translations AFTER DELETE ON commerce.products FOR EACH ROW EXECUTE FUNCTION commerce.delete_object_translations('product');
+
+CREATE TRIGGER remove_transfer_metafields AFTER DELETE ON commerce.stock_documents FOR EACH ROW WHEN ((old.kind = 'transfer'::text)) EXECUTE FUNCTION commerce.delete_owner_metafields('transfer');
 
 CREATE TRIGGER remove_variant_metafields AFTER DELETE ON commerce.product_variants FOR EACH ROW EXECUTE FUNCTION commerce.delete_owner_metafields('variant');
 
@@ -9194,6 +9212,8 @@ CREATE TRIGGER regional_site_verification AFTER INSERT OR DELETE ON public.site_
 CREATE TRIGGER regional_stores AFTER UPDATE ON public.stores FOR EACH ROW EXECUTE FUNCTION public.regional_config_changed();
 
 CREATE TRIGGER regional_themes AFTER INSERT OR DELETE OR UPDATE ON public.themes FOR EACH ROW EXECUTE FUNCTION public.regional_config_changed();
+
+CREATE TRIGGER remove_market_metafields AFTER DELETE OR UPDATE OF markets ON public.store_markets FOR EACH ROW EXECUTE FUNCTION commerce.delete_owner_metafields('market');
 
 CREATE TRIGGER revoke_support_wake AFTER UPDATE OF scopes, revoked_at, deleted_at, token_hash ON public.integration_tokens FOR EACH ROW WHEN (((new.revoked_at IS NOT NULL) OR (new.deleted_at IS NOT NULL) OR (NOT ('support.read'::text = ANY (new.scopes))) OR ((new.kind = 'owner'::text) AND (new.token_hash IS DISTINCT FROM old.token_hash)))) EXECUTE FUNCTION commerce.revoke_support_wake();
 

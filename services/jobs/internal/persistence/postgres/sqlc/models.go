@@ -769,11 +769,12 @@ type CommerceNativeMetafieldDocument struct {
 	ID         int64
 	SourceID   uuid.UUID
 	OwnerType  string
-	OwnerID    int64
+	OwnerID    pgtype.Int8
 	Revision   int64
 	ValuesJson []byte
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	OwnerKey   pgtype.Text
 }
 
 type CommerceOptionSwatch struct {
