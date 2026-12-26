@@ -367,8 +367,9 @@ func TestCheckoutAnalyticsConsentAndDeduplication(t *testing.T) {
 		}
 	}
 	s.buy(t, visit(false), tee, "cod")
-	s.buy(t, visit(true), tee, "merqa_test")
 	count(0)
+	s.buy(t, visit(true), tee, "merqa_test")
+	count(1)
 	s.buy(t, visit(true), tee, "cod")
 	s.buy(t, visit(true), tee, "cod")
 	count(1)

@@ -43,7 +43,7 @@ func TestNativeProductGetAndTermFilters(t *testing.T) {
 	}
 }
 
-// Units sold follow the sales report: paid orders and every variant, no test payments, less refunded units.
+// Units sold follow the sales report: paid orders and every variant, less refunded units.
 func TestNativeProductUnitsSold(t *testing.T) {
 	db := pgtest.DB(t)
 	store := pgtest.Store(t, db)
@@ -61,13 +61,13 @@ func TestNativeProductUnitsSold(t *testing.T) {
 		}
 	}
 	s := New(Deps{DB: db})
-	for id, want := range map[int64]int{7: 8, 8: 0} {
+	for id, want := range map[int64]int{7: 48, 8: 0} {
 		if p, err := s.Get(ctx, store, id); err != nil || p.TotalSales != want {
 			t.Errorf("product %d: %d sold, want %d: %v", id, p.TotalSales, want, err)
 		}
 	}
 	both, err := s.BatchRead(ctx, store, []int64{7, 8})
-	if err != nil || len(both) != 2 || both[0].TotalSales != 8 || both[1].TotalSales != 0 {
+	if err != nil || len(both) != 2 || both[0].TotalSales != 48 || both[1].TotalSales != 0 {
 		t.Errorf("read together: %+v: %v", both, err)
 	}
 }

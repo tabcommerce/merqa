@@ -93,7 +93,7 @@ func TestCommerceReportRoutes(t *testing.T) {
 			d.Current.Start != "2026-10-01" || d.Current.End != "2026-10-07" || d.Previous.Start != "2026-09-24" || d.Previous.End != "2026-09-30" ||
 			d.Current.Totals.Sales != 1200 || d.Current.Totals.Orders != 1 || d.Current.Totals.AverageOrderValue == nil || *d.Current.Totals.AverageOrderValue != 1200 ||
 			len(d.Current.Daily) != 7 || d.Current.Daily[0].Sales != 1200 || d.Current.Daily[1].Sales != 0 || d.Current.Customers.New != 1 ||
-			d.Previous.Totals.Orders != 0 || d.Previous.Totals.AverageOrderValue != nil || d.Current.TestOrders == nil || *d.Current.TestOrders != 0 ||
+			d.Previous.Totals.Orders != 0 || d.Previous.Totals.AverageOrderValue != nil || d.Current.TestOrders != nil ||
 			d.Current.Attribution == nil || d.Current.Attribution.UnknownOrders != 1 || d.Products == nil || d.LowStock == nil {
 			t.Fatal(rec.Body.String())
 		}

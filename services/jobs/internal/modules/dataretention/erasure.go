@@ -200,9 +200,9 @@ func (s *Erasures) eraseAccounts(ctx context.Context, tx pgx.Tx, q *sqlc.Queries
 			return err
 		}
 		if deleted != nil && s.CustomDataUsage != nil {
-			// Customer metafields are scalar strings. Use the same compact Go
+			// Use the same compact Go
 			// JSON encoding as the writer, not jsonb display text or disk size.
-			var values map[string]map[string]string
+			var values map[string]map[string]json.RawMessage
 			if err := json.Unmarshal(deleted, &values); err != nil {
 				return err
 			}

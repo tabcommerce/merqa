@@ -115,7 +115,7 @@ func (s *Service) SetAppField(ctx context.Context, a integrations.Admission, kin
 			return s.deps.Metaobjects.Usage(ctx, tx, 0, -credit)
 		}
 		typ, ref := strings.CutSuffix(f.ValueType, "_reference")
-		if !validName(f.Name) || !identifier.MatchString(key) || key == "system" || !(catalogValue(kind, f.ValueType, f.IsList) || f.ValueType == "single_line_text_field" && !f.IsList || kind != "customer" && ref && referableKind(typ)) {
+		if !validName(f.Name) || !identifier.MatchString(key) || key == "system" || !(appCatalogValue(kind, f.ValueType, f.IsList) || f.ValueType == "single_line_text_field" && !f.IsList || kind != "customer" && ref && referableKind(typ)) {
 			return ErrInvalidEntry
 		}
 		var err error
@@ -170,4 +170,9 @@ func (s *Service) AppDocument(ctx context.Context, a integrations.Admission, kin
 		return nil
 	})
 	return result, err
+}
+
+// App-owned definitions retain the narrower app contract.
+func appCatalogValue(kind, typ string, list bool) bool {
+	return catalogField(kind) && (typ == "single_line_text_field" || !list && (typ == "number_integer" || typ == "number_decimal" || typ == "boolean" || kind == "product" && typ == "date"))
 }

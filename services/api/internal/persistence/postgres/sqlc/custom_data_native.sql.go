@@ -205,6 +205,8 @@ WHERE (w.kind='shop' AND w.id=0)
  OR (w.kind IN ('page','article') AND EXISTS (SELECT FROM commerce.content_entries e WHERE e.id=w.id AND e.kind=w.kind))
  OR (w.kind='product' AND EXISTS (SELECT FROM commerce.products p WHERE p.id=w.id))
  OR (w.kind='variant' AND EXISTS (SELECT FROM commerce.product_variants v WHERE v.id=w.id))
+ OR (w.kind='collection' AND EXISTS (SELECT FROM commerce.collections c WHERE c.id=w.id))
+ OR (w.kind='file' AND EXISTS (SELECT FROM commerce.media_files m WHERE m.id=w.id))
  OR (w.kind='order' AND EXISTS (SELECT FROM commerce.orders o WHERE o.id=w.id))
  OR (w.kind='customer' AND EXISTS (SELECT FROM commerce.customers c WHERE c.id=w.id))
 `

@@ -99,10 +99,14 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 		caps := []CDTypeCapability{}
 		metaobjectTypes := []string{"single_line_text_field", "id", "metaobject_reference", "mixed_reference"}
 		nativeReferenceTypes := []string{"page_reference", "article_reference", "product_reference", "variant_reference"}
-		productTypes := []string{"number_integer", "number_decimal", "boolean", "date"}
+		productTypes := catalogTypes
 		for _, typ := range slices.Concat(metaobjectTypes, nativeReferenceTypes, productTypes) {
 			editor, liquid := typ, typ
 			cap := CDTypeCapability{ValueType: typ, Supported: true, Units: []string{}, ValidationKeys: []string{}, FilterOperators: []string{}, CollectionOperators: []string{}}
+			cap.ListAllowed = productValueType(typ, true)
+			if units, ok := measurementUnits[typ]; ok {
+				cap.Units = slices.Clone(units)
+			}
 			if kind, ref := strings.CutSuffix(typ, "_reference"); ref {
 				if kind == "mixed" {
 					kind = "metaobject"
@@ -126,27 +130,21 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 			caps = append(caps, cap)
 		}
 		fieldDefinitions := map[string]CDFieldDefinitionCapability{
-			"customer":   {ValueTypes: []string{"single_line_text_field"}, CreateFields: []string{"namespace", "key", "name", "value_type", "public"}, UpdateFields: []string{"public"}},
 			"metaobject": {ValueTypes: metaobjectTypes, CreateFields: []string{"key", "name", "value_type", "is_list", "required", "public", "filterable", "target_definition_ids"}, UpdateFields: []string{}},
 		}
-		for _, owner := range []string{"product", "variant", "page", "article", "shop", "order"} {
-			fieldDefinitions[owner] = CDFieldDefinitionCapability{ValueTypes: slices.Concat([]string{"single_line_text_field"}, nativeReferenceTypes), CreateFields: []string{"namespace", "key", "name", "value_type", "is_list"}, UpdateFields: []string{}}
-		}
-		product := fieldDefinitions["product"]
-		product.ValueTypes = slices.Concat(product.ValueTypes, productTypes)
-		product.Deletable = true
-		fieldDefinitions["product"] = product
-		// Product and variant fields can be opened to the online store, where themes render them.
-		for _, owner := range []string{"product", "variant"} {
-			c := fieldDefinitions[owner]
-			c.CreateFields, c.UpdateFields = append(slices.Clone(c.CreateFields), "public", "filterable", "position"), []string{"public", "filterable", "position"}
-			if owner == "variant" {
-				c.ValueTypes = slices.Concat(c.ValueTypes, []string{"number_integer", "number_decimal", "boolean"})
+		for _, owner := range nativeOwners {
+			c := CDFieldDefinitionCapability{ValueTypes: slices.Concat([]string{"single_line_text_field"}, nativeReferenceTypes, productTypes), CreateFields: []string{"namespace", "key", "name", "value_type", "is_list"}, UpdateFields: []string{}}
+			switch owner {
+			case "customer":
+				c.ValueTypes = slices.Concat([]string{"single_line_text_field"}, productTypes)
+				c.CreateFields = append(c.CreateFields, "public")
+				c.UpdateFields = []string{"public"}
+			case "product", "variant":
+				c.Deletable = owner == "product"
+				c.UpdateFields = []string{"public", "filterable", "position"}
+				c.CreateFields = append(c.CreateFields, c.UpdateFields...)
 			}
 			fieldDefinitions[owner] = c
-		}
-		for _, owner := range []string{"collection", "file"} {
-			fieldDefinitions[owner] = CDFieldDefinitionCapability{ValueTypes: []string{}, CreateFields: []string{}, UpdateFields: []string{}}
 		}
 		*out.(*CDTypesResult) = CDTypesResult{ProductOptionReferences: true, FieldDefinitions: fieldDefinitions, SchemaRevision: number(schema), ContractVersion: "1", Types: caps, Markets: []CDContextMarket{}, Limits: CDTypesResultLimits{Fields: 100, ListItems: 100, Operations: 100, DocumentBytes: 256 << 10}}
 		return nil

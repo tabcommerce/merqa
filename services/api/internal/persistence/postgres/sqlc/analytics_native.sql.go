@@ -18,7 +18,6 @@ WITH eligible AS (
                 WHEN o.customer_id > 0 THEN 'user:' || o.customer_id::text END AS customer
     FROM commerce.orders o
     WHERE o.order_state IN ('processing', 'completed', 'refunded')
-      AND coalesce(o.payment_method, '') <> 'merqa_test'
       AND o.created_at < timezone('UTC', ($2::text::date + 2)::timestamp)
 ), known AS (
     SELECT min(e.day) AS first_day,
@@ -190,7 +189,6 @@ func (q *Queries) AnalyticsLowStock(ctx context.Context) ([]AnalyticsLowStockRow
 const analyticsOrderFacts = `-- name: AnalyticsOrderFacts :many
 WITH eligible AS (
     SELECT o.created_at AT TIME ZONE $2::text AS local_at,
-           coalesce(o.payment_method, '') = 'merqa_test' AS test,
            CASE WHEN o.currency IS NULL OR o.currency = $3::text THEN 1::numeric
                 WHEN o.exchange_rate ~ '^[0-9]+(\.[0-9]+)?$' THEN nullif(o.exchange_rate::numeric, 0) END AS rate,
            coalesce(o.total_amount, 0) AS total, coalesce(o.shipping_total, 0) AS shipping,
@@ -203,7 +201,7 @@ WITH eligible AS (
       AND o.created_at >= timezone('UTC', ($4::text::date - 1)::timestamp)
       AND o.created_at < timezone('UTC', ($5::text::date + 2)::timestamp)
 ), converted AS (
-    SELECT e.local_at::date AS day, date_part('hour', e.local_at)::int AS hour, e.test, e.rate IS NULL AS unconverted,
+    SELECT e.local_at::date AS day, date_part('hour', e.local_at)::int AS hour, e.rate IS NULL AS unconverted,
            round(e.total * m.factor / e.rate) AS total, round(e.shipping * m.factor / e.rate) AS shipping,
            round(e.tax * m.factor / e.rate) AS tax, round(e.discount * m.factor / e.rate) AS discount,
            round(e.refund * m.factor / e.rate) AS refund, round((e.refund - e.refund_tax) * m.factor / e.rate) AS returns
@@ -212,17 +210,16 @@ WITH eligible AS (
 )
 SELECT to_char(c.day, 'YYYY-MM-DD')::text AS day,
        (CASE WHEN $1::boolean THEN c.hour ELSE 0 END)::int AS hour,
-       (count(*) FILTER (WHERE NOT c.test))::bigint AS orders,
-       (count(*) FILTER (WHERE c.test))::bigint AS test_orders,
-       (count(*) FILTER (WHERE NOT c.test AND c.unconverted))::bigint AS unconverted,
-       coalesce(sum(c.total - c.refund) FILTER (WHERE NOT c.test), 0)::bigint AS sales,
-       coalesce(sum(c.total) FILTER (WHERE NOT c.test), 0)::bigint AS sales_before_refunds,
-       coalesce(sum(c.refund) FILTER (WHERE NOT c.test), 0)::bigint AS refunds,
-       coalesce(sum(c.total - c.shipping - c.tax + c.discount) FILTER (WHERE NOT c.test), 0)::bigint AS gross_sales,
-       coalesce(sum(c.discount) FILTER (WHERE NOT c.test), 0)::bigint AS discounts,
-       coalesce(sum(c.returns) FILTER (WHERE NOT c.test), 0)::bigint AS returns,
-       coalesce(sum(c.shipping) FILTER (WHERE NOT c.test), 0)::bigint AS shipping,
-       coalesce(sum(c.tax - c.refund + c.returns) FILTER (WHERE NOT c.test), 0)::bigint AS taxes
+       (count(*))::bigint AS orders,
+       (count(*) FILTER (WHERE c.unconverted))::bigint AS unconverted,
+       coalesce(sum(c.total - c.refund), 0)::bigint AS sales,
+       coalesce(sum(c.total), 0)::bigint AS sales_before_refunds,
+       coalesce(sum(c.refund), 0)::bigint AS refunds,
+       coalesce(sum(c.total - c.shipping - c.tax + c.discount), 0)::bigint AS gross_sales,
+       coalesce(sum(c.discount), 0)::bigint AS discounts,
+       coalesce(sum(c.returns), 0)::bigint AS returns,
+       coalesce(sum(c.shipping), 0)::bigint AS shipping,
+       coalesce(sum(c.tax - c.refund + c.returns), 0)::bigint AS taxes
 FROM converted c
 GROUP BY 1, 2
 ORDER BY 1, 2
@@ -241,7 +238,6 @@ type AnalyticsOrderFactsRow struct {
 	Day                string
 	Hour               int32
 	Orders             int64
-	TestOrders         int64
 	Unconverted        int64
 	Sales              int64
 	SalesBeforeRefunds int64
@@ -276,7 +272,6 @@ func (q *Queries) AnalyticsOrderFacts(ctx context.Context, arg AnalyticsOrderFac
 			&i.Day,
 			&i.Hour,
 			&i.Orders,
-			&i.TestOrders,
 			&i.Unconverted,
 			&i.Sales,
 			&i.SalesBeforeRefunds,
@@ -315,7 +310,7 @@ type AnalyticsShopClockRow struct {
 
 // The commerce report, read from the store's own orders. An order counts on the shop day it was created,
 // while it is processing, completed or refunded: a pending, on-hold, failed or cancelled order is not a sale.
-// Orders paid through the test gateway are left out of every figure and only counted beside them.
+// Eligibility depends on order state, independent of the payment gateway.
 // Amounts are decimals in the order's currency. An order in another currency than the shop's is divided by
 // the rate recorded on it (order currency units per shop unit); each amount of each order is rounded once,
 // in shop minor units, before anything is summed. shop_zone is a PostgreSQL zone name.
@@ -340,7 +335,6 @@ WITH grouped AS (
                     WHEN s.exchange_rate ~ '^[0-9]+(\.[0-9]+)?$' THEN nullif(s.exchange_rate::numeric, 0) END AS rate
         FROM commerce.orders s
         WHERE s.order_state IN ('processing', 'completed', 'refunded')
-          AND coalesce(s.payment_method, '') <> 'merqa_test'
           AND s.created_at >= timezone('UTC', ($3::text::date - 1)::timestamp)
           AND s.created_at < timezone('UTC', ($4::text::date + 2)::timestamp)
           AND (s.created_at AT TIME ZONE $5::text)::date BETWEEN $3::text::date AND $4::text::date

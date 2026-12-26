@@ -120,7 +120,7 @@ Conversion rate is Shopify's: **sessions that converted ÷ sessions**. A session
 
   Bridge freezes the result as `session` in the order's `_merqa_attribution` snapshot, with the same first-attempt rules as attribution: pay-order requests and pre-existing orders freeze `null`, and existing snapshots win. Native checkout keeps it in the WC session key `merqa_session`, which Bridge sets and clears together with `merqa_attribution`. On a Store API checkout only the `merqa` keys present in the request body count as sent; otherwise the WC session copy applies. This rule covers `attribution` too, because Woo fills a registered namespace's declared properties with `null` when Blocks native checkout sends none.
 - **Bridge, counting.** When an order is first placed, that is when it first enters `processing`, `on-hold` or `completed` (Woo's paid statuses plus `on-hold`), Bridge adds one to `converted_sessions` of the session's row: its shop-local day and hour (from the 15-minute UTC bucket of `s`, as ingest does) and its dimension set. It does so only when:
-  - the order is not a test-gateway order (`merqa_test` or `_merqa_test_payment=yes`); the commerce report discloses how many it left out (commerce-analytics.md `test_orders`);
+  - the payment method does not affect eligibility, including test payments;
   - its snapshot holds a valid session;
   - `s` is under 30 days old at placement (the session's natural lifetime);
   - that day is on or after `merqa_sessions_since` (or no day is set yet).

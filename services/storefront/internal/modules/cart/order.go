@@ -300,7 +300,7 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 	if err != nil {
 		return placed{}, err
 	}
-	if _, preview := sites.CurrentPreview(ctx); analytics && !preview && method.ID != "merqa_test" {
+	if _, preview := sites.CurrentPreview(ctx); analytics && !preview {
 		if session, ok := sessions.CheckoutVisit(v.Tracking, v.Shopper.UserAgent, v.Country, s.now()); ok {
 			session.OrderID = out.id
 			if err := q.SaveCheckoutVisit(ctx, session); err != nil {

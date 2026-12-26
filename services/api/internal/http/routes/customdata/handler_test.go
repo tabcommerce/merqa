@@ -143,10 +143,14 @@ func TestAppendIdentityPreservesDuplicateKeysForBridgeRejection(t *testing.T) {
 func TestAdminCustomDataCapabilities(t *testing.T) {
 	call, store, _ := customDataFixture(t)
 	got := customDataResponse[customdata.CDTypesResult](t, call(store, "GET", "/api/v1/custom-data/types", "", 200))
-	if len(got.Types) != 12 || len(got.FieldDefinitions) != 10 {
+	if len(got.Types) != 54 || len(got.FieldDefinitions) != 10 {
 		t.Fatalf("incomplete capabilities: %+v", got)
 	}
 	kinds := map[string]string{"number_integer": "", "number_decimal": "", "boolean": "", "date": "", "single_line_text_field": "", "id": "", "metaobject_reference": "metaobject", "mixed_reference": "metaobject", "product_reference": "product", "variant_reference": "variant", "page_reference": "page", "article_reference": "article"}
+	scalars := []string{"number_integer", "number_decimal", "boolean", "date", "date_time", "multi_line_text_field", "rich_text_field", "url", "link", "color", "money", "rating", "json", "language", "antenna_gain", "area", "battery_charge_capacity", "battery_energy_capacity", "capacitance", "concentration", "data_storage_capacity", "data_transfer_rate", "dimension", "display_density", "distance", "duration", "electric_current", "electrical_resistance", "energy", "frequency", "illuminance", "inductance", "luminous_flux", "mass_flow_rate", "power", "pressure", "resolution", "rotational_speed", "sound_level", "speed", "temperature", "thermal_power", "voltage", "volume", "volumetric_flow_rate", "weight"}
+	for _, typ := range scalars {
+		kinds[typ] = ""
+	}
 	for _, typ := range got.Types {
 		kind, ok := kinds[typ.ValueType]
 		if !ok || !typ.Supported || typ.Units == nil || typ.ValidationKeys == nil || typ.FilterOperators == nil || typ.CollectionOperators == nil ||
@@ -156,23 +160,24 @@ func TestAdminCustomDataCapabilities(t *testing.T) {
 		delete(kinds, typ.ValueType)
 	}
 	native := customdata.CDFieldDefinitionCapability{ValueTypes: []string{"single_line_text_field", "page_reference", "article_reference", "product_reference", "variant_reference"}, CreateFields: []string{"namespace", "key", "name", "value_type", "is_list"}, UpdateFields: []string{}}
+	native.ValueTypes = append(native.ValueTypes, scalars...)
 	product := native
 	product.ValueTypes = append([]string(nil), native.ValueTypes...)
-	product.ValueTypes = append(product.ValueTypes, "number_integer", "number_decimal", "boolean", "date")
+
 	product.Deletable = true
 	// Product and variant fields can be opened to the online store.
 	product.CreateFields = []string{"namespace", "key", "name", "value_type", "is_list", "public", "filterable", "position"}
 	product.UpdateFields = []string{"public", "filterable", "position"}
 	variant := native
-	variant.ValueTypes = append(append([]string{}, native.ValueTypes...), "number_integer", "number_decimal", "boolean")
+
 	variant.CreateFields = product.CreateFields
 	variant.UpdateFields = product.UpdateFields
-	empty := customdata.CDFieldDefinitionCapability{ValueTypes: []string{}, CreateFields: []string{}, UpdateFields: []string{}}
+
 	want := map[string]customdata.CDFieldDefinitionCapability{
-		"customer":   {ValueTypes: []string{"single_line_text_field"}, CreateFields: []string{"namespace", "key", "name", "value_type", "public"}, UpdateFields: []string{"public"}},
+		"customer":   {ValueTypes: append([]string{"single_line_text_field"}, scalars...), CreateFields: []string{"namespace", "key", "name", "value_type", "is_list", "public"}, UpdateFields: []string{"public"}},
 		"metaobject": {ValueTypes: []string{"single_line_text_field", "id", "metaobject_reference", "mixed_reference"}, CreateFields: []string{"key", "name", "value_type", "is_list", "required", "public", "filterable", "target_definition_ids"}, UpdateFields: []string{}},
 		"product":    product, "variant": variant, "page": native, "article": native, "shop": native,
-		"collection": empty, "file": empty, "order": native,
+		"collection": native, "file": native, "order": native,
 	}
 	if !reflect.DeepEqual(got.FieldDefinitions, want) {
 		t.Fatalf("owner capabilities: %+v", got.FieldDefinitions)

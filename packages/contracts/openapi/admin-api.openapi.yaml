@@ -5954,6 +5954,8 @@ components:
           type: string
         last_order_at:
           type: string
+        metafield_owner_id:
+          type: string
         name:
           type: string
         note:

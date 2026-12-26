@@ -914,12 +914,12 @@ WITH candidates AS (
         CASE WHEN $15 NOT IN ('oldest','title_asc','title_desc') THEN created_at END DESC,id) AS pos
     FROM filtered p ORDER BY pos LIMIT $17::int OFFSET $16::bigint
 ), sold AS (
-    -- Units sold as the sales report counts them: paid orders, no test payments, less what was refunded.
+    -- Units sold as the sales report counts them: eligible orders, less what was refunded.
     -- Only products read by ID carry them; a list row has no such field.
     SELECT l.product_id,sum(coalesce(l.quantity,0)-coalesce(l.refunded_qty,0)) AS units
     FROM commerce.order_lines l JOIN commerce.orders o ON o.id=l.order_id
     WHERE ($1<>0 OR $5) AND l.product_id IN (SELECT id FROM page)
-      AND o.order_state IN ('processing','completed','refunded') AND coalesce(o.payment_method,'')<>'merqa_test'
+      AND o.order_state IN ('processing','completed','refunded')
     GROUP BY l.product_id
 ), items AS (
     SELECT p.pos, to_jsonb(p) || jsonb_build_object(

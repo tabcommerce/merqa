@@ -63,15 +63,15 @@ func TestCountPlacedSessionOnlyOnce(t *testing.T) {
 	id := order("pending", "stripe", 1)
 	order("processing", "merqa_test", 2)
 	order("failed", "stripe", 3)
-	check(0)
+	check(1)
 	for _, state := range []string{"processing", "completed"} {
 		if _, err := db.Exec(ctx, `UPDATE commerce.orders SET order_state=$1 WHERE id=$2`, state, id); err != nil {
 			t.Fatal(err)
 		}
-		check(1)
+		check(2)
 	}
 	order("on-hold", "bacs", 1)
-	check(1)
-	order("on-hold", "bacs", 4)
 	check(2)
+	order("on-hold", "bacs", 4)
+	check(3)
 }

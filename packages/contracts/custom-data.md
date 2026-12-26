@@ -12,12 +12,14 @@ and query vocabulary below describes semantics where enabled. Reject unsupported
 operations explicitly. The [Admin API](custom-data-admin.md), [public rendering](custom-data-storefront.md)
 and [filter contract](custom-data-filters.md) describe the available surfaces.
 
-- Native owners are `shop`, `page`, `article`, `product`, `variant`, `customer` and
-  `order`. Collections and files are outside this owner set. Use native IDs.
-- Native fields support single-line text and page, article, product and variant
-  references, including reference lists where allowed. Products and variants
-  also support booleans, integers, decimals and single-line text lists.
-  Products also support dates.
+- Native owners are `shop`, `page`, `article`, `product`, `variant`, `customer`,
+  `order`, `collection` and `file`. Use native IDs. Customer details expose
+  `metafield_owner_id` when a profile exists, independent of account registration.
+- All native owners support the scalar types and lists in the table below except
+  unique IDs, plus the measurement families. All except customers also accept
+  page, article, product and variant references and reference lists. Customer
+  fields other than single-line scalar text are always private. App-owned fields
+  retain the narrower app contract.
 - Namespace and key each match `^[a-z][a-z0-9_]{0,63}$`. The `app_` prefix belongs
   to [external apps](external-apps.md#9-app-metafields). App fields are private,
   excluded from translation, filtering, specifications and collection rules.

@@ -866,7 +866,6 @@ BEGIN
     DELETE FROM commerce.analytics_pending_sessions s USING commerce.orders o
     WHERE s.order_id = oid_value AND o.id = s.order_id
       AND o.order_state IN ('processing','on-hold','completed')
-      AND o.payment_method IS DISTINCT FROM 'merqa_test'
       AND s.started_at BETWEEN now()-interval '30 days' AND now()
     RETURNING s.* INTO visit;
     IF NOT FOUND THEN RETURN NULL; END IF;
@@ -981,7 +980,7 @@ CREATE TABLE commerce.native_metafield_documents (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT native_metafield_documents_check CHECK ((((owner_type = 'shop'::text) AND (owner_id = 0)) OR ((owner_type <> 'shop'::text) AND (owner_id > 0)))),
     CONSTRAINT native_metafield_documents_id_check CHECK ((id > 0)),
-    CONSTRAINT native_metafield_documents_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text]))),
+    CONSTRAINT native_metafield_documents_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text, 'collection'::text, 'file'::text]))),
     CONSTRAINT native_metafield_documents_revision_check CHECK ((revision > 0)),
     CONSTRAINT native_metafield_documents_source_id_check CHECK ((source_id <> '00000000-0000-0000-0000-000000000000'::uuid)),
     CONSTRAINT native_metafield_documents_values_json_check CHECK ((jsonb_typeof(values_json) = 'object'::text))
@@ -4136,15 +4135,15 @@ CREATE TABLE commerce.native_field_definitions (
     "position" integer,
     external_app_id uuid,
     merchant_editable boolean DEFAULT false NOT NULL,
-    CONSTRAINT native_field_definitions_check CHECK (((NOT is_list) OR (value_type ~~ '%\_reference'::text) OR ((owner_type = ANY (ARRAY['product'::text, 'variant'::text])) AND (value_type = 'single_line_text_field'::text)))),
-    CONSTRAINT native_field_definitions_customer_check CHECK ((((NOT public_read) OR (owner_type = ANY (ARRAY['customer'::text, 'product'::text, 'variant'::text]))) AND ((owner_type <> 'customer'::text) OR ((value_type = 'single_line_text_field'::text) AND (NOT is_list))))),
+    CONSTRAINT native_field_definitions_check CHECK (((NOT is_list) OR (value_type ~~ '%\_reference'::text) OR (value_type = ANY (ARRAY['single_line_text_field'::text, 'number_integer'::text, 'number_decimal'::text, 'date'::text, 'date_time'::text, 'color'::text, 'url'::text, 'link'::text, 'rating'::text, 'antenna_gain'::text, 'area'::text, 'battery_charge_capacity'::text, 'battery_energy_capacity'::text, 'capacitance'::text, 'concentration'::text, 'data_storage_capacity'::text, 'data_transfer_rate'::text, 'dimension'::text, 'display_density'::text, 'distance'::text, 'duration'::text, 'electric_current'::text, 'electrical_resistance'::text, 'energy'::text, 'frequency'::text, 'illuminance'::text, 'inductance'::text, 'luminous_flux'::text, 'mass_flow_rate'::text, 'power'::text, 'pressure'::text, 'resolution'::text, 'rotational_speed'::text, 'sound_level'::text, 'speed'::text, 'temperature'::text, 'thermal_power'::text, 'voltage'::text, 'volume'::text, 'volumetric_flow_rate'::text, 'weight'::text])))),
+    CONSTRAINT native_field_definitions_customer_check CHECK ((((NOT public_read) OR (owner_type = ANY (ARRAY['customer'::text, 'product'::text, 'variant'::text]))) AND ((owner_type <> 'customer'::text) OR ((value_type !~~ '%\_reference'::text) AND ((NOT public_read) OR ((value_type = 'single_line_text_field'::text) AND (NOT is_list))))))),
     CONSTRAINT native_field_definitions_filterable_check CHECK (((NOT filterable) OR (public_read AND (owner_type = ANY (ARRAY['product'::text, 'variant'::text])) AND ((value_type = 'single_line_text_field'::text) OR ((NOT is_list) AND (value_type = ANY (ARRAY['number_integer'::text, 'number_decimal'::text, 'boolean'::text]))))))),
     CONSTRAINT native_field_definitions_key_check CHECK ((key ~ '^[a-z][a-z0-9_]{0,63}$'::text)),
     CONSTRAINT native_field_definitions_name_check CHECK (((length(name) >= 1) AND (length(name) <= 160))),
     CONSTRAINT native_field_definitions_namespace_check CHECK ((namespace ~ '^[a-z][a-z0-9_]{0,63}$'::text)),
-    CONSTRAINT native_field_definitions_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text]))),
+    CONSTRAINT native_field_definitions_owner_type_check CHECK ((owner_type = ANY (ARRAY['shop'::text, 'page'::text, 'article'::text, 'product'::text, 'variant'::text, 'customer'::text, 'order'::text, 'collection'::text, 'file'::text]))),
     CONSTRAINT native_field_definitions_revision_check CHECK ((revision > 0)),
-    CONSTRAINT native_field_definitions_value_type_check CHECK ((((owner_type = 'product'::text) AND (value_type = 'date'::text)) OR ((owner_type = ANY (ARRAY['product'::text, 'variant'::text])) AND (value_type = ANY (ARRAY['boolean'::text, 'number_decimal'::text, 'number_integer'::text]))) OR (value_type = ANY (ARRAY['single_line_text_field'::text, 'page_reference'::text, 'article_reference'::text, 'product_reference'::text, 'variant_reference'::text])))),
+    CONSTRAINT native_field_definitions_value_type_check CHECK (((value_type = ANY (ARRAY['single_line_text_field'::text, 'number_integer'::text, 'number_decimal'::text, 'date'::text, 'date_time'::text, 'color'::text, 'url'::text, 'link'::text, 'rating'::text, 'antenna_gain'::text, 'area'::text, 'battery_charge_capacity'::text, 'battery_energy_capacity'::text, 'capacitance'::text, 'concentration'::text, 'data_storage_capacity'::text, 'data_transfer_rate'::text, 'dimension'::text, 'display_density'::text, 'distance'::text, 'duration'::text, 'electric_current'::text, 'electrical_resistance'::text, 'energy'::text, 'frequency'::text, 'illuminance'::text, 'inductance'::text, 'luminous_flux'::text, 'mass_flow_rate'::text, 'power'::text, 'pressure'::text, 'resolution'::text, 'rotational_speed'::text, 'sound_level'::text, 'speed'::text, 'temperature'::text, 'thermal_power'::text, 'voltage'::text, 'volume'::text, 'volumetric_flow_rate'::text, 'weight'::text, 'boolean'::text, 'multi_line_text_field'::text, 'rich_text_field'::text, 'json'::text, 'money'::text, 'language'::text])) OR (value_type = ANY (ARRAY['single_line_text_field'::text, 'page_reference'::text, 'article_reference'::text, 'product_reference'::text, 'variant_reference'::text])))),
     CONSTRAINT private_app_fields CHECK (
 CASE
     WHEN (external_app_id IS NULL) THEN (NOT merchant_editable)
@@ -9008,6 +9007,8 @@ CREATE TRIGGER refresh_filter_document AFTER INSERT OR DELETE OR UPDATE OF sourc
 
 CREATE TRIGGER release_order_discount_usage AFTER UPDATE OF order_state ON commerce.orders FOR EACH ROW WHEN ((new.order_state = ANY (ARRAY['cancelled'::text, 'failed'::text]))) EXECUTE FUNCTION commerce.release_order_discount_usage();
 
+CREATE TRIGGER remove_collection_metafields AFTER DELETE ON commerce.collections FOR EACH ROW EXECUTE FUNCTION commerce.delete_owner_metafields('collection');
+
 CREATE TRIGGER remove_collection_translations AFTER DELETE ON commerce.collections FOR EACH ROW EXECUTE FUNCTION commerce.delete_object_translations('merqa_collection');
 
 CREATE TRIGGER remove_content_metafields AFTER DELETE ON commerce.content_entries FOR EACH ROW EXECUTE FUNCTION commerce.delete_owner_metafields('content');
@@ -9017,6 +9018,8 @@ CREATE TRIGGER remove_customer_metafields AFTER DELETE ON commerce.customers FOR
 CREATE TRIGGER remove_customer_order_fields AFTER DELETE ON commerce.customers FOR EACH ROW EXECUTE FUNCTION commerce.remove_customer_order_fields();
 
 CREATE TRIGGER remove_definition_name_translations AFTER DELETE ON commerce.native_field_definitions FOR EACH ROW EXECUTE FUNCTION commerce.delete_object_translations('metafield_definition');
+
+CREATE TRIGGER remove_file_metafields AFTER DELETE ON commerce.media_files FOR EACH ROW EXECUTE FUNCTION commerce.delete_owner_metafields('file');
 
 CREATE TRIGGER remove_image_translations AFTER DELETE ON commerce.media_files FOR EACH ROW EXECUTE FUNCTION commerce.delete_object_translations('image');
 

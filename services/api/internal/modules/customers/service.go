@@ -109,7 +109,8 @@ type CustomerOrder struct {
 }
 
 type Customer struct {
-	profileID int64
+	MetafieldOwnerID string `json:"metafield_owner_id,omitempty"`
+	profileID        int64
 	CustomerSummary
 	Consent         string           `json:"consent"`
 	Phone           string           `json:"phone"`
@@ -241,6 +242,9 @@ func (s *Service) Get(ctx context.Context, storeID uuid.UUID, email string) (Cus
 		return Customer{}, ErrNotFound
 	}
 	c := rows[0]
+	if c.profileID > 0 {
+		c.MetafieldOwnerID = strconv.FormatInt(c.profileID, 10)
+	}
 	orders, err := sqlc.New(s.deps.DB).NativeCustomerOrders(ctx, sqlc.NativeCustomerOrdersParams{Email: email, PageSize: 20})
 	if err != nil {
 		return Customer{}, err

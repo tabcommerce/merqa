@@ -123,7 +123,7 @@ func TestAnalyticsReadsNativeOrders(t *testing.T) {
 		{store: store, id: 4, state: "on-hold", funds: "unpaid", method: "bacs", email: "di@example.test", total: "300", made: "2026-01-11T15:00:00Z"},
 		{store: store, id: 5, state: "pending", funds: "unpaid", email: "ed@example.test", total: "200", made: "2026-01-11T16:00:00Z"},
 		{store: store, id: 6, state: "failed", funds: "unpaid", email: "flo@example.test", total: "100", made: "2026-01-11T17:00:00Z"},
-		// Paid through the test gateway: counted beside the figures, in none of them.
+		// Paid through the test gateway: included just like any other gateway.
 		{store: store, id: 7, state: "processing", funds: "paid", method: "merqa_test", email: "gus@example.test", total: "77", made: "2026-01-11T18:00:00Z"},
 		// The previous period: Ann's first order, which makes her a returning customer on the 10th.
 		{store: store, id: 8, state: "processing", funds: "unpaid", email: "ann@example.test", total: "20", made: "2026-01-09T15:00:00Z"},
@@ -175,16 +175,16 @@ func TestAnalyticsReadsNativeOrders(t *testing.T) {
 			Sources:   []AttributionRow{{Key: "(unknown)", Orders: orders, Sales: sales}},
 			Campaigns: []AttributionRow{{Key: "(unknown)", Orders: orders, Sales: sales}}}
 	}
-	current := CommercePeriod{Start: "2026-01-10", End: "2026-01-11", TestOrders: n(1),
-		Totals: CommerceTotals{Sales: 14751, SalesBeforeRefunds: 15851, Refunds: 1100, Orders: 3, AverageOrderValue: n(4917), CommerceParts: parts(15001, 1000, 1000, 500, 1250)},
+	current := CommercePeriod{Start: "2026-01-10", End: "2026-01-11",
+		Totals: CommerceTotals{Sales: 22451, SalesBeforeRefunds: 23551, Refunds: 1100, Orders: 4, AverageOrderValue: n(5613), CommerceParts: parts(22701, 1000, 1000, 500, 1250)},
 		Daily: []CommerceDay{
 			{Date: "2026-01-10", Sales: 10450, Orders: 1, CommerceParts: parts(10000, 1000, 0, 500, 950)},
-			{Date: "2026-01-11", Sales: 4301, Orders: 2, CommerceParts: parts(5001, 0, 1000, 0, 300)},
+			{Date: "2026-01-11", Sales: 12001, Orders: 3, CommerceParts: parts(12701, 0, 1000, 0, 300)},
 		},
-		// Ann ordered before the period, Bob's first order is in it, the EUR order names nobody.
-		Customers:   CommerceCustomers{New: 1, Returning: 1, UnknownOrders: 1},
-		Attribution: unknown(3, 14751)}
-	previous := CommercePeriod{Start: "2026-01-08", End: "2026-01-09", TestOrders: n(0),
+		// Ann ordered before the period, Bob's and Gus's first orders are in it, the EUR order names nobody.
+		Customers:   CommerceCustomers{New: 2, Returning: 1, UnknownOrders: 1},
+		Attribution: unknown(4, 22451)}
+	previous := CommercePeriod{Start: "2026-01-08", End: "2026-01-09",
 		Totals: CommerceTotals{Sales: 2000, SalesBeforeRefunds: 2000, Orders: 1, AverageOrderValue: n(2000), CommerceParts: parts(2000, 0, 0, 0, 0)},
 		Daily: []CommerceDay{
 			{Date: "2026-01-08", CommerceParts: parts(0, 0, 0, 0, 0)},
@@ -212,13 +212,13 @@ func TestAnalyticsReadsNativeOrders(t *testing.T) {
 		}
 	}
 
-	// Only the period's own sales, with tax and less the refunded part of a line: Mug 66.00 + (44.00 - 11.00).
+	// Only the period's own sales, with tax and less the refunded part of a line: Mug 66.00 + (44.00 - 11.00) + 77.00.
 	products := []CommerceProduct{
-		{ProductID: 11, Name: "Mug", Quantity: 3, Sales: 9900},
+		{ProductID: 11, Name: "Mug", Quantity: 6, Sales: 17600},
 		{ProductID: 12, VariationID: 121, Name: "Shirt - Blue", Quantity: 1, Sales: 3300},
 		{ProductID: 13, Name: "Cap", Quantity: 1, Sales: 1001},
 	}
-	if got.ProductSalesTotal != 14201 {
+	if got.ProductSalesTotal != 21901 {
 		t.Errorf("line sales with tax and allocated refunds = %d", got.ProductSalesTotal)
 	}
 	if !reflect.DeepEqual(got.Products, products) {
@@ -333,7 +333,7 @@ func TestAnalyticsReportsHoursAndLowStock(t *testing.T) {
 }
 
 // Unlike currencies are never added: an order in another currency without a recorded rate fails the
-// report. A test-gateway order is in no figure, so its currency does not matter.
+// report. The same currency checks apply to every gateway.
 func TestAnalyticsRefusesAnOrderWithoutARate(t *testing.T) {
 	db := pgtest.Pool(t)
 	ctx := t.Context()
@@ -341,9 +341,9 @@ func TestAnalyticsRefusesAnOrderWithoutARate(t *testing.T) {
 	svc := New(Deps{DB: db, Now: at(t, "2026-01-20T12:00:00Z")})
 	in := ReportInput{Start: "2026-01-10", End: "2026-01-10"}
 
-	insertNativeOrder(t, db, nativeOrder{store: store, id: 1, state: "processing", funds: "paid", method: "merqa_test", currency: "GBP", email: "a@example.test", total: "5", made: "2026-01-10T10:00:00Z"})
+	insertNativeOrder(t, db, nativeOrder{store: store, id: 1, state: "processing", funds: "paid", method: "merqa_test", currency: "GBP", rate: "1", email: "a@example.test", total: "5", made: "2026-01-10T10:00:00Z"})
 	got, err := svc.CommerceReport(ctx, store, in)
-	if err != nil || got.Current.Totals.Orders != 0 || *got.Current.TestOrders != 1 {
+	if err != nil || got.Current.Totals.Orders != 1 || got.Current.TestOrders != nil {
 		t.Fatalf("test order only: %s, %v", dump(got), err)
 	}
 	for _, rate := range []string{"", "0", "abc", "-2"} {

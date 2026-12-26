@@ -8,9 +8,11 @@ import (
 	"errors"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"tabcommerce.io/themeproto/refs"
 	"time"
 	"unicode/utf8"
 
@@ -27,7 +29,11 @@ type nativeID struct {
 	ID   string `json:"id"`
 }
 
-// referableKind: the catalog and content kinds a document can belong to and a reference can point at.
+var nativeOwners = []string{"product", "variant", "page", "article", "shop", "order", "collection", "file", "customer"}
+
+func nativeOwner(owner string) bool { return slices.Contains(nativeOwners, owner) }
+
+// Only catalog and content records may be reference targets.
 func referableKind(kind string) bool {
 	switch kind {
 	case "page", "article", "product", "variant":
@@ -38,11 +44,14 @@ func referableKind(kind string) bool {
 
 func catalogField(owner string) bool { return owner == "product" || owner == "variant" }
 func catalogValue(owner, typ string, list bool) bool {
-	return catalogField(owner) && (owner == "product" || typ != "date") && productValueType(typ, list)
+	return catalogField(owner) && productValueType(typ, list)
 }
 func nativeSettings(owner, typ string, list, public, filterable bool, position *int) (pgtype.Int4, error) {
 	var ordinal pgtype.Int4
-	if filterable && (!public || typ == "date" || !catalogValue(owner, typ, list)) {
+	if owner == "customer" && public && (typ != "single_line_text_field" || list) {
+		return ordinal, ErrUnsupported
+	}
+	if filterable && (!public || !catalogValue(owner, typ, list) || !(typ == "single_line_text_field" || !list && (typ == "number_integer" || typ == "number_decimal" || typ == "boolean"))) {
 		return ordinal, ErrUnsupported
 	}
 	if position != nil {
@@ -57,18 +66,18 @@ func nativeSettings(owner, typ string, list, public, filterable bool, position *
 func (w Metaobjects) createNativeField(ctx context.Context, store uuid.UUID, f CDFieldsCreateRequest) error {
 	ns := value(f.Namespace, "")
 	customer := f.OwnerType == "customer"
-	if !customer && f.OwnerType != "shop" && f.OwnerType != "order" && !referableKind(f.OwnerType) {
+	if !nativeOwner(f.OwnerType) {
 		return ErrUnsupported
 	}
 	ref, isReference := strings.CutSuffix(f.ValueType, "_reference")
-	productScalar := catalogValue(f.OwnerType, f.ValueType, value(f.IsList, false))
-	if !productScalar && f.ValueType != "single_line_text_field" && (customer || !isReference || !referableKind(ref)) {
+	scalar := productValueType(f.ValueType, value(f.IsList, false))
+	if !scalar && (customer || !isReference || !referableKind(ref)) {
 		return ErrUnsupported
 	}
 	if !identifier.MatchString(ns) || !identifier.MatchString(f.Key) || !validName(f.Name) || strings.HasPrefix(ns, "app_") || ns == "system" || f.Key == "system" || value(f.OwnerDefinitionID, "0") != "0" {
 		return ErrInvalidEntry
 	}
-	if value(f.Description, "") != "" || !storefrontReadable(f.OwnerType) && value(f.Public, false) || value(f.Required, false) || value(f.CollectionCondition, false) || value(f.Translatable, false) || value(f.MarketLocalizable, false) || value(f.Sortable, false) || value(f.Searchable, false) || len(f.TargetDefinitionIDS) > 0 || !reflect.DeepEqual(f.Validations, CDFieldsCreateRequestValidations{}) || !productScalar && f.ValueType == "single_line_text_field" && value(f.IsList, false) {
+	if value(f.Description, "") != "" || !storefrontReadable(f.OwnerType) && value(f.Public, false) || value(f.Required, false) || value(f.CollectionCondition, false) || value(f.Translatable, false) || value(f.MarketLocalizable, false) || value(f.Sortable, false) || value(f.Searchable, false) || len(f.TargetDefinitionIDS) > 0 || !reflect.DeepEqual(f.Validations, CDFieldsCreateRequestValidations{}) {
 		return ErrUnsupported
 	}
 	ordinal, err := nativeSettings(f.OwnerType, f.ValueType, value(f.IsList, false), value(f.Public, false), value(f.Filterable, false), f.Position)
@@ -150,7 +159,7 @@ func (w Metaobjects) nativeDocument(ctx context.Context, q *sqlc.Queries, p sqlc
 		if w.CursorRoot == "" {
 			return doc, ErrCustomerAuthority
 		}
-	case p.OwnerType != "shop" && p.OwnerType != "order" && !referableKind(p.OwnerType):
+	case !nativeOwner(p.OwnerType):
 		return doc, ErrUnsupported
 	}
 	owner := nativeID{p.OwnerType, doc.OwnerID}
@@ -201,18 +210,11 @@ func (w Metaobjects) nativeDocument(ctx context.Context, q *sqlc.Queries, p sqlc
 }
 
 func nativeRefs(raw json.RawMessage, f sqlc.NativeCustomFieldsRow) ([]nativeID, error) {
-	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+	if len(raw) == 0 || f.ValueType != "json" && bytes.Equal(raw, []byte("null")) {
 		return nil, ErrInvalidEntry
 	}
-	if catalogValue(f.OwnerType, f.ValueType, f.IsList) {
+	if productValueType(f.ValueType, f.IsList) {
 		if !validProductValue(f.ValueType, f.IsList, raw) {
-			return nil, ErrInvalidEntry
-		}
-		return nil, nil
-	}
-	if f.ValueType == "single_line_text_field" {
-		var s string
-		if json.Unmarshal(raw, &s) != nil || strings.ContainsAny(s, "\r\n\x00") || utf8.RuneCountInString(s) > 255 {
 			return nil, ErrInvalidEntry
 		}
 		return nil, nil
@@ -268,6 +270,9 @@ func invalidValueReason(f sqlc.NativeCustomFieldsRow) string {
 		return prefix + "Use a valid date in YYYY-MM-DD format."
 	case "boolean":
 		return prefix + "Use true or false."
+	}
+	if productValueType(f.ValueType, f.IsList) {
+		return prefix + "Invalid " + strings.ReplaceAll(f.ValueType, "_", " ") + " value."
 	}
 	return prefix + "Use distinct references of type " + f.ValueType + " with positive IDs."
 }
@@ -370,15 +375,16 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 		return Version{}, err
 	}
 	restricted := map[string]bool{}
+	lists := map[string]bool{}
+	var languages []string
 	allowed, types := map[string]bool{}, map[string]string{}
 	for _, f := range fields {
 		allowed[f.Namespace+"."+f.Key] = !f.Expired && ((appNS != "" && appNS == f.Namespace) || (appNS == "" && (!f.ExternalAppID.Valid || f.Editable)))
 		if target, ref := strings.CutSuffix(f.ValueType, "_reference"); ref && appNS != "" && f.Namespace == appNS && !grant.canRead(target) {
 			restricted[f.Namespace+"."+f.Key] = true
 		}
-		if catalogField(kind) && !f.IsList {
-			types[f.Namespace+"."+f.Key] = f.ValueType
-		}
+		lists[f.Namespace+"."+f.Key] = f.IsList
+		types[f.Namespace+"."+f.Key] = f.ValueType
 	}
 	changedKeys := make([]string, 0, len(req.Operations))
 	indexes := map[string]int{}
@@ -399,7 +405,7 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 			if !validValueEscapes(op.Value) {
 				return Version{}, ErrInvalidEntry
 			}
-			if kind == "customer" {
+			if kind == "customer" && types[path] == "single_line_text_field" && !lists[path] {
 				var text *string
 				if json.Unmarshal(op.Value, &text) != nil || text == nil {
 					return Version{}, ErrInvalidEntry
@@ -407,7 +413,22 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 				// Erasure credits the stored text, not the original JSON escape spelling.
 				op.Value, _ = json.Marshal(*text)
 			}
-			op.Value = numberString(types[path], op.Value)
+			if typ := types[path]; productValueType(typ, lists[path]) {
+				op.Value = normalizeCatalogValue(typ, lists[path], op.Value)
+				if typ == "language" {
+					if languages == nil {
+						settings, err := q.ReadSetup(ctx)
+						if err != nil {
+							return Version{}, err
+						}
+						languages = settings.Languages
+					}
+					var lang string
+					if json.Unmarshal(op.Value, &lang) != nil || !slices.Contains(languages, lang) {
+						return Version{}, &InvalidMetafield{Path: path, Index: i, Reason: "Use a language enabled for this store."}
+					}
+				}
+			}
 			if doc.Values[ns] == nil {
 				doc.Values[ns] = map[string]json.RawMessage{}
 			}
@@ -498,13 +519,6 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 	return v, err
 }
 
-func productValueType(typ string, list bool) bool {
-	if typ == "single_line_text_field" {
-		return true
-	}
-	return !list && (typ == "boolean" || typ == "date" || typ == "number_integer" || typ == "number_decimal")
-}
-
 var exactDecimal = regexp.MustCompile(`^-?[0-9]{1,26}([.][0-9]{1,12})?$`)
 var exactInteger = regexp.MustCompile(`^-?[0-9]+$`)
 
@@ -513,6 +527,17 @@ func ValidProductLiteral(typ, s string) bool {
 	switch typ {
 	case "single_line_text_field":
 		return !strings.ContainsAny(s, "\r\n\x00") && utf8.RuneCountInString(s) <= 255
+	case "url":
+		return refs.CustomDataURL(s, false)
+	case "multi_line_text_field":
+		return len(s) <= 64<<10 && !strings.ContainsRune(s, 0)
+	case "language":
+		return localeCode.MatchString(s)
+	case "color":
+		return hexRGB.MatchString(s)
+	case "date_time":
+		_, err := time.Parse(time.RFC3339Nano, s)
+		return err == nil
 	case "boolean":
 		return s == "true" || s == "false"
 	case "date":
@@ -554,6 +579,9 @@ func validProductValue(typ string, list bool, raw json.RawMessage) bool {
 			}
 		}
 		return true
+	}
+	if len(measurementUnits[typ]) > 0 || slices.Contains([]string{"json", "money", "link", "rating", "rich_text_field"}, typ) {
+		return structuredValue(typ, raw)
 	}
 	if typ == "boolean" {
 		return ValidProductLiteral(typ, string(bytes.TrimSpace(raw)))

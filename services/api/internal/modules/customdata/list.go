@@ -32,7 +32,12 @@ func fieldOutput(f sqlc.AdminCustomFieldPageRow) CDFieldDefinition {
 	if f.AppClientID != "" {
 		app = &FieldApplication{Name: f.AppName, ClientID: f.AppClientID, MerchantEditable: f.MerchantEditable, PurgeAt: f.AppPurgeAt}
 	}
-	return CDFieldDefinition{Application: app, ID: number(f.ID), Revision: number(f.Revision), CreatedAt: timestamp(f.CreatedAt), UpdatedAt: timestamp(f.UpdatedAt), OwnerType: f.OwnerType, OwnerDefinitionID: number(f.DefinitionID), Namespace: f.Namespace, Key: f.Key, Name: f.Name, ValueType: f.ValueType, Position: position, IsList: f.IsList, Required: f.Required, Public: f.Public, Filterable: f.Filterable, TargetDefinitionIDS: targets, IndexState: index, IndexGeneration: generation}
+	var validations CDFieldDefinitionValidations
+	if f.ValueType == "rating" {
+		min, max := "1", "5"
+		validations.ScaleMin, validations.ScaleMax = &min, &max
+	}
+	return CDFieldDefinition{Validations: validations, Application: app, ID: number(f.ID), Revision: number(f.Revision), CreatedAt: timestamp(f.CreatedAt), UpdatedAt: timestamp(f.UpdatedAt), OwnerType: f.OwnerType, OwnerDefinitionID: number(f.DefinitionID), Namespace: f.Namespace, Key: f.Key, Name: f.Name, ValueType: f.ValueType, Position: position, IsList: f.IsList, Required: f.Required, Public: f.Public, Filterable: f.Filterable, TargetDefinitionIDS: targets, IndexState: index, IndexGeneration: generation}
 }
 
 // The signature includes the authenticated store, current schema, operation
@@ -186,7 +191,7 @@ func (w Metaobjects) list(ctx context.Context, q *sqlc.Queries, store uuid.UUID,
 		dst.PageInfo.EndCursor = s.cursor(w.CursorRoot, last)
 		*out.(*CDEntriesListResult) = dst
 	case "fields/list":
-		if s.Owner != "metaobject" && s.Owner != "shop" && s.Owner != "customer" && s.Owner != "order" && !referableKind(s.Owner) {
+		if s.Owner != "metaobject" && !nativeOwner(s.Owner) {
 			return ErrUnsupported
 		}
 		rows, err := q.AdminCustomFieldPage(ctx, sqlc.AdminCustomFieldPageParams{OwnerType: s.Owner, DefinitionID: s.Parent, AfterID: after, PageSize: size})

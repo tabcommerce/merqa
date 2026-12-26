@@ -43,7 +43,7 @@ func accumulate(parts CommerceParts, sales, orders *int64, r sqlc.AnalyticsOrder
 
 // newPeriod has every shop day of start..end, at zero.
 func newPeriod(start, end time.Time) CommercePeriod {
-	p := CommercePeriod{Start: start.Format(time.DateOnly), End: end.Format(time.DateOnly), Totals: CommerceTotals{CommerceParts: emptyParts()}, TestOrders: new(int64)}
+	p := CommercePeriod{Start: start.Format(time.DateOnly), End: end.Format(time.DateOnly), Totals: CommerceTotals{CommerceParts: emptyParts()}}
 	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
 		p.Daily = append(p.Daily, CommerceDay{Date: d.Format(time.DateOnly), CommerceParts: emptyParts()})
 	}
@@ -140,9 +140,6 @@ func (s *Service) orderReport(ctx context.Context, store uuid.UUID, in ReportInp
 			day, err := time.Parse(time.DateOnly, r.Day)
 			offset := int(day.Sub(starts[i]).Hours() / 24)
 			if err != nil || offset < 0 || offset >= len(p.Daily) || r.Hour < 0 || r.Hour > 23 {
-				return errFacts
-			}
-			if add(p.TestOrders, r.TestOrders) != nil {
 				return errFacts
 			}
 			if r.Orders == 0 {

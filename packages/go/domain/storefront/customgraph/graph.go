@@ -644,6 +644,12 @@ func decode(r NativeField) (themerefs.DataField, []ref, bool) {
 // scalar is the Liquid value of one stored scalar: numbers compare and calculate, booleans test, and
 // dates stay ISO strings the date filter reads.
 func scalar(typ string, raw json.RawMessage) (interface{}, bool) {
+	switch typ {
+	case "json", "rich_text_field", "money", "rating", "link", "antenna_gain", "area", "battery_charge_capacity", "battery_energy_capacity", "capacitance", "concentration", "data_storage_capacity", "data_transfer_rate", "dimension", "display_density", "distance", "duration", "electric_current", "electrical_resistance", "energy", "frequency", "illuminance", "inductance", "luminous_flux", "mass_flow_rate", "power", "pressure", "resolution", "rotational_speed", "sound_level", "speed", "temperature", "thermal_power", "voltage", "volume", "volumetric_flow_rate", "weight":
+		var v any
+		err := json.Unmarshal(raw, &v)
+		return v, err == nil
+	}
 	var b bool
 	if typ == "boolean" && json.Unmarshal(raw, &b) == nil {
 		return b, true
@@ -653,7 +659,7 @@ func scalar(typ string, raw json.RawMessage) (interface{}, bool) {
 		return nil, false
 	}
 	switch typ {
-	case "single_line_text_field":
+	case "single_line_text_field", "multi_line_text_field", "language", "date_time", "color", "url":
 		return s, true
 	case "number_integer":
 		n, err := strconv.ParseInt(s, 10, 64)

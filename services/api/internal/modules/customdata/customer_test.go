@@ -24,8 +24,8 @@ func TestCustomerFieldVisibilityCAS(t *testing.T) {
 		t.Fatal(err)
 	}
 	capability := types.FieldDefinitions["customer"]
-	if !reflect.DeepEqual(capability.ValueTypes, []string{"single_line_text_field"}) ||
-		!reflect.DeepEqual(capability.CreateFields, []string{"namespace", "key", "name", "value_type", "public"}) ||
+	if !reflect.DeepEqual(capability.ValueTypes, append([]string{"single_line_text_field"}, catalogTypes...)) ||
+		!reflect.DeepEqual(capability.CreateFields, []string{"namespace", "key", "name", "value_type", "is_list", "public"}) ||
 		!reflect.DeepEqual(capability.UpdateFields, []string{"public"}) || capability.Deletable {
 		t.Fatalf("unexpected customer definition capabilities: %+v", capability)
 	}
@@ -33,7 +33,7 @@ func TestCustomerFieldVisibilityCAS(t *testing.T) {
 	for _, invalid := range []struct{ owner, valueType, extra string }{
 		{"shop", "single_line_text_field", `,"public":true`},
 		{"customer", "product_reference", ""},
-		{"customer", "single_line_text_field", `,"is_list":true`},
+		{"customer", "single_line_text_field", `,"is_list":true,"public":true`},
 	} {
 		body := fmt.Sprintf(`{"idempotency_key":"unsupported","expected_schema_revision":"0","owner_type":%q,"namespace":"custom","key":"status","name":"Status","value_type":%q%s}`, invalid.owner, invalid.valueType, invalid.extra)
 		if err := w.write(ctx, store, "fields/create", json.RawMessage(body), &CDFieldsGetResult{}); !errors.Is(err, ErrUnsupported) {

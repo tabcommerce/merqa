@@ -18,7 +18,7 @@ func TestOrderMetafields(t *testing.T) {
 	ctx := t.Context()
 	w := Metaobjects{DB: db, Usage: domain.ApplyUsage, CursorRoot: "test"}
 	var types CDTypesResult
-	if err := w.read(ctx, store, "types", nil, &types); err != nil || len(types.FieldDefinitions["order"].ValueTypes) != 5 {
+	if err := w.read(ctx, store, "types", nil, &types); err != nil || len(types.FieldDefinitions["order"].ValueTypes) != 51 {
 		t.Fatal("order capabilities", err)
 	}
 	if err := w.write(ctx, store, "fields/create", []byte(orderCreate), &CDFieldsGetResult{}); err != nil {

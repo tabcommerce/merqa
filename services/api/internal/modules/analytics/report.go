@@ -103,7 +103,7 @@ type CommercePeriod struct {
 	Hourly []CommerceHour `json:"hourly,omitempty"`
 	// Sessions is nil when the store holds no first-party session counts at all.
 	Sessions *SessionPeriod `json:"sessions"`
-	// TestOrders counts the test-gateway orders left out of every figure.
+	// TestOrders is the excluded count on legacy reports only.
 	TestOrders *int64 `json:"test_orders"`
 }
 
