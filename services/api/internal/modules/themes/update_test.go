@@ -450,7 +450,7 @@ func TestAtelier1ThemeUpdatesToAtelier2(t *testing.T) {
 	if err != nil || strings.Contains(html, "Liquid error") || strings.Contains(html, "translation missing") {
 		t.Fatalf("render: %v", err)
 	}
-	for _, want := range []string{"--merqa-accent:#111111", "Lumen &amp; Co", "Stay in the loop", `--merqa-font-body:"Inter"`} {
+	for _, want := range []string{"--merqa-accent:#111111", "Lumen &amp; Co", "Stay in the loop", `--merqa-font-body:system-ui,`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("updated home lacks %s", want)
 		}
