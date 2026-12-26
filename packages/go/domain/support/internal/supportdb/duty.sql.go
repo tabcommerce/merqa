@@ -12,6 +12,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const botAvailable = `-- name: BotAvailable :one
+SELECT EXISTS (
+ SELECT FROM commerce.support_duty_tokens d JOIN public.integration_tokens t ON t.id=d.token_id
+ WHERE d.last_sync_at>now()-interval '15 minutes'
+ AND t.revoked_at IS NULL AND t.deleted_at IS NULL AND t.expires_at>now()
+ AND ARRAY['support.read','support.reply'] <@ t.scopes
+ AND EXISTS (SELECT FROM commerce.support_duty WHERE singleton AND NOT paused)
+)
+`
+
+// A subscription alone does not establish that an assistant is scanning the queue.
+func (q *Queries) BotAvailable(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, botAvailable)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const changeDuty = `-- name: ChangeDuty :one
 UPDATE commerce.support_duty SET paused=$1, version=version+1
 WHERE singleton AND version=$2 RETURNING version

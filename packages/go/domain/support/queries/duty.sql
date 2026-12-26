@@ -30,6 +30,16 @@ WHERE t.id=$1 AND t.revoked_at IS NULL AND t.deleted_at IS NULL AND t.expires_at
 ON CONFLICT(token_id) DO UPDATE SET last_sync_at=excluded.last_sync_at,offline_at=NULL,expired_at=NULL
 WHERE d.last_sync_at IS NULL OR d.last_sync_at<excluded.last_sync_at-interval '15 seconds';
 
+-- name: BotAvailable :one
+-- A subscription alone does not establish that an assistant is scanning the queue.
+SELECT EXISTS (
+ SELECT FROM commerce.support_duty_tokens d JOIN public.integration_tokens t ON t.id=d.token_id
+ WHERE d.last_sync_at>now()-interval '15 minutes'
+ AND t.revoked_at IS NULL AND t.deleted_at IS NULL AND t.expires_at>now()
+ AND ARRAY['support.read','support.reply'] <@ t.scopes
+ AND EXISTS (SELECT FROM commerce.support_duty WHERE singleton AND NOT paused)
+);
+
 -- name: DutyBots :many
 SELECT t.id,t.name,t.expires_at,d.last_sync_at,
  (coalesce(d.last_sync_at,d.started_at)<=now()-interval '15 minutes')::boolean AS stale,

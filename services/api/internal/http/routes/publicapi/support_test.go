@@ -257,7 +257,7 @@ func TestSupportAgentApp(t *testing.T) {
 	}
 }
 
-func TestOnlineSupportTakeover(t *testing.T) {
+func onlineSupport(t *testing.T) (*publicHarness, string, string) {
 	h := newPublicHarness(t, nil)
 	ctx := t.Context()
 	online := "mq_on_" + strings.Repeat("b", 43)
@@ -274,6 +274,64 @@ func TestOnlineSupportTakeover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return h, online, offline
+}
+
+func TestOnlineSupportBotAvailability(t *testing.T) {
+	h, online, offline := onlineSupport(t)
+	ctx := t.Context()
+	thread, err := h.support.Send(ctx, uuid.NewString(), support.Command{Text: "help", IdempotencyKey: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/support/conversations/" + thread.Conversation.ID.String() + "?after=1"
+	check := func(want bool) {
+		t.Helper()
+		w := h.call("GET", path, "", online)
+		var out struct {
+			Data struct {
+				BotAvailable *bool `json:"bot_available"`
+				Conversation support.Conversation
+			}
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Data.BotAvailable == nil || *out.Data.BotAvailable != want || out.Data.Conversation.Mode != "bot" || !out.Data.Conversation.NeedsReply {
+			t.Fatalf("want availability %t on unanswered thread, got %d %s", want, w.Code, w.Body.String())
+		}
+	}
+	check(false)
+	if w := h.call("GET", "/support/pending", "", offline); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	check(true)
+	if w := h.call("GET", path, "", offline); w.Code != 200 || strings.Contains(w.Body.String(), "bot_available") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if _, err := h.support.SetDuty(ctx, h.user, support.DutyCommand{Paused: true, IdempotencyKey: "pause"}); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	if _, err := h.support.SetDuty(ctx, h.user, support.DutyCommand{ExpectedVersion: 1, IdempotencyKey: "resume"}); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	if _, err := h.db.Exec(ctx, "UPDATE commerce.support_duty_tokens SET last_sync_at=now()-interval '16 minutes'"); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	bot, tokenID := h.credential("support.read", "support.reply")
+	if w := h.call("GET", "/support/pending", "", bot); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	check(true)
+	if _, err := h.db.Exec(ctx, "UPDATE integration_tokens SET revoked_at=now() WHERE id=$1", tokenID); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+}
+
+func TestOnlineSupportTakeover(t *testing.T) {
+	h, online, offline := onlineSupport(t)
+	ctx := t.Context()
 	thread, err := h.support.Send(ctx, strings.Repeat("g", 32), support.Command{Text: "help", IdempotencyKey: "ask"})
 	if err != nil {
 		t.Fatal(err)

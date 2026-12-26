@@ -5287,6 +5287,8 @@ components:
     Thread:
       additionalProperties: false
       properties:
+        bot_available:
+          type: boolean
         conversation:
           $ref: "#/components/schemas/Conversation"
         messages:

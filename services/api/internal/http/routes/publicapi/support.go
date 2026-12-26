@@ -128,7 +128,12 @@ type supportThreadInput struct {
 	After int64     `query:"after" minimum:"0"`
 }
 
-func (h *Handler) supportThread(ctx context.Context, in *supportThreadInput) (*supportOutput[support.Thread], error) {
+type Thread struct {
+	support.Thread
+	BotAvailable *bool `json:"bot_available,omitempty"`
+}
+
+func (h *Handler) supportThread(ctx context.Context, in *supportThreadInput) (*supportOutput[Thread], error) {
 	if h.support == nil {
 		return nil, supportError(nil)
 	}
@@ -136,7 +141,15 @@ func (h *Handler) supportThread(ctx context.Context, in *supportThreadInput) (*s
 	if thread.Messages == nil {
 		thread.Messages = []support.Message{}
 	}
-	return supportResult(thread, err)
+	out := Thread{Thread: thread}
+	if err == nil && admission(ctx).Online {
+		available, e := h.support.BotAvailable(ctx)
+		if e != nil {
+			return nil, supportError(e)
+		}
+		out.BotAvailable = &available
+	}
+	return supportResult(out, err)
 }
 
 type SupportAction struct {

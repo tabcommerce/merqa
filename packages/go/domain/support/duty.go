@@ -127,6 +127,11 @@ func (s *Service) SetDuty(ctx context.Context, owner uuid.UUID, c DutyCommand) (
 	return DutySettings{Paused: c.Paused, Version: v}, tx.Commit(ctx)
 }
 
+// BotAvailable reports recent queue activity without exposing credentials to staff.
+func (s *Service) BotAvailable(ctx context.Context) (bool, error) {
+	return db.New(s.db).BotAvailable(ctx)
+}
+
 // RecordSync observes a successful pending-queue read, never a webhook acknowledgment.
 func (s *Service) RecordSync(ctx context.Context, tokenID uuid.UUID) error {
 	return db.New(s.db).RecordSync(ctx, tokenID)
