@@ -2,7 +2,7 @@
   {
     "name": "theme_info",
     "theme_name": "Base",
-    "theme_version": "2.21.3",
+    "theme_version": "2.21.4",
     "theme_author": "Merqa",
     "theme_contract_version": 1
   },
@@ -75,10 +75,10 @@
     "name": "t:names.typography",
     "settings": [
       {"type": "header", "content": "t:content.fonts"},
-      {"type": "font_picker", "id": "type_body_font", "label": "t:labels.body", "default": "inter_n4"},
-      {"type": "font_picker", "id": "type_subheading_font", "label": "t:labels.subheading", "default": "inter_n5"},
-      {"type": "font_picker", "id": "type_heading_font", "label": "t:labels.heading", "default": "newsreader_n4", "info": "t:info.the_weight_you_pick_is_the_weight_of_headings"},
-      {"type": "font_picker", "id": "type_accent_font", "label": "t:labels.accent", "default": "newsreader_n4"},
+      {"type": "font_picker", "id": "type_body_font", "label": "t:labels.body", "default": "sans-serif_n4"},
+      {"type": "font_picker", "id": "type_subheading_font", "label": "t:labels.subheading", "default": "sans-serif_n5"},
+      {"type": "font_picker", "id": "type_heading_font", "label": "t:labels.heading", "default": "sans-serif_n4", "info": "t:info.the_weight_you_pick_is_the_weight_of_headings"},
+      {"type": "font_picker", "id": "type_accent_font", "label": "t:labels.accent", "default": "sans-serif_n4"},
       {"type": "header", "content": "t:content.text_presets"},
       {"type": "header", "content": "t:content.paragraph"},
       {"type": "select", "id": "type_size_paragraph", "label": "t:labels.size", "default": "16", "options": [{"value": "10", "label": "t:options.10px"}, {"value": "12", "label": "t:options.12px"}, {"value": "14", "label": "t:options.14px"}, {"value": "15", "label": "t:options.15px"}, {"value": "16", "label": "t:options.16px"}, {"value": "17", "label": "t:options.17px"}, {"value": "18", "label": "t:options.18px"}]},

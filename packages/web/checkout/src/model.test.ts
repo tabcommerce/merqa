@@ -514,6 +514,11 @@ test('the final review lists items with their characteristics, delivery and term
     },
   }
   const review = M.reviewLines(t, checkout, { ready: true, locale: 'en' })
+  const fields = [{ key: 'art', label: 'Artwork', value: 'design.png' }, { key: 'note', label: 'Note', value: 'Blue' }]
+  const designed = { ...checkout, cart: { ...checkout.cart, items: [{ ...checkout.cart.items[0], customization: fields }, checkout.cart.items[1]] } }
+  const custom = M.reviewLines(t, designed, { ready: true, locale: 'en' })
+  assert.deepEqual(custom.items.map(i => i.customization), [fields, undefined])
+  assert.equal(custom.total, review.total)
   assert.deepEqual(review.items, [
     { key: 'a', title: 'Coffee subscription', quantity: 1, variant: '', characteristics: 'Whole beans, 500 g\nCancel any time.', delivery: 'Delivery time 2–3 days',
       term: 'Billing period: 1 month · Term: 12 months · Free trial: 2 weeks', price: 2000 },

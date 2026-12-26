@@ -2,6 +2,7 @@
 // "Policy links", "Final summary"), shared by the platform checkout page and the <merqa-payment> element:
 // the policy introduction and links, the acknowledgement boxes, the final review, then the line asking for
 // another press. The merchant's texts are drawn as plain text; every decision is in model.ts.
+import { customizationFields } from './CustomizationFields'
 import { useSignal } from '@preact/signals'
 
 import * as M from '../model'
@@ -45,6 +46,7 @@ function FinalReview({ t, review, money, compact }: { t: T; review: Review; mone
               <span class="merqa-co-review__name">{item.quantity} × {item.title}{item.variant ? <span class="merqa-co-review__variant"> · {item.variant}</span> : null}</span>
               <span class="merqa-co-review__amount">{money(item.price)}</span>
             </span>
+            {customizationFields(item.customization, 'merqa-co-review__meta')}
             {shown && item.characteristics ? <span class="merqa-co-review__text">{item.characteristics}</span> : null}
             {shown && item.term ? <small class="merqa-co-review__meta">{item.term}</small> : null}
             {shown && item.delivery ? <small class="merqa-co-review__meta">{item.delivery}</small> : null}

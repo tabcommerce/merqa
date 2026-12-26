@@ -189,6 +189,7 @@ func Format(minor int64, currency string, decimals int, locale string) string {
 // Line is an order line as pages show it: amounts carry their tax when the order's prices include it.
 func (o *Order) Line(l sqlc.NativeOrderLinesRow) storeapi.OrderLine {
 	out := storeapi.OrderLine{Virtual: l.Virtual, Digital: l.Digital, ProductID: l.ProductID, VariationID: l.VariantID, Name: l.Title, SKU: l.Sku, Quantity: int(l.Quantity), Image: l.ImageUrl, Attributes: []storeapi.OrderAttribute{}}
+	_ = json.Unmarshal(l.Customization, &out.Customization)
 	if l.VariantTitle != "" {
 		// The variant title names the variant on its own ("M / Blue"), in the merchant's words: no label in any one language.
 		out.Attributes = append(out.Attributes, storeapi.OrderAttribute{Value: l.VariantTitle})

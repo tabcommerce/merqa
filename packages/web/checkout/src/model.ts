@@ -687,7 +687,7 @@ export function subscriptionTerm(t: T, s: NonNullable<CartItem['subscription']>,
   ].filter(Boolean).join(' · ')
 }
 
-export type ReviewItem = { key: string; title: string; quantity: number; variant: string; characteristics: string; delivery: string; term: string; price: number }
+export type ReviewItem = { customization?: CartItem['customization']; key: string; title: string; quantity: number; variant: string; characteristics: string; delivery: string; term: string; price: number }
 /** A total row; a null amount is shipping still waiting for the address. */
 export type ReviewRow = { label: string; amount: number | null; kind?: 'shipping' | 'tax_included' }
 
@@ -703,6 +703,7 @@ export function taxLabel(t: T, included: boolean | undefined): string {
 export function reviewLines(t: T, c: Checkout, { ready, locale }: { ready: boolean; locale: string }): { items: ReviewItem[]; rows: ReviewRow[]; total: number } {
   const cart = c.cart
   const items = cart.items.map((item): ReviewItem => ({
+    ...(item.customization?.length ? { customization: item.customization } : {}),
     key: item.key, title: item.title, quantity: item.quantity, variant: variantText(c, item),
     characteristics: (item.characteristics || '').trim(),
     delivery: item.delivery_time ? (item.delivery_time.varies ? t('delivery_varies') : item.delivery_time.text ? t('delivery_time') + ' ' + item.delivery_time.text : '') : '',

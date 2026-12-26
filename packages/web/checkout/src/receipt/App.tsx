@@ -1,6 +1,7 @@
 // The platform thank-you page (packages/contracts/order-received-page.md): where the order stands
 // and its details beside the same order summary the checkout drew. Every decision is in the store
 // (store.ts) and the model; these components only draw it.
+import { customizationFields } from '../ui/CustomizationFields'
 import { Downloads } from './Downloads'
 import { useSignal, useSignalEffect } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
@@ -66,12 +67,6 @@ function BankRows({ store, rows }: { store: Store; rows: { key: string; shown: s
       ])}
     </dl>
   )
-}
-
-/** A provider bank transfer: the values a banking app asks for, each with its own copy control. */
-function Transfer({ store, order }: { store: Store; order: ReceiptOrder }) {
-  const lines = transferRows(order, store.money, store.config.locale || 'en')
-  return lines.length ? <BankRows store={store} rows={lines} /> : null
 }
 
 // ----- Where the order stands -----
@@ -140,34 +135,30 @@ function Bank({ store, order }: { store: Store; order: ReceiptOrder }) {
 /** One box: what happens next, and how to pay when the order is still waiting for it. */
 function Status({ store, order, now }: { store: Store; order: ReceiptOrder; now: Stage }) {
   const { t } = store
-  const title: Record<Stage, string> = {
-    confirmed: t('confirmed_title'), awaiting_payment: t('pending_title'), bank_processing: t('bank_processing_title'), disputed: t('disputed_title'), failed: t('failed_title'), on_hold: t('on_hold_title'),
-    cancelled: t('cancelled_title'), refunded: t('refunded_title'), other: t('status', { status: statusName(order, t) }),
-  }
-  const text: Partial<Record<Stage, string>> = {
-    awaiting_payment: t('pending_text'), bank_processing: t('bank_processing_text'), disputed: t('disputed_text'), failed: t('failed_text'), on_hold: t('on_hold_text'),
-  }
+  const key = now === 'awaiting_payment' ? 'pending' : now
+  const title = now === 'other' ? t('status', { status: statusName(order, t) }) : t(`${key}_title`)
+  const hasText = ['pending', 'bank_processing', 'disputed', 'failed', 'on_hold'].includes(key)
   const recipient = confirmationRecipient(order)
   const confirmation = recipient ? t('confirmation', { email: recipient }) : ''
   const instructions = shownInstructions(order)
   const accounts = shownAccounts(order)
-  const transfer = transferRows(order, store.money, store.config.locale || 'en').length > 0
+  const transfer = transferRows(order, store.money, store.config.locale || 'en')
   // A provider transfer says how to pay in the shopper's words; its values follow under How to pay.
-  if (transfer && now === 'awaiting_payment') text.awaiting_payment = t('transfer_text')
+  const text = hasText ? t(transfer.length && key === 'pending' ? 'transfer_text' : `${key}_text`) : ''
   const pay = store.pay.value
   return (
     <section class="merqa-co-ty-box" aria-labelledby="merqa-co-ty-status" data-merqa-section={store.config.preview ? 'thank_you_order_status' : undefined}>
       <div class="merqa-co-ty-box__part">
-        <h2 id="merqa-co-ty-status" class="merqa-co-ty-box__title">{title[now]}</h2>
-        {text[now] ? <p>{text[now]}</p> : null}
+        <h2 id="merqa-co-ty-status" class="merqa-co-ty-box__title">{title}</h2>
+        {text ? <p>{text}</p> : null}
         {confirmation ? <p>{confirmation}</p> : null}
       </div>
-      {instructions || accounts.length || transfer ? (
+      {instructions || accounts.length || transfer.length ? (
         <div class="merqa-co-ty-box__part">
           <h3 class="merqa-co-ty-label">{t('instructions')}</h3>
           {instructions ? <p class="merqa-co-ty-pre">{instructions}</p> : null}
           <Bank store={store} order={order} />
-          <Transfer store={store} order={order} />
+          {transfer.length ? <BankRows store={store} rows={transfer} /> : null}
         </div>
       ) : null}
       {pay ? (
@@ -259,6 +250,7 @@ function Summary({ store, order, wide }: { store: Store; order: ReceiptOrder; wi
                   <span class="merqa-co-item__text">
                     <span class="merqa-co-item__title">{line.name}</span>
                     {options ? <span class="merqa-co-item__variant">{options}</span> : null}
+                    {customizationFields(line.customization)}
                     {discounts.map((d, j) => <span key={j} class="merqa-co-item__saving"><Icon name="tag" small /><span>{M.discountLabel(d, t('discount'))}</span><span>−{store.money(d.amount)}</span></span>)}
                   </span>
                   <span class="merqa-co-item__price">

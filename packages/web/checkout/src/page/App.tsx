@@ -1,5 +1,6 @@
 // The platform checkout page (architecture §7.3): a quiet form beside a receipt. Every decision is
 // in the store (store.ts) and the model; these components only draw it.
+import { customizationFields } from '../ui/CustomizationFields'
 import { useSignal, useSignalEffect } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useErrorBoundary, useMemo, useRef } from 'preact/hooks'
@@ -363,6 +364,7 @@ export function Summary({ store, wide, slots, detailsRef }: { store: Store; wide
               <span class="merqa-co-item__text">
                 <span class="merqa-co-item__title">{item.title}</span>
                 {variant ? <span class="merqa-co-item__variant">{variant}</span> : null}
+                {customizationFields(item.customization)}
                 {slots?.line}
                 {/* The price lines in the theme's order: unit price, prior price, tax and shipping, delivery time. */}
                 {item.unit_price && <small class="merqa-co-item__meta">{store.money(item.unit_price.amount)} / {item.unit_price.reference}</small>}

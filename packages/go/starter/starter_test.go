@@ -750,11 +750,23 @@ func between(s, start, end string) string {
 	return rest
 }
 
+func TestDefaultSystemFonts(t *testing.T) {
+	html := renderWith(t, nil, "index", bindings())
+	for _, role := range []string{"body", "heading", "subheading", "accent"} {
+		if !strings.Contains(html, "--merqa-font-"+role+":system-ui,") {
+			t.Errorf("expected system font for %s", role)
+		}
+	}
+	if strings.Contains(html, ".woff2") || strings.Contains(html, "@font-face") {
+		t.Error("default theme downloads fonts")
+	}
+}
+
 // D6: the theme's bundled families load from theme assets and only the body
 // font's latin file is preloaded. Fonts are font_picker handles (Typography ›
 // Fonts); a family the theme does not bundle is a font library family, which
 // renders with its own stack (and, without a library, no file); an empty value
-// falls back to Inter. Each role prints its stack and the handle's weight.
+// uses the system stack. Each role prints its stack and the handle's weight.
 func TestStarterFontsLoadFromAssets(t *testing.T) {
 	settings := func(body, heading string) map[string][]byte {
 		return map[string][]byte{"config/settings_data.json": []byte(`{"current":{"type_body_font":` + strconv.Quote(body) + `,"type_heading_font":` + strconv.Quote(heading) + `}}`)}
@@ -762,7 +774,7 @@ func TestStarterFontsLoadFromAssets(t *testing.T) {
 	for _, tc := range []struct{ body, heading, preload, face, vars string }{
 		{"inter_n4", "fraunces_n6", "inter-latin.woff2", "fraunces-latin.woff2", `--merqa-font-heading:"Fraunces", ui-serif, Georgia, "Times New Roman", serif;--merqa-font-heading-weight:600;`},
 		{"barlow_n4", "instrument_sans_n7", "barlow-400-latin.woff2", "instrument-sans-latin.woff2", `--merqa-font-body:"Barlow", ui-sans-serif`},
-		{"", "playfair_display_i4", "inter-latin.woff2", "inter-latin.woff2", `--merqa-font-heading:"Playfair Display", sans-serif;--merqa-font-heading-weight:400;--merqa-font-heading-style:italic;`},
+		{"", "playfair_display_i4", "", "", `--merqa-font-heading:"Playfair Display", sans-serif;--merqa-font-heading-weight:400;--merqa-font-heading-style:italic;`},
 		{"playfair_display_n4", "inter_n5", "", "inter-latin.woff2", `--merqa-font-body:"Playfair Display", sans-serif;`},
 		{"sans-serif_n4", "inter_n5", "", "inter-latin.woff2", `--merqa-font-body:system-ui, -apple-system`},
 	} {
@@ -771,7 +783,10 @@ func TestStarterFontsLoadFromAssets(t *testing.T) {
 		if tc.preload == "" && len(preloads) != 0 || tc.preload != "" && (len(preloads) != 1 || !strings.Contains(preloads[0], tc.preload)) {
 			t.Errorf("body %q: preloads %v, want only %q", tc.body, preloads, tc.preload)
 		}
-		if !strings.Contains(html, "@font-face") || !strings.Contains(html, tc.face) {
+		if tc.face == "" && strings.Contains(html, "@font-face") {
+			t.Error("empty body font should not load a file")
+		}
+		if tc.face != "" && (!strings.Contains(html, "@font-face") || !strings.Contains(html, tc.face)) {
 			t.Errorf("body %q heading %q: no @font-face for %s", tc.body, tc.heading, tc.face)
 		}
 		if !strings.Contains(html, tc.vars) {

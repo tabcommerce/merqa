@@ -4,10 +4,11 @@
 import { discountLabel } from '../model'
 import { pointLine } from '../pickup'
 import { translator as translate, type T } from '../strings'
-import type { DiscountDisplay } from '../types'
+import type { Customization, DiscountDisplay } from '../types'
 
 export type Address = Record<string, string>
 export type ReceiptLine = {
+  customization?: Customization[]
   digital?: boolean; virtual?: boolean
   name: string
   quantity: number

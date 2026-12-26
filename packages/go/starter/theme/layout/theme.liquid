@@ -17,7 +17,7 @@
   for role in font_roles
     assign font_key = 'type_' | append: role | append: '_font'
     assign font = settings[font_key]
-    assign font_id = font.family | default: 'Inter' | downcase | replace: ' ', '-'
+    assign font_id = font.family | default: 'system-ui' | downcase | replace: ' ', '-'
     assign font_weight = font.weight | default: 400
     assign font_style = font.style | default: 'normal'
     if bundled contains font_id
@@ -38,6 +38,8 @@
           assign preload_font = 'barlow-400-latin.woff2'
         endif
       endif
+    elsif font.family == blank
+      assign stack = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     elsif font.system
       assign stack = font.family | append: ', ' | append: font.fallback_families
     else

@@ -3374,6 +3374,16 @@ components:
               image:
                 type: string
                 description: Image URL, empty when none
+              customization:
+                type: array
+                description: Selected text and filenames, in field order. No original file content or download URLs.
+                items:
+                  type: object
+                  required: [key, label, value]
+                  properties:
+                    key: {type: string}
+                    label: {type: string}
+                    value: {type: string}
               attributes:
                 type: array
                 items:

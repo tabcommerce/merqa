@@ -48,7 +48,10 @@ export type BlockTarget = 'checkout_information' | 'checkout_shipping' | 'checko
 
 export type Address = Record<string, string>
 
+export type Customization = { key: string; label: string; value: string }
+
 export type CartItem = {
+  customization?: Customization[]
   characteristics?: string
   subscription?: {billing_period: string; billing_interval: number; subscription_length: number; trial_period?: string; trial_length?: number}
   key: string

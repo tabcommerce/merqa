@@ -585,18 +585,19 @@ type OrderTotals struct {
 }
 
 type OrderLine struct {
-	Virtual     bool              `json:"virtual,omitempty"`
-	Digital     bool              `json:"digital,omitempty"`
-	FeedIDs     map[string]string `json:"feed_ids,omitempty"`
-	ProductID   int64             `json:"product_id"`
-	VariationID int64             `json:"variation_id"`
-	Name        string            `json:"name"`
-	SKU         string            `json:"sku"`
-	Quantity    int               `json:"quantity"`
-	Subtotal    int64             `json:"subtotal"`
-	Total       int64             `json:"total"`
-	Image       string            `json:"image"`
-	Attributes  []OrderAttribute  `json:"attributes"`
+	Customization []CustomizationValue `json:"customization,omitempty"`
+	Virtual       bool                 `json:"virtual,omitempty"`
+	Digital       bool                 `json:"digital,omitempty"`
+	FeedIDs       map[string]string    `json:"feed_ids,omitempty"`
+	ProductID     int64                `json:"product_id"`
+	VariationID   int64                `json:"variation_id"`
+	Name          string               `json:"name"`
+	SKU           string               `json:"sku"`
+	Quantity      int                  `json:"quantity"`
+	Subtotal      int64                `json:"subtotal"`
+	Total         int64                `json:"total"`
+	Image         string               `json:"image"`
+	Attributes    []OrderAttribute     `json:"attributes"`
 }
 
 type OrderAttribute struct {

@@ -32,8 +32,20 @@ func TestPrivateArtworkOrder(t *testing.T) {
 		t.Fatal("different designs must stay separate", err)
 	}
 	qt := s.addressed(t, token).Cart
-	if _, err := s.submit(t, s.visit(token), qt.Total, "cod"); err != nil {
+	if len(qt.Items) != 2 || len(qt.Items[0].Customization) != 2 {
+		t.Fatal("checkout lost design fields")
+	}
+	order, err := s.submit(t, s.visit(token), qt.Total, "cod")
+	if err != nil {
 		t.Fatal(err)
+	}
+	receipt, err := s.svc.Receipt(t.Context(), s.visit(token), 0, order.Order.Key, "ada@example.test")
+	if err != nil || receipt.Order == nil {
+		t.Fatal("receipt unavailable", err)
+	}
+	body, err := json.Marshal(receipt.Order.LineItems)
+	if err != nil || strings.Contains(string(body), raw) || strings.Contains(string(body), `"body"`) || strings.Count(string(body), "logo.pdf") != 2 || !strings.Contains(string(body), "Hello") || !strings.Contains(string(body), "Other") {
+		t.Fatal("receipt must show both customizations without private content")
 	}
 	if s.Count(`SELECT count(*) FROM commerce.order_lines WHERE product_id=$1 AND customization->0->>'body'=$2 AND customization->1->>'value'='Hello'`, id, raw) != 1 {
 		t.Fatal("original lost")

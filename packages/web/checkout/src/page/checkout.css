@@ -421,6 +421,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-item__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .merqa-co-item__title { font-size: 14px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
 .merqa-co-item__variant, .merqa-co-item__gift { color: var(--co-muted); font-size: 13px; overflow-wrap: anywhere; }
+.merqa-co-item__variant { white-space: pre-wrap; }
 .merqa-co-item__meta { color: var(--co-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .merqa-co-item__meta a { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
 .merqa-co-item__saving { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--co-saving); font-size: 12px; }
