@@ -77,7 +77,7 @@ func TestCatalogFieldContractValues(t *testing.T) {
 		if strings.HasSuffix(tc.Type, "_reference") || tc.Type == "id" || len(tc.Validations) > 0 && tc.Type != "rating" {
 			continue
 		}
-		if got := productValueType(tc.Type, tc.List) && validProductValue(tc.Type, tc.List, tc.Value); got != tc.Valid {
+		if got := nativeScalarType(tc.Type, tc.List) && validNativeScalar(tc.Type, tc.List, tc.Value); got != tc.Valid {
 			t.Errorf("%s: valid=%v", tc.Name, got)
 		}
 	}

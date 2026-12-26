@@ -14,15 +14,14 @@ import (
 	"tabcommerce.io/themeproto/refs"
 )
 
-// Catalog fields share a single inventory for capability discovery and writes.
-// Text and resource references are also available to other owners.
-var catalogTypes = append([]string{
+// Additional scalar types shared by all native owners, alongside single-line text.
+var nativeScalarTypes = append([]string{
 	"number_integer", "number_decimal", "boolean", "date", "date_time", "multi_line_text_field", "rich_text_field",
 	"url", "link", "color", "money", "rating", "json", "language",
 }, slices.Sorted(maps.Keys(measurementUnits))...)
 
-func productValueType(typ string, list bool) bool {
-	if typ != "single_line_text_field" && !slices.Contains(catalogTypes, typ) {
+func nativeScalarType(typ string, list bool) bool {
+	if typ != "single_line_text_field" && !slices.Contains(nativeScalarTypes, typ) {
 		return false
 	}
 	switch typ {
@@ -35,14 +34,14 @@ func productValueType(typ string, list bool) bool {
 var hexRGB = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 var localeCode = regexp.MustCompile(`^[a-z]{2,3}(_[A-Z]{2})?$`)
 
-func normalizeCatalogValue(typ string, list bool, raw json.RawMessage) json.RawMessage {
+func normalizeNativeScalar(typ string, list bool, raw json.RawMessage) json.RawMessage {
 	if list {
 		var items []json.RawMessage
 		if json.Unmarshal(raw, &items) != nil || items == nil || len(items) > 100 {
 			return raw
 		}
 		for i, v := range items {
-			items[i] = normalizeCatalogValue(typ, false, v)
+			items[i] = normalizeNativeScalar(typ, false, v)
 		}
 		result, _ := json.Marshal(items)
 		return result

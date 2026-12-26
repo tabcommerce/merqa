@@ -37,7 +37,8 @@ SELECT version FROM public.store_markets WHERE markets @> jsonb_build_array(json
 -- name: NativeCustomDocument :one
 SELECT id,owner_type,owner_id,revision,values_json,created_at,updated_at FROM commerce.native_metafield_documents
 WHERE source_id=sqlc.arg(source_id) AND owner_type=sqlc.arg(owner_type) AND
- (owner_key=sqlc.arg(owner_id)::text OR owner_id=CASE WHEN sqlc.arg(owner_type)::text<>'market' THEN CAST(sqlc.arg(owner_id)::text AS bigint) END);
+ CASE WHEN sqlc.arg(owner_type)::text='market' THEN owner_key=sqlc.arg(owner_id)::text
+      ELSE owner_id=CAST(sqlc.arg(owner_id)::text AS bigint) END;
 
 -- name: CreateNativeCustomDocument :one
 INSERT INTO commerce.native_metafield_documents(source_id,owner_type,owner_id,owner_key,values_json)

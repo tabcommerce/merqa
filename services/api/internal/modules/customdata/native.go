@@ -44,7 +44,7 @@ func referableKind(kind string) bool {
 
 func catalogField(owner string) bool { return owner == "product" || owner == "variant" }
 func catalogValue(owner, typ string, list bool) bool {
-	return catalogField(owner) && productValueType(typ, list)
+	return catalogField(owner) && nativeScalarType(typ, list)
 }
 func nativeSettings(owner, typ string, list, public, filterable bool, position *int) (pgtype.Int4, error) {
 	var ordinal pgtype.Int4
@@ -73,7 +73,7 @@ func (w Metaobjects) createNativeField(ctx context.Context, store uuid.UUID, f C
 		return ErrUnsupported
 	}
 	ref, isReference := strings.CutSuffix(f.ValueType, "_reference")
-	scalar := productValueType(f.ValueType, value(f.IsList, false))
+	scalar := nativeScalarType(f.ValueType, value(f.IsList, false))
 	if !scalar && (!isReference || !(referableKind(ref) || ref == "collection" || ref == "file")) {
 		return ErrUnsupported
 	}
@@ -134,8 +134,7 @@ func (w Metaobjects) updateNativeFieldSettings(ctx context.Context, store uuid.U
 	return err
 }
 
-// knownNative answers which identities are rows of the store's own tables (products, variants, pages,
-// articles, customers, orders) or the shop itself.
+// knownNative checks numbered resources and the shop in one query.
 func knownNative(ctx context.Context, q *sqlc.Queries, ids []nativeID) (map[nativeID]bool, error) {
 	raw, err := json.Marshal(ids)
 	if err != nil {
@@ -230,8 +229,8 @@ func nativeRefs(raw json.RawMessage, f sqlc.NativeCustomFieldsRow) ([]nativeID, 
 	if len(raw) == 0 || f.ValueType != "json" && bytes.Equal(raw, []byte("null")) {
 		return nil, ErrInvalidEntry
 	}
-	if productValueType(f.ValueType, f.IsList) {
-		if !validProductValue(f.ValueType, f.IsList, raw) {
+	if nativeScalarType(f.ValueType, f.IsList) {
+		if !validNativeScalar(f.ValueType, f.IsList, raw) {
 			return nil, ErrInvalidEntry
 		}
 		return nil, nil
@@ -288,7 +287,7 @@ func invalidValueReason(f sqlc.NativeCustomFieldsRow) string {
 	case "boolean":
 		return prefix + "Use true or false."
 	}
-	if productValueType(f.ValueType, f.IsList) {
+	if nativeScalarType(f.ValueType, f.IsList) {
 		return prefix + "Invalid " + strings.ReplaceAll(f.ValueType, "_", " ") + " value."
 	}
 	return prefix + "Use distinct references of type " + f.ValueType + " with positive IDs."
@@ -444,8 +443,8 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 				// Erasure credits the stored text, not the original JSON escape spelling.
 				op.Value, _ = json.Marshal(*text)
 			}
-			if typ := types[path]; productValueType(typ, lists[path]) {
-				op.Value = normalizeCatalogValue(typ, lists[path], op.Value)
+			if typ := types[path]; nativeScalarType(typ, lists[path]) {
+				op.Value = normalizeNativeScalar(typ, lists[path], op.Value)
 				if typ == "language" {
 					var lang string
 					if json.Unmarshal(op.Value, &lang) != nil || !slices.Contains(languages, lang) {
@@ -591,14 +590,14 @@ func numberString(typ string, raw json.RawMessage) json.RawMessage {
 	return out
 }
 
-func validProductValue(typ string, list bool, raw json.RawMessage) bool {
+func validNativeScalar(typ string, list bool, raw json.RawMessage) bool {
 	if list {
 		var items []json.RawMessage
 		if json.Unmarshal(raw, &items) != nil || items == nil || len(items) > 100 {
 			return false
 		}
 		for _, item := range items {
-			if !validProductValue(typ, false, item) {
+			if !validNativeScalar(typ, false, item) {
 				return false
 			}
 		}

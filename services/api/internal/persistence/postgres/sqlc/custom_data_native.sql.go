@@ -278,7 +278,8 @@ func (q *Queries) MetafieldMarketVersion(ctx context.Context, marketKey string) 
 const nativeCustomDocument = `-- name: NativeCustomDocument :one
 SELECT id,owner_type,owner_id,revision,values_json,created_at,updated_at FROM commerce.native_metafield_documents
 WHERE source_id=$1 AND owner_type=$2 AND
- (owner_key=$3::text OR owner_id=CASE WHEN $2::text<>'market' THEN CAST($3::text AS bigint) END)
+ CASE WHEN $2::text='market' THEN owner_key=$3::text
+      ELSE owner_id=CAST($3::text AS bigint) END
 `
 
 type NativeCustomDocumentParams struct {

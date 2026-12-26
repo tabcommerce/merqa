@@ -99,11 +99,10 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 		caps := []CDTypeCapability{}
 		metaobjectTypes := []string{"single_line_text_field", "id", "metaobject_reference", "mixed_reference"}
 		nativeReferenceTypes := []string{"page_reference", "article_reference", "product_reference", "variant_reference", "file_reference", "collection_reference"}
-		productTypes := catalogTypes
-		for _, typ := range slices.Concat(metaobjectTypes, nativeReferenceTypes, productTypes) {
+		for _, typ := range slices.Concat(metaobjectTypes, nativeReferenceTypes, nativeScalarTypes) {
 			editor, liquid := typ, typ
 			cap := CDTypeCapability{ValueType: typ, Supported: true, Units: []string{}, ValidationKeys: []string{}, FilterOperators: []string{}, CollectionOperators: []string{}}
-			cap.ListAllowed = productValueType(typ, true)
+			cap.ListAllowed = nativeScalarType(typ, true)
 			if units, ok := measurementUnits[typ]; ok {
 				cap.Units = slices.Clone(units)
 			}
@@ -133,7 +132,7 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 			"metaobject": {ValueTypes: metaobjectTypes, CreateFields: []string{"key", "name", "value_type", "is_list", "required", "public", "filterable", "target_definition_ids"}, UpdateFields: []string{}},
 		}
 		for _, owner := range nativeOwners {
-			c := CDFieldDefinitionCapability{ValueTypes: slices.Concat([]string{"single_line_text_field"}, nativeReferenceTypes, productTypes), CreateFields: []string{"namespace", "key", "name", "value_type", "is_list"}, UpdateFields: []string{}}
+			c := CDFieldDefinitionCapability{ValueTypes: slices.Concat([]string{"single_line_text_field"}, nativeReferenceTypes, nativeScalarTypes), CreateFields: []string{"namespace", "key", "name", "value_type", "is_list"}, UpdateFields: []string{}}
 			switch owner {
 			case "customer":
 				c.CreateFields = append(c.CreateFields, "public")
