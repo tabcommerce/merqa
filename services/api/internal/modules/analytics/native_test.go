@@ -343,7 +343,7 @@ func TestAnalyticsRefusesAnOrderWithoutARate(t *testing.T) {
 
 	insertNativeOrder(t, db, nativeOrder{store: store, id: 1, state: "processing", funds: "paid", method: "merqa_test", currency: "GBP", rate: "1", email: "a@example.test", total: "5", made: "2026-01-10T10:00:00Z"})
 	got, err := svc.CommerceReport(ctx, store, in)
-	if err != nil || got.Current.Totals.Orders != 1 || got.Current.TestOrders != nil {
+	if err != nil || got.Current.Totals.Orders != 1 {
 		t.Fatalf("test order only: %s, %v", dump(got), err)
 	}
 	for _, rate := range []string{"", "0", "abc", "-2"} {

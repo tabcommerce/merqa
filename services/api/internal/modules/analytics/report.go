@@ -103,8 +103,6 @@ type CommercePeriod struct {
 	Hourly []CommerceHour `json:"hourly,omitempty"`
 	// Sessions is nil when the store holds no first-party session counts at all.
 	Sessions *SessionPeriod `json:"sessions"`
-	// TestOrders is the excluded count on legacy reports only.
-	TestOrders *int64 `json:"test_orders"`
 }
 
 type CommerceHour struct {
@@ -213,13 +211,12 @@ type AttributionRow struct {
 // SalesPeriod excludes session, attribution and inventory information. The owner
 // can grant order reports without granting any store analytics or stock access.
 type SalesPeriod struct {
-	Start      string            `json:"start"`
-	End        string            `json:"end"`
-	Totals     CommerceTotals    `json:"totals"`
-	Daily      []CommerceDay     `json:"daily"`
-	Hourly     []CommerceHour    `json:"hourly,omitempty"`
-	Customers  CommerceCustomers `json:"customers"`
-	TestOrders *int64            `json:"test_orders"`
+	Start     string            `json:"start"`
+	End       string            `json:"end"`
+	Totals    CommerceTotals    `json:"totals"`
+	Daily     []CommerceDay     `json:"daily"`
+	Hourly    []CommerceHour    `json:"hourly,omitempty"`
+	Customers CommerceCustomers `json:"customers"`
 }
 type SalesReport struct {
 	Currency    string            `json:"currency"`
@@ -240,7 +237,7 @@ func (s *Service) Sales(ctx context.Context, store uuid.UUID, in ReportInput) (S
 		return SalesReport{}, err
 	}
 	period := func(p CommercePeriod) SalesPeriod {
-		return SalesPeriod{p.Start, p.End, p.Totals, p.Daily, p.Hourly, p.Customers, p.TestOrders}
+		return SalesPeriod{p.Start, p.End, p.Totals, p.Daily, p.Hourly, p.Customers}
 	}
 	return SalesReport{report.Currency, report.Decimals, report.Timezone, report.GeneratedAt, period(report.Current), period(report.Previous), report.Products}, nil
 }

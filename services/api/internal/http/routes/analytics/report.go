@@ -42,7 +42,7 @@ func totalsDTO(in module.CommerceTotals) CommerceTotals {
 	return CommerceTotals{Sales: in.Sales, SalesBeforeRefunds: in.SalesBeforeRefunds, Refunds: in.Refunds, Orders: in.Orders, AverageOrderValue: in.AverageOrderValue, CommerceParts: CommerceParts(in.CommerceParts)}
 }
 func periodDTO(in module.CommercePeriod) CommercePeriod {
-	out := CommercePeriod{Start: in.Start, End: in.End, Totals: totalsDTO(in.Totals), Customers: CommerceCustomers(in.Customers), Daily: make([]CommerceDay, 0, len(in.Daily)), Sessions: sessionsDTO(in.Sessions), TestOrders: in.TestOrders}
+	out := CommercePeriod{Start: in.Start, End: in.End, Totals: totalsDTO(in.Totals), Customers: CommerceCustomers(in.Customers), Daily: make([]CommerceDay, 0, len(in.Daily)), Sessions: sessionsDTO(in.Sessions)}
 	if in.Attribution != nil {
 		a := in.Attribution
 		rows := func(in []module.AttributionRow) []AttributionRow {

@@ -93,7 +93,7 @@ func TestCommerceReportRoutes(t *testing.T) {
 			d.Current.Start != "2026-10-01" || d.Current.End != "2026-10-07" || d.Previous.Start != "2026-09-24" || d.Previous.End != "2026-09-30" ||
 			d.Current.Totals.Sales != 1200 || d.Current.Totals.Orders != 1 || d.Current.Totals.AverageOrderValue == nil || *d.Current.Totals.AverageOrderValue != 1200 ||
 			len(d.Current.Daily) != 7 || d.Current.Daily[0].Sales != 1200 || d.Current.Daily[1].Sales != 0 || d.Current.Customers.New != 1 ||
-			d.Previous.Totals.Orders != 0 || d.Previous.Totals.AverageOrderValue != nil || d.Current.TestOrders != nil ||
+			d.Previous.Totals.Orders != 0 || d.Previous.Totals.AverageOrderValue != nil ||
 			d.Current.Attribution == nil || d.Current.Attribution.UnknownOrders != 1 || d.Products == nil || d.LowStock == nil {
 			t.Fatal(rec.Body.String())
 		}
@@ -340,28 +340,17 @@ func TestReportSalesBreakdownPassesThrough(t *testing.T) {
 	}
 }
 
-// Test-gateway orders are left out of every figure; the count reported
-// beside them reaches the Admin API so the report can say so (J1: a store
-// paying only with the test gateway reads 0 % conversion with checkouts in
-// its sessions). A report without the count leaves it absent, not 0.
-func TestReportTestOrdersPassThrough(t *testing.T) {
+func TestReportHasNoPaymentModeExclusionCount(t *testing.T) {
 	var in module.CommercePeriod
-	if err := json.Unmarshal([]byte(`{"start":"2026-11-09","end":"2026-11-15","totals":{"sales":0,"orders":0},"daily":[],"customers":{},"test_orders":11}`), &in); err != nil {
+	if err := json.Unmarshal([]byte(`{"totals":{"orders":1},"test_orders":11}`), &in); err != nil {
 		t.Fatal(err)
 	}
 	body, err := json.Marshal(periodDTO(in))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(body), `"test_orders":11`) {
-		t.Fatalf("test orders must reach the Admin API: %s", body)
-	}
-	var old module.CommercePeriod
-	if err := json.Unmarshal([]byte(`{"start":"2026-11-09","end":"2026-11-15","totals":{"sales":0,"orders":0},"daily":[],"customers":{}}`), &old); err != nil {
-		t.Fatal(err)
-	}
-	if body, _ := json.Marshal(periodDTO(old)); strings.Contains(string(body), "test_orders") {
-		t.Fatalf("a report without the count must not show zero test orders: %s", body)
+	if strings.Contains(string(body), "test_orders") || !strings.Contains(string(body), `"orders":1`) {
+		t.Fatalf("expected one order and no separate exclusion count: %s", body)
 	}
 }
 

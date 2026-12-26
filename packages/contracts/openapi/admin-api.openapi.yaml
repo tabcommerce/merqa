@@ -4706,10 +4706,6 @@ components:
           description: First-party sessions; absent when the store holds no counts at all
         start:
           type: string
-        test_orders:
-          description: Test-gateway orders placed in the period, left out of every figure (orders, sales, customers, attribution and converted sessions)
-          format: int64
-          type: integer
         totals:
           $ref: "#/components/schemas/CommerceTotals"
       required:

@@ -43,7 +43,6 @@ type CommercePeriod struct {
 	Customers   CommerceCustomers  `json:"customers"`
 	Hourly      []CommerceHour     `json:"hourly,omitempty" doc:"Single-day reports only: 24 shop-local hours; hours after now are null"`
 	Sessions    *SessionPeriod     `json:"sessions,omitempty" doc:"First-party sessions; absent when the store holds no counts at all"`
-	TestOrders  *int64             `json:"test_orders,omitempty" doc:"Test-gateway orders placed in the period, left out of every figure (orders, sales, customers, attribution and converted sessions)"`
 }
 
 type CommerceHour struct {

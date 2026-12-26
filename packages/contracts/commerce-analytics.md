@@ -14,7 +14,7 @@ There is no currency, revenue, order or refund count, converted-session count, c
 
 ## Metric semantics
 
-- Count eligible orders and refunds for every payment method, including simulated payments. Native reports omit the legacy exclusion count `test_orders`. Sales totals describe orders, not settled funds.
+- Count eligible orders and refunds for every payment method, including simulated payments. Sales totals describe order activity and can differ from settled funds.
 - Woo paid statuses plus `refunded` orders only; excludes drafts, pending, on-hold, failed, cancelled and trashed orders. Date attribution is **order creation**, in WordPress timezone (including DST). Refunds, including later refunds, adjust the original order-date cohort; this is not a refund-date cash-flow report. A paid order later cancelled is no longer in the cohort.
 - Sales before refunds = discounted order total (includes shipping, fees and taxes). Refunds are always deducted, using actual refund totals and tax, even manual refunds without line allocation. Fully refunded orders remain counted once. AOV = sales / eligible orders, rounded to shop minor unit; null when no orders.
 - Platform Markets foreign currency converts by dividing by the order's recorded `_merqa_rate`, rounding each order total and its combined refund amount in shop minor units. Same-currency amounts use rate 1. Foreign currency without a valid stored rate fails the whole report explicitly; never adds unlike currencies. Current shop currency is the reporting currency; historical store-currency changes without a recorded conversion are not supported.

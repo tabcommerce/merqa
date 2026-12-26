@@ -90,7 +90,7 @@ Add `--proxy` to supply TLS yourself. Forward the original Host and set X-Forwar
 
 Docker starts PostgreSQL 18 privately, migrates the database, sets up separate roles, installs Base and starts Merqa with production settings. The installer stores generated secrets in a mode-600 `.env`. Never regenerate those keys for an existing database. [Backup and restore](backup-and-restore.md) covers the database, credentials and media.
 
-The default store includes editable [sample content](../../packages/contracts/sample-store.md). New samples default to US and USD, with free standard delivery for the primary market. Place a checkout order using **Test payment — no charge** and an address you control. The paid order affects stock and appears in Admin under Orders. Reports exclude it, and Home says so. Selecting a payment provider or removing the storefront password switches off the test method permanently.
+The default store includes editable [sample content](../../packages/contracts/sample-store.md). New samples default to US and USD, with free standard delivery for the primary market. Place a checkout order using **Test payment — no charge** and an address you control. The paid order affects stock and appears in Admin under Orders. Sales reports count it like any other paid order. Selecting a payment provider or removing the storefront password switches off the test method permanently.
 
 Before opening, review all products, stock, menus, theme, shipping rates, markets, currency, taxes and contact settings. Connect a payment provider and configure email. Remove the password when ready. Rerunning the installer leaves deleted products deleted. Existing stores keep their catalog on [upgrade](upgrade.md).
 
