@@ -173,11 +173,15 @@ func TestAdminCustomDataCapabilities(t *testing.T) {
 	variant.CreateFields = product.CreateFields
 	variant.UpdateFields = product.UpdateFields
 
+	paired := native
+	paired.CreateFields = append([]string(nil), native.CreateFields...)
+	paired.CreateFields = append(paired.CreateFields, "copy_to_order")
+	paired.UpdateFields = []string{"copy_to_order"}
 	want := map[string]customdata.CDFieldDefinitionCapability{
 		"customer":   {ValueTypes: native.ValueTypes, CreateFields: []string{"namespace", "key", "name", "value_type", "is_list", "target_definition_ids", "validations", "public"}, UpdateFields: []string{"public"}},
 		"metaobject": {ValueTypes: []string{"single_line_text_field", "id", "metaobject_reference", "mixed_reference"}, CreateFields: []string{"key", "name", "value_type", "is_list", "required", "public", "filterable", "target_definition_ids"}, UpdateFields: []string{}},
 		"product":    product, "variant": variant, "page": native, "article": native, "shop": native,
-		"collection": native, "file": native, "order": native, "transfer": native, "market": native, "location": native, "blog": native, "draft_order": native, "company": native, "company_location": native,
+		"collection": native, "file": native, "order": paired, "transfer": native, "market": native, "location": native, "blog": native, "draft_order": paired, "company": native, "company_location": native,
 	}
 	if !reflect.DeepEqual(got.FieldDefinitions, want) {
 		t.Fatalf("owner capabilities: %+v", got.FieldDefinitions)
@@ -438,5 +442,38 @@ func TestInvalidMetafieldOperationPath(t *testing.T) {
 		if w.Code != 422 || !strings.Contains(w.Body.String(), want) {
 			t.Fatal(w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestOrderDefinitionPair(t *testing.T) {
+	call, store, _ := customDataFixture(t)
+	const path = "/api/v1/metafield-definitions"
+	body := `{"idempotency_key":"pair","expected_schema_revision":"0","owner_type":"draft_order","namespace":"custom","key":"note","name":"Note","value_type":"multi_line_text_field","copy_to_order":true}`
+	draft := customDataResponse[customdata.CDFieldsGetResult](t, call(store, "POST", path, body, 200))
+	if !draft.CopyToOrder {
+		t.Fatal(draft)
+	}
+	read := func(owner string, enabled bool) customdata.CDFieldsGetResult {
+		t.Helper()
+		list := customDataResponse[customdata.CDFieldsListResult](t, call(store, "GET", path+"?owner_type="+owner, "", 200))
+		if len(list.Nodes) != 1 || list.Nodes[0].CopyToOrder != enabled {
+			t.Fatalf("%s: %+v", owner, list)
+		}
+		f := customDataResponse[customdata.CDFieldsGetResult](t, call(store, "GET", path+"/"+list.Nodes[0].ID, "", 200))
+		if f.OwnerType != owner || f.Key != draft.Key || f.ValueType != draft.ValueType || f.CopyToOrder != enabled {
+			t.Fatal(f)
+		}
+		return f
+	}
+	for i, owner := range []string{"order", "draft_order"} {
+		enabled := i == 1
+		f := read(owner, !enabled)
+		patch := fmt.Sprintf(`{"idempotency_key":"toggle-%d","expected_schema_revision":%q,"expected_revision":%q,"copy_to_order":%t}`, i, f.SchemaRevision, f.Revision, enabled)
+		got := customDataResponse[customdata.CDFieldsGetResult](t, call(store, "PATCH", path+"/"+f.ID, patch, 200))
+		if got.CopyToOrder != enabled {
+			t.Fatal(got)
+		}
+		read("order", enabled)
+		read("draft_order", enabled)
 	}
 }

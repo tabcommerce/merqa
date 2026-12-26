@@ -706,7 +706,7 @@ func TestRestoreNativeFieldUsesPrivateInitialRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	var defaults bool
-	if err := db.QueryRow(ctx, `SELECT NOT public_read AND revision=1 AND updated_at=created_at AND created_at=$1::timestamptz
+	if err := db.QueryRow(ctx, `SELECT NOT copy_to_order AND NOT public_read AND revision=1 AND updated_at=created_at AND created_at=$1::timestamptz
 		FROM commerce.native_field_definitions WHERE id=1`, created).Scan(&defaults); err != nil || !defaults {
 		t.Fatalf("native field did not restore as private at its original creation time: matched=%t, %v", defaults, err)
 	}
@@ -715,7 +715,7 @@ func TestRestoreNativeFieldUsesPrivateInitialRevision(t *testing.T) {
 		t.Fatalf("re-export native field: rows=%d, %v", n, err)
 	}
 	var facts []struct{ Fact map[string]json.RawMessage }
-	if err := json.Unmarshal(reexport.Bytes(), &facts); err != nil || len(facts) != 1 || string(facts[0].Fact["public_read"]) != "false" || string(facts[0].Fact["revision"]) != "1" || string(facts[0].Fact["filterable"]) != "false" || string(facts[0].Fact["position"]) != "null" || string(facts[0].Fact["created"]) != fmt.Sprintf("%q", created) {
+	if err := json.Unmarshal(reexport.Bytes(), &facts); err != nil || len(facts) != 1 || string(facts[0].Fact["copy_to_order"]) != "false" || string(facts[0].Fact["public_read"]) != "false" || string(facts[0].Fact["revision"]) != "1" || string(facts[0].Fact["filterable"]) != "false" || string(facts[0].Fact["position"]) != "null" || string(facts[0].Fact["created"]) != fmt.Sprintf("%q", created) {
 		t.Fatalf("re-export changed the representation: %s, %v", &reexport, err)
 	}
 }

@@ -95,15 +95,25 @@ export function createStore(config: PageConfig, own?: Own) {
   const checkout = signal<Checkout | null>(null)
   const location = computed(() => checkout.value?.company_locations?.find(l=>l.id===checkout.value?.company_location_id))
   const purchaseOrder = signal('')
-  const chooseCompany = (id:string) => queue.run(()=>withUpdating(async()=>{
-    const selected=checkout.value?.company_locations?.find(l=>l.id===id)
-    const shipping=selected?.address.address_1?{...values.value.shipping_address,...selected.address,company:selected.company}:values.value.shipping_address
-    const res=await api('PUT','checkout/customer',{company_location_id:id,shipping_address:shipping})
-    if(res.status!==200||!res.body?.data){say(M.shownMessage(res.status,res.body)||t('network'),'error');return}
-    batch(()=>{
-      checkout.value=res.body.data
-      values.value={...values.value,shipping_address:{...shipping,...res.body.data.shipping_address}}
-      purchaseOrder.value=''
+  // Each destination owns its draft address for this checkout session.
+  const deliveryAddresses = new Map<string, Address>()
+  const chooseCompany = (id: string) => queue.run(() => withUpdating(async () => {
+    const selected = checkout.value?.company_locations?.find(l => l.id === id)
+    const current = location.value
+    if (!current || current.flexible) deliveryAddresses.set(current?.id ?? '', {...values.value.shipping_address})
+    const shipping = deliveryAddresses.get(id) ?? {
+      country: firstCountry('shipping'),
+      ...(selected && {company: selected.company, ...selected.address}),
+    }
+    const res = await api('PUT', 'checkout/customer', {company_location_id: id, shipping_address: shipping})
+    if (res.status !== 200 || !res.body?.data) {
+      say(M.shownMessage(res.status, res.body) || t('network'), 'error')
+      return
+    }
+    batch(() => {
+      checkout.value = res.body.data
+      values.value = {...values.value, shipping_address: res.body.data.shipping_address ?? shipping}
+      purchaseOrder.value = ''
     })
   }))
   const doneOrder = signal<Order | null>(null)

@@ -105,7 +105,7 @@ func snapshot(t *testing.T, db *pgxpool.Pool) string {
 	var result string
 	if err := db.QueryRow(t.Context(), `SELECT jsonb_build_array(
  (select to_jsonb(p)-'packing_group'-'attributes' from commerce.products p where id=812),
- (select to_jsonb(o)-'archived'-'tags'-'guest_checkout' from commerce.orders o where id=813),
+ (select to_jsonb(o)-'archived'-'tags'-'guest_checkout'-'business_purchase' from commerce.orders o where id=813),
  (select to_jsonb(d) from commerce.discounts d where id=814),
  (select to_jsonb(k) from public.klaviyo_settings k),
  (select to_jsonb(c) from commerce.payment_captures c where source='fixture')
@@ -171,7 +171,7 @@ func TestUpgradeFromFrozenBaselineMatchesFreshInstall(t *testing.T) {
 		t.Fatal("upgrade changed original rows")
 	}
 	var defaultsOK bool
-	if err := db.QueryRow(t.Context(), "SELECT NOT archived AND tags = '{}'::text[] AND NOT guest_checkout AND customer_id IS NULL FROM commerce.orders WHERE id=813").Scan(&defaultsOK); err != nil || !defaultsOK {
+	if err := db.QueryRow(t.Context(), "SELECT NOT archived AND tags = '{}'::text[] AND NOT guest_checkout AND customer_id IS NULL AND business_purchase = '{}'::jsonb FROM commerce.orders WHERE id=813").Scan(&defaultsOK); err != nil || !defaultsOK {
 		t.Fatalf("existing order should remain active and untagged after upgrade: %v", err)
 	}
 	if err := db.QueryRow(t.Context(), `SELECT count(*)=2 AND count(DISTINCT c.id)=1
