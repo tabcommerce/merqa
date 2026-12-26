@@ -187,7 +187,9 @@ func TestLockedPreviewMedia(t *testing.T) {
 	product := fixture.Variable("Mug", "mug", "Color", "Red", "Blue")
 	variant := fixture.Variant(product, "Red", "8.00", "publish")
 	fixture.Variant(product, "Blue", "9.00", "publish")
-	exec(`UPDATE commerce.product_variants SET image=jsonb_build_object('src',$2::text) WHERE id=$1`, variant, "https://locked.test/media/"+name)
+	cover := fixture.ID64(`INSERT INTO commerce.media_files(url,mime_type) VALUES($1,'image/png') RETURNING id`, "https://locked.test/media/"+name)
+	exec(`INSERT INTO commerce.product_media VALUES($1,$2,1)`, product, cover)
+	exec(`UPDATE commerce.product_variants SET image_id=$2 WHERE id=$1`, variant, cover)
 	hash := sha256.Sum256([]byte("valid"))
 	exec(`insert into preview_sessions(theme_id,token_hash,kind,expires_at) values($1,$2,'editor',now()+interval '1 hour')`, theme, hash[:])
 	sc := &svc.ServiceContext{Config: svc.Config{Environment: "development", Secure: true, AssetsDir: dir, AssetsBaseURL: "https://assets.test/assets", ShopOrigin: "https://locked.test", AdminOrigin: "https://admin.test"}, Logger: slog.Default(), DB: db, Now: time.Now, SealingKey: key}
@@ -224,7 +226,7 @@ func TestLockedPreviewMedia(t *testing.T) {
 		t.Error("preview markup takes focus on load")
 	}
 	// Collection and article images and images in rich text are native media too.
-	exec(`INSERT INTO commerce.collections(title,slug,mode,storefront_visible,image,description) VALUES ('Summer','summer','manual',true,jsonb_build_object('src',$1::text),'<p><img src="' || $1 || '?rich=1"></p>')`, "/media/"+name)
+	exec(`INSERT INTO commerce.collections(title,slug,mode,storefront_visible,image_id,description) VALUES ('Summer','summer','manual',true,(SELECT id FROM commerce.media_files WHERE url=$1::text),'<p><img src="' || $1 || '?rich=1"></p>')`, "/media/"+name)
 	exec(`INSERT INTO commerce.content_entries(kind,title,slug,status,body_html) VALUES ('page','Care','care','publish','<p><img src="' || $1 || '?rich=1"></p>')`, "/media/"+name)
 	for path, scoped := range map[string][]string{"/collections/summer": {"", "?rich=1"}, "/pages/care": {"?rich=1"}} {
 		r := httptest.NewRequest("GET", "https://locked.test:9443"+path, nil)

@@ -18,8 +18,8 @@ func TestWorkspaceTranslationsRenderWithMarketFallback(t *testing.T) {
 	pid := f.Variable("Mug", "mug", "Size", "Small", "Large")
 	vid := f.Variant(pid, "Small", "8.00", "publish")
 	media := f.ID64(`INSERT INTO commerce.media_files(name,url,mime_type,alt_text) VALUES ('Front','/front.png','image/png','Original alt') RETURNING id`)
-	f.Exec(`UPDATE commerce.products SET images=jsonb_build_array(jsonb_build_object('id',$2::bigint,'src','/front.png','alt','Original alt')) WHERE id=$1`, pid, media)
-	f.Exec(`UPDATE commerce.product_variants SET title=NULL WHERE id=$1`, vid)
+	f.Exec(`INSERT INTO commerce.product_media VALUES($1,$2,1)`, pid, media)
+	f.Exec(`UPDATE commerce.product_variants SET title=NULL,image_id=$2 WHERE id=$1`, vid, media)
 	main := f.ID64(`INSERT INTO commerce.menus(handle,title,items) VALUES ('main','Main','[{"id":1,"key":"sale","kind":"custom","title":"Sale","url":"/sale/"}]') RETURNING id`)
 	f.Exec(`INSERT INTO commerce.menus(handle,title,items) VALUES ('footer','Footer','[{"id":1,"key":"sale","kind":"custom","title":"Different","url":"/other/"}]')`)
 	blog := f.ID64(`INSERT INTO commerce.content_entries(kind,status,title,slug) VALUES('blog','publish','Journal','journal') RETURNING id`)
@@ -33,11 +33,15 @@ func TestWorkspaceTranslationsRenderWithMarketFallback(t *testing.T) {
 	reader := Reader{DB: db}
 	for _, step := range []struct{ locale, menu, option, alt, post string }{
 		{"", "Sale", "Small", "Original alt", "Summer"},
+		{"", "Sale", "Small", "Edited alt", "Summer"},
 		{"en_US", "Primary menu", "Primary small", "Primary alt", "Primary summer"},
 		{"fr_FR", "Menu FR", "Petit", "Image FR", "Été"},
 		{"de_DE", "Menü", "Klein", "Bild", "Sommer"},
 	} {
 		t.Run(fmt.Sprintf("locale_%s", step.locale), func(t *testing.T) {
+			if step.alt == "Edited alt" {
+				f.Exec(`UPDATE commerce.media_files SET alt_text=$2 WHERE id=$1`, media, step.alt)
+			}
 			if step.locale != "" {
 				insert("menu_item", menuItem, step.locale, "title", step.menu)
 				insert("product_option_value", term, step.locale, "name", step.option)
@@ -52,8 +56,8 @@ func TestWorkspaceTranslationsRenderWithMarketFallback(t *testing.T) {
 			if p == nil || p.Options[0].Values[0] != step.option || p.Variants[0].Options[0] != step.option || p.Variants[0].Title != step.option {
 				t.Fatalf("option and variant: %+v", p)
 			}
-			if page.Resources.Images[0].Alt != step.alt || p.Images[0].Alt != step.alt {
-				t.Fatalf("image: %+v / %+v", page.Resources.Images, p.Images)
+			if page.Resources.Images[0].Alt != step.alt || p.Images[0].Alt != step.alt || p.Variants[0].Image == nil || p.Variants[0].Image.Alt != step.alt {
+				t.Fatalf("want %q for theme, product and variant images, got %+v / %+v / %+v", step.alt, page.Resources.Images, p.Images, p.Variants[0].Image)
 			}
 			if menus := page.Resources.Menus; len(menus) != 2 || menus[0].Items[0].Title != step.menu || menus[1].Items[0].Title != "Different" {
 				t.Fatalf("menus: %+v", menus)

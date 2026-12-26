@@ -1109,6 +1109,13 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION commerce.media_image(file_id bigint) RETURNS jsonb
+    LANGUAGE sql STABLE STRICT
+    AS $$
+    SELECT jsonb_build_object('id',id,'src',url,'alt',alt_text,'width',width,'height',height)
+    FROM commerce.media_files WHERE id=file_id
+$$;
+
 CREATE FUNCTION commerce.notify_support_availability() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1155,6 +1162,22 @@ BEGIN
     END LOOP;
     RETURN rtrim(left(snippet, lo));
 END $$;
+
+CREATE FUNCTION commerce.product_cover_url(owner_id bigint) RETURNS text
+    LANGUAGE sql STABLE STRICT
+    AS $$
+    SELECT f.url FROM commerce.product_media m JOIN commerce.media_files f ON f.id=m.media_id
+    WHERE m.product_id=owner_id ORDER BY m.position LIMIT 1
+$$;
+
+CREATE FUNCTION commerce.product_images(owner_id bigint) RETURNS jsonb
+    LANGUAGE sql STABLE STRICT
+    AS $$
+    SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'src',f.url,'alt',f.alt_text,
+        'width',f.width,'height',f.height) ORDER BY m.position),'[]'::jsonb)
+    FROM commerce.product_media m JOIN commerce.media_files f ON f.id=m.media_id
+    WHERE m.product_id=owner_id
+$$;
 
 CREATE FUNCTION commerce.product_search_vector(title text, sku text, excerpt text, description text) RETURNS tsvector
     LANGUAGE sql IMMUTABLE STRICT
@@ -3393,7 +3416,6 @@ CREATE TABLE commerce.collections (
     title text,
     slug text,
     description text,
-    image jsonb,
     mode text NOT NULL,
     storefront_visible boolean,
     sort_order text,
@@ -3405,6 +3427,7 @@ CREATE TABLE commerce.collections (
     version bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    image_id bigint,
     CONSTRAINT collections_mode_check CHECK ((mode = ANY (ARRAY['manual'::text, 'automated'::text]))),
     CONSTRAINT collections_version_check CHECK ((version > 0))
 );
@@ -3428,7 +3451,6 @@ CREATE TABLE commerce.content_entries (
     excerpt text,
     body_html text,
     author_name text,
-    image jsonb,
     tags jsonb,
     seo_title text,
     seo_description text,
@@ -3437,6 +3459,7 @@ CREATE TABLE commerce.content_entries (
     published_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    image_id bigint,
     CONSTRAINT content_entries_kind_check CHECK ((kind = ANY (ARRAY['page'::text, 'article'::text, 'blog'::text]))),
     CONSTRAINT content_entries_status_check CHECK ((status = ANY (ARRAY['publish'::text, 'draft'::text, 'pending'::text, 'private'::text]))),
     CONSTRAINT content_entries_version_check CHECK ((version > 0))
@@ -4514,10 +4537,10 @@ CREATE TABLE commerce.product_brands (
     name text,
     slug text,
     description text,
-    image jsonb,
     version bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    image_id bigint,
     CONSTRAINT product_brands_version_check CHECK ((version > 0))
 );
 
@@ -4543,6 +4566,13 @@ CREATE TABLE commerce.product_feed_id_claims (
     CONSTRAINT product_feed_id_claims_preferred_check CHECK (((char_length(preferred) >= 1) AND (char_length(preferred) <= 50) AND (lower(preferred) !~~ 'merqa-fallback-%'::text))),
     CONSTRAINT product_feed_id_claims_rule_key_check CHECK ((rule_key ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT product_feed_id_claims_source_id_check CHECK ((source_id <> '00000000-0000-0000-0000-000000000000'::uuid))
+);
+
+CREATE TABLE commerce.product_media (
+    product_id bigint NOT NULL,
+    media_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    CONSTRAINT product_media_position_check CHECK (("position" > 0))
 );
 
 CREATE TABLE commerce.product_option_values (
@@ -4634,7 +4664,6 @@ CREATE TABLE commerce.products (
     seo_title text,
     seo_description text,
     template_suffix text,
-    images jsonb,
     metadata jsonb,
     version bigint DEFAULT 1 NOT NULL,
     published_at timestamp with time zone,
@@ -4670,13 +4699,13 @@ CREATE TABLE commerce.product_variants (
     length numeric(14,4),
     width numeric(14,4),
     height numeric(14,4),
-    image jsonb,
     "position" integer,
     version bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     status text DEFAULT 'publish'::text NOT NULL,
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    image_id bigint,
     CONSTRAINT product_variants_status_check CHECK ((status = ANY (ARRAY['publish'::text, 'private'::text]))),
     CONSTRAINT product_variants_stock_status_check CHECK ((stock_status = ANY (ARRAY['instock'::text, 'outofstock'::text, 'onbackorder'::text]))),
     CONSTRAINT product_variants_version_check CHECK ((version > 0))
@@ -7547,6 +7576,12 @@ ALTER TABLE ONLY commerce.product_feed_id_claims
 ALTER TABLE ONLY commerce.product_feed_id_claims
     ADD CONSTRAINT product_feed_id_claims_store_id_source_id_rule_key_claim_ki_key UNIQUE (source_id, rule_key, claim_kind, offer_id);
 
+ALTER TABLE ONLY commerce.product_media
+    ADD CONSTRAINT product_media_pkey PRIMARY KEY (product_id, media_id);
+
+ALTER TABLE ONLY commerce.product_media
+    ADD CONSTRAINT product_media_product_id_position_key UNIQUE (product_id, "position") DEFERRABLE;
+
 ALTER TABLE ONLY commerce.product_option_values
     ADD CONSTRAINT product_option_values_option_id_id_key UNIQUE (option_id, id);
 
@@ -8252,6 +8287,8 @@ ALTER TABLE ONLY public.users
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
 
+CREATE INDEX brand_media ON commerce.product_brands USING btree (image_id) WHERE (image_id IS NOT NULL);
+
 CREATE INDEX cdn_purge_outbox_backlog_idx ON commerce.cdn_purge_outbox USING btree (status, created_at) WHERE (status <> 'delivered'::text);
 
 CREATE INDEX cdn_purge_outbox_due_idx ON commerce.cdn_purge_outbox USING btree (next_attempt_at) WHERE (status = 'pending'::text);
@@ -8286,6 +8323,8 @@ CREATE INDEX checkout_recovery_order_email ON commerce.checkout_attempts USING b
 
 CREATE UNIQUE INDEX checkout_selected_provider ON commerce.payment_grants USING btree (provider) WHERE (checkout_selection = 'selected'::text);
 
+CREATE INDEX collection_media ON commerce.collections USING btree (image_id) WHERE (image_id IS NOT NULL);
+
 CREATE INDEX collection_products_position ON commerce.collection_products USING btree (collection_id, "position", product_id);
 
 CREATE INDEX collection_products_product ON commerce.collection_products USING btree (product_id, collection_id);
@@ -8315,6 +8354,8 @@ CREATE INDEX discount_redemptions_customer_idx ON commerce.discount_redemptions 
 CREATE INDEX discounts_active_window_idx ON commerce.discounts USING btree (status, starts_at, ends_at) WHERE (status = 'active'::text);
 
 CREATE INDEX download_history ON commerce.download_events USING btree (grant_id, occurred_at);
+
+CREATE INDEX entry_media ON commerce.content_entries USING btree (image_id) WHERE (image_id IS NOT NULL);
 
 CREATE INDEX exit_archive_objects_gc ON commerce.exit_archive_objects USING btree (gc_after);
 
@@ -8397,6 +8438,8 @@ CREATE UNIQUE INDEX privacy_erasures_open ON commerce.privacy_erasures USING btr
 CREATE INDEX privacy_erasures_recent ON commerce.privacy_erasures USING btree (requested_at DESC, id);
 
 CREATE INDEX product_brand_links_brand ON commerce.product_brand_links USING btree (brand_id, product_id);
+
+CREATE INDEX product_media_file ON commerce.product_media USING btree (media_id, product_id);
 
 CREATE INDEX product_option_values_metaobject_idx ON commerce.product_option_values USING btree (metaobject_id) WHERE (metaobject_id IS NOT NULL);
 
@@ -8521,6 +8564,8 @@ CREATE UNIQUE INDEX translation_fields_object_locale_field_key ON commerce.trans
 CREATE UNIQUE INDEX translation_fields_slug ON commerce.translation_fields USING btree (source_id, object_type, value, market_id, locale) WHERE ((field = 'slug'::text) AND (value <> ''::text));
 
 CREATE INDEX unattempted_order_deadline ON commerce.orders USING btree (created_at, id) WHERE ((checkout_id IS NOT NULL) AND (payment_method = ANY (ARRAY['merqa_stripe'::text, 'merqa_paypal'::text])) AND (order_state = 'pending'::text) AND (funds_state = 'unpaid'::text) AND (stock_state = 'none'::text));
+
+CREATE INDEX variant_media ON commerce.product_variants USING btree (product_id, image_id) WHERE (image_id IS NOT NULL);
 
 CREATE INDEX variant_option_values_value ON commerce.variant_option_values USING btree (option_value_id);
 
@@ -8793,6 +8838,8 @@ CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.price_inte
 CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.product_brand_links FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
 
 CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.product_brands FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
+
+CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.product_media FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
 
 CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.product_options FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
 
@@ -9145,6 +9192,12 @@ ALTER TABLE ONLY commerce.collection_products
 ALTER TABLE ONLY commerce.collection_products
     ADD CONSTRAINT collection_products_store_id_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
+ALTER TABLE ONLY commerce.collections
+    ADD CONSTRAINT collections_image_id_fkey FOREIGN KEY (image_id) REFERENCES commerce.media_files(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY commerce.content_entries
+    ADD CONSTRAINT content_entries_image_id_fkey FOREIGN KEY (image_id) REFERENCES commerce.media_files(id) ON DELETE SET NULL;
+
 ALTER TABLE ONLY commerce.content_entries
     ADD CONSTRAINT content_entries_store_id_blog_id_fkey FOREIGN KEY (blog_id) REFERENCES commerce.content_entries(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
@@ -9295,6 +9348,15 @@ ALTER TABLE ONLY commerce.product_brand_links
 ALTER TABLE ONLY commerce.product_brand_links
     ADD CONSTRAINT product_brand_links_store_id_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
+ALTER TABLE ONLY commerce.product_brands
+    ADD CONSTRAINT product_brands_image_id_fkey FOREIGN KEY (image_id) REFERENCES commerce.media_files(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY commerce.product_media
+    ADD CONSTRAINT product_media_media_id_fkey FOREIGN KEY (media_id) REFERENCES commerce.media_files(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY commerce.product_media
+    ADD CONSTRAINT product_media_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY commerce.product_option_values
     ADD CONSTRAINT product_option_values_metaobject_id_fkey FOREIGN KEY (metaobject_id) REFERENCES commerce.metaobject_entries(id) ON DELETE SET NULL;
 
@@ -9309,6 +9371,9 @@ ALTER TABLE ONLY commerce.product_tag_links
 
 ALTER TABLE ONLY commerce.product_tag_links
     ADD CONSTRAINT product_tag_links_store_id_tag_id_fkey FOREIGN KEY (tag_id) REFERENCES commerce.product_tags(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.product_variants
+    ADD CONSTRAINT product_variants_product_id_image_id_fkey FOREIGN KEY (product_id, image_id) REFERENCES commerce.product_media(product_id, media_id) ON DELETE SET NULL (image_id);
 
 ALTER TABLE ONLY commerce.product_variants
     ADD CONSTRAINT product_variants_store_id_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;

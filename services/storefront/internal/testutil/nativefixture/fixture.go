@@ -48,15 +48,15 @@ func (s Store) ID64(sql string, args ...any) int64 {
 // Product adds an active simple product at a regular price.
 func (s Store) Product(title, slug, price string) int64 {
 	s.T.Helper()
-	return s.ID64(`INSERT INTO commerce.products(title, slug, status, online_store, product_kind, regular_price, stock_status, tax_status, tax_class, images)
-	               VALUES ($1, $2, 'active', true, 'simple', $3::numeric, 'instock', 'taxable', '', '[]') RETURNING id`, title, slug, price)
+	return s.ID64(`INSERT INTO commerce.products(title, slug, status, online_store, product_kind, regular_price, stock_status, tax_status, tax_class)
+	               VALUES ($1, $2, 'active', true, 'simple', $3::numeric, 'instock', 'taxable', '') RETURNING id`, title, slug, price)
 }
 
 // Variable adds an active variable product with one option.
 func (s Store) Variable(title, slug, option string, values ...string) int64 {
 	s.T.Helper()
-	id := s.ID64(`INSERT INTO commerce.products(title, slug, status, online_store, product_kind, stock_status, tax_status, tax_class, images)
-	              VALUES ($1, $2, 'active', true, 'variable', 'instock', 'taxable', '', '[]') RETURNING id`, title, slug)
+	id := s.ID64(`INSERT INTO commerce.products(title, slug, status, online_store, product_kind, stock_status, tax_status, tax_class)
+	              VALUES ($1, $2, 'active', true, 'variable', 'instock', 'taxable', '') RETURNING id`, title, slug)
 	s.Exec(`WITH o AS (INSERT INTO commerce.product_options(product_id,name,position) VALUES($1,$2,1) RETURNING id)
  INSERT INTO commerce.product_option_values(option_id,name,position) SELECT o.id,v.name,v.ord FROM o CROSS JOIN unnest($3::text[]) WITH ORDINALITY v(name,ord)`, id, option, values)
 	return id

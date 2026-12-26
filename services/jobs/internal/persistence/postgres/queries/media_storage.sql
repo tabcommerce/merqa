@@ -30,32 +30,6 @@ WITH keys AS (
    FROM generate_series(0,length(octets)-1) AS pos
    CROSS JOIN LATERAL (SELECT get_byte(octets,pos) AS byte_value) b
  ) AS href FROM keys
-), media_refs AS MATERIALIZED (
- SELECT f.id::text AS media_id, f.url AS old_url, h.href FROM commerce.media_files f
- JOIN hrefs h USING(storage_key) WHERE h.href IS DISTINCT FROM f.url
-), update_product_images AS (
- UPDATE commerce.products p SET images=(
-  SELECT jsonb_agg(CASE WHEN r.media_id IS NULL THEN item.image
-      ELSE jsonb_set(item.image,'{src}',to_jsonb(r.href)) END ORDER BY item.pos)
-  FROM jsonb_array_elements(p.images) WITH ORDINALITY AS item(image,pos)
-  LEFT JOIN media_refs r ON r.media_id=item.image->>'id' AND r.old_url=item.image->>'src'
- )
- WHERE EXISTS (
-  SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p.images)='array' THEN p.images ELSE '[]' END) AS e(image)
-  JOIN media_refs r ON r.media_id=e.image->>'id' AND r.old_url=e.image->>'src'
- )
-), update_product_variants_image AS (
- UPDATE commerce.product_variants v SET image=jsonb_set(v.image,'{src}',to_jsonb(r.href))
- FROM media_refs r WHERE r.media_id=v.image->>'id' AND r.old_url=v.image->>'src'
-), update_product_brands_image AS (
- UPDATE commerce.product_brands v SET image=jsonb_set(v.image,'{src}',to_jsonb(r.href))
- FROM media_refs r WHERE r.media_id=v.image->>'id' AND r.old_url=v.image->>'src'
-), update_collections_image AS (
- UPDATE commerce.collections v SET image=jsonb_set(v.image,'{src}',to_jsonb(r.href))
- FROM media_refs r WHERE r.media_id=v.image->>'id' AND r.old_url=v.image->>'src'
-), update_content_entries_image AS (
- UPDATE commerce.content_entries v SET image=jsonb_set(v.image,'{src}',to_jsonb(r.href))
- FROM media_refs r WHERE r.media_id=v.image->>'id' AND r.old_url=v.image->>'src'
 )
 UPDATE commerce.media_files f SET url=hrefs.href,
  preview_url=CASE WHEN coalesce(f.preview_url,'')='' THEN f.preview_url ELSE hrefs.href END

@@ -7,7 +7,7 @@ INSERT INTO commerce.product_brands(id,name,slug) SELECT g,'Brand '||g,'brand-'|
 INSERT INTO commerce.product_tags(id,name,slug) SELECT g,'Tag '||g,'tag-'||g FROM generate_series(1,12) g;
 
 INSERT INTO commerce.products(id,title,slug,status,online_store,product_kind,sku,regular_price,sale_price,
-  manage_stock,stock_status,backorders,featured,vendor,product_type,images,metadata,created_at)
+  manage_stock,stock_status,backorders,featured,vendor,product_type,metadata,created_at)
 SELECT g,
   (ARRAY['Classic','premium','Organic','VINTAGE','Modern'])[1+g%5]||' '||(ARRAY['Hoodie','Jacket','Lamp','hoodie'])[1+(g/5)%4]||CASE WHEN g%7=0 THEN '' ELSE ' '||(g%40) END,
   'product-'||g,'active',true,CASE WHEN g%3=0 THEN 'simple' ELSE 'variable' END,
@@ -17,7 +17,7 @@ SELECT g,
   g%6=0,(ARRAY['instock','outofstock','onbackorder','instock'])[1+g%4],'no',false,
   CASE WHEN g%11=0 THEN NULL ELSE 'Vendor '||(1+g%4) END,
   CASE WHEN g%13=0 THEN NULL ELSE (ARRAY['Apparel','Home','apparel'])[1+g%3] END,
-  '[]','{}',timestamptz '2026-01-01'+((g%50)||' hours')::interval
+  '{}',timestamptz '2026-01-01'+((g%50)||' hours')::interval
 FROM generate_series(1,240) g;
 
 INSERT INTO commerce.product_variants(id,product_id,title,sku,regular_price,sale_price,manage_stock,stock_status,backorders,position,status)

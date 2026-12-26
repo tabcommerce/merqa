@@ -424,7 +424,7 @@ SELECT w.product_id::bigint AS wanted_product_id, w.variant_id::bigint AS wanted
        COALESCE(CASE WHEN COALESCE(v.manage_stock, false) THEN v.backorders ELSE p.backorders END, 'no')::text AS backorders,
        COALESCE(CASE WHEN v.id IS NULL THEN p.virtual ELSE COALESCE(v.virtual, p.virtual) END, false)::boolean AS virtual,
        COALESCE(p.tax_status, 'taxable')::text AS tax_status, COALESCE(p.tax_class, '')::text AS tax_class,
-       COALESCE(v.image->>'src', p.images->0->>'src', '')::text AS image_url
+       COALESCE(commerce.media_image(v.image_id)->>'src', commerce.product_cover_url(p.id), '')::text AS image_url
 FROM jsonb_to_recordset(sqlc.arg(wanted)::jsonb) AS w(product_id bigint, variant_id bigint)
 JOIN commerce.products p ON p.id = w.product_id
 LEFT JOIN commerce.product_variants v ON v.product_id = p.id AND v.id = w.variant_id AND w.variant_id > 0

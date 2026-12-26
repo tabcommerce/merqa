@@ -39,8 +39,11 @@ func seed(t *testing.T, db *pgxpool.Pool, store uuid.UUID) catalog {
 		}
 	}
 	exec(`INSERT INTO commerce.store_settings(currency,price_decimals) VALUES('EUR',2)`)
-	one(&c.mug, `INSERT INTO commerce.products(title,slug,product_kind,status,sku,regular_price,sale_price,description,images,created_at)
-		VALUES('Mug','mug','simple','active','MUG-1',12.5,9.99,'<p>Stoneware</p>','[{"src":"https://cdn.example.test/mug.png","alt":"A mug","width":800,"height":600}]',now()-interval '2 days') RETURNING id`)
+	one(&c.mug, `INSERT INTO commerce.products(title,slug,product_kind,status,sku,regular_price,sale_price,description,created_at)
+		VALUES('Mug','mug','simple','active','MUG-1',12.5,9.99,'<p>Stoneware</p>',now()-interval '2 days') RETURNING id`)
+	exec(`WITH f AS (INSERT INTO commerce.media_files(url,mime_type,alt_text,width,height)
+ VALUES ('https://cdn.example.test/mug.png','image/png','A mug',800,600) RETURNING id)
+ INSERT INTO commerce.product_media SELECT $1,id,1 FROM f`, c.mug)
 	one(&c.shirt, `INSERT INTO commerce.products(title,slug,product_kind,status,created_at) VALUES('Shirt','shirt','variable','active',now()-interval '1 day') RETURNING id`)
 	exec(`SELECT commerce.replace_product_options($1,'[{"name":"Size","options":["S","L","XL"]}]')`, c.shirt)
 	one(&c.small, `WITH v AS (INSERT INTO commerce.product_variants(product_id,sku,regular_price,position,status,stock_status) VALUES($1,'SHIRT-S',20,1,'publish','instock') RETURNING id)

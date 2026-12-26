@@ -26,7 +26,7 @@ SELECT p.id, p.title, p.slug, p.product_kind,
        COALESCE(p.seo_title, '')::text AS seo_title,
        COALESCE(p.seo_description, '')::text AS seo_description,
        COALESCE(p.template_suffix, '')::text AS template_suffix,
-       COALESCE(p.images, '[]'::jsonb)::jsonb AS images,
+       commerce.product_images(p.id)::jsonb AS images,
        COALESCE(p.featured, false)::boolean AS featured,
        COALESCE(p.low_stock_threshold, 0)::int AS low_stock_threshold,
        COALESCE(p.published_at, p.created_at)::timestamptz AS published_at,
@@ -55,7 +55,7 @@ SELECT p.id, p.title, p.slug, p.product_kind,
                      'backorders', COALESCE(v.backorders, 'no'), 'virtual', COALESCE(v.virtual, p.virtual, false),
                      'digital', coalesce(cardinality(CASE WHEN dv.override_files THEN dv.files ELSE dp.files || dv.files END)>0,false),
                      'multiple', coalesce(dv.multiple,dp.multiple,false),
-                     'weight', COALESCE(v.weight::text, ''), 'image', v.image, 'option_values', commerce.variant_selected_options(v.id),
+                     'weight', COALESCE(v.weight::text, ''), 'image', commerce.media_image(v.image_id), 'option_values', commerce.variant_selected_options(v.id),
                      'length', COALESCE(v.length::text, ''), 'width', COALESCE(v.width::text, ''), 'height', COALESCE(v.height::text, ''),
                      'stock', COALESCE((SELECT sum(b.quantity) FROM commerce.stock_balances b
                                         JOIN commerce.stock_locations sl ON sl.location_id = b.location_id
@@ -84,7 +84,7 @@ WHERE v.id = ANY(sqlc.arg(ids)::bigint[]) AND v.status = 'publish';
 -- name: NativeCollections :many
 -- Storefront-visible collections by id or slug, with their visible product count.
 SELECT c.id, COALESCE(c.title, '')::text AS title, COALESCE(c.slug, '')::text AS slug, COALESCE(c.description, '')::text AS description,
-       c.image, COALESCE(c.sort_order, 'manual')::text AS sort_order,
+       commerce.media_image(c.image_id)::jsonb AS image, COALESCE(c.sort_order, 'manual')::text AS sort_order,
        COALESCE(c.seo_title, '')::text AS seo_title, COALESCE(c.seo_description, '')::text AS seo_description,
        COALESCE(c.template_suffix, '')::text AS template_suffix,
        (SELECT count(*) FROM commerce.collection_products cp JOIN commerce.products p ON p.id = cp.product_id
@@ -98,7 +98,7 @@ ORDER BY c.id LIMIT 201;
 -- Published pages, blogs and articles by id, or by kind and slug.
 SELECT e.id, e.kind, COALESCE(e.blog_id, 0)::bigint AS blog_id, COALESCE(e.title, '')::text AS title, COALESCE(e.slug, '')::text AS slug,
        COALESCE(e.excerpt, '')::text AS excerpt, COALESCE(e.body_html, '')::text AS body_html, COALESCE(e.author_name, '')::text AS author_name,
-       e.image, COALESCE(e.seo_title, '')::text AS seo_title, COALESCE(e.seo_description, '')::text AS seo_description,
+       commerce.media_image(e.image_id)::jsonb AS image, COALESCE(e.seo_title, '')::text AS seo_title, COALESCE(e.seo_description, '')::text AS seo_description,
        COALESCE(e.template_suffix, '')::text AS template_suffix, COALESCE(e.published_at, e.created_at)::timestamptz AS published_at,
        COALESCE((SELECT b.slug FROM commerce.content_entries b WHERE b.id = e.blog_id AND b.kind = 'blog' AND b.status = 'publish'), '')::text AS blog_slug
 FROM commerce.content_entries e
@@ -110,7 +110,7 @@ LIMIT 201;
 -- name: NativeBlogArticles :many
 -- One page of a blog's published articles, newest first, with the blog's article count.
 SELECT e.id, COALESCE(e.title, '')::text AS title, COALESCE(e.slug, '')::text AS slug, COALESCE(e.excerpt, '')::text AS excerpt,
-       COALESCE(e.body_html, '')::text AS body_html, COALESCE(e.author_name, '')::text AS author_name, e.image,
+       COALESCE(e.body_html, '')::text AS body_html, COALESCE(e.author_name, '')::text AS author_name, commerce.media_image(e.image_id)::jsonb AS image,
        COALESCE(e.seo_title, '')::text AS seo_title, COALESCE(e.seo_description, '')::text AS seo_description,
        COALESCE(e.template_suffix, '')::text AS template_suffix, COALESCE(e.published_at, e.created_at)::timestamptz AS published_at,
        count(*) OVER () AS total

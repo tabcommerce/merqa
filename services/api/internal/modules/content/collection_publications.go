@@ -230,15 +230,11 @@ func (s *Service) saveTerm(ctx context.Context, a audit.Actor, kind string, id i
 				return err
 			}
 		}
-		// Imported brand images may have a URL but no media-library ID.
-		// A name-only edit keeps the original image snapshot intact.
-		keepImage := kind == "brands" && !create && in.ImageID == before.ImageID
-		var img []byte
-		if in.ImageID > 0 && !keepImage {
+		if in.ImageID > 0 {
 			if kind == "tags" {
 				return termInvalid("Tags do not have images.")
 			}
-			img, err = q.GetMediaImage(ctx, in.ImageID)
+			_, err = q.LockMediaImage(ctx, in.ImageID)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return termInvalid("Choose an existing media image.")
 			}
@@ -258,15 +254,15 @@ func (s *Service) saveTerm(ctx context.Context, a audit.Actor, kind string, id i
 				return e
 			}
 			if create {
-				id, err = q.CreateAdminCollection(ctx, sqlc.CreateAdminCollectionParams{Entry: raw, Settings: cfg, Image: img})
+				id, err = q.CreateAdminCollection(ctx, sqlc.CreateAdminCollectionParams{Entry: raw, Settings: cfg, ImageID: in.ImageID})
 			} else {
-				n, err = q.UpdateAdminCollection(ctx, sqlc.UpdateAdminCollectionParams{ID: id, Version: rev, Entry: raw, Settings: cfg, Image: img})
+				n, err = q.UpdateAdminCollection(ctx, sqlc.UpdateAdminCollectionParams{ID: id, Version: rev, Entry: raw, Settings: cfg, ImageID: in.ImageID})
 			}
 		case "brands":
 			if create {
-				id, err = q.CreateAdminBrand(ctx, sqlc.CreateAdminBrandParams{Title: in.Title, Slug: in.Slug, Description: in.Content, Image: img})
+				id, err = q.CreateAdminBrand(ctx, sqlc.CreateAdminBrandParams{Title: in.Title, Slug: in.Slug, Description: in.Content, ImageID: in.ImageID})
 			} else {
-				n, err = q.UpdateAdminBrand(ctx, sqlc.UpdateAdminBrandParams{ID: id, Version: rev, Title: in.Title, Slug: in.Slug, Description: in.Content, KeepImage: keepImage, Image: img})
+				n, err = q.UpdateAdminBrand(ctx, sqlc.UpdateAdminBrandParams{ID: id, Version: rev, Title: in.Title, Slug: in.Slug, Description: in.Content, ImageID: in.ImageID})
 			}
 		case "tags":
 			if create {

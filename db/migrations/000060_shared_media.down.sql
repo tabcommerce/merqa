@@ -1,0 +1,16 @@
+ALTER TABLE commerce.products ADD COLUMN images jsonb;
+UPDATE commerce.products SET images=commerce.product_images(id);
+ALTER TABLE commerce.product_variants ADD COLUMN image jsonb;
+UPDATE commerce.product_variants SET image=commerce.media_image(image_id) WHERE image_id IS NOT NULL;
+ALTER TABLE commerce.product_variants DROP COLUMN image_id;
+ALTER TABLE commerce.product_brands ADD COLUMN image jsonb;
+UPDATE commerce.product_brands SET image=commerce.media_image(image_id) WHERE image_id IS NOT NULL;
+ALTER TABLE commerce.product_brands DROP COLUMN image_id;
+ALTER TABLE commerce.collections ADD COLUMN image jsonb;
+UPDATE commerce.collections SET image=commerce.media_image(image_id) WHERE image_id IS NOT NULL;
+ALTER TABLE commerce.collections DROP COLUMN image_id;
+ALTER TABLE commerce.content_entries ADD COLUMN image jsonb;
+UPDATE commerce.content_entries SET image=commerce.media_image(image_id) WHERE image_id IS NOT NULL;
+ALTER TABLE commerce.content_entries DROP COLUMN image_id;
+DROP FUNCTION commerce.product_cover_url(bigint), commerce.product_images(bigint), commerce.media_image(bigint);
+DROP TABLE commerce.product_media;

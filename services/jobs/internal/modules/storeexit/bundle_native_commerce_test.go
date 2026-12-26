@@ -22,9 +22,13 @@ func TestNativeCommerceRoundTrip(t *testing.T) {
 		if _, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,status,product_kind,regular_price) SELECT n, 'Résumé', n::text, 'active', 'simple', 19.123456 FROM generate_series(1000,1256) n`); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := db.Exec(ctx, `INSERT INTO commerce.media_files(id,url,alt_text,mime_type) VALUES(20,'/hat','Black','image/png');
+			INSERT INTO commerce.product_media VALUES(1256,20,1)`); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := db.Exec(ctx, `WITH o AS (INSERT INTO commerce.product_options(product_id,name,position) VALUES(1256,'Size',1) RETURNING id),
  x AS (INSERT INTO commerce.product_option_values(id,option_id,name,position) SELECT 4100,id,'L',1 FROM o RETURNING id,option_id),
- v AS (INSERT INTO commerce.product_variants(id,product_id,sku,status,metadata) VALUES (9,1256,'last','private','{"size":"L"}') RETURNING id)
+ v AS (INSERT INTO commerce.product_variants(id,product_id,sku,status,image_id,metadata) VALUES (9,1256,'last','private',20,'{"size":"L"}') RETURNING id)
  INSERT INTO commerce.variant_option_values SELECT v.id,x.option_id,x.id FROM v,x`); err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +40,7 @@ func TestNativeCommerceRoundTrip(t *testing.T) {
 		t.Helper()
 		var out bytes.Buffer
 		n, err := writeNativeCommerce(ctx, sqlc.New(db), store, time.Time{}, &out)
-		if err != nil || n != 262 {
+		if err != nil || n != 264 {
 			t.Fatalf("exported %d rows: %v", n, err)
 		}
 		return out.Bytes()
@@ -44,13 +48,13 @@ func TestNativeCommerceRoundTrip(t *testing.T) {
 	data := export()
 	restore := func(id uuid.UUID) error {
 		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-			return restoreNativeCommerce(ctx, exitrestore.New(tx), id, time.Time{}, bytes.NewReader(data), 262)
+			return restoreNativeCommerce(ctx, exitrestore.New(tx), id, time.Time{}, bytes.NewReader(data), 264)
 		})
 	}
 	if err := restore(other); err == nil {
 		t.Fatal("accepted rows belonging to another store")
 	}
-	if _, err := db.Exec(ctx, `DELETE FROM commerce.products`); err != nil {
+	if _, err := db.Exec(ctx, `DELETE FROM commerce.products; DELETE FROM commerce.media_files`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, "DELETE FROM commerce.withdrawal_receipts"); err != nil {
@@ -60,7 +64,7 @@ func TestNativeCommerceRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var preserved bool
-	if err := db.QueryRow(ctx, `SELECT commerce.variant_selected_options(9)='[{"name":"Size","value":"L"}]' AND status='private' AND metadata='{"size":"L"}'::jsonb FROM commerce.product_variants WHERE id=9`).Scan(&preserved); err != nil || !preserved {
+	if err := db.QueryRow(ctx, `SELECT commerce.variant_selected_options(9)='[{"name":"Size","value":"L"}]' AND status='private' AND commerce.media_image(image_id)->>'alt'='Black' AND metadata='{"size":"L"}'::jsonb FROM commerce.product_variants WHERE id=9`).Scan(&preserved); err != nil || !preserved {
 		t.Fatalf("restored variant lost status or metadata: %v", err)
 	}
 	if !bytes.Equal(data, export()) {

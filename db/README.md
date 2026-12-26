@@ -103,3 +103,19 @@ a settled cycle or revive a cancelled contract. The four store controls start
 disabled. Restoring an archive independently quarantines renewal even after
 ordinary outbound delivery reopens. Reconcile the original writer, merchant
 records and cancellations before any future reauthorization.
+
+## Shared images
+
+The library owns the URL, dimensions and default alt text. Product galleries use
+`commerce.product_media` in position order. The first entry is the cover. A variant
+may select only a file in its parent gallery. Removing the association clears that
+selection without deleting the file. Deleting a library file clears its structured
+references, including brand, collection and editorial covers. Historical order lines
+and literal URLs in HTML are independent. Theme image references resolve by file ID.
+
+Migration 60 keeps the first occurrence of each file, appends variant-only images
+and matches URL-only images to unique library images. It registers unmatched URLs
+without fetching them. Entries with neither a valid file nor a URL are skipped.
+Linked files take precedence over embedded data, including custom alt text.
+Downgrading rebuilds snapshots from current files and keeps newly registered files.
+Back up before upgrading to preserve the original snapshots.

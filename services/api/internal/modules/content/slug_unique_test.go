@@ -165,7 +165,13 @@ func TestCatalogNames(t *testing.T) {
 			}
 			old := create("Atlas", "original")
 			if kind == "brands" {
-				if _, err := db.Exec(ctx, `UPDATE commerce.product_brands SET image='{"src":"https://example.com/logo.png"}' WHERE id=$1`, old.ID); err != nil {
+				if _, err := db.Exec(ctx, `WITH f AS (INSERT INTO commerce.media_files(url,mime_type) VALUES ('https://example.com/logo.png','image/png') RETURNING id)
+UPDATE commerce.product_brands SET image_id=f.id FROM f WHERE product_brands.id=$1`, old.ID); err != nil {
+					t.Fatal(err)
+				}
+				var err error
+				old, err = s.Get(ctx, a.StoreID, kind, old.ID)
+				if err != nil {
 					t.Fatal(err)
 				}
 			}

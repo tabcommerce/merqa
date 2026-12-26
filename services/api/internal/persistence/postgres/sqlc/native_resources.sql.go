@@ -11,15 +11,15 @@ import (
 
 const readPickerResources = `-- name: ReadPickerResources :many
 WITH resources(kind,id,title,subtitle,url,image_url,dated) AS (
-    SELECT 'product', p.id,p.title,p.sku,'/products/'||p.slug,p.images->0->>'src',NULL::timestamptz
+    SELECT 'product', p.id,p.title,p.sku,'/products/'||p.slug,commerce.product_cover_url(p.id),NULL::timestamptz
     FROM commerce.products p WHERE p.status='active' AND p.online_store
     UNION ALL
-    SELECT 'collection',c.id,c.title,concat(n,CASE WHEN n=1 THEN ' product' ELSE ' products' END),'/collections/'||c.slug,c.image->>'src',NULL
+    SELECT 'collection',c.id,c.title,concat(n,CASE WHEN n=1 THEN ' product' ELSE ' products' END),'/collections/'||c.slug,commerce.media_image(c.image_id)->>'src',NULL
     FROM commerce.collections c CROSS JOIN LATERAL (
         SELECT count(*) n FROM commerce.collection_products cp WHERE cp.collection_id=c.id
 ) counted
     UNION ALL
-    SELECT e.kind,e.id,e.title,CASE WHEN e.kind='article' THEN to_char(e.published_at,'YYYY-MM-DD') ELSE path END,path,e.image->>'src',
+    SELECT e.kind,e.id,e.title,CASE WHEN e.kind='article' THEN to_char(e.published_at,'YYYY-MM-DD') ELSE path END,path,commerce.media_image(e.image_id)->>'src',
            CASE WHEN e.kind='article' THEN e.published_at END
     FROM commerce.content_entries e LEFT JOIN commerce.content_entries b ON b.id=e.blog_id AND b.kind='blog'
     CROSS JOIN LATERAL (SELECT CASE e.kind WHEN 'page' THEN '/pages/'||e.slug WHEN 'blog' THEN '/blogs/'||e.slug ELSE '/blogs/'||b.slug||'/'||e.slug END AS path) entry_url

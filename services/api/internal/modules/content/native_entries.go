@@ -64,9 +64,13 @@ func (s *Service) saveEntry(ctx context.Context, a audit.Actor, kind string, id 
 				return err
 			}
 		}
-		// Keep cover selection and file alt edits in the same lock order as catalog writes.
+		// File deletion locks the file before clearing covers. Use the same order here.
 		if in.ImageID > 0 {
-			if err := q.LockNativeCatalogWrites(ctx); err != nil {
+			_, err := q.LockMediaImage(ctx, in.ImageID)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return &adminerr.Error{Status: 422, Message: "Choose an image from the media library."}
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -93,17 +97,6 @@ func (s *Service) saveEntry(ctx context.Context, a audit.Actor, kind string, id 
 				return &adminerr.Error{Status: 422, Message: "Choose an existing blog for this article."}
 			}
 		}
-		var image []byte
-		if in.ImageID > 0 {
-			var err error
-			image, err = q.GetMediaImage(ctx, in.ImageID)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return &adminerr.Error{Status: 422, Message: "Choose an image from the media library."}
-			}
-			if err != nil {
-				return err
-			}
-		}
 		var err error
 		in.Content, err = CleanRichHTML(in.Content)
 		if err != nil {
@@ -118,9 +111,9 @@ func (s *Service) saveEntry(ctx context.Context, a audit.Actor, kind string, id 
 			return err
 		}
 		if create {
-			id, err = q.CreateContentEntry(ctx, sqlc.CreateContentEntryParams{Kind: kind, Image: image, Entry: raw})
+			id, err = q.CreateContentEntry(ctx, sqlc.CreateContentEntryParams{Kind: kind, ImageID: in.ImageID, Entry: raw})
 		} else {
-			_, err = q.UpdateContentEntry(ctx, sqlc.UpdateContentEntryParams{Kind: kind, Image: image, Entry: raw, EntryID: id, ExpectedVersion: rev})
+			_, err = q.UpdateContentEntry(ctx, sqlc.UpdateContentEntryParams{Kind: kind, ImageID: in.ImageID, Entry: raw, EntryID: id, ExpectedVersion: rev})
 		}
 		if slugTaken(err) {
 			return &adminerr.Error{Status: 422, Code: "slug_taken", Message: "Another " + kind + " already uses this URL handle. Choose a different one."}

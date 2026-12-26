@@ -44,11 +44,11 @@ SELECT EXISTS (SELECT FROM commerce.store_settings WHERE inventory_locked) AS lo
 -- name: ListNativeInventory :one
 WITH owners AS (
     SELECT p.id, p.id AS product_id, 0::bigint AS variation_id, p.title AS name, '' AS variant, p.sku,
-        p.images->0->>'src' AS image_url, CASE p.product_kind WHEN 'variable' THEN 'shared' ELSE 'simple' END AS kind,
+        commerce.product_cover_url(p.id) AS image_url, CASE p.product_kind WHEN 'variable' THEN 'shared' ELSE 'simple' END AS kind,
         coalesce(p.manage_stock,false) AS manage_stock, coalesce(p.stock_status,'instock') AS stock_status, p.low_stock_threshold
     FROM commerce.products p WHERE (p.product_kind='simple' OR p.manage_stock)
     UNION ALL
-    SELECT v.id,p.id,v.id,p.title,v.title,v.sku,coalesce(v.image->>'src',p.images->0->>'src'),'variation',
+    SELECT v.id,p.id,v.id,p.title,v.title,v.sku,coalesce(commerce.media_image(v.image_id)->>'src',commerce.product_cover_url(p.id)),'variation',
         coalesce(v.manage_stock,false),coalesce(v.stock_status,'instock'),p.low_stock_threshold
     FROM commerce.product_variants v JOIN commerce.products p ON p.id=v.product_id
     WHERE (v.manage_stock OR NOT coalesce(p.manage_stock,false))
@@ -81,9 +81,8 @@ WITH owners AS (
 )
 SELECT (SELECT count(*) FROM filtered) AS total,coalesce(jsonb_agg(to_jsonb(page)-'pos' ORDER BY pos),'[]'::jsonb)::jsonb AS items FROM page;
 
--- name: GetMediaImage :one
-SELECT jsonb_build_object('id',id,'src',url,'alt',alt_text)::jsonb AS image FROM commerce.media_files
-WHERE id = @image_id AND mime_type LIKE 'image/%';
+-- name: LockMediaImage :one
+SELECT id FROM commerce.media_files WHERE id = @image_id AND mime_type LIKE 'image/%' FOR KEY SHARE;
 
 -- name: ReadNativeVariations :one
 SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
@@ -96,7 +95,7 @@ SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
         'option_id',o.id,'name',o.name,'value_id',x.id,'value',x.name) ORDER BY o.position,o.id),'[]')
         FROM commerce.variant_option_values sel JOIN commerce.product_options o ON o.id=sel.option_id
         JOIN commerce.product_option_values x ON x.id=sel.option_value_id WHERE sel.variant_id=v.id),
-    'image',v.image,'date_modified',v.updated_at,
+    'image',commerce.media_image(v.image_id),'date_modified',v.updated_at,
     'stock_quantity',CASE WHEN v.manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b
         WHERE b.owner_id=v.id) END,
     'unit_measurement',v.metadata->'unit_measurement','delivery_periods',v.metadata->'delivery_periods'
@@ -147,8 +146,8 @@ WITH patches AS (
           SELECT FROM commerce.products p WHERE lower(p.sku)=lower(x.data->>'sku')
           UNION ALL SELECT FROM commerce.product_variants other WHERE other.id<>v.id AND lower(other.sku)=lower(x.data->>'sku')
 )))
-      AND (coalesce((x.data->>'image_id')::bigint,0)=0 OR EXISTS (SELECT FROM commerce.media_files f
-          WHERE f.id=(x.data->>'image_id')::bigint AND f.mime_type LIKE 'image/%'))
+      AND (coalesce((x.data->>'image_id')::bigint,0)=0 OR EXISTS (
+          SELECT FROM commerce.product_media pm WHERE pm.product_id=v.product_id AND pm.media_id=(x.data->>'image_id')::bigint))
 ), saved AS (
     UPDATE commerce.product_variants v SET
         sku=coalesce(data->>'sku',v.sku),status=coalesce(data->>'status',v.status),
@@ -161,8 +160,7 @@ WITH patches AS (
         length=CASE WHEN data ? 'dimensions' THEN nullif(data#>>'{dimensions,length}','')::numeric ELSE v.length END,
         width=CASE WHEN data ? 'dimensions' THEN nullif(data#>>'{dimensions,width}','')::numeric ELSE v.width END,
         height=CASE WHEN data ? 'dimensions' THEN nullif(data#>>'{dimensions,height}','')::numeric ELSE v.height END,
-        image=CASE WHEN data ? 'image_id' THEN (SELECT jsonb_build_object('id',f.id,'src',f.url,'alt',f.alt_text,'width',f.width,'height',f.height)
-             FROM commerce.media_files f WHERE f.id=(data->>'image_id')::bigint) ELSE v.image END,
+        image_id=CASE WHEN data ? 'image_id' THEN nullif((data->>'image_id')::bigint,0) ELSE v.image_id END,
         metadata=CASE WHEN data ? 'unit_measurement' THEN v.metadata - 'unit_measurement' ELSE v.metadata END
             || CASE WHEN data->'unit_measurement'<>'{}'::jsonb THEN jsonb_build_object('unit_measurement',data->'unit_measurement') ELSE '{}' END
             || CASE WHEN data ? 'delivery_periods' THEN jsonb_build_object('delivery_periods',data->'delivery_periods') ELSE '{}' END,
@@ -219,7 +217,7 @@ WITH eligible AS (
         'stock_quantity',CASE WHEN manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b WHERE b.owner_id=p.id) END,
         'stock_status',coalesce(stock_status,'instock'),'backorders',coalesce(backorders,'no'),'tax_status',coalesce(tax_status,'taxable'),
         'weight',trim_scale(weight)::text,'dimensions',jsonb_build_object('length',trim_scale(length)::text,'width',trim_scale(width)::text,'height',trim_scale(height)::text),
-        'images',coalesce(images,'[]'::jsonb),'image',images->0,
+        'images',gallery.images,'image',gallery.images->0,
         'options',coalesce((SELECT jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,'position',o.position,
             'values',coalesce((SELECT jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'metaobject_id',x.metaobject_id::text,'has_variants',
                 EXISTS(SELECT FROM commerce.variant_option_values sel WHERE sel.option_value_id=x.id))
@@ -232,7 +230,7 @@ WITH eligible AS (
         'unit_measurement',metadata->'unit_measurement','delivery_periods',metadata->'delivery_periods','customization_fields',metadata->'customization_fields',
         'brands',coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'name',t.name) ORDER BY t.name,t.id) FROM commerce.product_brand_links l JOIN commerce.product_brands t ON t.id=l.brand_id WHERE l.product_id=p.id),'[]'::jsonb),
         'tags',coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'name',t.name) ORDER BY t.name,t.id) FROM commerce.product_tag_links l JOIN commerce.product_tags t ON t.id=l.tag_id WHERE l.product_id=p.id),'[]'::jsonb)
-) AS item FROM page p
+) AS item FROM page p CROSS JOIN LATERAL (SELECT commerce.product_images(p.id) AS images OFFSET 0) gallery
 )
 SELECT (SELECT count(*) FROM filtered) AS total,coalesce(jsonb_agg(item ORDER BY pos),'[]'::jsonb)::jsonb AS items FROM items;
 
@@ -255,15 +253,29 @@ UPDATE commerce.products p SET
     manage_stock=f.manage_stock,stock_status=f.stock_status,backorders=f.backorders,virtual=f.virtual,featured=f.featured,
     weight=f.weight,length=f.length,width=f.width,height=f.height,tax_status=f.tax_status,
     vendor=f.vendor,product_type=f.product_type,seo_title=f.seo_title,seo_description=f.seo_description,template_suffix=f.template_suffix,
-    images=f.images,metadata=coalesce(f.old_metadata,'{}'::jsonb) || @extra::jsonb,
+    metadata=coalesce(f.old_metadata,'{}'::jsonb) || @extra::jsonb,
     published_at=CASE WHEN f.status='active' AND f.online_store THEN coalesce(p.published_at,now()) ELSE p.published_at END,
     version=p.version + @increment::bigint,updated_at=now()
 FROM proposed f WHERE p.id=f.id AND p.version = @expected_version;
 
--- name: ReadProductImages :one
-SELECT count(*) AS found, coalesce(jsonb_agg(jsonb_build_object('id',f.id,'src',f.url,'alt',f.alt_text,'width',f.width,'height',f.height) ORDER BY chosen.pos),'[]'::jsonb)::jsonb AS images
-FROM unnest(@ids::bigint[]) WITH ORDINALITY AS chosen(id,pos) JOIN commerce.media_files f ON f.id=chosen.id
-WHERE f.mime_type LIKE 'image/%';
+-- name: ReplaceProductMedia :one
+-- Retain existing links on reorder so the variant foreign key stays intact.
+-- A count mismatch rolls the entire product write back (unknown or duplicate ID).
+WITH selected AS MATERIALIZED (
+    SELECT f.id,chosen.pos::int AS pos FROM unnest(@ids::bigint[]) WITH ORDINALITY AS chosen(id,pos)
+    JOIN commerce.media_files f ON f.id=chosen.id WHERE f.mime_type LIKE 'image/%' FOR KEY SHARE OF f
+), gallery AS (
+    SELECT id,min(pos) AS pos FROM selected GROUP BY id
+), removed AS (
+    DELETE FROM commerce.product_media m WHERE m.product_id = @product_id
+    AND NOT EXISTS (SELECT FROM gallery g WHERE g.id=m.media_id)
+), linked AS (
+    INSERT INTO commerce.product_media(product_id,media_id,position)
+    SELECT @product_id,g.id,g.pos FROM gallery g
+    ON CONFLICT(product_id,media_id) DO UPDATE SET position=excluded.position
+    WHERE product_media.position<>excluded.position
+)
+SELECT count(*) FROM gallery;
 
 -- name: CountSelectedBrands :one
 SELECT count(*) FROM commerce.product_brands WHERE id=ANY(@ids::bigint[]);
@@ -404,12 +416,13 @@ WITH items AS (
         HAVING count(*)>0 AND count(*)=count(DISTINCT o.id) AND count(*)=jsonb_array_length(i.data->'selected_options')
            AND count(*)=(SELECT count(*) FROM commerce.product_options opt WHERE opt.product_id = @product_id) AND count(*)<=3
 ) attrs
-    WHERE NOT (data ? 'image_id') OR EXISTS(SELECT FROM commerce.media_files f WHERE f.id=(data->>'image_id')::bigint AND f.mime_type LIKE 'image/%')
+    WHERE coalesce((data->>'image_id')::bigint,0)=0 OR EXISTS(
+        SELECT FROM commerce.product_media pm WHERE pm.product_id = @product_id AND pm.media_id=(i.data->>'image_id')::bigint)
 ), inserted AS (
-    INSERT INTO commerce.product_variants(product_id,title,position,sku,regular_price,sale_price,manage_stock,stock_status,image)
+    INSERT INTO commerce.product_variants(product_id,title,position,sku,regular_price,sale_price,manage_stock,stock_status,image_id)
     SELECT @product_id,title,pos,data->>'sku',nullif(data->>'regular_price','')::numeric,nullif(data->>'sale_price','')::numeric,
            data ? 'stock_quantity', CASE WHEN (data->>'stock_quantity')::int<=0 THEN 'outofstock' ELSE 'instock' END,
-           (SELECT jsonb_build_object('id',f.id,'src',f.url,'alt',f.alt_text,'width',f.width,'height',f.height) FROM commerce.media_files f WHERE f.id=(data->>'image_id')::bigint)
+           nullif((data->>'image_id')::bigint,0)
     FROM candidates c WHERE (SELECT count(*) FROM commerce.product_variants v WHERE v.product_id = @product_id)+(SELECT count(*) FROM candidates)<=2048 AND NOT EXISTS (SELECT FROM candidates other WHERE c.selected=other.selected AND other.pos<c.pos) RETURNING id,position
 ), links AS (
     INSERT INTO commerce.variant_option_values
@@ -505,7 +518,7 @@ WHERE id = @product_id AND version = @version;
 -- name: ListProductRecommendations :one
 WITH items AS (
  SELECT id,title,CASE status WHEN 'active' THEN CASE WHEN coalesce(online_store,true) THEN 'publish' ELSE 'private' END ELSE 'draft' END AS status,
- images->0->>'src' AS image,coalesce(metadata#>>'{recommendations,related_mode}','automatic') AS related_mode,
+ commerce.product_cover_url(id) AS image,coalesce(metadata#>>'{recommendations,related_mode}','automatic') AS related_mode,
  coalesce(jsonb_array_length(metadata#>'{recommendations,related_ids}'),0) AS related_count,
  coalesce(jsonb_array_length(metadata#>'{recommendations,complementary_ids}'),0) AS complementary_count
  FROM commerce.products WHERE strpos(lower(concat_ws(' ',title,sku)),lower(@search::text))>0
@@ -536,8 +549,8 @@ SELECT slug::text FROM commerce.collections WHERE slug IS NOT NULL;
 
 -- name: CreateConvertedCollection :one
 -- A converted source category is an ordinary manual collection with explicit selections.
-INSERT INTO commerce.collections(title,slug,description,image,mode,storefront_visible,sort_order,sources,seo_title,seo_description)
-VALUES (@title::text,@slug::text,@description::text,sqlc.narg(image)::jsonb,'manual',true,'title_asc',@sources::jsonb,
+INSERT INTO commerce.collections(title,slug,description,image_id,mode,storefront_visible,sort_order,sources,seo_title,seo_description)
+VALUES (@title::text,@slug::text,@description::text,nullif(@image_id::bigint,0),'manual',true,'title_asc',@sources::jsonb,
     nullif(@seo_title::text,''),nullif(@seo_description::text,'')) RETURNING id;
 
 -- name: ProductCollectionProjection :many

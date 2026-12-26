@@ -34,7 +34,8 @@ func TestPurchaseContractLifecycle(t *testing.T) {
 	s.Exec(`INSERT INTO commerce.purchase_plan_versions(plan_id,version,weeks,discount_bps,shipping_method,terms,terms_translations)
 VALUES($1,1,4,1000,$2,'Reorder every four weeks',jsonb_build_object('fr_FR',$3::text))`, plan, method, translated)
 	in := PurchaseInput{PlanID: plan, Quantity: 2, Timezone: "America/New_York", Address: map[string]string{"first_name": "Ada", "last_name": "Lovelace", "address_1": "1 Main St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}}
-	s.Exec(`UPDATE commerce.products SET images='[{"src":"/media/coffee.png"}]' WHERE id=$1`, product)
+	s.Exec(`WITH f AS (INSERT INTO commerce.media_files(url,mime_type) VALUES('/media/coffee.png','image/png') RETURNING id)
+ INSERT INTO commerce.product_media SELECT $1,id,1 FROM f`, product)
 	plans, err := svc.PurchasePlans(ctx, v, product, 2)
 	if err != nil || len(plans.Plans) != 1 || plans.Plans[0].Terms != translated || plans.Plans[0].Image != "/media/coffee.png" || plans.Plans[0].ProductTitle == "" || plans.Plans[0].Subtotal != 1800 || plans.Plans[0].Unit != 900 {
 		t.Fatalf("plans: %+v %v", plans, err)

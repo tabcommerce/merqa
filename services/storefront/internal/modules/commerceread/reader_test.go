@@ -29,7 +29,9 @@ func TestCatalogPagesReadTheStoresOwnTables(t *testing.T) {
 	other.Product("Elsewhere", "tee", "1.00")
 
 	tee := s.Product("Tee", "tee", "20.00")
-	s.Exec(`UPDATE commerce.products SET sale_price = 15, images = '[{"id":7,"src":"https://cdn.test/tee.jpg","alt":"A tee","width":800,"height":600}]', description = '<p>Soft</p>' WHERE id = $1`, tee)
+	s.Exec(`INSERT INTO commerce.media_files(id,url,alt_text,width,height,mime_type) VALUES(7,'https://cdn.test/tee.jpg','A tee',800,600,'image/jpeg')`)
+	s.Exec(`INSERT INTO commerce.product_media VALUES($1,7,1)`, tee)
+	s.Exec(`UPDATE commerce.products SET sale_price = 15, description = '<p>Soft</p>' WHERE id = $1`, tee)
 	draft := s.Product("Draft", "draft", "9.00")
 	s.Exec(`UPDATE commerce.products SET status = 'draft' WHERE id = $1`, draft)
 	mug := s.Variable("Mug", "mug", "Size", "S", "L")

@@ -93,8 +93,8 @@ WITH patches AS (
           SELECT FROM commerce.products p WHERE lower(p.sku)=lower(x.data->>'sku')
           UNION ALL SELECT FROM commerce.product_variants other WHERE other.id<>v.id AND lower(other.sku)=lower(x.data->>'sku')
 )))
-      AND (coalesce((x.data->>'image_id')::bigint,0)=0 OR EXISTS (SELECT FROM commerce.media_files f
-          WHERE f.id=(x.data->>'image_id')::bigint AND f.mime_type LIKE 'image/%'))
+      AND (coalesce((x.data->>'image_id')::bigint,0)=0 OR EXISTS (
+          SELECT FROM commerce.product_media pm WHERE pm.product_id=v.product_id AND pm.media_id=(x.data->>'image_id')::bigint))
 ), saved AS (
     UPDATE commerce.product_variants v SET
         sku=coalesce(data->>'sku',v.sku),status=coalesce(data->>'status',v.status),
@@ -107,8 +107,7 @@ WITH patches AS (
         length=CASE WHEN data ? 'dimensions' THEN nullif(data#>>'{dimensions,length}','')::numeric ELSE v.length END,
         width=CASE WHEN data ? 'dimensions' THEN nullif(data#>>'{dimensions,width}','')::numeric ELSE v.width END,
         height=CASE WHEN data ? 'dimensions' THEN nullif(data#>>'{dimensions,height}','')::numeric ELSE v.height END,
-        image=CASE WHEN data ? 'image_id' THEN (SELECT jsonb_build_object('id',f.id,'src',f.url,'alt',f.alt_text,'width',f.width,'height',f.height)
-             FROM commerce.media_files f WHERE f.id=(data->>'image_id')::bigint) ELSE v.image END,
+        image_id=CASE WHEN data ? 'image_id' THEN nullif((data->>'image_id')::bigint,0) ELSE v.image_id END,
         metadata=CASE WHEN data ? 'unit_measurement' THEN v.metadata - 'unit_measurement' ELSE v.metadata END
             || CASE WHEN data->'unit_measurement'<>'{}'::jsonb THEN jsonb_build_object('unit_measurement',data->'unit_measurement') ELSE '{}' END
             || CASE WHEN data ? 'delivery_periods' THEN jsonb_build_object('delivery_periods',data->'delivery_periods') ELSE '{}' END,
@@ -250,8 +249,8 @@ func (q *Queries) CountSelectedBrands(ctx context.Context, ids []int64) (int64, 
 }
 
 const createConvertedCollection = `-- name: CreateConvertedCollection :one
-INSERT INTO commerce.collections(title,slug,description,image,mode,storefront_visible,sort_order,sources,seo_title,seo_description)
-VALUES ($1::text,$2::text,$3::text,$4::jsonb,'manual',true,'title_asc',$5::jsonb,
+INSERT INTO commerce.collections(title,slug,description,image_id,mode,storefront_visible,sort_order,sources,seo_title,seo_description)
+VALUES ($1::text,$2::text,$3::text,nullif($4::bigint,0),'manual',true,'title_asc',$5::jsonb,
     nullif($6::text,''),nullif($7::text,'')) RETURNING id
 `
 
@@ -259,7 +258,7 @@ type CreateConvertedCollectionParams struct {
 	Title          string
 	Slug           string
 	Description    string
-	Image          []byte
+	ImageID        int64
 	Sources        []byte
 	SeoTitle       string
 	SeoDescription string
@@ -271,7 +270,7 @@ func (q *Queries) CreateConvertedCollection(ctx context.Context, arg CreateConve
 		arg.Title,
 		arg.Slug,
 		arg.Description,
-		arg.Image,
+		arg.ImageID,
 		arg.Sources,
 		arg.SeoTitle,
 		arg.SeoDescription,
@@ -312,12 +311,13 @@ WITH items AS (
         HAVING count(*)>0 AND count(*)=count(DISTINCT o.id) AND count(*)=jsonb_array_length(i.data->'selected_options')
            AND count(*)=(SELECT count(*) FROM commerce.product_options opt WHERE opt.product_id = $2) AND count(*)<=3
 ) attrs
-    WHERE NOT (data ? 'image_id') OR EXISTS(SELECT FROM commerce.media_files f WHERE f.id=(data->>'image_id')::bigint AND f.mime_type LIKE 'image/%')
+    WHERE coalesce((data->>'image_id')::bigint,0)=0 OR EXISTS(
+        SELECT FROM commerce.product_media pm WHERE pm.product_id = $2 AND pm.media_id=(i.data->>'image_id')::bigint)
 ), inserted AS (
-    INSERT INTO commerce.product_variants(product_id,title,position,sku,regular_price,sale_price,manage_stock,stock_status,image)
+    INSERT INTO commerce.product_variants(product_id,title,position,sku,regular_price,sale_price,manage_stock,stock_status,image_id)
     SELECT $2,title,pos,data->>'sku',nullif(data->>'regular_price','')::numeric,nullif(data->>'sale_price','')::numeric,
            data ? 'stock_quantity', CASE WHEN (data->>'stock_quantity')::int<=0 THEN 'outofstock' ELSE 'instock' END,
-           (SELECT jsonb_build_object('id',f.id,'src',f.url,'alt',f.alt_text,'width',f.width,'height',f.height) FROM commerce.media_files f WHERE f.id=(data->>'image_id')::bigint)
+           nullif((data->>'image_id')::bigint,0)
     FROM candidates c WHERE (SELECT count(*) FROM commerce.product_variants v WHERE v.product_id = $2)+(SELECT count(*) FROM candidates)<=2048 AND NOT EXISTS (SELECT FROM candidates other WHERE c.selected=other.selected AND other.pos<c.pos) RETURNING id,position
 ), links AS (
     INSERT INTO commerce.variant_option_values
@@ -422,18 +422,6 @@ func (q *Queries) DeleteUnselectedProductBrands(ctx context.Context, arg DeleteU
 	return err
 }
 
-const getMediaImage = `-- name: GetMediaImage :one
-SELECT jsonb_build_object('id',id,'src',url,'alt',alt_text)::jsonb AS image FROM commerce.media_files
-WHERE id = $1 AND mime_type LIKE 'image/%'
-`
-
-func (q *Queries) GetMediaImage(ctx context.Context, imageID int64) ([]byte, error) {
-	row := q.db.QueryRow(ctx, getMediaImage, imageID)
-	var image []byte
-	err := row.Scan(&image)
-	return image, err
-}
-
 const hasCatalogSKUConflict = `-- name: HasCatalogSKUConflict :one
 SELECT EXISTS (
     SELECT FROM commerce.products p WHERE p.id <> $1::bigint AND lower(p.sku)=ANY($2::text[])
@@ -512,11 +500,11 @@ func (q *Queries) InsertNativeVariant(ctx context.Context, arg InsertNativeVaria
 const listNativeInventory = `-- name: ListNativeInventory :one
 WITH owners AS (
     SELECT p.id, p.id AS product_id, 0::bigint AS variation_id, p.title AS name, '' AS variant, p.sku,
-        p.images->0->>'src' AS image_url, CASE p.product_kind WHEN 'variable' THEN 'shared' ELSE 'simple' END AS kind,
+        commerce.product_cover_url(p.id) AS image_url, CASE p.product_kind WHEN 'variable' THEN 'shared' ELSE 'simple' END AS kind,
         coalesce(p.manage_stock,false) AS manage_stock, coalesce(p.stock_status,'instock') AS stock_status, p.low_stock_threshold
     FROM commerce.products p WHERE (p.product_kind='simple' OR p.manage_stock)
     UNION ALL
-    SELECT v.id,p.id,v.id,p.title,v.title,v.sku,coalesce(v.image->>'src',p.images->0->>'src'),'variation',
+    SELECT v.id,p.id,v.id,p.title,v.title,v.sku,coalesce(commerce.media_image(v.image_id)->>'src',commerce.product_cover_url(p.id)),'variation',
         coalesce(v.manage_stock,false),coalesce(v.stock_status,'instock'),p.low_stock_threshold
     FROM commerce.product_variants v JOIN commerce.products p ON p.id=v.product_id
     WHERE (v.manage_stock OR NOT coalesce(p.manage_stock,false))
@@ -619,7 +607,7 @@ func (q *Queries) ListProductCollectionMemberships(ctx context.Context, productI
 const listProductRecommendations = `-- name: ListProductRecommendations :one
 WITH items AS (
  SELECT id,title,CASE status WHEN 'active' THEN CASE WHEN coalesce(online_store,true) THEN 'publish' ELSE 'private' END ELSE 'draft' END AS status,
- images->0->>'src' AS image,coalesce(metadata#>>'{recommendations,related_mode}','automatic') AS related_mode,
+ commerce.product_cover_url(id) AS image,coalesce(metadata#>>'{recommendations,related_mode}','automatic') AS related_mode,
  coalesce(jsonb_array_length(metadata#>'{recommendations,related_ids}'),0) AS related_count,
  coalesce(jsonb_array_length(metadata#>'{recommendations,complementary_ids}'),0) AS complementary_count
  FROM commerce.products WHERE strpos(lower(concat_ws(' ',title,sku)),lower($1::text))>0
@@ -700,6 +688,17 @@ func (q *Queries) LockInventoryVariant(ctx context.Context, arg LockInventoryVar
 		&i.Version,
 	)
 	return i, err
+}
+
+const lockMediaImage = `-- name: LockMediaImage :one
+SELECT id FROM commerce.media_files WHERE id = $1 AND mime_type LIKE 'image/%' FOR KEY SHARE
+`
+
+func (q *Queries) LockMediaImage(ctx context.Context, imageID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockMediaImage, imageID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockNativeCatalogProduct = `-- name: LockNativeCatalogProduct :one
@@ -858,7 +857,7 @@ func (q *Queries) ProductSlugsFrom(ctx context.Context, base string) ([]string, 
 
 const readAdminProducts = `-- name: ReadAdminProducts :one
 WITH eligible AS (
-    SELECT p.id, p.title, p.slug, p.status, p.online_store, p.product_kind, p.description, p.short_description, p.sku, p.regular_price, p.sale_price, p.manage_stock, p.stock_status, p.low_stock_threshold, p.backorders, p.virtual, p.downloadable, p.featured, p.weight, p.length, p.width, p.height, p.tax_status, p.tax_class, p.vendor, p.product_type, p.seo_title, p.seo_description, p.template_suffix, p.images, p.metadata, p.version, p.published_at, p.created_at, p.updated_at, CASE WHEN p.status='active' THEN CASE WHEN coalesce(p.online_store,true) THEN 'publish' ELSE 'private' END
+    SELECT p.id, p.title, p.slug, p.status, p.online_store, p.product_kind, p.description, p.short_description, p.sku, p.regular_price, p.sale_price, p.manage_stock, p.stock_status, p.low_stock_threshold, p.backorders, p.virtual, p.downloadable, p.featured, p.weight, p.length, p.width, p.height, p.tax_status, p.tax_class, p.vendor, p.product_type, p.seo_title, p.seo_description, p.template_suffix, p.metadata, p.version, p.published_at, p.created_at, p.updated_at, CASE WHEN p.status='active' THEN CASE WHEN coalesce(p.online_store,true) THEN 'publish' ELSE 'private' END
                      ELSE coalesce(p.metadata->>'admin_status','draft') END AS admin_status
     FROM commerce.products p WHERE ($1::bigint=0 OR p.id = $1)
       AND ($2::text='' OR p.status = $2)
@@ -872,9 +871,9 @@ WITH eligible AS (
       AND ($11::bigint=0 OR EXISTS (SELECT FROM commerce.product_tag_links l WHERE l.product_id=p.id AND l.tag_id = $11))
       AND ($12::bigint=0 OR EXISTS (SELECT FROM commerce.collection_products l WHERE l.product_id=p.id AND l.collection_id = $12))
 ), filtered AS (
-    SELECT id, title, slug, status, online_store, product_kind, description, short_description, sku, regular_price, sale_price, manage_stock, stock_status, low_stock_threshold, backorders, virtual, downloadable, featured, weight, length, width, height, tax_status, tax_class, vendor, product_type, seo_title, seo_description, template_suffix, images, metadata, version, published_at, created_at, updated_at, admin_status FROM eligible WHERE $13::text IN ('','any') OR admin_status = $13
+    SELECT id, title, slug, status, online_store, product_kind, description, short_description, sku, regular_price, sale_price, manage_stock, stock_status, low_stock_threshold, backorders, virtual, downloadable, featured, weight, length, width, height, tax_status, tax_class, vendor, product_type, seo_title, seo_description, template_suffix, metadata, version, published_at, created_at, updated_at, admin_status FROM eligible WHERE $13::text IN ('','any') OR admin_status = $13
 ), page AS (
-    SELECT p.id, p.title, p.slug, p.status, p.online_store, p.product_kind, p.description, p.short_description, p.sku, p.regular_price, p.sale_price, p.manage_stock, p.stock_status, p.low_stock_threshold, p.backorders, p.virtual, p.downloadable, p.featured, p.weight, p.length, p.width, p.height, p.tax_status, p.tax_class, p.vendor, p.product_type, p.seo_title, p.seo_description, p.template_suffix, p.images, p.metadata, p.version, p.published_at, p.created_at, p.updated_at, p.admin_status,row_number() OVER (ORDER BY CASE WHEN $14::text='title_asc' THEN lower(title) END,
+    SELECT p.id, p.title, p.slug, p.status, p.online_store, p.product_kind, p.description, p.short_description, p.sku, p.regular_price, p.sale_price, p.manage_stock, p.stock_status, p.low_stock_threshold, p.backorders, p.virtual, p.downloadable, p.featured, p.weight, p.length, p.width, p.height, p.tax_status, p.tax_class, p.vendor, p.product_type, p.seo_title, p.seo_description, p.template_suffix, p.metadata, p.version, p.published_at, p.created_at, p.updated_at, p.admin_status,row_number() OVER (ORDER BY CASE WHEN $14::text='title_asc' THEN lower(title) END,
         CASE WHEN $14='title_desc' THEN lower(title) END DESC,CASE WHEN $14='oldest' THEN created_at END,
         CASE WHEN $14 NOT IN ('oldest','title_asc','title_desc') THEN created_at END DESC,id) AS pos
     FROM filtered p ORDER BY pos LIMIT $16::int OFFSET $15::bigint
@@ -896,7 +895,7 @@ WITH eligible AS (
         'stock_quantity',CASE WHEN manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b WHERE b.owner_id=p.id) END,
         'stock_status',coalesce(stock_status,'instock'),'backorders',coalesce(backorders,'no'),'tax_status',coalesce(tax_status,'taxable'),
         'weight',trim_scale(weight)::text,'dimensions',jsonb_build_object('length',trim_scale(length)::text,'width',trim_scale(width)::text,'height',trim_scale(height)::text),
-        'images',coalesce(images,'[]'::jsonb),'image',images->0,
+        'images',gallery.images,'image',gallery.images->0,
         'options',coalesce((SELECT jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,'position',o.position,
             'values',coalesce((SELECT jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'metaobject_id',x.metaobject_id::text,'has_variants',
                 EXISTS(SELECT FROM commerce.variant_option_values sel WHERE sel.option_value_id=x.id))
@@ -909,7 +908,7 @@ WITH eligible AS (
         'unit_measurement',metadata->'unit_measurement','delivery_periods',metadata->'delivery_periods','customization_fields',metadata->'customization_fields',
         'brands',coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'name',t.name) ORDER BY t.name,t.id) FROM commerce.product_brand_links l JOIN commerce.product_brands t ON t.id=l.brand_id WHERE l.product_id=p.id),'[]'::jsonb),
         'tags',coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'name',t.name) ORDER BY t.name,t.id) FROM commerce.product_tag_links l JOIN commerce.product_tags t ON t.id=l.tag_id WHERE l.product_id=p.id),'[]'::jsonb)
-) AS item FROM page p
+) AS item FROM page p CROSS JOIN LATERAL (SELECT commerce.product_images(p.id) AS images OFFSET 0) gallery
 )
 SELECT (SELECT count(*) FROM filtered) AS total,coalesce(jsonb_agg(item ORDER BY pos),'[]'::jsonb)::jsonb AS items FROM items
 `
@@ -1043,7 +1042,7 @@ SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
         'option_id',o.id,'name',o.name,'value_id',x.id,'value',x.name) ORDER BY o.position,o.id),'[]')
         FROM commerce.variant_option_values sel JOIN commerce.product_options o ON o.id=sel.option_id
         JOIN commerce.product_option_values x ON x.id=sel.option_value_id WHERE sel.variant_id=v.id),
-    'image',v.image,'date_modified',v.updated_at,
+    'image',commerce.media_image(v.image_id),'date_modified',v.updated_at,
     'stock_quantity',CASE WHEN v.manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b
         WHERE b.owner_id=v.id) END,
     'unit_measurement',v.metadata->'unit_measurement','delivery_periods',v.metadata->'delivery_periods'
@@ -1067,24 +1066,6 @@ func (q *Queries) ReadNativeVariations(ctx context.Context, arg ReadNativeVariat
 	row := q.db.QueryRow(ctx, readNativeVariations, arg.VariantIds, arg.ProductID)
 	var i ReadNativeVariationsRow
 	err := row.Scan(&i.Items, &i.ParentDefaults)
-	return i, err
-}
-
-const readProductImages = `-- name: ReadProductImages :one
-SELECT count(*) AS found, coalesce(jsonb_agg(jsonb_build_object('id',f.id,'src',f.url,'alt',f.alt_text,'width',f.width,'height',f.height) ORDER BY chosen.pos),'[]'::jsonb)::jsonb AS images
-FROM unnest($1::bigint[]) WITH ORDINALITY AS chosen(id,pos) JOIN commerce.media_files f ON f.id=chosen.id
-WHERE f.mime_type LIKE 'image/%'
-`
-
-type ReadProductImagesRow struct {
-	Found  int64
-	Images []byte
-}
-
-func (q *Queries) ReadProductImages(ctx context.Context, ids []int64) (ReadProductImagesRow, error) {
-	row := q.db.QueryRow(ctx, readProductImages, ids)
-	var i ReadProductImagesRow
-	err := row.Scan(&i.Found, &i.Images)
 	return i, err
 }
 
@@ -1225,6 +1206,38 @@ func (q *Queries) RemoveDeletedProductFromCollectionSources(ctx context.Context,
 		return nil, err
 	}
 	return items, nil
+}
+
+const replaceProductMedia = `-- name: ReplaceProductMedia :one
+WITH selected AS MATERIALIZED (
+    SELECT f.id,chosen.pos::int AS pos FROM unnest($1::bigint[]) WITH ORDINALITY AS chosen(id,pos)
+    JOIN commerce.media_files f ON f.id=chosen.id WHERE f.mime_type LIKE 'image/%' FOR KEY SHARE OF f
+), gallery AS (
+    SELECT id,min(pos) AS pos FROM selected GROUP BY id
+), removed AS (
+    DELETE FROM commerce.product_media m WHERE m.product_id = $2
+    AND NOT EXISTS (SELECT FROM gallery g WHERE g.id=m.media_id)
+), linked AS (
+    INSERT INTO commerce.product_media(product_id,media_id,position)
+    SELECT $2,g.id,g.pos FROM gallery g
+    ON CONFLICT(product_id,media_id) DO UPDATE SET position=excluded.position
+    WHERE product_media.position<>excluded.position
+)
+SELECT count(*) FROM gallery
+`
+
+type ReplaceProductMediaParams struct {
+	Ids       []int64
+	ProductID int64
+}
+
+// Retain existing links on reorder so the variant foreign key stays intact.
+// A count mismatch rolls the entire product write back (unknown or duplicate ID).
+func (q *Queries) ReplaceProductMedia(ctx context.Context, arg ReplaceProductMediaParams) (int64, error) {
+	row := q.db.QueryRow(ctx, replaceProductMedia, arg.Ids, arg.ProductID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const saveManualCollectionSources = `-- name: SaveManualCollectionSources :execrows
@@ -1540,7 +1553,7 @@ UPDATE commerce.products p SET
     manage_stock=f.manage_stock,stock_status=f.stock_status,backorders=f.backorders,virtual=f.virtual,featured=f.featured,
     weight=f.weight,length=f.length,width=f.width,height=f.height,tax_status=f.tax_status,
     vendor=f.vendor,product_type=f.product_type,seo_title=f.seo_title,seo_description=f.seo_description,template_suffix=f.template_suffix,
-    images=f.images,metadata=coalesce(f.old_metadata,'{}'::jsonb) || $1::jsonb,
+    metadata=coalesce(f.old_metadata,'{}'::jsonb) || $1::jsonb,
     published_at=CASE WHEN f.status='active' AND f.online_store THEN coalesce(p.published_at,now()) ELSE p.published_at END,
     version=p.version + $2::bigint,updated_at=now()
 FROM proposed f WHERE p.id=f.id AND p.version = $3

@@ -52,7 +52,9 @@ func fixture(t *testing.T) (Worker, uuid.UUID, testBucket, testBucket) {
 func TestCopyResumesAndSwitchesAtomically(t *testing.T) {
 	w, rev, _, dst := fixture(t)
 	ctx := t.Context()
-	if _, err := w.DB.Exec(ctx, `INSERT INTO commerce.products(title,slug,status,product_kind,images) SELECT 'Photo','photo','active','simple', jsonb_build_array(jsonb_build_object('id',id,'src',url,'alt','cotton')) FROM commerce.media_files ORDER BY id LIMIT 1`); err != nil {
+	if _, err := w.DB.Exec(ctx, `UPDATE commerce.media_files SET alt_text='cotton';
+ INSERT INTO commerce.products(title,slug,status,product_kind) VALUES ('Photo','photo','active','simple');
+ INSERT INTO commerce.product_media SELECT p.id,f.id,1 FROM commerce.products p,commerce.media_files f ORDER BY f.id LIMIT 1`); err != nil {
 		t.Fatal(err)
 	}
 	if done, err := w.step(ctx, rev, false); err != nil || done || len(dst) != 1 {
@@ -73,7 +75,7 @@ func TestCopyResumesAndSwitchesAtomically(t *testing.T) {
 		}
 	}
 	var current bool
-	if err := w.DB.QueryRow(ctx, `SELECT p.images->0->>'src'=f.url AND p.images->0->>'alt'='cotton' FROM commerce.products p JOIN commerce.media_files f ON f.id::text=p.images->0->>'id'`).Scan(&current); err != nil || !current {
+	if err := w.DB.QueryRow(ctx, `SELECT commerce.product_images(p.id)->0->>'src'=f.url AND commerce.product_images(p.id)->0->>'alt'='cotton' FROM commerce.products p JOIN commerce.media_files f ON f.id::text=commerce.product_images(p.id)->0->>'id'`).Scan(&current); err != nil || !current {
 		t.Fatal("product image still uses previous origin", err)
 	}
 	var published bool

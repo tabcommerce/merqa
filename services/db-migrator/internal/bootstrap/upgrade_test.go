@@ -104,7 +104,7 @@ func snapshot(t *testing.T, db *pgxpool.Pool) string {
 	t.Helper()
 	var result string
 	if err := db.QueryRow(t.Context(), `SELECT jsonb_build_array(
- (select to_jsonb(p)-'packing_group'-'attributes' from commerce.products p where id=812),
+ (select to_jsonb(p)-'packing_group'-'attributes'-'images' from commerce.products p where id=812),
  (select to_jsonb(o) from commerce.orders o where id=813),
  (select to_jsonb(d) from commerce.discounts d where id=814),
  (select to_jsonb(k) from public.klaviyo_settings k),
@@ -168,6 +168,7 @@ func TestUpgradeFromFrozenBaselineMatchesFreshInstall(t *testing.T) {
 	if err := db.QueryRow(t.Context(), "SELECT title FROM public.upgrade_product_names WHERE id=812").Scan(&title); err != nil || title != "Tea" {
 		t.Fatalf("backfill: %q, %v", title, err)
 	}
+	holds(t, db, "unillustrated product has an empty gallery", `SELECT commerce.product_images(812)='[]'::jsonb`)
 	upgraded := schemaDump(t, dsn)
 	_, freshDir, freshDSN := upgradeDB(t)
 	installAppend(t, freshDir, sql)

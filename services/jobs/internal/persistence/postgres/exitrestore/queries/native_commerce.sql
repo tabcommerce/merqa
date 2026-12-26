@@ -33,18 +33,25 @@ insert_products AS (
     INSERT INTO commerce.products(id, title, slug, status, online_store, product_kind, description, short_description, sku,
         regular_price, sale_price, manage_stock, stock_status, low_stock_threshold, backorders, virtual,
         downloadable, featured, weight, length, width, height, tax_status, tax_class, vendor,
-        product_type, seo_title, seo_description, template_suffix, images, metadata,
+        product_type, seo_title, seo_description, template_suffix, metadata,
         version, published_at, created_at, updated_at)
     SELECT v.id, v.title, v.slug, v.status, v.online_store, v.product_kind, v.description, v.short_description,
         v.sku, v.regular_price, v.sale_price, coalesce(v.manage_stock, false),
         CASE WHEN v.stock_status IN ('instock','outofstock','onbackorder') THEN v.stock_status ELSE 'instock' END, v.low_stock_threshold,
         v.backorders, v.virtual, v.downloadable, v.featured, v.weight, v.length, v.width, v.height,
         v.tax_status, v.tax_class, v.vendor, v.product_type, v.seo_title, v.seo_description,
-        v.template_suffix, v.images, v.metadata, v.version, v.published_at, v.created_at,
+        v.template_suffix, v.metadata, v.version, v.published_at, v.created_at,
         v.updated_at
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.products, r.fact) v
     WHERE r.section = 'products'
     RETURNING id
+),
+insert_product_media AS (
+    INSERT INTO commerce.product_media(product_id,media_id,position)
+    SELECT v.product_id,v.media_id,v.position FROM records r
+    CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_media, r.fact) v
+    WHERE r.section='product_media'
+    RETURNING product_id
 ),
 insert_product_options AS (
     INSERT INTO commerce.product_options(id, product_id, name, position)
@@ -55,11 +62,11 @@ insert_product_options AS (
 ),
 insert_product_variants AS (
     INSERT INTO commerce.product_variants(id, product_id, title, sku, regular_price, sale_price, manage_stock, stock_status, backorders,
-        virtual, weight, length, width, height, image, position, version, created_at,
+        virtual, weight, length, width, height, image_id, position, version, created_at,
         updated_at,status,metadata)
     SELECT v.id, v.product_id, v.title, v.sku, v.regular_price, v.sale_price, coalesce(v.manage_stock, false),
         CASE WHEN v.stock_status IN ('instock','outofstock','onbackorder') THEN v.stock_status ELSE 'instock' END,
-        v.backorders, v.virtual, v.weight, v.length, v.width, v.height, v.image,
+        v.backorders, v.virtual, v.weight, v.length, v.width, v.height, v.image_id,
         v.position, v.version, v.created_at, v.updated_at, coalesce(v.status,'publish'), coalesce(v.metadata,'{}'::jsonb)
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_variants, r.fact) v
     WHERE r.section = 'product_variants'
@@ -80,8 +87,8 @@ insert_variant_option_values AS (
     RETURNING variant_id
 ),
 insert_product_brands AS (
-    INSERT INTO commerce.product_brands(id, name, slug, description, image, version, created_at, updated_at)
-    SELECT v.id, v.name, v.slug, v.description, v.image, v.version, v.created_at, v.updated_at
+    INSERT INTO commerce.product_brands(id, name, slug, description, image_id, version, created_at, updated_at)
+    SELECT v.id, v.name, v.slug, v.description, v.image_id, v.version, v.created_at, v.updated_at
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.product_brands, r.fact) v
     WHERE r.section = 'product_brands'
     RETURNING id
@@ -108,9 +115,9 @@ insert_product_tag_links AS (
     RETURNING 1
 ),
 insert_collections AS (
-    INSERT INTO commerce.collections(id, title, slug, description, image, mode, storefront_visible, sort_order, rules, sources,
+    INSERT INTO commerce.collections(id, title, slug, description, image_id, mode, storefront_visible, sort_order, rules, sources,
         seo_title, seo_description, template_suffix, version, created_at, updated_at)
-    SELECT v.id, v.title, v.slug, v.description, v.image, v.mode, v.storefront_visible, v.sort_order, v.rules,
+    SELECT v.id, v.title, v.slug, v.description, v.image_id, v.mode, v.storefront_visible, v.sort_order, v.rules,
         v.sources, v.seo_title, v.seo_description, v.template_suffix, v.version, v.created_at,
         v.updated_at
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.collections, r.fact) v
@@ -125,9 +132,9 @@ insert_collection_products AS (
     RETURNING 1
 ),
 insert_content_entries AS (
-    INSERT INTO commerce.content_entries(id, kind, blog_id, title, slug, status, excerpt, body_html, author_name, image, tags,
+    INSERT INTO commerce.content_entries(id, kind, blog_id, title, slug, status, excerpt, body_html, author_name, image_id, tags,
         seo_title, seo_description, template_suffix, version, published_at, created_at, updated_at)
-    SELECT v.id, v.kind, v.blog_id, v.title, v.slug, v.status, v.excerpt, v.body_html, v.author_name, v.image,
+    SELECT v.id, v.kind, v.blog_id, v.title, v.slug, v.status, v.excerpt, v.body_html, v.author_name, v.image_id,
         v.tags, v.seo_title, v.seo_description, v.template_suffix, v.version, v.published_at,
         v.created_at, v.updated_at
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.content_entries, r.fact) v
@@ -412,6 +419,7 @@ insert_purchase_events AS (
 SELECT (
     (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.store_settings_id_seq'::regclass), 1) THEN setval('commerce.store_settings_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_store_settings)
     + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.tax_rates_id_seq'::regclass), 1) THEN setval('commerce.tax_rates_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_tax_rates)
+    + (SELECT count(*) FROM insert_product_media)
     + (SELECT (SELECT count(*) FROM insert_products) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.products_id_seq'::regclass), 1) THEN setval('commerce.products_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM (SELECT id FROM insert_products UNION ALL SELECT id FROM insert_product_variants) product_ids)
     + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.product_options_id_seq'::regclass), 1) THEN setval('commerce.product_options_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_product_options)
     + (SELECT count(*) + CASE WHEN max(id) >= coalesce(pg_sequence_last_value('commerce.product_option_values_id_seq'::regclass), 1) THEN setval('commerce.product_option_values_id_seq'::regclass, max(id)) * 0 ELSE 0 END FROM insert_product_option_values)

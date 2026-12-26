@@ -15,44 +15,15 @@ SELECT (SELECT count(*) FROM eligible) AS total, coalesce(jsonb_agg(
       'preview_url',p.preview_url,'alt_text',p.alt_text,'size',p.size_bytes,'width',p.width,'height',p.height,
       'created_at',p.created_at,'version',p.version::text,'references',(
          SELECT coalesce(jsonb_agg(to_jsonb(ref) ORDER BY ref.kind,ref.id),'[]') FROM (
-            SELECT x.id,'product' AS kind,x.title FROM commerce.products x WHERE (EXISTS(SELECT FROM jsonb_array_elements(x.images) img WHERE img->>'id'=p.id::text)
-                OR EXISTS(SELECT FROM commerce.product_variants v WHERE v.product_id=x.id AND v.image->>'id'=p.id::text))
-            UNION ALL
-            SELECT e.id,e.kind,e.title FROM commerce.content_entries e WHERE e.kind IN ('page','article') AND e.image->>'id'=p.id::text
+            SELECT x.id,'product' AS kind,x.title FROM commerce.product_media pm
+            JOIN commerce.products x ON x.id=pm.product_id WHERE pm.media_id=p.id
+            UNION ALL SELECT e.id,e.kind,e.title FROM commerce.content_entries e WHERE e.image_id=p.id AND e.kind IN ('page','article')
 ) ref
 )) ORDER BY p.pos),'[]'::jsonb)::jsonb AS items FROM page p;
 
 -- name: UpdateMediaMetadata :execrows
 UPDATE commerce.media_files SET name=sqlc.arg(name)::text,alt_text=sqlc.arg(alt_text)::text,version=version+1,updated_at=now()
 WHERE id = @file_id AND version = @expected_version;
-
--- name: SyncMediaAltText :exec
--- Only the file was edited. Keep the referencing records' revisions and timestamps.
-WITH media AS (
-    SELECT f.id::text AS file_id, to_jsonb(f.alt_text) AS alt
-    FROM commerce.media_files f WHERE f.id = @file_id
-), products AS (
-    UPDATE commerce.products p SET images = (
-        SELECT jsonb_agg(CASE WHEN img->>'id' = m.file_id THEN jsonb_set(img, '{alt}', m.alt)
-                              ELSE img END ORDER BY pos)
-        FROM jsonb_array_elements(p.images) WITH ORDINALITY AS images(img, pos)
-    )
-    FROM media m WHERE EXISTS (
-        SELECT FROM jsonb_array_elements(p.images) img
-        WHERE img->>'id' = m.file_id AND img->'alt' IS DISTINCT FROM m.alt
-    )
-), variants AS (
-    UPDATE commerce.product_variants v SET image = jsonb_set(v.image, '{alt}', m.alt)
-    FROM media m WHERE v.image->>'id' = m.file_id AND v.image->'alt' IS DISTINCT FROM m.alt
-), brands AS (
-    UPDATE commerce.product_brands b SET image = jsonb_set(b.image, '{alt}', m.alt)
-    FROM media m WHERE b.image->>'id' = m.file_id AND b.image->'alt' IS DISTINCT FROM m.alt
-), collections AS (
-    UPDATE commerce.collections c SET image = jsonb_set(c.image, '{alt}', m.alt)
-    FROM media m WHERE c.image->>'id' = m.file_id AND c.image->'alt' IS DISTINCT FROM m.alt
-)
-UPDATE commerce.content_entries e SET image = jsonb_set(e.image, '{alt}', m.alt)
-FROM media m WHERE e.image->>'id' = m.file_id AND e.image->'alt' IS DISTINCT FROM m.alt;
 
 -- name: DeleteMediaMetadata :one
 DELETE FROM commerce.media_files WHERE id = @file_id AND version = @expected_version

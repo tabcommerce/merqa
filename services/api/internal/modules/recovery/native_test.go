@@ -38,8 +38,10 @@ func TestStorefrontRecoveryUnderTheStoreSourceNeedsNoConnection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	run(`INSERT INTO commerce.products(id,title,slug,status,product_kind,images) VALUES(4101,'Linen Shirt','linen-shirt','active','variable','[{"src":"https://cdn.test/shirt.jpg"}]'), (4103,'Mug','mug','active','simple','[{"src":""},{"src":"https://cdn.test/mug.jpg"}]')`)
-	run(`INSERT INTO commerce.product_variants(id,product_id,title,image) VALUES(4102,4101,'Large','{"src":"https://cdn.test/large.jpg"}')`)
+	run(`INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES(4101,'Linen Shirt','linen-shirt','active','variable'),(4103,'Mug','mug','active','simple')`)
+	run(`INSERT INTO commerce.media_files(id,url) VALUES (1,'https://cdn.test/shirt.jpg'),(2,'https://cdn.test/large.jpg'),(3,''),(4,'https://cdn.test/mug.jpg')`)
+	run(`INSERT INTO commerce.product_media VALUES (4101,1,1),(4101,2,2),(4103,3,1),(4103,4,2)`)
+	run(`INSERT INTO commerce.product_variants(id,product_id,title,image_id) VALUES(4102,4101,'Large',2)`)
 
 	session := sha256.Sum256([]byte("cart-session\x00buyer-token"))
 	digest := sha256.Sum256([]byte("quote"))

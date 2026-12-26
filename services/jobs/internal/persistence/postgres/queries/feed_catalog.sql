@@ -72,17 +72,10 @@ WITH owners AS (
  ) attrs
  ) attr_meta ON true
  LEFT JOIN LATERAL (
- SELECT jsonb_agg(resolved.doc ORDER BY refs.pos) FILTER (WHERE NOT refs.variant) AS parent_images,
-        jsonb_agg(resolved.doc ORDER BY refs.pos) FILTER (WHERE refs.variant) AS variant_images
- FROM (
-     SELECT false AS variant,ref,pos FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p.images)='array' THEN p.images ELSE '[]'::jsonb END) WITH ORDINALITY AS img(ref,pos)
-     UNION ALL SELECT true,v.image,1 WHERE v.image IS NOT NULL
- ) refs
- LEFT JOIN commerce.media_files f ON f.id=CASE WHEN pg_input_is_valid(refs.ref->>'id','bigint') THEN (refs.ref->>'id')::bigint END
- CROSS JOIN LATERAL (
-     SELECT CASE WHEN refs.ref ? 'id' THEN jsonb_build_object('src',f.url) ELSE refs.ref END AS doc
- ) resolved
- WHERE NOT (refs.ref ? 'id') OR f.url IS NOT NULL
+ SELECT jsonb_agg(jsonb_build_object('src',f.url) ORDER BY pm.position) AS parent_images,
+        jsonb_agg(jsonb_build_object('src',f.url)) FILTER (WHERE pm.media_id=v.image_id) AS variant_images
+ FROM commerce.product_media pm JOIN commerce.media_files f ON f.id=pm.media_id
+ WHERE pm.product_id=p.id AND f.url IS NOT NULL
  ) images ON true
  LEFT JOIN LATERAL (
  SELECT jsonb_agg(t.term) AS list FROM (
