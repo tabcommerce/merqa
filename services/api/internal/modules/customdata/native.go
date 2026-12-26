@@ -386,6 +386,20 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 		lists[f.Namespace+"."+f.Key] = f.IsList
 		types[f.Namespace+"."+f.Key] = f.ValueType
 	}
+	needsLanguages := false
+	for _, op := range req.Operations {
+		if op.Op == "set" && types[value(op.Namespace, "")+"."+op.Key] == "language" {
+			needsLanguages = true
+			break
+		}
+	}
+	if needsLanguages {
+		settings, err := q.ReadSetup(ctx)
+		if err != nil {
+			return Version{}, err
+		}
+		languages = settings.Languages
+	}
 	changedKeys := make([]string, 0, len(req.Operations))
 	indexes := map[string]int{}
 	for i, op := range req.Operations {
@@ -416,13 +430,6 @@ func (w Metaobjects) patchDocument(ctx context.Context, tx pgx.Tx, q *sqlc.Queri
 			if typ := types[path]; productValueType(typ, lists[path]) {
 				op.Value = normalizeCatalogValue(typ, lists[path], op.Value)
 				if typ == "language" {
-					if languages == nil {
-						settings, err := q.ReadSetup(ctx)
-						if err != nil {
-							return Version{}, err
-						}
-						languages = settings.Languages
-					}
 					var lang string
 					if json.Unmarshal(op.Value, &lang) != nil || !slices.Contains(languages, lang) {
 						return Version{}, &InvalidMetafield{Path: path, Index: i, Reason: "Use a language enabled for this store."}
