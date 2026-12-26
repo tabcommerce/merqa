@@ -56,6 +56,9 @@ func attachmentName(s string) bool {
 	return strings.TrimSpace(s) != "" && utf8.ValidString(s) && utf8.RuneCountInString(s) <= 180 && !strings.ContainsAny(s, "/\\") && strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) < 0
 }
 
+// ValidArtwork applies the same filename, document and raster checks as order attachments.
+func ValidArtwork(name string, b []byte) bool { return attachmentType(name, b) != "" }
+
 func attachmentType(name string, b []byte) string {
 	if !attachmentName(name) || len(b) == 0 || len(b) > MaxAttachmentBytes {
 		return ""

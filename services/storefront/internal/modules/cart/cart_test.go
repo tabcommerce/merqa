@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/jackc/pgx/v5/pgconn"
+	"maps"
 	"strconv"
 	"sync"
 	"testing"
@@ -647,5 +648,58 @@ func TestMixedFulfillment(t *testing.T) {
 	err := s.DB.QueryRow(t.Context(), `SELECT coalesce(sum(p.quantity) FILTER (WHERE l.virtual),0),coalesce(sum(p.quantity) FILTER (WHERE NOT coalesce(l.virtual,false)),0) FROM commerce.order_fulfillment_plans p JOIN commerce.order_lines l ON p.line_id=l.id`).Scan(&virtual, &physical)
 	if err != nil || virtual != 0 || physical != 2 {
 		t.Fatalf("planned virtual=%d physical=%d err=%v", virtual, physical, err)
+	}
+}
+
+func TestCheckoutUSStateChoices(t *testing.T) {
+	s := newShop(t)
+	form, err := s.svc.CheckoutForm(t.Context(), s.visit(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, country := range form.Countries {
+		if country.Code == "US" {
+			for _, state := range country.States {
+				names[state.Code] = state.Name
+			}
+		}
+	}
+	if len(names) != 51 || names["CA"] != "California" || names["DC"] != "District of Columbia" {
+		t.Fatalf("expected state postal codes for US checkout, got %v", names)
+	}
+}
+
+func TestStateValidation(t *testing.T) {
+	if !invalidUSState("US", "ZZ") || invalidUSState("US", "OR") || invalidUSState("US", "DC") || invalidUSState("FR", "ZZ") {
+		t.Fatal("invalid subdivision validation")
+	}
+	for _, f := range addressErrors("shipping_address", map[string]any{"country": "US", "state": "ZZ"}, false) {
+		if f.Field == "shipping_address.state" {
+			return
+		}
+	}
+	t.Fatal("invalid US state missing from address errors")
+}
+
+func TestInvalidStateRemovesRates(t *testing.T) {
+	s := newShop(t)
+	_, token := s.add(t, "", s.Product("Vase", "vase", "38"), 1)
+	if len(s.addressed(t, token).ShippingPackages) == 0 {
+		t.Fatal("expected shipping")
+	}
+	bad := maps.Clone(home)
+	bad["state"] = "ZZ"
+	c, _, err := s.svc.UpdateCustomer(t.Context(), s.visit(token), storeapi.CustomerInput{BillingAddress: bad, ShippingAddress: bad})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pkg := range c.ShippingPackages {
+		if len(pkg.Rates) != 0 {
+			t.Fatal("invalid state got shipping rates")
+		}
+	}
+	if len(s.addressed(t, token).ShippingPackages) == 0 {
+		t.Fatal("valid state should restore shipping")
 	}
 }

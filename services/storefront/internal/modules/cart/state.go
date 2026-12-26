@@ -36,10 +36,11 @@ var tokenShape = regexp.MustCompile(`^[a-f0-9]{64}$`)
 // line is one cart line as the shopper chose it. ID is a concrete id: a
 // published variant's id, or a simple product's.
 type line struct {
-	Key        string                      `json:"key"`
-	ID         int64                       `json:"id"`
-	Quantity   int64                       `json:"quantity"`
-	Properties []storeapi.LineItemProperty `json:"properties,omitempty"`
+	Customization map[string]string           `json:"customization,omitempty"`
+	Key           string                      `json:"key"`
+	ID            int64                       `json:"id"`
+	Quantity      int64                       `json:"quantity"`
+	Properties    []storeapi.LineItemProperty `json:"properties,omitempty"`
 }
 
 // selection is what the shopper chose: the persisted cart. The amounts are
@@ -170,6 +171,7 @@ var errChanged = errors.New("cart changed concurrently")
 
 // Change is one edit of a cart.
 type Change struct {
+	Customization map[string]string
 	// Add puts Quantity of a concrete item in the cart.
 	Add        int64
 	Quantity   int
@@ -181,6 +183,16 @@ type Change struct {
 	// Note replaces the order note when SetNote is set.
 	Note    string
 	SetNote bool
+}
+
+func (c Change) key() string {
+	k := lineKey(c.Add, propertiesOf(c.Properties))
+	if len(c.Customization) == 0 {
+		return k
+	}
+	b, _ := json.Marshal(c.Customization)
+	h := sha256.Sum256(append([]byte(k), b...))
+	return hex.EncodeToString(h[:16])
 }
 
 func (c Change) none() bool {
@@ -199,7 +211,7 @@ func (c Change) apply(s *selection) error {
 			return refusal(400, "invalid_quantity", "Choose a quantity between 1 and 999.")
 		}
 		properties := propertiesOf(c.Properties)
-		key := lineKey(c.Add, properties)
+		key := c.key()
 		if i := slices.IndexFunc(s.Lines, func(l line) bool { return l.Key == key }); i >= 0 {
 			s.Lines[i].Quantity = min(s.Lines[i].Quantity+int64(c.Quantity), maxQuantity)
 			return nil
@@ -207,7 +219,21 @@ func (c Change) apply(s *selection) error {
 		if len(s.Lines) >= maxLines {
 			return refusal(400, "cart_full", "Your cart can't hold more items.")
 		}
-		s.Lines = append(s.Lines, line{Key: key, ID: c.Add, Quantity: int64(c.Quantity), Properties: properties})
+		if len(c.Customization) > 0 {
+			size := 0
+			for _, l := range s.Lines {
+				for _, v := range l.Customization {
+					size += len(v)
+				}
+			}
+			for _, v := range c.Customization {
+				size += len(v)
+			}
+			if size > 3<<20 {
+				return refusal(422, "cart_full", "The files in this cart are too large.")
+			}
+		}
+		s.Lines = append(s.Lines, line{Customization: c.Customization, Key: key, ID: c.Add, Quantity: int64(c.Quantity), Properties: properties})
 	case c.Update != "":
 		i := slices.IndexFunc(s.Lines, func(l line) bool { return l.Key == c.Update })
 		if i < 0 {

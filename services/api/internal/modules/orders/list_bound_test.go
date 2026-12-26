@@ -52,6 +52,10 @@ func TestWorkspaceNamesTheNewestDisputedOrders(t *testing.T) {
 	if err != nil || res.PaymentAttention == nil || res.PaymentAttention.Count != 7 || len(res.PaymentAttention.Orders) != 5 {
 		t.Fatalf("payment attention: %+v %v", res.PaymentAttention, err)
 	}
+	clear, err := s.svc.Workspace(t.Context(), s.actor.StoreID, WorkspaceQuery{Page: 1, PerPage: 2, Attention: "clear", IncludePaymentAttention: true})
+	if err != nil || clear.Total != 7 || len(clear.Items) != 2 || clear.Items[0].ID != 16 || clear.Items[1].ID != 14 || clear.PaymentAttention.Count != 7 {
+		t.Fatalf("holds must be excluded before pagination: %+v %v", clear, err)
+	}
 	for i, want := range []int64{15, 13, 11, 7, 5} {
 		if got := res.PaymentAttention.Orders[i]; got.ID != want || got.Number != "N"+ref(want) || len(got.Codes) != 1 || got.Codes[0] != "dispute_open" {
 			t.Fatalf("order %d: %+v", i, got)

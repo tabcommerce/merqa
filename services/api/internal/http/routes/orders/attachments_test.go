@@ -56,6 +56,16 @@ func TestOrderAttachmentsAPI(t *testing.T) {
 		}
 		return rec.Body.Bytes()
 	}
+	if _, err := db.Exec(t.Context(), `INSERT INTO commerce.order_lines(order_id,id,customization) VALUES($1,1,'[{"value":"design.pdf","body":"ZmlsZQ==","file":true}]')`, order); err != nil {
+		t.Fatal(err)
+	}
+	attachmentsPath := path
+	path = fmt.Sprintf("/api/v1/orders/%d/lines/1/artwork/", order)
+	send("products.read", "GET", "0", "", 403)
+	if got := string(send("orders.read", "GET", "0", "", 200)); got != "file" {
+		t.Fatalf("download: %q", got)
+	}
+	path = attachmentsPath
 	body := "%PDF-1.4\nfile\n%%EOF"
 	send("orders.read", "POST", "", body, 403)
 	send("orders.write", "POST", "", "bad", 422)

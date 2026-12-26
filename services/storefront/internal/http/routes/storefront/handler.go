@@ -106,6 +106,9 @@ func (h *Handler) Register(r chi.Router) {
 		serveCheckoutAsset(w, r, "text/javascript; charset=utf-8", checkout.ReceiptScript, checkout.ReceiptVersion)
 	})
 	r.Get("/__merqa/checkout.js", h.checkoutJS)
+	r.Get("/__merqa/artwork.js", func(w http.ResponseWriter, r *http.Request) {
+		serveCheckoutAsset(w, r, "text/javascript; charset=utf-8", artworkJS, contentVersion(artworkJS))
+	})
 	r.Get("/__merqa/consent.js", h.funnelBootstrap)
 	r.Get("/__merqa/consent-controls.js", func(w http.ResponseWriter, r *http.Request) {
 		serveCheckoutAsset(w, r, "text/javascript; charset=utf-8", consentControls, contentVersion(consentControls))

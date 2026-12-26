@@ -31,6 +31,7 @@ const shippingMethod = catalogstock.ShippingMethodPrefix
 
 // priced is a cart line the store sells now, at its unit price in the market's minor units.
 type priced struct {
+	custom []customization
 	line
 	giftRule        int64
 	row             catalogstock.CartProductsRow
@@ -206,7 +207,12 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 			out.refuse(l, "item_unavailable", "An item in your cart is no longer available and was removed.")
 			continue
 		}
-		p := priced{line: l, row: row}
+		custom, valid := customValues(row.CustomizationFields, l.Customization)
+		if !valid {
+			out.refuse(l, "customization_unavailable", "Check the required fields and files for this product.")
+			continue
+		}
+		p := priced{line: l, row: row, custom: custom}
 		if shop.ManageStockEnabled {
 			p.owner = row.OwnerID
 		}
@@ -224,6 +230,10 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 		return nil, err
 	}
 	policy.WeightUnit = shop.WeightUnit
+	if invalidUSState(destination.Country, destination.State) {
+		policy.Options = nil
+		out.problem("invalid_state", "Select a valid state.")
+	}
 	if in.pickup {
 		for _, o := range policy.Options {
 			if o.Delivery == "pickup_point" {

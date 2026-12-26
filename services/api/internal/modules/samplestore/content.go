@@ -83,9 +83,33 @@ func (i *importer) content(ctx context.Context, s *content.Service) error {
 	return nil
 }
 
-// themeEdits are the imported home page and Base's header and footer settings.
+// Keep custom ZIPs and catalogs without short descriptions unchanged.
+// Base's short block falls back to the full description when a summary is absent.
+func sampleSummary(body []byte) (map[string]any, error) {
+	var template map[string]any
+	if err := json.Unmarshal(body, &template); err != nil {
+		return nil, err
+	}
+	sections, _ := template["sections"].(map[string]any)
+	main, _ := sections["main"].(map[string]any)
+	blocks, _ := main["blocks"].(map[string]any)
+	order, _ := main["block_order"].([]any)
+	at := slices.Index(order, any("price"))
+	if blocks == nil || at < 0 || blocks["summary"] != nil {
+		return template, nil
+	}
+	blocks["summary"] = map[string]any{"type": "_product-description", "settings": map[string]any{"source": "short"}}
+	main["block_order"] = slices.Insert(order, at+1, any("summary"))
+	return template, nil
+}
+
 func (i *importer) themeEdits() (map[string]themes.LocalEdit, error) {
 	edits := map[string]themes.LocalEdit{}
+	if os.Getenv("SAMPLE_THEME_ZIP") == "" && len(i.Products) > 0 && !slices.ContainsFunc(i.Products, func(p product) bool {
+		return p.ShortDescription == nil || strings.TrimSpace(*p.ShortDescription) == ""
+	}) {
+		edits["templates/product.json"] = sampleSummary
+	}
 	if i.Home != nil {
 		if err := i.resolve(i.Home); err != nil {
 			return nil, err

@@ -186,13 +186,18 @@ func (s *Service) Cart(ctx context.Context, v Visit, c Change) (*storeapi.Cart, 
 	}
 	key := ""
 	if c.Add != 0 {
-		key = lineKey(c.Add, propertiesOf(c.Properties))
+		if err := validateFiles(ctx, c.Customization); err != nil {
+			return nil, "", err
+		}
+		key = c.key()
 	} else if c.Update != "" {
 		key = c.Update
 	}
 	check := func(qt *quote) error {
 		switch code := qt.refused[key]; {
 		case key == "" || code == "":
+		case code == "customization_unavailable":
+			return refusal(422, code, "Check the required fields and files for this product.")
 		case code == "invalid_quantity":
 			return refusal(409, code, "This download is limited to one per order.")
 		case code == "insufficient_stock":
@@ -313,7 +318,7 @@ func (qt *quote) cart(prefix string) storeapi.Cart {
 	}
 	for i, p := range qt.lines {
 		subtotal, total := qt.display(i)
-		item := storeapi.Item{IsGift: p.giftRule != 0, Key: p.Key, ID: p.ID, Title: qt.title(p), Quantity: int(p.Quantity), Properties: p.Properties, Subtotal: subtotal, Total: total,
+		item := storeapi.Item{IsGift: p.giftRule != 0, Key: p.Key, ID: p.ID, Title: qt.title(p), Quantity: int(p.Quantity), Customization: p.visibleOptions(), Properties: p.Properties, Subtotal: subtotal, Total: total,
 			Image: commerceread.ImageSrc(p.row.Images, p.row.VariantImage), URL: prefix + "/products/" + url.PathEscape(p.row.Slug), MaxQuantity: int(p.most)}
 		if p.row.VariantID != 0 {
 			item.URL += "?variant=" + strconv.FormatInt(p.row.VariantID, 10)

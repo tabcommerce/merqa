@@ -64,6 +64,8 @@ WITH shipping AS NOT MATERIALIZED (
       AND (sqlc.arg(customer_id)::bigint = 0 OR o.customer_id = sqlc.arg(customer_id)::bigint)
       AND (sqlc.narg(created_from)::timestamptz IS NULL OR o.created_at >= sqlc.narg(created_from)::timestamptz)
       AND (sqlc.narg(created_before)::timestamptz IS NULL OR o.created_at < sqlc.narg(created_before)::timestamptz)
+      AND (NOT sqlc.arg(clear_holds)::boolean OR (coalesce(cardinality(o.fulfillment_holds),0)=0
+           AND NOT EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
       AND (NOT sqlc.arg(disputed)::boolean OR ('dispute' = ANY(o.fulfillment_holds) OR EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
       AND (sqlc.arg(search)::text = '' OR o.number = sqlc.arg(search)::text OR o.id::text = sqlc.arg(search)::text
            OR lower(concat_ws(' ', o.billing_address->>'first_name', o.billing_address->>'last_name', o.billing_address->>'email',
@@ -144,8 +146,16 @@ ORDER BY o.id;
 -- The order's row lock: every Admin write to one order runs behind it.
 SELECT o.id FROM commerce.orders o WHERE o.id = sqlc.arg(id) FOR UPDATE;
 
+-- name: OrderArtwork :one
+SELECT (l.customization->sqlc.arg(idx)::int->>'value')::text AS filename,
+       (l.customization->sqlc.arg(idx)::int->>'body')::text AS content
+FROM commerce.order_lines l
+WHERE l.order_id=sqlc.arg(order_id) AND l.id=sqlc.arg(line_id)
+  AND l.customization->sqlc.arg(idx)::int->>'body' IS NOT NULL;
+
 -- name: AdminOrderLines :many
-SELECT l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
+SELECT coalesce((SELECT jsonb_agg(entry - 'body' ORDER BY n) FROM jsonb_array_elements(l.customization) WITH ORDINALITY f(entry,n)), '[]')::jsonb AS customization,
+       l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
        COALESCE(l.owner_id, 0)::bigint AS owner_id, COALESCE(l.title, '')::text AS title, COALESCE(l.variant_title, '')::text AS variant_title,
        COALESCE(l.sku, '')::text AS sku, COALESCE(l.image_url, '')::text AS image_url, COALESCE(l.quantity, 0)::int AS quantity,
        COALESCE(l.virtual, false)::boolean AS virtual,

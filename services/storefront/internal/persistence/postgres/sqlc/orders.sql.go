@@ -293,12 +293,12 @@ func (q *Queries) InsertOrderFulfillmentPlan(ctx context.Context, arg InsertOrde
 
 const insertOrderLines = `-- name: InsertOrderLines :many
 INSERT INTO commerce.order_lines(order_id, product_id, variant_id, owner_id, title, variant_title, sku, image_url, quantity, virtual,
-    backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax, taxes_by_rate, refunded_qty, refunded_net, refunded_tax, deducted_qty)
+    backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax, taxes_by_rate, refunded_qty, refunded_net, refunded_tax, deducted_qty, customization)
 SELECT $1, l.product_id, NULLIF(l.variant_id, 0), NULLIF(l.owner_id, 0), l.title, l.variant_title, l.sku, l.image_url,
-       l.quantity, l.virtual, l.backorders, l.unit_price, l.subtotal_net, l.total_net, l.subtotal_tax, l.total_tax, l.taxes_by_rate, 0, 0, 0, l.deducted_qty
+       l.quantity, l.virtual, l.backorders, l.unit_price, l.subtotal_net, l.total_net, l.subtotal_tax, l.total_tax, l.taxes_by_rate, 0, 0, 0, l.deducted_qty, l.customization
 FROM jsonb_to_recordset($2::jsonb) AS l(position int, product_id bigint, variant_id bigint, owner_id bigint, title text, variant_title text,
     sku text, image_url text, quantity int, virtual boolean, backorders text, unit_price numeric, subtotal_net numeric, total_net numeric,
-    subtotal_tax numeric, total_tax numeric, taxes_by_rate jsonb, deducted_qty int)
+    subtotal_tax numeric, total_tax numeric, taxes_by_rate jsonb, deducted_qty int, customization jsonb)
 ORDER BY l.position
 RETURNING id
 `

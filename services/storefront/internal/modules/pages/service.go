@@ -373,6 +373,12 @@ func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Res
 	var price int64
 	if p := data.Product; p != nil {
 		item, price = p.ID, p.PriceMin
+		for _, field := range p.CustomizationFields {
+			if field.Type == "file" {
+				r.Header += `<script src="/__merqa/artwork.js" defer></script>`
+				break
+			}
+		}
 		if v := p.FeedIDs["meta"]; v != "" {
 			item = v
 		}

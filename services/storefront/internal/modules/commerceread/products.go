@@ -152,7 +152,10 @@ func (s *snapshot) loadProducts(ids []int64, slugs []string, source *routeSource
 	if slugs == nil {
 		slugs = []string{}
 	}
-	rows, err := s.q.NativeProducts(s.ctx, sqlc.NativeProductsParams{Ids: ids, Slugs: slugs})
+	// Only the editor's direct product page can resolve a draft. Shared
+	// links, cart reads, listings and recommendations remain published-only.
+	preview, scoped := sites.CurrentPreview(s.ctx)
+	rows, err := s.q.NativeProducts(s.ctx, sqlc.NativeProductsParams{Ids: ids, Slugs: slugs, EditorDetail: source != nil && scoped && preview.Kind == "editor"})
 	if err != nil {
 		return nil, err
 	}
@@ -266,6 +269,7 @@ func (s *snapshot) product(r sqlc.NativeProductsRow, text map[string]string, sou
 		}
 	}
 	_ = json.Unmarshal(r.Tags, &p.Tags)
+	_ = json.Unmarshal(r.CustomizationFields, &p.CustomizationFields)
 	var variants []variantRow
 	_ = json.Unmarshal(r.Variants, &variants)
 	if r.ProductKind != "variable" || len(variants) == 0 {

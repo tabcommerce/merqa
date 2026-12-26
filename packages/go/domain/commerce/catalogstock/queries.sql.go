@@ -13,7 +13,8 @@ import (
 )
 
 const cartProducts = `-- name: CartProducts :many
-SELECT c.concrete_id::bigint AS concrete_id, p.id AS product_id, COALESCE(v.id, 0)::bigint AS variant_id,
+SELECT coalesce(p.metadata->'customization_fields','[]'::jsonb)::jsonb AS customization_fields,
+       c.concrete_id::bigint AS concrete_id, p.id AS product_id, COALESCE(v.id, 0)::bigint AS variant_id,
        coalesce(cardinality(CASE WHEN dv.override_files THEN dv.files ELSE dp.files || dv.files END)>0,false)::boolean AS digital,
        coalesce(dv.acknowledgement,dp.acknowledgement,'')::text AS download_notice,
        coalesce(dv.multiple,dp.multiple,false)::boolean AS multiple,
@@ -48,36 +49,37 @@ ORDER BY c.concrete_id
 `
 
 type CartProductsRow struct {
-	ConcreteID     int64
-	ProductID      int64
-	VariantID      int64
-	Digital        bool
-	DownloadNotice string
-	Multiple       bool
-	Vendor         string
-	ProductTags    []string
-	Title          string
-	Slug           string
-	ProductKind    string
-	Status         string
-	OnlineStore    bool
-	VariantTitle   string
-	Sku            string
-	RegularPrice   string
-	SalePrice      string
-	OwnerID        int64
-	Backorders     string
-	StockStatus    string
-	Virtual        bool
-	Weight         string
-	TaxStatus      string
-	TaxClass       string
-	Images         []byte
-	VariantImage   []byte
-	OptionValues   []byte
-	Options        []byte
-	NeedsVariant   bool
-	Collections    []int64
+	CustomizationFields []byte
+	ConcreteID          int64
+	ProductID           int64
+	VariantID           int64
+	Digital             bool
+	DownloadNotice      string
+	Multiple            bool
+	Vendor              string
+	ProductTags         []string
+	Title               string
+	Slug                string
+	ProductKind         string
+	Status              string
+	OnlineStore         bool
+	VariantTitle        string
+	Sku                 string
+	RegularPrice        string
+	SalePrice           string
+	OwnerID             int64
+	Backorders          string
+	StockStatus         string
+	Virtual             bool
+	Weight              string
+	TaxStatus           string
+	TaxClass            string
+	Images              []byte
+	VariantImage        []byte
+	OptionValues        []byte
+	Options             []byte
+	NeedsVariant        bool
+	Collections         []int64
 }
 
 // Everything Go needs to price and route the concrete items of a cart: the product, the variant when the
@@ -93,6 +95,7 @@ func (q *Queries) CartProducts(ctx context.Context, ids []int64) ([]CartProducts
 	for rows.Next() {
 		var i CartProductsRow
 		if err := rows.Scan(
+			&i.CustomizationFields,
 			&i.ConcreteID,
 			&i.ProductID,
 			&i.VariantID,

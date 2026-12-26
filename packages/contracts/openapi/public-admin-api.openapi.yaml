@@ -3144,6 +3144,7 @@ components:
             - text
             - textarea
             - checkbox
+            - file
           type: string
       required:
         - key
@@ -3488,6 +3489,8 @@ components:
         sale_price:
           type: string
         sku:
+          type: string
+        slug:
           type: string
         status:
           enum:

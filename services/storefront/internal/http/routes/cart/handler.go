@@ -224,19 +224,15 @@ func Register(r chi.Router, svc *cart.Service, logger *slog.Logger, secure bool,
 	}
 	huma.Register(api, op("getCart", "GET", "cart"), func(ctx context.Context, in *Selection) (*output, error) { return run(ctx, *in, cart.Change{}) })
 	addOperation := op("addCartItem", "POST", "cart/items")
-	// Allow the full 20 × 500-character contract, including JSON Unicode escapes.
-	addOperation.MaxBodyBytes = 131072
+	// One MiB of artwork plus base64 overhead and the text fields.
+	addOperation.MaxBodyBytes = 1536 << 10
 	huma.Register(api, addOperation, func(ctx context.Context, in *addInput) (*output, error) {
-		// A customized product is not something this store sells: refuse rather than drop what the shopper asked for.
-		if len(in.Body.Customization) > 0 {
-			return nil, platformhttp.NewHumaError(http.StatusUnprocessableEntity, "customization_unavailable", "This product can't be customized.")
-		}
 		for name, value := range in.Body.Properties {
 			if n := len([]rune(name)); n == 0 || n > 50 || strings.HasPrefix(name, "_") || len([]rune(value)) > 250 {
 				return nil, huma.Error422UnprocessableEntity("Check the line item properties: names have 1–50 characters and can't start with _, values at most 250")
 			}
 		}
-		return run(ctx, in.Selection, cart.Change{Add: in.Body.ID, Quantity: in.Body.Quantity, Properties: in.Body.Properties})
+		return run(ctx, in.Selection, cart.Change{Add: in.Body.ID, Quantity: in.Body.Quantity, Customization: in.Body.Customization, Properties: in.Body.Properties})
 	})
 	huma.Register(api, op("updateCartItem", "PUT", "cart/items/{key}"), func(ctx context.Context, in *updateInput) (*output, error) {
 		return run(ctx, in.Selection, cart.Change{Update: in.Key, Quantity: in.Body.Quantity})

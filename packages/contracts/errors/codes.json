@@ -295,11 +295,6 @@
     "service": "api"
   },
   {
-    "code": "customization_unavailable",
-    "status": 422,
-    "service": "storefront"
-  },
-  {
     "code": "delivery_period_invalid",
     "status": 422,
     "service": "api"

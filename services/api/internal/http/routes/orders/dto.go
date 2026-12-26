@@ -95,7 +95,7 @@ type workspaceInput struct {
 	After                       string `query:"after" pattern:"^\\d{4}-\\d{2}-\\d{2}$"`
 	Before                      string `query:"before" pattern:"^\\d{4}-\\d{2}-\\d{2}$"`
 	Archived                    string `query:"archived" enum:"all,open,archived"`
-	Attention                   string `query:"attention" enum:"payment" doc:"payment: orders needing a payment decision (payment-attention.md)"`
+	Attention                   string `query:"attention" enum:"payment,clear" doc:"payment: orders needing a payment decision; clear: no fulfillment hold or open payment dispute"`
 	IncludePaymentAttention     bool   `query:"include_payment_attention" doc:"Add payment_attention (count and newest orders needing a payment decision) to this answer; Home's to-fulfill read"`
 }
 

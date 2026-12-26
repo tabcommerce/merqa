@@ -55,6 +55,7 @@ type LineItem struct {
 }
 
 type LineItemMeta struct {
+	File  bool   `json:"file,omitempty"`
 	Label string `json:"label"`
 	Value string `json:"value"`
 }

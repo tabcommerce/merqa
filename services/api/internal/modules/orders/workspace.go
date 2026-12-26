@@ -37,7 +37,7 @@ type WorkspaceFilters struct {
 	After       string `json:"after,omitempty" pattern:"^\\d{4}-\\d{2}-\\d{2}$"`
 	Before      string `json:"before,omitempty" pattern:"^\\d{4}-\\d{2}-\\d{2}$"`
 	Archived    string `json:"archived,omitempty" enum:"all,open,archived"`
-	Attention   string `json:"attention,omitempty" enum:"payment" doc:"payment: orders needing a payment decision (payment-attention.md)"`
+	Attention   string `json:"attention,omitempty" enum:"payment,clear" doc:"payment: orders needing a payment decision; clear: no fulfillment hold or open payment dispute"`
 }
 type WorkspaceQuery struct {
 	IncludeUnmatchedWithdrawals bool   `json:"-"`
@@ -162,7 +162,7 @@ func codes(holds []string) []string {
 
 func (s *Service) Workspace(ctx context.Context, store uuid.UUID, q WorkspaceQuery) (WorkspaceResult, error) {
 	out := WorkspaceResult{Items: []WorkspaceOrder{}}
-	f := filter{service: q.Service, archive: q.Archived, tag: q.Tag, page: q.Page, perPage: q.PerPage, search: q.Q, payment: q.Payment, fulfilment: q.Fulfillment, disputed: q.Attention == "payment"}
+	f := filter{service: q.Service, archive: q.Archived, tag: q.Tag, page: q.Page, perPage: q.PerPage, search: q.Q, payment: q.Payment, fulfilment: q.Fulfillment, disputed: q.Attention == "payment", clear: q.Attention == "clear"}
 	if q.After != "" {
 		if from, ok := day(q.After); ok {
 			f.from = &from

@@ -424,9 +424,11 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 	subtotal := new(big.Rat)
 	for _, l := range o.lines {
 		subtotal.Add(subtotal, rat(l.SubtotalNet))
+		meta := []LineItemMeta{}
+		_ = json.Unmarshal(l.Customization, &meta)
 		out.LineItems = append(out.LineItems, LineItem{ID: l.ID, Name: lineName(l), ProductID: l.ProductID, VariationID: l.VariantID, SKU: l.Sku, Quantity: int(l.Quantity),
 			RefundedQuantity: f.refunded[l.ID], PendingQuantity: pending[l.ID], Subtotal: amount(l.SubtotalNet, d), Total: amount(l.TotalNet, d),
-			TotalTax: amount(l.TotalTax, d), ImageURL: l.ImageUrl, Meta: []LineItemMeta{}})
+			TotalTax: amount(l.TotalTax, d), ImageURL: l.ImageUrl, Meta: meta})
 	}
 	out.Subtotal = amount(decimal(subtotal), d)
 	for _, s := range o.shipping {
@@ -465,7 +467,7 @@ type filter struct {
 	search, status, payment, fulfilment, service string
 	customer                                     int64
 	from, before                                 *time.Time
-	disputed                                     bool
+	disputed, clear                              bool
 }
 
 // countAhead is how far past a page the order list counts. A list of more
@@ -497,7 +499,7 @@ func (s *Service) page(ctx context.Context, store uuid.UUID, f filter) (rows []s
 	limit := ((start+f.perPage)/countAhead + 1) * countAhead
 	rows, err = sqlc.New(unprepared{s.deps.DB}).AdminOrders(ctx, sqlc.AdminOrdersParams{ServiceFilter: f.service, Payment: f.payment, Fulfillment: f.fulfilment, StartAt: int32(start),
 		PageSize: int32(f.perPage), CountLimit: int32(limit + 1), Status: f.status, CustomerID: f.customer, CreatedFrom: at(f.from), CreatedBefore: at(f.before),
-		ArchiveFilter: f.archive, Tag: f.tag, Disputed: f.disputed, Search: search, SearchPattern: pattern})
+		ArchiveFilter: f.archive, Tag: f.tag, Disputed: f.disputed, ClearHolds: f.clear, Search: search, SearchPattern: pattern})
 	if err != nil {
 		return nil, 0, false, err
 	}

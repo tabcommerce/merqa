@@ -560,6 +560,7 @@ func (q *Queries) NativeProductParents(ctx context.Context, ids []int64) ([]Nati
 const nativeProducts = `-- name: NativeProducts :many
 
 SELECT p.id, p.title, p.slug, p.product_kind,
+       COALESCE(p.metadata->'customization_fields','[]'::jsonb)::jsonb AS customization_fields,
        (SELECT jsonb_agg(jsonb_build_object('variant', coalesce(v.title,''),'file',f.name,'bytes',f.bytes,
          'days',d.lifetime_days,'limit',d.max_downloads,'replace',d.override_files,'multiple',d.multiple) ORDER BY d.variant_id,a.ord)
         FROM commerce.digital_offers d CROSS JOIN LATERAL unnest(d.files) WITH ORDINALITY a(file_id,ord)
@@ -625,61 +626,64 @@ SELECT p.id, p.title, p.slug, p.product_kind,
                  LEFT JOIN commerce.digital_offers dv ON dv.product_id=v.product_id AND dv.variant_id=v.id
                  WHERE v.product_id = p.id AND v.status = 'publish'), '[]'::jsonb)::jsonb AS variants
 FROM commerce.products p
-WHERE p.status = 'active' AND COALESCE(p.online_store, true)
-  AND (p.id = ANY($1::bigint[]) OR p.slug = ANY($2::text[]))
+WHERE ((p.status = 'active' AND COALESCE(p.online_store, true))
+       OR ($1::boolean AND p.status='draft'))
+  AND (p.id = ANY($2::bigint[]) OR p.slug = ANY($3::text[]))
 ORDER BY p.id
 LIMIT 501
 `
 
 type NativeProductsParams struct {
-	Ids   []int64
-	Slugs []string
+	EditorDetail bool
+	Ids          []int64
+	Slugs        []string
 }
 
 type NativeProductsRow struct {
-	ID                 int64
-	Title              string
-	Slug               string
-	ProductKind        string
-	DigitalFiles       []byte
-	Description        string
-	ShortDescription   string
-	Sku                string
-	RegularPrice       string
-	SalePrice          string
-	ManageStock        bool
-	StockStatus        string
-	Backorders         string
-	Virtual            bool
-	Weight             string
-	TaxStatus          string
-	TaxClass           string
-	Vendor             string
-	ProductType        string
-	SeoTitle           string
-	SeoDescription     string
-	TemplateSuffix     string
-	Images             []byte
-	Featured           bool
-	LowStockThreshold  int32
-	PublishedAt        pgtype.Timestamptz
-	Stock              int64
-	Held               int64
-	VisibleCollections []byte
-	Tags               []byte
-	Brand              string
-	Length             string
-	Width              string
-	Height             string
-	Collections        []byte
-	Options            []byte
-	Variants           []byte
+	ID                  int64
+	Title               string
+	Slug                string
+	ProductKind         string
+	CustomizationFields []byte
+	DigitalFiles        []byte
+	Description         string
+	ShortDescription    string
+	Sku                 string
+	RegularPrice        string
+	SalePrice           string
+	ManageStock         bool
+	StockStatus         string
+	Backorders          string
+	Virtual             bool
+	Weight              string
+	TaxStatus           string
+	TaxClass            string
+	Vendor              string
+	ProductType         string
+	SeoTitle            string
+	SeoDescription      string
+	TemplateSuffix      string
+	Images              []byte
+	Featured            bool
+	LowStockThreshold   int32
+	PublishedAt         pgtype.Timestamptz
+	Stock               int64
+	Held                int64
+	VisibleCollections  []byte
+	Tags                []byte
+	Brand               string
+	Length              string
+	Width               string
+	Height              string
+	Collections         []byte
+	Options             []byte
+	Variants            []byte
 }
 
 // Native catalog, content and navigation reads.
 // Visible products by id or slug, each with its taxonomy, options, variants and stock in one round trip.
 func (q *Queries) NativeProducts(ctx context.Context, arg NativeProductsParams) ([]NativeProductsRow, error) {
-	rows, err := q.db.Query(ctx, nativeProducts, arg.Ids, arg.Slugs)
+	rows, err := q.db.Query(ctx, nativeProducts, arg.EditorDetail, arg.Ids, arg.Slugs)
 	if err != nil {
 		return nil, err
 	}
@@ -692,6 +696,7 @@ func (q *Queries) NativeProducts(ctx context.Context, arg NativeProductsParams) 
 			&i.Title,
 			&i.Slug,
 			&i.ProductKind,
+			&i.CustomizationFields,
 			&i.DigitalFiles,
 			&i.Description,
 			&i.ShortDescription,

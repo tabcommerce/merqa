@@ -74,6 +74,28 @@ func (h *Handler) registerAttachments(api huma.API) {
 			return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/orders/{order_id}/attachments" + suffix, Summary: summary, Tags: []string{"orders"}}
 		}}
 	routes.Register(api)
+	huma.Register(api, huma.Operation{OperationID: "downloadOrderArtwork", Method: "GET", Path: "/api/v1/orders/{order_id}/lines/{line_id}/artwork/{index}", Tags: []string{"orders"}, Summary: "Download a buyer's original artwork"}, func(ctx context.Context, in *struct {
+		Order int64 `path:"order_id" minimum:"1"`
+		Line  int64 `path:"line_id" minimum:"1"`
+		Index int32 `path:"index" minimum:"0" maximum:"19"`
+	}) (*huma.StreamResponse, error) {
+		if _, err := routes.Authorize(ctx, "orders.read"); err != nil {
+			return nil, err
+		}
+		name, raw, err := h.orders.Artwork(ctx, in.Order, in.Line, in.Index)
+		if err != nil {
+			return nil, attachmentError(err)
+		}
+		return &huma.StreamResponse{Body: func(c huma.Context) {
+			c.SetHeader("Cache-Control", "private, no-store")
+			c.SetHeader("Content-Type", "application/octet-stream")
+			c.SetHeader("X-Content-Type-Options", "nosniff")
+			c.SetHeader("Content-Security-Policy", "default-src 'none'; sandbox")
+			c.SetHeader("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+			c.SetHeader("Content-Length", strconv.Itoa(len(raw)))
+			_, _ = c.BodyWriter().Write(raw)
+		}}, nil
+	})
 }
 func (h AttachmentRoutes) saveAttachment(ctx context.Context, order int64, m downloads.AttachmentChange) (*attachmentOutput, error) {
 	actor, err := h.Authorize(ctx, "orders.write")

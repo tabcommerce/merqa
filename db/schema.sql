@@ -3794,7 +3794,9 @@ CREATE TABLE commerce.order_lines (
     refunded_qty integer,
     refunded_net numeric(20,6),
     refunded_tax numeric(20,6),
-    deducted_qty integer
+    deducted_qty integer,
+    customization jsonb,
+    CONSTRAINT order_lines_customization_check CHECK (((customization IS NULL) OR (jsonb_typeof(customization) = 'array'::text)))
 );
 
 CREATE TABLE public.stores (

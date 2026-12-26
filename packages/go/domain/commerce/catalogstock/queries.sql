@@ -2,7 +2,8 @@
 -- Everything Go needs to price and route the concrete items of a cart: the product, the variant when the
 -- id names one, and the collections promotions and shipping rates select on. A concrete id is
 -- a published variant's id, else a product's; a private variant has no row here, so it cannot be bought.
-SELECT c.concrete_id::bigint AS concrete_id, p.id AS product_id, COALESCE(v.id, 0)::bigint AS variant_id,
+SELECT coalesce(p.metadata->'customization_fields','[]'::jsonb)::jsonb AS customization_fields,
+       c.concrete_id::bigint AS concrete_id, p.id AS product_id, COALESCE(v.id, 0)::bigint AS variant_id,
        coalesce(cardinality(CASE WHEN dv.override_files THEN dv.files ELSE dp.files || dv.files END)>0,false)::boolean AS digital,
        coalesce(dv.acknowledgement,dp.acknowledgement,'')::text AS download_notice,
        coalesce(dv.multiple,dp.multiple,false)::boolean AS multiple,

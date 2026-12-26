@@ -51,6 +51,7 @@ type ProductOptionValueInput struct {
 
 // ProductSummary is one row of the product list.
 type ProductSummary struct {
+	Slug        string             `json:"slug,omitempty"`
 	Vendor      string             `json:"vendor"`
 	ProductType string             `json:"product_type"`
 	Publication ProductPublication `json:"publication"`
@@ -76,7 +77,7 @@ type ProductSummary struct {
 type ProductCustomizationField struct {
 	Key       string `json:"key" pattern:"^[a-z][a-z0-9_-]{0,39}$"`
 	Label     string `json:"label" minLength:"1" maxLength:"100"`
-	Type      string `json:"type" enum:"text,textarea,checkbox"`
+	Type      string `json:"type" enum:"text,textarea,checkbox,file"`
 	Required  bool   `json:"required"`
 	MaxLength int    `json:"max_length" minimum:"1" maximum:"500"`
 }

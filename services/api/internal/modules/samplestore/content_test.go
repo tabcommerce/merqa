@@ -98,3 +98,19 @@ func TestFooterCopyDoesNotRequireMenus(t *testing.T) {
 		t.Fatalf("signup copy = %v", got)
 	}
 }
+
+func TestSummaryDoesNotChangeCustomThemeOrDuplicateFullCopy(t *testing.T) {
+	var i importer
+	i.Products = []product{{}}
+	for _, archive := range []string{"", "custom.zip"} {
+		t.Setenv("SAMPLE_THEME_ZIP", archive)
+		if archive != "" {
+			short := "Small jar"
+			i.Products[0].ShortDescription = &short
+		}
+		edits, err := i.themeEdits()
+		if err != nil || edits["templates/product.json"] != nil {
+			t.Fatalf("unexpected product edit with archive %q: %v", archive, err)
+		}
+	}
+}

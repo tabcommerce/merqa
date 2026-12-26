@@ -225,10 +225,10 @@ insert_orders AS (
 insert_order_lines AS (
     INSERT INTO commerce.order_lines(order_id, id, product_id, variant_id, owner_id, title, variant_title, sku, image_url,
         quantity, virtual, backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax,
-        taxes_by_rate, refunded_qty, refunded_net, refunded_tax, deducted_qty)
+        taxes_by_rate, refunded_qty, refunded_net, refunded_tax, deducted_qty, customization)
     SELECT v.order_id, v.id, v.product_id, v.variant_id, v.owner_id, v.title, v.variant_title, v.sku, v.image_url,
         v.quantity, v.virtual, v.backorders, v.unit_price, v.subtotal_net, v.total_net, v.subtotal_tax,
-        v.total_tax, v.taxes_by_rate, v.refunded_qty, v.refunded_net, v.refunded_tax, v.deducted_qty
+        v.total_tax, v.taxes_by_rate, v.refunded_qty, v.refunded_net, v.refunded_tax, v.deducted_qty, v.customization
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_lines, r.fact) v
     WHERE r.section = 'order_lines'
     RETURNING id

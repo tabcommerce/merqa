@@ -13792,6 +13792,8 @@ components:
     LineItemMeta:
       additionalProperties: false
       properties:
+        file:
+          type: boolean
         label:
           type: string
         value:
@@ -18496,6 +18498,7 @@ components:
             - text
             - textarea
             - checkbox
+            - file
           type: string
       required:
         - key
@@ -19094,6 +19097,8 @@ components:
         sale_price:
           type: string
         sku:
+          type: string
+        slug:
           type: string
         status:
           enum:
@@ -25466,9 +25471,10 @@ components:
             - archived
           type: string
         attention:
-          description: "payment: orders needing a payment decision (payment-attention.md)"
+          description: "payment: orders needing a payment decision; clear: no fulfillment hold or open payment dispute"
           enum:
             - payment
+            - clear
           type: string
         before:
           pattern: ^\d{4}-\d{2}-\d{2}$
@@ -42994,14 +43000,15 @@ paths:
               - open
               - archived
             type: string
-        - description: "payment: orders needing a payment decision (payment-attention.md)"
+        - description: "payment: orders needing a payment decision; clear: no fulfillment hold or open payment dispute"
           explode: false
           in: query
           name: attention
           schema:
-            description: "payment: orders needing a payment decision (payment-attention.md)"
+            description: "payment: orders needing a payment decision; clear: no fulfillment hold or open payment dispute"
             enum:
               - payment
+              - clear
             type: string
         - description: Add payment_attention (count and newest orders needing a payment decision) to this answer; Home's to-fulfill read
           explode: false
@@ -43959,6 +43966,44 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Gateway Timeout
       summary: editOrderLines
+      tags:
+        - orders
+  /api/v1/orders/{order_id}/lines/{line_id}/artwork/{index}:
+    get:
+      operationId: downloadOrderArtwork
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+        - in: path
+          name: line_id
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+        - in: path
+          name: index
+          required: true
+          schema:
+            format: int32
+            maximum: 19
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Error
+      summary: Download a buyer's original artwork
       tags:
         - orders
   /api/v1/orders/{order_id}/locations:

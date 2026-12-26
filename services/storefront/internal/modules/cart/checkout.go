@@ -149,7 +149,13 @@ func (s *Service) Form(ctx context.Context, store uuid.UUID, sel markets.Selecti
 	codes := markets.Countries(sel)
 	for _, code := range codes {
 		out.AddressLocale[code] = localeFields(code)
-		out.Countries = append(out.Countries, storeapi.Country{Code: code, Name: markets.CountryName(code, sel.Locale), States: []storeapi.State{}})
+		states := []storeapi.State{}
+		if code == "US" {
+			for postal, name := range storefront.Subdivisions(code) {
+				states = append(states, storeapi.State{Code: postal, Name: name})
+			}
+		}
+		out.Countries = append(out.Countries, storeapi.Country{Code: code, Name: markets.CountryName(code, sel.Locale), States: states})
 	}
 	slices.SortFunc(out.Countries, func(a, b storeapi.Country) int { return strings.Compare(a.Name, b.Name) })
 	out.ShippingCountries = append(out.ShippingCountries, codes...)
@@ -316,6 +322,18 @@ func validContactEmail(email string) bool {
 	return err == nil && parsed.Address == email && len(email) <= 254 && strings.Contains(domain, ".")
 }
 
+func invalidUSState(country, code string) bool {
+	if country != "US" || code == "" {
+		return false
+	}
+	for postal := range storefront.Subdivisions("US") {
+		if strings.EqualFold(postal, code) {
+			return false
+		}
+	}
+	return true
+}
+
 // addressErrors checks what every order needs of an address.
 func addressErrors(kind string, a map[string]any, email bool) []storeapi.FieldError {
 	var out []storeapi.FieldError
@@ -332,6 +350,9 @@ func addressErrors(kind string, a map[string]any, email bool) []storeapi.FieldEr
 	missing("address_1", "Address")
 	country := strings.ToUpper(address(a, "country"))
 	policy := countryAddressPolicy(country)
+	if invalidUSState(country, address(a, "state")) {
+		out = append(out, storeapi.FieldError{Field: kind + ".state", Message: "Select a valid state."})
+	}
 	if strings.Contains(policy.required, "C") {
 		missing("city", "City")
 	}

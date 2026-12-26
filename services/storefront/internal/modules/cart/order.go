@@ -209,24 +209,25 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 	}
 	var subtotal, discount, discountTax int64 // millionths of a minor unit
 	type orderLine struct {
-		Position     int             `json:"position"`
-		ProductID    int64           `json:"product_id"`
-		VariantID    int64           `json:"variant_id"`
-		OwnerID      int64           `json:"owner_id"`
-		Title        string          `json:"title"`
-		VariantTitle string          `json:"variant_title"`
-		SKU          string          `json:"sku"`
-		ImageURL     string          `json:"image_url"`
-		Quantity     int64           `json:"quantity"`
-		Virtual      bool            `json:"virtual"`
-		Backorders   string          `json:"backorders"`
-		UnitPrice    string          `json:"unit_price"`
-		SubtotalNet  string          `json:"subtotal_net"`
-		TotalNet     string          `json:"total_net"`
-		SubtotalTax  string          `json:"subtotal_tax"`
-		TotalTax     string          `json:"total_tax"`
-		TaxesByRate  json.RawMessage `json:"taxes_by_rate"`
-		DeductedQty  int64           `json:"deducted_qty"`
+		Customization []customization `json:"customization,omitempty"`
+		Position      int             `json:"position"`
+		ProductID     int64           `json:"product_id"`
+		VariantID     int64           `json:"variant_id"`
+		OwnerID       int64           `json:"owner_id"`
+		Title         string          `json:"title"`
+		VariantTitle  string          `json:"variant_title"`
+		SKU           string          `json:"sku"`
+		ImageURL      string          `json:"image_url"`
+		Quantity      int64           `json:"quantity"`
+		Virtual       bool            `json:"virtual"`
+		Backorders    string          `json:"backorders"`
+		UnitPrice     string          `json:"unit_price"`
+		SubtotalNet   string          `json:"subtotal_net"`
+		TotalNet      string          `json:"total_net"`
+		SubtotalTax   string          `json:"subtotal_tax"`
+		TotalTax      string          `json:"total_tax"`
+		TaxesByRate   json.RawMessage `json:"taxes_by_rate"`
+		DeductedQty   int64           `json:"deducted_qty"`
 	}
 	type rateTax struct {
 		RateID   int64  `json:"rate_id"`
@@ -262,7 +263,7 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 		if p.giftRule != 0 {
 			unit = 0
 		}
-		lines = append(lines, orderLine{Position: i, ProductID: p.row.ProductID, VariantID: p.row.VariantID, OwnerID: p.owner, Title: p.row.Title, VariantTitle: variant, SKU: p.row.Sku,
+		lines = append(lines, orderLine{Customization: p.custom, Position: i, ProductID: p.row.ProductID, VariantID: p.row.VariantID, OwnerID: p.owner, Title: p.row.Title, VariantTitle: variant, SKU: p.row.Sku,
 			ImageURL: commerceread.ImageSrc(p.row.Images, p.row.VariantImage), Quantity: p.Quantity, Virtual: p.row.Virtual, Backorders: p.row.Backorders,
 			UnitPrice: decimal(unit, minorPlaces), SubtotalNet: decimal(a.Subtotal, microPlaces), TotalNet: decimal(a.Total, microPlaces),
 			SubtotalTax: decimal(subtotalTax, microPlaces), TotalTax: decimal(totalTax, microPlaces), TaxesByRate: byRate, DeductedQty: deducted[p.Key]})

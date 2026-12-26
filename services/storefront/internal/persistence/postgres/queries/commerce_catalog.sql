@@ -3,6 +3,7 @@
 -- name: NativeProducts :many
 -- Visible products by id or slug, each with its taxonomy, options, variants and stock in one round trip.
 SELECT p.id, p.title, p.slug, p.product_kind,
+       COALESCE(p.metadata->'customization_fields','[]'::jsonb)::jsonb AS customization_fields,
        (SELECT jsonb_agg(jsonb_build_object('variant', coalesce(v.title,''),'file',f.name,'bytes',f.bytes,
          'days',d.lifetime_days,'limit',d.max_downloads,'replace',d.override_files,'multiple',d.multiple) ORDER BY d.variant_id,a.ord)
         FROM commerce.digital_offers d CROSS JOIN LATERAL unnest(d.files) WITH ORDINALITY a(file_id,ord)
@@ -68,7 +69,8 @@ SELECT p.id, p.title, p.slug, p.product_kind,
                  LEFT JOIN commerce.digital_offers dv ON dv.product_id=v.product_id AND dv.variant_id=v.id
                  WHERE v.product_id = p.id AND v.status = 'publish'), '[]'::jsonb)::jsonb AS variants
 FROM commerce.products p
-WHERE p.status = 'active' AND COALESCE(p.online_store, true)
+WHERE ((p.status = 'active' AND COALESCE(p.online_store, true))
+       OR (sqlc.arg(editor_detail)::boolean AND p.status='draft'))
   AND (p.id = ANY(sqlc.arg(ids)::bigint[]) OR p.slug = ANY(sqlc.arg(slugs)::text[]))
 ORDER BY p.id
 LIMIT 501;

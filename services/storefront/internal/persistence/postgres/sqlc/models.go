@@ -892,28 +892,29 @@ type CommerceOrderFulfillmentPlan struct {
 }
 
 type CommerceOrderLine struct {
-	OrderID      int64
-	ID           int64
-	ProductID    pgtype.Int8
-	VariantID    pgtype.Int8
-	OwnerID      pgtype.Int8
-	Title        pgtype.Text
-	VariantTitle pgtype.Text
-	Sku          pgtype.Text
-	ImageUrl     pgtype.Text
-	Quantity     pgtype.Int4
-	Virtual      pgtype.Bool
-	Backorders   pgtype.Text
-	UnitPrice    pgtype.Numeric
-	SubtotalNet  pgtype.Numeric
-	TotalNet     pgtype.Numeric
-	SubtotalTax  pgtype.Numeric
-	TotalTax     pgtype.Numeric
-	TaxesByRate  []byte
-	RefundedQty  pgtype.Int4
-	RefundedNet  pgtype.Numeric
-	RefundedTax  pgtype.Numeric
-	DeductedQty  pgtype.Int4
+	OrderID       int64
+	ID            int64
+	ProductID     pgtype.Int8
+	VariantID     pgtype.Int8
+	OwnerID       pgtype.Int8
+	Title         pgtype.Text
+	VariantTitle  pgtype.Text
+	Sku           pgtype.Text
+	ImageUrl      pgtype.Text
+	Quantity      pgtype.Int4
+	Virtual       pgtype.Bool
+	Backorders    pgtype.Text
+	UnitPrice     pgtype.Numeric
+	SubtotalNet   pgtype.Numeric
+	TotalNet      pgtype.Numeric
+	SubtotalTax   pgtype.Numeric
+	TotalTax      pgtype.Numeric
+	TaxesByRate   []byte
+	RefundedQty   pgtype.Int4
+	RefundedNet   pgtype.Numeric
+	RefundedTax   pgtype.Numeric
+	DeductedQty   pgtype.Int4
+	Customization []byte
 }
 
 type CommerceOrderNote struct {

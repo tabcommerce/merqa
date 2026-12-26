@@ -830,7 +830,8 @@ func (q *Queries) AdminOrderLineWeights(ctx context.Context, wanted []byte) ([]A
 }
 
 const adminOrderLines = `-- name: AdminOrderLines :many
-SELECT l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
+SELECT coalesce((SELECT jsonb_agg(entry - 'body' ORDER BY n) FROM jsonb_array_elements(l.customization) WITH ORDINALITY f(entry,n)), '[]')::jsonb AS customization,
+       l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
        COALESCE(l.owner_id, 0)::bigint AS owner_id, COALESCE(l.title, '')::text AS title, COALESCE(l.variant_title, '')::text AS variant_title,
        COALESCE(l.sku, '')::text AS sku, COALESCE(l.image_url, '')::text AS image_url, COALESCE(l.quantity, 0)::int AS quantity,
        COALESCE(l.virtual, false)::boolean AS virtual,
@@ -844,25 +845,26 @@ ORDER BY l.order_id, l.id
 `
 
 type AdminOrderLinesRow struct {
-	OrderID      int64
-	ID           int64
-	ProductID    int64
-	VariantID    int64
-	OwnerID      int64
-	Title        string
-	VariantTitle string
-	Sku          string
-	ImageUrl     string
-	Quantity     int32
-	Virtual      bool
-	SubtotalNet  string
-	TotalNet     string
-	TotalTax     string
-	TaxesByRate  []byte
-	RefundedQty  int32
-	RefundedNet  string
-	RefundedTax  string
-	DeductedQty  int32
+	Customization []byte
+	OrderID       int64
+	ID            int64
+	ProductID     int64
+	VariantID     int64
+	OwnerID       int64
+	Title         string
+	VariantTitle  string
+	Sku           string
+	ImageUrl      string
+	Quantity      int32
+	Virtual       bool
+	SubtotalNet   string
+	TotalNet      string
+	TotalTax      string
+	TaxesByRate   []byte
+	RefundedQty   int32
+	RefundedNet   string
+	RefundedTax   string
+	DeductedQty   int32
 }
 
 func (q *Queries) AdminOrderLines(ctx context.Context, orderIds []int64) ([]AdminOrderLinesRow, error) {
@@ -875,6 +877,7 @@ func (q *Queries) AdminOrderLines(ctx context.Context, orderIds []int64) ([]Admi
 	for rows.Next() {
 		var i AdminOrderLinesRow
 		if err := rows.Scan(
+			&i.Customization,
 			&i.OrderID,
 			&i.ID,
 			&i.ProductID,
@@ -1466,23 +1469,25 @@ WITH shipping AS NOT MATERIALIZED (
       AND ($5::bigint = 0 OR o.customer_id = $5::bigint)
       AND ($6::timestamptz IS NULL OR o.created_at >= $6::timestamptz)
       AND ($7::timestamptz IS NULL OR o.created_at < $7::timestamptz)
-      AND (NOT $8::boolean OR ('dispute' = ANY(o.fulfillment_holds) OR EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
-      AND ($9::text = '' OR o.number = $9::text OR o.id::text = $9::text
+      AND (NOT $8::boolean OR (coalesce(cardinality(o.fulfillment_holds),0)=0
+           AND NOT EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
+      AND (NOT $9::boolean OR ('dispute' = ANY(o.fulfillment_holds) OR EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
+      AND ($10::text = '' OR o.number = $10::text OR o.id::text = $10::text
            OR lower(concat_ws(' ', o.billing_address->>'first_name', o.billing_address->>'last_name', o.billing_address->>'email',
-                              o.billing_address->>'company')) LIKE $10::text)
-      AND ($11::text = '' OR $11::text =
+                              o.billing_address->>'company')) LIKE $11::text)
+      AND ($12::text = '' OR $12::text =
            (CASE WHEN o.order_state = 'failed' THEN 'failed'
                  WHEN o.funds_state IN ('paid', 'captured') THEN 'paid'
                  WHEN o.funds_state IN ('partially_refunded', 'refunded') THEN o.funds_state
                  WHEN o.order_state = 'on-hold' THEN 'pending'
                  ELSE 'unpaid' END))
-      AND ($12::text = '' OR $12::text =
+      AND ($13::text = '' OR $13::text =
            COALESCE((SELECT sh.fulfillment FROM shipping sh WHERE sh.order_id = o.id), 'not_required'))
     ORDER BY o.created_at DESC, o.id DESC
-    LIMIT $13::int
+    LIMIT $14::int
 ), page AS (
     SELECT m.id FROM matched m ORDER BY m.created_at DESC, m.id DESC
-    LIMIT $15::int OFFSET $14::int
+    LIMIT $16::int OFFSET $15::int
 )
 SELECT o.id, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.source, '')::text AS source,
@@ -1517,6 +1522,7 @@ type AdminOrdersParams struct {
 	CustomerID    int64
 	CreatedFrom   pgtype.Timestamptz
 	CreatedBefore pgtype.Timestamptz
+	ClearHolds    bool
 	Disputed      bool
 	Search        string
 	SearchPattern string
@@ -1573,6 +1579,7 @@ func (q *Queries) AdminOrders(ctx context.Context, arg AdminOrdersParams) ([]Adm
 		arg.CustomerID,
 		arg.CreatedFrom,
 		arg.CreatedBefore,
+		arg.ClearHolds,
 		arg.Disputed,
 		arg.Search,
 		arg.SearchPattern,
@@ -2236,4 +2243,30 @@ func (q *Queries) AdminUpdateOrderContact(ctx context.Context, arg AdminUpdateOr
 		arg.ID,
 	)
 	return err
+}
+
+const orderArtwork = `-- name: OrderArtwork :one
+SELECT (l.customization->$1::int->>'value')::text AS filename,
+       (l.customization->$1::int->>'body')::text AS content
+FROM commerce.order_lines l
+WHERE l.order_id=$2 AND l.id=$3
+  AND l.customization->$1::int->>'body' IS NOT NULL
+`
+
+type OrderArtworkParams struct {
+	Idx     int32
+	OrderID int64
+	LineID  int64
+}
+
+type OrderArtworkRow struct {
+	Filename string
+	Content  string
+}
+
+func (q *Queries) OrderArtwork(ctx context.Context, arg OrderArtworkParams) (OrderArtworkRow, error) {
+	row := q.db.QueryRow(ctx, orderArtwork, arg.Idx, arg.OrderID, arg.LineID)
+	var i OrderArtworkRow
+	err := row.Scan(&i.Filename, &i.Content)
+	return i, err
 }

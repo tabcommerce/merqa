@@ -46,7 +46,7 @@ func TestSampleThemeValidatedBeforeCatalogTransaction(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("ASSETS_DIR", t.TempDir())
 	t.Setenv("SAMPLE_STORE_DIR", dir)
-	const sample = `{"version":1,"products":[{"name":"Cup","slug":"cup","status":"publish","type":"simple","regular_price":"10"}],"home":{"sections":{"hero":{"type":"hero","settings":{"product":"cup"}}},"order":["hero"]}}`
+	const sample = `{"version":1,"products":[{"name":"Cup","slug":"cup","status":"publish","type":"simple","regular_price":"10","short_description":"Handmade","description":"Full details"}],"home":{"sections":{"hero":{"type":"hero","settings":{"product":"cup"}}},"order":["hero"]}}`
 	if err := os.WriteFile(filepath.Join(dir, "store.json"), []byte(sample), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +69,16 @@ func TestSampleThemeValidatedBeforeCatalogTransaction(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT (convert_from(b.body,'UTF8')::jsonb #>> '{sections,hero,settings,product,id}')=p.id::text FROM theme_files f JOIN theme_blobs b USING(sha256) CROSS JOIN commerce.products p WHERE f.path='templates/index.json' AND p.slug='cup'`).Scan(&bound); err != nil || !bound {
 		t.Fatalf("sample product binding: %v, %v", bound, err)
 	}
+	var sources bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (
+		SELECT FROM theme_files f JOIN theme_blobs b USING(sha256)
+		WHERE f.path='templates/product.json'
+		AND convert_from(b.body,'UTF8')::jsonb #>> '{sections,main,blocks,summary,settings,source}'='short'
+		AND convert_from(b.body,'UTF8')::jsonb #>> '{sections,main,blocks,details,blocks,description,type}'='_product-description'
+	)`).Scan(&sources); err != nil || !sources {
+		t.Fatalf("sample must bind both short and full descriptions: %v", err)
+	}
+
 }
 
 func TestSampleThemeRefusesInvalidArchive(t *testing.T) {
