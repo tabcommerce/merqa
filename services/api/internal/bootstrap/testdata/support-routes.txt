@@ -465,6 +465,7 @@ deny GET /api/v1/orders/{order_id}/downloads
 deny POST /api/v1/orders/{order_id}/downloads
 deny POST /api/v1/products/digital-files
 deny GET /api/v1/products/{product_id}/digital-files
+deny GET /api/v1/orders/{order_id}/lines/{line_id}/artwork/{index}
 deny GET /api/v1/orders/{order_id}/attachments
 deny POST /api/v1/orders/{order_id}/attachments
 deny POST /api/v1/orders/{order_id}/attachments/{attachment_id}

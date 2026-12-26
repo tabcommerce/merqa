@@ -169,12 +169,13 @@ func TestOrderRoutesRefuseUnauthenticatedRequests(t *testing.T) {
 	shipment := fmt.Sprintf(`{"items":[{"line_item_id":%d,"quantity":1}],"carrier":"DHL","tracking_number":"T1","tracking_url":"","notify_customer":false}`, line)
 	operation := fmt.Sprintf(`{"key":%q,"expected_version":%q}`, key, version)
 	routes := map[string]string{
-		"GET /api/v1/orders/{order_id}/attachments":                              "",
-		"POST /api/v1/orders/{order_id}/attachments":                             "",
-		"POST /api/v1/orders/{order_id}/attachments/{attachment_id}":             fmt.Sprintf(`{"key":%q,"revision":1,"action":"remove","visible":false}`, key),
-		"GET /api/v1/orders/{order_id}/attachments/{attachment_id}/{revision}":   "",
-		"GET /api/v1/orders/{order_id}/downloads":                                "",
-		"POST /api/v1/orders/{order_id}/downloads":                               fmt.Sprintf(`{"key":%q,"grant":%q,"revision":1,"action":"reset"}`, key, key),
+		"GET /api/v1/orders/{order_id}/lines/{line_id}/artwork/{index}":        "",
+		"GET /api/v1/orders/{order_id}/attachments":                            "",
+		"POST /api/v1/orders/{order_id}/attachments":                           "",
+		"POST /api/v1/orders/{order_id}/attachments/{attachment_id}":           fmt.Sprintf(`{"key":%q,"revision":1,"action":"remove","visible":false}`, key),
+		"GET /api/v1/orders/{order_id}/attachments/{attachment_id}/{revision}": "",
+		"GET /api/v1/orders/{order_id}/downloads":                              "",
+		"POST /api/v1/orders/{order_id}/downloads":                             fmt.Sprintf(`{"key":%q,"grant":%q,"revision":1,"action":"reset"}`, key, key),
 		"GET /api/v1/orders":                                                     "",
 		"GET /api/v1/orders/{order_id}":                                          "",
 		"GET /api/v1/orders/{order_id}/operations":                               "",
@@ -244,7 +245,7 @@ func TestOrderRoutesRefuseUnauthenticatedRequests(t *testing.T) {
 		return out
 	}
 	before := state()
-	fill := strings.NewReplacer("{attachment_id}", uuid.NewString(), "{revision}", "1", "{order_id}", strconv.FormatInt(id, 10), "{shipment_id}", "1", "{note_id}", "1", "{receipt_id}", "1",
+	fill := strings.NewReplacer("{line_id}", "1", "{index}", "0", "{attachment_id}", uuid.NewString(), "{revision}", "1", "{order_id}", strconv.FormatInt(id, 10), "{shipment_id}", "1", "{note_id}", "1", "{receipt_id}", "1",
 		"{return_id}", uuid.NewString(), "{request_id}", uuid.NewString(), "{attention_id}", "aaaaaaaaaaaa")
 	names := make([]string, 0, len(routes))
 	for name := range routes {

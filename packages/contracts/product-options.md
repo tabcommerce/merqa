@@ -12,6 +12,12 @@ On each quote, including cart recovery and checkout revalidation, the caller loa
 
 Paid shadow cart observations read `priced_options` from the current generation's published simple or parent product. The Bridge projects only the typed choice fields from native product meta `_merqa_v2_priced_options` (a WP array); absent meta projects `[]`, while missing projection is not evidence of an empty definition. A catalog card has no shopper choices and needs no selections. Changing a parent choice revalidates every affected variant on the next observation. No order or customer response is written by this reader.
 
+## Standalone artwork files
+
+A merchant can set a customization field to `file` with `max_length` set to 1. The limit for one PDF, PNG or JPEG is 1 MiB of original bytes. Send `upload:<filename>|<base64>` in the cart field, omitting optional fields without a selection. The POST body is limited to 1.5 MiB and all encoded customization values in one cart to 3 MiB. Text fields reserve the `upload:` prefix.
+
+Required fields, filenames, file data and field types are checked on the server. Distinct selections of the same variant create separate cart lines. Cart responses contain the filename and field label. Original bytes stay in private cart and order data. Admin order lines mark file entries with `file: true`. An authenticated staff member with `orders.read` can download the original at `GET /api/v1/orders/{order_id}/lines/{line_id}/artwork/{index}` using its zero-based index in the line's metadata. This does not issue a public media URL or a buyer download grant.
+
 ## Current Woo storefront (unpriced)
 
 The merchant defines up to 20 fields per simple/variable product in Admin. Variations inherit their parent's fields. `customization_fields` is an ordered array of `{key,label,type,required,max_length}`. Stable keys match `^[a-z][a-z0-9_-]{0,39}$`, labels are nonempty plain text up to 100 characters, type is text/textarea/checkbox, required is boolean, max_length is 1–500 (checkbox uses 1). Keys and labels are unique. Empty array clears; omission preserves. Woo stores the JSON in `_merqa_customization_fields`; no platform product copies. No surcharge, file upload or arbitrary HTML is accepted.
