@@ -21,8 +21,8 @@ WHERE (w.kind='shop' AND w.id=0)
  OR (w.kind='customer' AND EXISTS (SELECT FROM commerce.customers c WHERE c.id=w.id));
 
 -- name: CreateNativeCustomField :one
-INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,public_read,filterable,position,targets,choices)
-SELECT @owner_type,@namespace,@key,@name,@value_type,@is_list,@public_read,@filterable,sqlc.narg(ordinal)::integer,@targets::bigint[],@choices::text[] WHERE
+INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,public_read,filterable,position,targets,choices,copy_to_order)
+SELECT @owner_type,@namespace,@key,@name,@value_type,@is_list,@public_read,@filterable,sqlc.narg(ordinal)::integer,@targets::bigint[],@choices::text[],@copy_to_order::boolean WHERE
  (SELECT count(*) FROM commerce.native_field_definitions f WHERE f.external_app_id IS NULL AND f.owner_type = @owner_type)<100 RETURNING id;
 
 -- name: NativeCustomFields :many
@@ -95,14 +95,45 @@ JOIN commerce.native_metafield_documents d ON d.owner_type= @owner_type AND d.id
 ORDER BY path;
 
 -- name: ListCompanyRecords :many
-SELECT id,name,coalesce(parent_id,0)::bigint AS parent,revision FROM commerce.company_records
-WHERE (@only_id::bigint>0 AND id= @only_id) OR (@only_id=0 AND coalesce(parent_id,0)= @parent::bigint AND id> @after_id::bigint AND strpos(lower(name),lower(@query::text))>0)
+SELECT id,name,purchasing,
+ coalesce((SELECT jsonb_object_agg(b.id::text,coalesce(nullif(trim(concat_ws(' ',b.first_name,b.last_name)),''),b.email)) FROM commerce.customers b WHERE purchasing->'buyers' ? b.id::text),'{}'::jsonb)::jsonb AS buyer_names,
+ coalesce(parent_id,0)::bigint AS parent,revision FROM commerce.company_records
+WHERE (@buyer::text='0' OR purchasing->'buyers' ? @buyer::text) AND ((@only_id::bigint>0 AND id= @only_id) OR (@only_id=0 AND (@buyer<>'0' OR coalesce(parent_id,0)= @parent::bigint) AND id> @after_id::bigint AND strpos(lower(name),lower(@query::text))>0))
 ORDER BY id LIMIT 51;
 
 -- name: CreateCompanyRecord :one
-INSERT INTO commerce.company_records(parent_id,name)
-SELECT nullif(@parent::bigint,0),@name::text WHERE @parent=0 OR EXISTS(SELECT FROM commerce.company_records WHERE id= @parent AND parent_id IS NULL)
+INSERT INTO commerce.company_records(parent_id,name,purchasing)
+SELECT nullif(@parent::bigint,0),@name::text,coalesce(sqlc.narg(purchasing)::jsonb,'{}') WHERE @parent=0 OR EXISTS(SELECT FROM commerce.company_records WHERE id= @parent AND parent_id IS NULL)
 RETURNING id,revision;
 
 -- name: RenameCompanyRecord :one
-UPDATE commerce.company_records SET name= @name,revision=revision+1 WHERE id= @id AND revision= @revision RETURNING id,revision;
+UPDATE commerce.company_records SET name= @name,purchasing=coalesce(sqlc.narg(purchasing)::jsonb,purchasing),revision=revision+1 WHERE id= @id AND coalesce(parent_id,0)= @parent::bigint AND revision= @revision RETURNING id,revision;
+
+-- name: PairOrderFields :one
+WITH original AS (
+ SELECT src.* FROM commerce.native_field_definitions src WHERE src.id= @id AND external_app_id IS NULL AND owner_type IN ('draft_order','order')
+), paired AS (
+ INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,targets,choices,copy_to_order)
+ SELECT CASE WHEN f.owner_type='order' THEN 'draft_order' ELSE 'order' END,f.namespace,f.key,f.name,f.value_type,f.is_list,f.targets,f.choices,true
+ FROM original f WHERE @enabled::boolean AND
+ (SELECT count(*) FROM commerce.native_field_definitions d WHERE d.owner_type IN ('order','draft_order') AND d.owner_type<>f.owner_type AND d.external_app_id IS NULL)<100
+ ON CONFLICT DO NOTHING RETURNING id
+), changed AS (
+ UPDATE commerce.native_field_definitions d SET copy_to_order= @enabled,revision=d.revision+1,updated_at=now()
+ FROM original f WHERE d.owner_type IN ('draft_order','order') AND d.id<>f.id AND d.external_app_id IS NULL
+ AND (d.namespace,d.key,d.value_type,d.is_list,d.targets,d.choices)=(f.namespace,f.key,f.value_type,f.is_list,f.targets,f.choices)
+ RETURNING d.id
+)
+SELECT EXISTS(SELECT FROM paired) OR EXISTS(SELECT FROM changed) AS matched;
+
+-- name: SetOrderCopy :one
+UPDATE commerce.native_field_definitions SET copy_to_order= @enabled::boolean,revision=revision+1,updated_at=now()
+WHERE id= @id AND revision= @revision AND owner_type IN ('order','draft_order') AND external_app_id IS NULL RETURNING id,revision;
+
+-- name: CheckCompanyBuyers :one
+SELECT count(*) FROM commerce.customers WHERE id=ANY(@ids::bigint[]) AND email<>'';
+
+-- name: BusinessLocation :one
+SELECT c.name AS company,l.name AS location,l.purchasing,l.revision FROM commerce.company_records l
+ JOIN commerce.company_records c ON c.id=l.parent_id
+ WHERE l.id= @location_id AND l.purchasing->'buyers' ? @buyer::text FOR SHARE OF l;

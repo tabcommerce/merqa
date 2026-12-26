@@ -188,7 +188,7 @@ GRANT SELECT, INSERT, UPDATE(revision,updated_at,storefront_access,name) ON comm
 GRANT SELECT, INSERT ON commerce.custom_field_definitions TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.recompute_collection_members(bigint[],bigint,uuid) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.recompute_collection_members(bigint[],bigint[],uuid) TO :"role";
-GRANT SELECT, INSERT, DELETE, UPDATE(name,merchant_editable,external_app_id,filterable,position,public_read,revision,updated_at) ON commerce.native_field_definitions TO :"role";
+GRANT SELECT, INSERT, DELETE, UPDATE(copy_to_order,name,merchant_editable,external_app_id,filterable,position,public_read,revision,updated_at) ON commerce.native_field_definitions TO :"role";
 GRANT USAGE ON SEQUENCE commerce.custom_field_definitions_id_seq TO :"role";
 GRANT SELECT, INSERT, UPDATE(revision,values_json,updated_at) ON commerce.native_metafield_documents TO :"role";
 GRANT SELECT, INSERT, UPDATE(status,handle,values_json,revision,deleted_at,updated_at) ON commerce.metaobject_entries TO :"role";
@@ -337,5 +337,5 @@ GRANT UPDATE ON commerce.support_capacity TO :"role";
 GRANT SELECT ON commerce.support_capacity TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.support_cutoff(timestamptz), commerce.support_bigrams(text) TO :"role";
 
-GRANT SELECT, INSERT, UPDATE(name,revision) ON commerce.company_records TO :"role";
+GRANT SELECT, INSERT, UPDATE(name,purchasing,revision) ON commerce.company_records TO :"role";
 GRANT USAGE ON SEQUENCE commerce.company_records_id_seq TO :"role";

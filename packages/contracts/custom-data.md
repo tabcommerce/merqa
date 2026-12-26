@@ -201,3 +201,13 @@ Report `invalid_query` (400), authentication and permission errors (401/403),
 `cursor_invalid` (409), `invalid_field`, `unsupported_type`, `unsupported_operation`
 or `query_budget_exceeded` (422), `index_not_ready` (503) and `source_timeout`
 (504). Never expose private identifiers or content in public errors.
+
+## Draft orders and company purchases
+
+Set `copy_to_order` on an order or draft order definition to pair it with the same namespace and key on the other resource. The server creates a missing counterpart and checks the type, list setting, choices and reference targets of an existing one. Both definitions report the setting. A mismatch aborts the entire write. Turning it off keeps the definitions. Only future conversions are affected.
+
+When an approved draft becomes an order, the transaction transfers opted-in values, retires draft receipts and releases unused storage. An incompatible unique ID blocks conversion. Cancelling or retrying a request cannot publish a second order.
+
+A company location can assign customer profiles to ordering or location administration. Purchases require a signed-in buyer with a current assignment. The account history lists a buyer's own orders and orders at locations they administer. Payment links and cancellations remain restricted to the original buyer.
+
+The location policy holds the catalog, net days, review requirement and shipping destination. A zero term takes payment at checkout unless review is required. A positive term creates an unpaid order. Review creates an unpaid draft without decrementing stock. The purchase retains the location, company name, catalog, terms and purchase order number. Changing the location policy does not rewrite existing orders.

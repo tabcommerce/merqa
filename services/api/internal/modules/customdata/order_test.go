@@ -118,3 +118,27 @@ func TestValueEscapesPreservePairsAndLiteralBackslashes(t *testing.T) {
 		}
 	}
 }
+
+func TestCopyDraftFieldsToOrder(t *testing.T) {
+	db := pgtest.IsolatedPool(t)
+	store := pgtest.Store(t, db)
+	ctx := t.Context()
+	w := Metaobjects{DB: db, Usage: domain.ApplyUsage, CursorRoot: "test"}
+	if _, err := db.Exec(ctx, "INSERT INTO commerce.orders(id,source,order_state) VALUES(7,'admin','checkout-draft')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.write(ctx, store, "fields/create", []byte(`{"idempotency_key":"matched","expected_schema_revision":"0","owner_type":"draft_order","namespace":"custom","key":"note","name":"Note","value_type":"multi_line_text_field","copy_to_order":true}`), &CDFieldsGetResult{}); err != nil {
+		t.Fatal(err)
+	}
+	var doc CDMetafieldsGetResult
+	if err := w.write(ctx, store, "metafields/patch", []byte(`{"idempotency_key":"draftpatch","expected_schema_revision":"2","owner_type":"draft_order","owner_id":"7","expected_revision":"0","operations":[{"op":"set","namespace":"custom","key":"note","value":"first\nsecond"}]}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE commerce.orders SET order_state='pending' WHERE id=7"); err != nil {
+		t.Fatal(err)
+	}
+	var order CDMetafieldsGetResult
+	if err := w.read(ctx, store, "metafields/get", map[string]string{"owner_type": "order", "owner_id": "7"}, &order); err != nil || string(order.Values["custom"]["note"]) != `"first\nsecond"` {
+		t.Fatal(order, err)
+	}
+}

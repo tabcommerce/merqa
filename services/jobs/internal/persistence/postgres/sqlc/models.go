@@ -349,10 +349,11 @@ type CommerceCollectionPublication struct {
 }
 
 type CommerceCompanyRecord struct {
-	ID       int64
-	ParentID pgtype.Int8
-	Name     string
-	Revision int64
+	ID         int64
+	ParentID   pgtype.Int8
+	Name       string
+	Revision   int64
+	Purchasing []byte
 }
 
 type CommerceContentEntry struct {
@@ -772,6 +773,7 @@ type CommerceNativeFieldDefinition struct {
 	MerchantEditable bool
 	Targets          []int64
 	Choices          []string
+	CopyToOrder      bool
 }
 
 type CommerceNativeMetafieldDocument struct {
@@ -836,6 +838,7 @@ type CommerceOrder struct {
 	Archived               bool
 	Tags                   []string
 	GuestCheckout          bool
+	BusinessPurchase       []byte
 }
 
 type CommerceOrderAttachment struct {

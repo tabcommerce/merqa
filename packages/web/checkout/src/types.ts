@@ -104,6 +104,8 @@ export type PolicyLink = {type: 'terms' | 'returns' | 'privacy' | 'shipping'; ti
 export type Acknowledgement = { id: string; required: boolean; text: string; links: PolicyLink[]; proof: string }
 
 export type Checkout = {
+  company_location_id?: string
+  company_locations?: {id:string; company:string; name:string; terms:number; review:boolean; flexible:boolean; address:Record<string,string>; revision:string}[]
   policy_links?: PolicyLink[]
   policy_introduction?: string
   acknowledgements?: Acknowledgement[]

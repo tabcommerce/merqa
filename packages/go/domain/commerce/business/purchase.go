@@ -1,0 +1,92 @@
+// Package business describes company purchasing policies and order snapshots.
+package business
+
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// CompanyPurchasing belongs to one location. Only customer primary keys confer access.
+// Neither a billing address nor an email claim identifies an authorized buyer.
+type CompanyPurchasing struct {
+	Buyers   map[string]string `json:"buyers" maxProperties:"200"`
+	Catalog  string            `json:"catalog" maxLength:"48"`
+	Terms    int               `json:"terms" minimum:"0" maximum:"90"`
+	Review   bool              `json:"review"`
+	Flexible bool              `json:"flexible"`
+	Address  map[string]string `json:"address" maxProperties:"10"`
+}
+
+func (p CompanyPurchasing) Validate() ([]int64, bool) {
+	if p.Buyers == nil || len(p.Buyers) > 200 || p.Address == nil || len(p.Address) > 10 || len(p.Catalog) > 48 {
+		return nil, false
+	}
+	switch p.Terms {
+	case 0, 7, 15, 30, 45, 60, 90:
+	default:
+		return nil, false
+	}
+	ids := make([]int64, 0, len(p.Buyers))
+	for k, role := range p.Buyers {
+		id, err := strconv.ParseInt(k, 10, 64)
+		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != k || (role != "ordering" && role != "admin") {
+			return nil, false
+		}
+		ids = append(ids, id)
+	}
+	for k, v := range p.Address {
+		switch k {
+		case "country", "state", "postcode", "city", "address_1", "address_2", "first_name", "last_name", "phone", "company":
+		default:
+			return nil, false
+		}
+		if utf8.RuneCountInString(v) > 200 || strings.ContainsRune(v, 0) {
+			return nil, false
+		}
+	}
+	if len(ids) > 0 && !p.Flexible && (len(p.Address["country"]) != 2 || strings.TrimSpace(p.Address["address_1"]) == "" || strings.TrimSpace(p.Address["city"]) == "") {
+		return nil, false
+	}
+	return ids, true
+}
+
+// BusinessPurchase records the terms agreed when the order was submitted. Never include buyer lists.
+type BusinessPurchase struct {
+	LocationID string `json:"location_id"`
+	Company    string `json:"company"`
+	Location   string `json:"location"`
+	Catalog    string `json:"catalog"`
+	Terms      int    `json:"terms"`
+	Review     bool   `json:"review"`
+	PO         string `json:"po"`
+	Revision   string `json:"revision"`
+}
+
+func Snapshot(raw []byte) *BusinessPurchase {
+	var p BusinessPurchase
+	if json.Unmarshal(raw, &p) != nil || p.LocationID == "" {
+		return nil
+	}
+	return &p
+}
+func (p *BusinessPurchase) Encode() []byte {
+	if p == nil {
+		return []byte("{}")
+	}
+	b, _ := json.Marshal(p)
+	return b
+}
+func (p CompanyPurchasing) Match(addr map[string]any) bool {
+	if p.Flexible {
+		return true
+	}
+	for _, k := range []string{"address_1", "address_2", "city", "state", "postcode", "country"} {
+		v, _ := addr[k].(string)
+		if !strings.EqualFold(strings.TrimSpace(v), strings.TrimSpace(p.Address[k])) {
+			return false
+		}
+	}
+	return true
+}

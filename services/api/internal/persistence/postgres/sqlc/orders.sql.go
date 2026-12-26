@@ -308,18 +308,19 @@ func (q *Queries) AdminInsertFulfillment(ctx context.Context, arg AdminInsertFul
 }
 
 const adminInsertOrder = `-- name: AdminInsertOrder :one
-INSERT INTO commerce.orders(order_key, customer_id, source, order_state, funds_state, stock_state, fulfillment_holds, market_id, locale,
+INSERT INTO commerce.orders(business_purchase,order_key, customer_id, source, order_state, funds_state, stock_state, fulfillment_holds, market_id, locale,
     currency, price_decimals, exchange_rate, prices_include_tax, payment_method, payment_method_title, provider_reference, billing_address,
     shipping_address, subtotal_amount, discount_total, discount_tax, shipping_total, shipping_tax, tax_total, total_amount, refunded_total,
     location_needed, customer_note, created_at, updated_at)
-VALUES ($1::text, $2::bigint, 'admin', $3::text, 'unpaid', $4::text, '{}', '', '',
-    $5::text, $6::smallint, '1', $7::boolean, '', '', '', $8::jsonb,
-    $9::jsonb, ($10::text)::numeric, 0, 0, ($11::text)::numeric, ($12::text)::numeric,
-    ($13::text)::numeric, ($14::text)::numeric, 0, false, $15::text, $16::timestamptz, $16::timestamptz)
+VALUES ($1::jsonb,$2::text, $3::bigint, 'admin', $4::text, 'unpaid', $5::text, '{}', '', '',
+    $6::text, $7::smallint, '1', $8::boolean, '', '', '', $9::jsonb,
+    $10::jsonb, ($11::text)::numeric, 0, 0, ($12::text)::numeric, ($13::text)::numeric,
+    ($14::text)::numeric, ($15::text)::numeric, 0, false, $16::text, $17::timestamptz, $17::timestamptz)
 RETURNING id
 `
 
 type AdminInsertOrderParams struct {
+	BusinessPurchase []byte
 	OrderKey         string
 	CustomerID       pgtype.Int8
 	OrderState       string
@@ -341,6 +342,7 @@ type AdminInsertOrderParams struct {
 // A manual order. The number shoppers and staff see is the order's own id, as for a checkout order.
 func (q *Queries) AdminInsertOrder(ctx context.Context, arg AdminInsertOrderParams) (int64, error) {
 	row := q.db.QueryRow(ctx, adminInsertOrder,
+		arg.BusinessPurchase,
 		arg.OrderKey,
 		arg.CustomerID,
 		arg.OrderState,
@@ -1630,7 +1632,7 @@ func (q *Queries) AdminOrders(ctx context.Context, arg AdminOrdersParams) ([]Adm
 }
 
 const adminOrdersByID = `-- name: AdminOrdersByID :many
-SELECT o.id, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
+SELECT o.id,o.business_purchase, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
        COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.source, '')::text AS source,
        COALESCE(o.order_state, '')::text AS order_state, COALESCE(o.funds_state, '')::text AS funds_state,
        COALESCE(o.stock_state, '')::text AS stock_state, (CASE WHEN EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
@@ -1655,6 +1657,7 @@ ORDER BY o.id
 
 type AdminOrdersByIDRow struct {
 	ID                 int64
+	BusinessPurchase   []byte
 	Archived           bool
 	Tags               []string
 	Number             string
@@ -1705,6 +1708,7 @@ func (q *Queries) AdminOrdersByID(ctx context.Context, ids []int64) ([]AdminOrde
 		var i AdminOrdersByIDRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.BusinessPurchase,
 			&i.Archived,
 			&i.Tags,
 			&i.Number,
@@ -2127,16 +2131,17 @@ func (q *Queries) AdminTouchOrder(ctx context.Context, arg AdminTouchOrderParams
 
 const adminUpdateDraftOrder = `-- name: AdminUpdateDraftOrder :execrows
 UPDATE commerce.orders
-SET customer_id = $1::bigint, order_state = $2::text, stock_state = $3::text,
-    currency = $4::text, price_decimals = $5::smallint, prices_include_tax = $6::boolean,
-    billing_address = $7::jsonb, shipping_address = $8::jsonb,
-    subtotal_amount = ($9::text)::numeric, shipping_total = ($10::text)::numeric,
-    shipping_tax = ($11::text)::numeric, tax_total = ($12::text)::numeric, total_amount = ($13::text)::numeric,
-    customer_note = $14::text, updated_at = $15::timestamptz, version = version + 1
-WHERE id = $16 AND order_state = 'checkout-draft' AND source = 'admin' AND version = $17::bigint
+SET business_purchase= $1::jsonb,customer_id = $2::bigint, order_state = $3::text, stock_state = $4::text,
+    currency = $5::text, price_decimals = $6::smallint, prices_include_tax = $7::boolean,
+    billing_address = $8::jsonb, shipping_address = $9::jsonb,
+    subtotal_amount = ($10::text)::numeric, shipping_total = ($11::text)::numeric,
+    shipping_tax = ($12::text)::numeric, tax_total = ($13::text)::numeric, total_amount = ($14::text)::numeric,
+    customer_note = $15::text, updated_at = $16::timestamptz, version = version + 1
+WHERE id = $17 AND order_state = 'checkout-draft' AND (source = 'admin' OR business_purchase<>'{}') AND version = $18::bigint
 `
 
 type AdminUpdateDraftOrderParams struct {
+	BusinessPurchase []byte
 	CustomerID       pgtype.Int8
 	OrderState       string
 	StockState       string
@@ -2159,6 +2164,7 @@ type AdminUpdateDraftOrderParams struct {
 // A draft is replaced whole while it is still the Admin's draft at the version the merchant saw.
 func (q *Queries) AdminUpdateDraftOrder(ctx context.Context, arg AdminUpdateDraftOrderParams) (int64, error) {
 	result, err := q.db.Exec(ctx, adminUpdateDraftOrder,
+		arg.BusinessPurchase,
 		arg.CustomerID,
 		arg.OrderState,
 		arg.StockState,

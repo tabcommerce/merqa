@@ -121,6 +121,7 @@ type pickupSearchOutput struct {
 type customerInput struct {
 	Selection
 	Body struct {
+		LocationID      *string        `json:"company_location_id,omitempty" pattern:"^([1-9][0-9]{0,18})?$"`
 		BillingAddress  map[string]any `json:"billing_address,omitempty" maxProperties:"40"`
 		ShippingAddress map[string]any `json:"shipping_address,omitempty" maxProperties:"40"`
 	}
@@ -166,6 +167,9 @@ type paymentDataEntry struct {
 type submitInput struct {
 	Selection
 	Body struct {
+		LocationID               string             `json:"company_location_id,omitempty" pattern:"^[1-9][0-9]{0,18}$"`
+		LocationRevision         string             `json:"company_revision,omitempty" maxLength:"19"`
+		PO                       string             `json:"purchase_order,omitempty" maxLength:"100"`
 		AcceptedAcknowledgements []string           `json:"accepted_acknowledgements,omitempty" maxItems:"10" uniqueItems:"true"`
 		BillingAddress           map[string]any     `json:"billing_address" maxProperties:"40"`
 		ShippingAddress          map[string]any     `json:"shipping_address,omitempty" maxProperties:"40"`
@@ -312,7 +316,7 @@ func registerCheckout(api huma.API, svc *cart.Service, logger *slog.Logger, cook
 				return nil, check
 			}
 		}
-		out, token, err := svc.UpdateCustomer(ctx, visit(ctx, in.Selection), storeapi.CustomerInput{BillingAddress: in.Body.BillingAddress, ShippingAddress: in.Body.ShippingAddress})
+		out, token, err := svc.UpdateCustomer(ctx, visit(ctx, in.Selection), storeapi.CustomerInput{LocationID: in.Body.LocationID, BillingAddress: in.Body.BillingAddress, ShippingAddress: in.Body.ShippingAddress})
 		return data(ctx, out, token, err)
 	})
 	huma.Register(api, op("selectCheckoutShipping", "PUT", "checkout/shipping", 8192), func(ctx context.Context, in *shippingInput) (*checkoutOutput, error) {
@@ -326,7 +330,7 @@ func registerCheckout(api huma.API, svc *cart.Service, logger *slog.Logger, cook
 				return nil, check
 			}
 		}
-		submit := storeapi.SubmitInput{AcceptedAcknowledgements: b.AcceptedAcknowledgements, BillingAddress: b.BillingAddress, ShippingAddress: b.ShippingAddress, CustomerNote: b.CustomerNote,
+		submit := storeapi.SubmitInput{PO: b.PO, LocationID: b.LocationID, LocationRevision: b.LocationRevision, AcceptedAcknowledgements: b.AcceptedAcknowledgements, BillingAddress: b.BillingAddress, ShippingAddress: b.ShippingAddress, CustomerNote: b.CustomerNote,
 			AdditionalFields: b.AdditionalFields, PaymentMethod: b.PaymentMethod, ExpectedTotal: b.ExpectedTotal}
 		for _, kv := range b.PaymentData {
 			submit.PaymentData = append(submit.PaymentData, storeapi.KeyValue{Key: kv.Key, Value: kv.Value})

@@ -387,3 +387,33 @@ func TestMarkPaidFinalizesGuestDraftOnce(t *testing.T) {
 		t.Fatalf("paid actions: %+v %v", ops, err)
 	}
 }
+
+func TestBusinessDraftApproval(t *testing.T) {
+	s := newShop(t)
+	s.exec(`INSERT INTO commerce.customers(id,email) VALUES(20,'buyer@example.test'),(21,'other@example.test');
+ INSERT INTO commerce.company_records(id,parent_id,name,purchasing) VALUES (88,NULL,'Acme','{}'),(89,88,'HQ','{"buyers":{"20":"ordering"},"terms":30,"review":true,"flexible":true,"address":{}}')`)
+	in := ManualInput{Key: uuid.NewString(), Order: ManualOrder{CustomerID: 21, LocationID: "89", PO: "PO-42", Status: "checkout-draft", Billing: german, Shipping: german, LineItems: []ManualLine{{ProductID: s.shirt, Quantity: 1}}}}
+	if out, err := s.svc.SaveManual(t.Context(), s.actor, in); err == nil && out.Status == "saved" {
+		t.Fatal("unassigned buyer authorized")
+	}
+	in.Key = uuid.NewString()
+	in.Order.CustomerID = 20
+	saved, err := s.svc.SaveManual(t.Context(), s.actor, in)
+	if err != nil || saved.Status != "saved" {
+		t.Fatal(saved, err)
+	}
+	draft, err := s.svc.ManualDraft(t.Context(), s.actor.StoreID, saved.ID)
+	if err != nil || draft.Order.LocationID != "89" || draft.Order.PO != "PO-42" {
+		t.Fatal(draft, err)
+	}
+	draft.Order.Status = "pending"
+	in = ManualInput{ID: saved.ID, Key: uuid.NewString(), ExpectedVersion: draft.Version, Order: draft.Order}
+	out, err := s.svc.SaveManual(t.Context(), s.actor, in)
+	if err != nil || out.Status != "saved" {
+		t.Fatal(out, err)
+	}
+	result := s.order(out.ID)
+	if result.ManualDraft || result.Business == nil || result.Business.Terms != 30 || result.Business.Company != "Acme" || result.Business.PO != "PO-42" {
+		t.Fatal("missing business terms")
+	}
+}

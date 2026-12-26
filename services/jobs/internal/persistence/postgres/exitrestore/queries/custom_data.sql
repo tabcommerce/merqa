@@ -14,11 +14,11 @@ WITH facts AS (
  INSERT INTO commerce.metaobject_entries(id,definition_id,handle,status,values_json,revision,deleted_at,created_at,updated_at)
  SELECT (f->>'id')::bigint,(f->>'parent')::bigint,f->>'handle',f->>'status',f->'values',(f->>'revision')::bigint,(f->>'deleted')::timestamptz,coalesce((f->>'created')::timestamptz,@cutoff::timestamptz),coalesce((f->>'updated')::timestamptz,@cutoff::timestamptz) FROM facts WHERE kind='entry' RETURNING id
 ), companies AS (
- INSERT INTO commerce.company_records(id,parent_id,name,revision)
- SELECT (f->>'id')::bigint,(f->>'parent_id')::bigint,f->>'name',(f->>'revision')::bigint FROM facts WHERE kind='company' RETURNING id
+ INSERT INTO commerce.company_records(purchasing,id,parent_id,name,revision)
+ SELECT f->'purchasing',(f->>'id')::bigint,(f->>'parent_id')::bigint,f->>'name',(f->>'revision')::bigint FROM facts WHERE kind='company' RETURNING id
 ), native_fields AS (
- INSERT INTO commerce.native_field_definitions(targets,choices,external_app_id,merchant_editable,id,owner_type,namespace,key,name,value_type,is_list,created_at,filterable,position,public_read,revision,updated_at)
- SELECT ARRAY(SELECT jsonb_array_elements_text(f->'targets')::bigint),ARRAY(SELECT jsonb_array_elements_text(f->'choices')),(f->>'external_app_id')::uuid,(f->>'merchant_editable')::boolean,(f->>'id')::bigint,f->>'owner',f->>'namespace',f->>'key',f->>'name',f->>'type',(f->>'list')::boolean,(f->>'created')::timestamptz,
+ INSERT INTO commerce.native_field_definitions(copy_to_order,targets,choices,external_app_id,merchant_editable,id,owner_type,namespace,key,name,value_type,is_list,created_at,filterable,position,public_read,revision,updated_at)
+ SELECT (f->>'copy_to_order')::boolean,ARRAY(SELECT jsonb_array_elements_text(f->'targets')::bigint),ARRAY(SELECT jsonb_array_elements_text(f->'choices')),(f->>'external_app_id')::uuid,(f->>'merchant_editable')::boolean,(f->>'id')::bigint,f->>'owner',f->>'namespace',f->>'key',f->>'name',f->>'type',(f->>'list')::boolean,(f->>'created')::timestamptz,
   (f->>'filterable')::boolean,(f->>'position')::integer,(f->>'public_read')::boolean,(f->>'revision')::bigint,(f->>'updated')::timestamptz
  FROM facts WHERE kind='native_field' RETURNING id
 ), native_docs AS (

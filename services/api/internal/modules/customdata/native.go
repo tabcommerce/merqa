@@ -70,7 +70,7 @@ func nativeSettings(owner, typ string, list, public, filterable bool, position *
 func (w Metaobjects) createNativeField(ctx context.Context, store uuid.UUID, f CDFieldsCreateRequest) error {
 	ns := value(f.Namespace, "")
 
-	if !nativeOwner(f.OwnerType) {
+	if !nativeOwner(f.OwnerType) || f.CopyToOrder && f.OwnerType != "order" && f.OwnerType != "draft_order" {
 		return ErrUnsupported
 	}
 	_, isReference := strings.CutSuffix(f.ValueType, "_reference")
@@ -102,9 +102,12 @@ func (w Metaobjects) createNativeField(ctx context.Context, store uuid.UUID, f C
 				return Version{}, ErrInvalidEntry
 			}
 		}
-		id, err := q.CreateNativeCustomField(ctx, sqlc.CreateNativeCustomFieldParams{Targets: targets, Choices: choices, OwnerType: f.OwnerType, Namespace: ns, Key: f.Key, Name: f.Name, ValueType: f.ValueType, IsList: value(f.IsList, false), PublicRead: value(f.Public, false), Filterable: value(f.Filterable, false), Ordinal: ordinal})
+		id, err := q.CreateNativeCustomField(ctx, sqlc.CreateNativeCustomFieldParams{CopyToOrder: f.CopyToOrder, Targets: targets, Choices: choices, OwnerType: f.OwnerType, Namespace: ns, Key: f.Key, Name: f.Name, ValueType: f.ValueType, IsList: value(f.IsList, false), PublicRead: value(f.Public, false), Filterable: value(f.Filterable, false), Ordinal: ordinal})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Version{}, ErrInvalidEntry
+		}
+		if err == nil && f.CopyToOrder {
+			err = pairFields(ctx, q, id, true)
 		}
 		return Version{id, 1}, err
 	})
@@ -122,13 +125,26 @@ func (w Metaobjects) updateNativeFieldSettings(ctx context.Context, store uuid.U
 	if id <= 0 || revision < 0 {
 		return ErrInvalidEntry
 	}
-	if (f.Public == nil && !setPosition && f.Filterable == nil) || value(f.Description, "") != "" || value(f.Required, false) || value(f.CollectionCondition, false) || value(f.Translatable, false) || value(f.MarketLocalizable, false) || value(f.Sortable, false) || value(f.Searchable, false) || len(f.TargetDefinitionIDS) > 0 || !reflect.DeepEqual(f.Validations, CDFieldsUpdateRequestValidations{}) {
+	if (f.CopyToOrder == nil && f.Public == nil && !setPosition && f.Filterable == nil) || value(f.Description, "") != "" || value(f.Required, false) || value(f.CollectionCondition, false) || value(f.Translatable, false) || value(f.MarketLocalizable, false) || value(f.Sortable, false) || value(f.Searchable, false) || len(f.TargetDefinitionIDS) > 0 || !reflect.DeepEqual(f.Validations, CDFieldsUpdateRequestValidations{}) {
 		return ErrUnsupported
 	}
 	_, err := w.command(ctx, store, "field.update", f.IdempotencyKey, nil, func(_ pgx.Tx, q *sqlc.Queries) (Version, error) {
 		field, err := q.NativeCustomField(ctx, id)
 		if err != nil {
 			return Version{}, err
+		}
+		if f.CopyToOrder != nil {
+			if setPosition || f.Public != nil || f.Filterable != nil || value(f.Name, field.Name) != field.Name || (field.OwnerType != "draft_order" && field.OwnerType != "order") {
+				return Version{}, ErrUnsupported
+			}
+			next, e := q.SetOrderCopy(ctx, sqlc.SetOrderCopyParams{ID: id, Revision: revision, Enabled: *f.CopyToOrder})
+			if errors.Is(e, pgx.ErrNoRows) {
+				return Version{}, ErrEditConflict
+			}
+			if e != nil {
+				return Version{}, e
+			}
+			return Version(next), pairFields(ctx, q, id, *f.CopyToOrder)
 		}
 		if !storefrontReadable(field.OwnerType) || (setPosition && !catalogField(field.OwnerType)) || value(f.Name, field.Name) != field.Name {
 			return Version{}, ErrUnsupported
@@ -801,4 +817,15 @@ func nativeConstraints(f CDFieldsCreateRequest) ([]int64, []string, error) {
 func validChoice(raw json.RawMessage, choices []string) bool {
 	var s string
 	return json.Unmarshal(raw, &s) == nil && slices.Contains(choices, s)
+}
+
+func pairFields(ctx context.Context, q *sqlc.Queries, id int64, enabled bool) error {
+	matched, err := q.PairOrderFields(ctx, sqlc.PairOrderFieldsParams{ID: id, Enabled: enabled})
+	if err != nil {
+		return err
+	}
+	if !matched.Bool && enabled {
+		return &InvalidMetafield{Path: "copy_to_order", Reason: "Use matching field types, list settings and validations on the draft and order.", Index: -1}
+	}
+	return nil
 }

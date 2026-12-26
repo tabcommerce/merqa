@@ -40,7 +40,7 @@ func fieldOutput(f sqlc.AdminCustomFieldPageRow) CDFieldDefinition {
 		min, max := "1", "5"
 		validations.ScaleMin, validations.ScaleMax = &min, &max
 	}
-	return CDFieldDefinition{Validations: validations, Application: app, ID: number(f.ID), Revision: number(f.Revision), CreatedAt: timestamp(f.CreatedAt), UpdatedAt: timestamp(f.UpdatedAt), OwnerType: f.OwnerType, OwnerDefinitionID: number(f.DefinitionID), Namespace: f.Namespace, Key: f.Key, Name: f.Name, ValueType: f.ValueType, Position: position, IsList: f.IsList, Required: f.Required, Public: f.Public, Filterable: f.Filterable, TargetDefinitionIDS: targets, IndexState: index, IndexGeneration: generation}
+	return CDFieldDefinition{CopyToOrder: f.CopyToOrder, Validations: validations, Application: app, ID: number(f.ID), Revision: number(f.Revision), CreatedAt: timestamp(f.CreatedAt), UpdatedAt: timestamp(f.UpdatedAt), OwnerType: f.OwnerType, OwnerDefinitionID: number(f.DefinitionID), Namespace: f.Namespace, Key: f.Key, Name: f.Name, ValueType: f.ValueType, Position: position, IsList: f.IsList, Required: f.Required, Public: f.Public, Filterable: f.Filterable, TargetDefinitionIDS: targets, IndexState: index, IndexGeneration: generation}
 }
 
 // The signature includes the authenticated store, current schema, operation

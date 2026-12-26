@@ -253,7 +253,7 @@ func (s *Service) Orders(ctx context.Context, v Visit, page int) (*Orders, error
 			if r.Shipped {
 				row.ShipmentState = "shipped"
 			}
-			if r.FundsState == "unpaid" && (r.OrderState == "pending" || r.OrderState == "failed") {
+			if r.Owned && r.FundsState == "unpaid" && (r.OrderState == "pending" || r.OrderState == "failed") {
 				row.NeedsPayment, row.PayURL = true, PayURL(c.prefix, r.OrderKey)
 			}
 			out.Orders = append(out.Orders, row)
@@ -424,24 +424,34 @@ func (s *Service) order(ctx context.Context, c call, raw string) (*Order, error)
 	}
 	q := sqlc.New(c.native.DB)
 	o, err := orders.Read(ctx, q, c.store, id, "")
-	if errors.Is(err, orders.ErrNotFound) || err == nil && o.CustomerID != c.customer.ID {
+	if errors.Is(err, orders.ErrNotFound) {
 		return nil, ErrNoOrder
 	}
 	if err != nil {
 		return nil, err
+	}
+	own := o.CustomerID == c.customer.ID
+	if !own {
+		allowed, e := q.CanReviewCompanyOrder(ctx, sqlc.CanReviewCompanyOrderParams{OrderID: o.ID, Buyer: strconv.FormatInt(c.customer.ID, 10)})
+		if e != nil {
+			return nil, e
+		}
+		if !allowed {
+			return nil, ErrNoOrder
+		}
 	}
 	if err := o.Translate(ctx, c.native.DB, c.sel); err != nil {
 		return nil, err
 	}
 	out := &Order{ReceivedOrder: o.Received(c.sel.Locale), LineItems: []storeapi.AccountLine{}, Shipments: []storeapi.Shipment{}, Returns: []storeapi.OrderReturn{},
 		Refunds: []storeapi.OrderRefund{}, Updates: []storeapi.OrderUpdate{},
-		ServiceRequests: storeapi.OrderServiceRequests{CanCancel: cancellable(o), Requests: []storeapi.OrderServiceRequest{}}}
-	if o.NeedsPayment() {
+		ServiceRequests: storeapi.OrderServiceRequests{CanCancel: own && cancellable(o), Requests: []storeapi.OrderServiceRequest{}}}
+	if own && o.NeedsPayment() {
 		out.PayURL = PayURL(c.prefix, o.OrderKey)
 	}
 	// A completed order's products take a review: write, or edit the one written.
 	reviewed := map[int64]string{}
-	if o.OrderState == "completed" {
+	if own && o.OrderState == "completed" {
 		purchases, err := q.ReviewablePurchases(ctx, sqlc.ReviewablePurchasesParams{OrderID: o.ID})
 		if err != nil {
 			return nil, err

@@ -93,6 +93,19 @@ export function createStore(config: PageConfig, own?: Own) {
   const revision = signal(0)
   const view = signal<'loading' | 'form' | 'done' | 'empty' | 'failed' | 'pay'>('loading')
   const checkout = signal<Checkout | null>(null)
+  const location = computed(() => checkout.value?.company_locations?.find(l=>l.id===checkout.value?.company_location_id))
+  const purchaseOrder = signal('')
+  const chooseCompany = (id:string) => queue.run(()=>withUpdating(async()=>{
+    const selected=checkout.value?.company_locations?.find(l=>l.id===id)
+    const shipping=selected?.address.address_1?{...values.value.shipping_address,...selected.address,company:selected.company}:values.value.shipping_address
+    const res=await api('PUT','checkout/customer',{company_location_id:id,shipping_address:shipping})
+    if(res.status!==200||!res.body?.data){say(M.shownMessage(res.status,res.body)||t('network'),'error');return}
+    batch(()=>{
+      checkout.value=res.body.data
+      values.value={...values.value,shipping_address:{...shipping,...res.body.data.shipping_address}}
+      purchaseOrder.value=''
+    })
+  }))
   const doneOrder = signal<Order | null>(null)
   const values = signal<Record<Group, Record<string, any>>>({ billing_address: {}, shipping_address: {}, additional_fields: {} })
   const billingSame = signal(true)
@@ -220,7 +233,16 @@ export function createStore(config: PageConfig, own?: Own) {
       errors.value = rest
     }
   }
-  const methods = computed(() => (checkout.value ? M.paymentMethods(form, checkout.value, hosts) : []))
+  const methods = computed(() => {
+    const c=checkout.value
+    if(!c)return []
+    const buyer=location.value
+    if(buyer&&c.payment_methods.includes('company_terms')){
+      const title=buyer.review?t('company_review'):t('company_terms',{days:buyer.terms})
+      return [{ id:'company_terms',title,description:'',has_fields:false } satisfies PaymentMethod] as PaymentMethod[]
+    }
+    return M.paymentMethods(form,c,hosts)
+  })
   const marketShippingProblem = computed(() => M.marketShippingProblem(t, form, checkout.value))
   // The chosen method stays valid when the list changes.
   effect(() => {
@@ -506,7 +528,13 @@ export function createStore(config: PageConfig, own?: Own) {
     busy.value = true
     clearTimeout(addressTimer)
     const shown: M.Shown = { total: M.expectedTotal(checkout.value!), label: checkout.value!.order_button_label }
+    const previousLocation=location.value
     const refreshed = await queue.run(() => refreshAddress(true))
+    if(previousLocation?.id!==location.value?.id || previousLocation?.revision!==location.value?.revision) {
+      busy.value=false
+      say(t('updated'))
+      return
+    }
     if (!refreshed || M.moved(shown, checkout.value!)) {
       busy.value = false
       if (!refreshed) return
@@ -529,6 +557,11 @@ export function createStore(config: PageConfig, own?: Own) {
     }
     const { shipping, billing } = addresses()
     const body: Record<string, unknown> = { billing_address: billing, payment_method: payment.value, expected_total: M.expectedTotal(checkout.value!) }
+    if (location.value) {
+      body.company_location_id=location.value.id
+      body.company_revision=location.value.revision
+      body.purchase_order=purchaseOrder.value.trim()
+    }
     const generation = form.payment_methods.find(method => method.id === payment.value)?.config?.checkout_generation
     if (typeof generation === 'string') data.push({ key: 'merqa_checkout_generation', value: generation })
     if (data.length) body.payment_data = data
@@ -632,7 +665,7 @@ export function createStore(config: PageConfig, own?: Own) {
 
   return {
     config, revision, t, form, api, components, hosts, mounted, marker, ops, flow, surface, showErrors, localErrors, addresses, adopt, subscribeAfterOrder,
-    view, checkout, doneOrder, values, billingSame, payment, busy, updating, banner, errors, note, noteOpen, news, coupon,
+    view, checkout, location, chooseCompany, purchaseOrder, doneOrder, values, billingSame, payment, busy, updating, banner, errors, note, noteOpen, news, coupon,
     checked, termsNotice, pressNotice, checking, review, toggleAcknowledgement,
     pickers, announce, picker, setPicker, searchPoints, markPoint, choosePoint, changePoint,
     contactFields, orderFields, addressFields, addressReady, totals, methods, marketShippingProblem, money,

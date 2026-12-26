@@ -92,7 +92,7 @@ function Control({ store, group, field: f, kind, width }: { store: Store; group:
   const id = M.inputId(group, f.key)
   const error = store.errors.value[id]
   const value = store.values.value[group][f.key]
-  const busy = store.busy.value
+  const busy = store.busy.value || (group==='shipping_address' && store.location.value?.flexible===false && ['country','state','city','address_1','address_2','postcode'].includes(f.key))
   const label = f.required ? f.label : (f.optional_label && /\(/.test(f.optional_label) ? f.optional_label : t('optional', { label: f.label }))
   const size = width ? ` merqa-co-field--${width}` : ''
   const set = (v: unknown) => store.setField(group, f.key, v)
@@ -268,7 +268,7 @@ function Pay({ store, slots, buttonRef }: { store: Store; slots?: Slots; buttonR
   const amount = store.money(store.totals.value.total)
   const selectedMethod = store.methods.value.find((m) => m.id === store.payment.value)
   const blocked = Boolean(store.marketShippingProblem.value)
-  const label = M.submitLabel(t, {
+  const label = store.location.value?.review ? t('company_review') : M.submitLabel(t, {
     method: selectedMethod,
     methodId: store.payment.value,
     needsPayment: c.needs_payment,
@@ -485,6 +485,23 @@ function CheckoutForm({ store, wide, slots }: { store: Store; wide: boolean; slo
           <Banner store={store} />
           {slots?.notice}
           <form id="merqa-co-form" class="merqa-co-form" noValidate onSubmit={(e) => { e.preventDefault(); void store.submit() }}>
+            {c.company_locations?.length ? <Section id="company" title={t('company_buying')} region={mark('checkout_information')}>
+              <div class="merqa-co-fields">
+                <div class="merqa-co-field">
+                  <label for="company-location">{t('company_location')}</label>
+                  <select id="company-location" class="merqa-co-select" disabled={store.updating.value||store.busy.value} value={c.company_location_id??''} onChange={e=>void store.chooseCompany(e.currentTarget.value)}>
+                    <option value="">{t('company_personal')}</option>
+                    {c.company_locations.map(row=><option key={row.id} value={row.id}>{row.company} · {row.name}</option>)}
+                  </select>
+                </div>
+                {store.location.value && <div class="merqa-co-field">
+                  <label for="company-po">{t('company_po')}</label>
+                  <input id="company-po" class="merqa-co-input" value={store.purchaseOrder.value} disabled={store.busy.value} maxLength={100} onInput={e=>{store.purchaseOrder.value=e.currentTarget.value}} />
+                  {store.location.value.terms>0&&<p>{t('company_terms',{days:store.location.value.terms})}</p>}
+                  {store.location.value.review&&<p>{t('company_review_notice')}</p>}
+                </div>}
+              </div>
+            </Section>:null}
             <Section id="contact" title={t('contact')} region={mark('checkout_information')} aside={config.preview || config.signed_in ? null : <a class="merqa-co-card__link" href={M.signInHref(config.prefix || '', window.location.pathname + window.location.search)}>{t('sign_in')}</a>}>
               <div class="merqa-co-fields">
                 {store.contactFields.map((f) => <Control key={f.key} store={store} group={f.key === 'email' ? 'billing_address' : 'additional_fields'} field={f} />)}

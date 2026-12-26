@@ -32,6 +32,7 @@ type CDFieldDefinitionValidations struct {
 }
 
 type CDFieldDefinition struct {
+	CopyToOrder         bool                         `json:"copy_to_order,omitempty"`
 	Application         *FieldApplication            `json:"application,omitempty"`
 	ID                  string                       `json:"id" pattern:"^[1-9][0-9]{0,18}$"`
 	Revision            string                       `json:"revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
@@ -183,6 +184,7 @@ type CDFieldsGetResultValidations struct {
 }
 
 type CDFieldsGetResult struct {
+	CopyToOrder         bool                         `json:"copy_to_order,omitempty"`
 	Application         *FieldApplication            `json:"application,omitempty"`
 	ID                  string                       `json:"id" pattern:"^[1-9][0-9]{0,18}$"`
 	Revision            string                       `json:"revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
@@ -366,6 +368,7 @@ type CDDefinitionFieldInput struct {
 }
 
 type CDFieldsCreateRequest struct {
+	CopyToOrder            bool                             `json:"copy_to_order,omitempty"`
 	IdempotencyKey         string                           `json:"idempotency_key" pattern:"^[A-Za-z0-9_.:-]{1,100}$" minLength:"1" maxLength:"100"`
 	ExpectedSchemaRevision string                           `json:"expected_schema_revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	OwnerType              string                           `json:"owner_type" enum:"product,variant,collection,page,article,file,customer,order,shop,location,transfer,market,blog,company,company_location,draft_order,metaobject"`
@@ -403,6 +406,7 @@ type CDFieldsUpdateRequestValidations struct {
 }
 
 type CDFieldsUpdateRequest struct {
+	CopyToOrder            *bool                            `json:"copy_to_order,omitempty"`
 	IdempotencyKey         string                           `json:"idempotency_key" pattern:"^[A-Za-z0-9_.:-]{1,100}$" minLength:"1" maxLength:"100"`
 	ExpectedSchemaRevision string                           `json:"expected_schema_revision" pattern:"^(0|[1-9][0-9]{0,18})$"`
 	ExpectedRevision       string                           `json:"expected_revision" pattern:"^(0|[1-9][0-9]{0,18})$"`

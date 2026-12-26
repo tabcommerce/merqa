@@ -152,6 +152,9 @@ func readResource(ctx context.Context, q *sqlc.Queries, store uuid.UUID, op stri
 		for _, owner := range nativeOwners {
 			c := CDFieldDefinitionCapability{ValueTypes: slices.Concat(metaobjectTypes, nativeReferenceTypes, nativeScalarTypes, []string{"email", "choice_list"}), CreateFields: []string{"namespace", "key", "name", "value_type", "is_list", "target_definition_ids", "validations"}, UpdateFields: []string{}}
 			switch owner {
+			case "order", "draft_order":
+				c.CreateFields = append(c.CreateFields, "copy_to_order")
+				c.UpdateFields = []string{"copy_to_order"}
 			case "customer":
 				c.CreateFields = append(c.CreateFields, "public")
 				c.UpdateFields = []string{"public"}

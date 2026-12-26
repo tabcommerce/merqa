@@ -27,3 +27,9 @@ Consent is read from native `marketing_subscriptions` records: not_subscribed, p
 Database fixtures prove registered and guest edits, unchanged historical orders, stale-write rejection, native consent visibility without opt-in by profile edit, segment filters before totals, immediate changes after native order edits, per-item bulk conflicts and cleanup. API tests prove tenant identity and validation; pure tests cover URL/filter transitions and CSV formula neutralization. Local desktop/mobile browser acceptance covers editing, saved segments, bulk results and export.
 
 `GET /api/v1/customers/by-review/{review_id}` (`customers.read`) answers `{id}`, the customer id of a product review's author, or 404 when the review has no author email (product-reviews.md). The Admin route `/customers/by-review/:reviewId` resolves it and replaces itself with the customer page.
+
+## Purchasing for a company
+
+Use `GET /api/v1/custom-data/companies?buyer={profile_id}` to list a customer's locations. A location's `purchasing.buyers` maps profile identifiers to `ordering` or `admin`. Changing the email or deleting a profile revokes its assignments. Saving a manual order with a location requires an assigned customer. A draft retains its company selection and purchase order number when reopened.
+
+An authenticated checkout offers `company_locations`. Select one by sending `company_location_id` with the checkout customer update, or the empty string for a personal order. Submit the selected ID and `company_revision` with the current quote. A client can also include `purchase_order`. The server checks membership, price, destination and revision again at submission. Only an eligible company checkout offers `company_terms`.

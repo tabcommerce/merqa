@@ -31,11 +31,16 @@ type Market struct {
 // snapshot. concrete narrows the fixed item prices to the ids being priced;
 // none loads every fixed price of the store's catalogs.
 func LoadMarket(ctx context.Context, q *Queries, shop NativeShopRow, id string, concrete []int64) (Market, []MarketRow, error) {
+	return LoadBuyerMarket(ctx, q, shop, id, concrete, "")
+}
+
+// LoadBuyerMarket applies the assigned location catalog after membership has been checked.
+func LoadBuyerMarket(ctx context.Context, q *Queries, shop NativeShopRow, id string, concrete []int64, assigned string) (Market, []MarketRow, error) {
 	own := Market{Money: pricing.CatalogMarket{Currency: shop.Currency, Rate: "1", Rounding: "none", Decimals: int(shop.PriceDecimals)}}
 	own.taxDisplay(shop, nil, MarketRow{})
 	doc, err := q.NativeMarkets(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
-		if id != "" {
+		if id != "" || assigned != "" {
 			return Market{}, nil, ErrUnavailable
 		}
 		return own, nil, nil
@@ -48,7 +53,7 @@ func LoadMarket(ctx context.Context, q *Queries, shop NativeShopRow, id string, 
 		return Market{}, nil, ErrUnavailable
 	}
 	if len(rows) == 0 {
-		if id != "" {
+		if id != "" || assigned != "" {
 			return Market{}, nil, ErrUnavailable
 		}
 		return own, rows, nil
@@ -94,7 +99,12 @@ func LoadMarket(ctx context.Context, q *Queries, shop NativeShopRow, id string, 
 	for _, m := range rows {
 		node := pricing.CatalogStackMarket{ParentID: m.ParentID, InheritCatalogs: m.Inheritance.Catalogs == "inherit" && !m.Primary}
 		for _, c := range defs {
-			if node.InheritCatalogs || node.Direct != nil || !slices.Contains(c.Markets, m.ID) {
+			if assigned != "" && m.ID == id {
+				if c.ID != assigned {
+					continue
+				}
+				node.InheritCatalogs = false
+			} else if node.InheritCatalogs || node.Direct != nil || !slices.Contains(c.Markets, m.ID) {
 				continue
 			}
 			direct := &pricing.AssignedCatalog{ID: c.ID, Selection: c.Selection, ProductIDs: c.Products, Source: money(byID, m, shop), Prices: map[int64]pricing.CatalogItemPrice{}}
@@ -118,6 +128,9 @@ func LoadMarket(ctx context.Context, q *Queries, shop NativeShopRow, id string, 
 				}
 			}
 			node.Direct = direct
+		}
+		if assigned != "" && m.ID == id && node.Direct == nil {
+			return Market{}, nil, ErrUnavailable
 		}
 		out.stack[m.ID] = node
 	}

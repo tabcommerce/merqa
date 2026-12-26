@@ -14,14 +14,16 @@ import (
 )
 
 const accountOrders = `-- name: AccountOrders :many
-SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+SELECT o.id,coalesce(o.customer_id=$1::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
        COALESCE(o.total_amount, 0)::text AS total_amount, o.created_at,
        (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l WHERE l.order_id = o.id)::int AS item_count,
        EXISTS (SELECT FROM commerce.order_fulfillments f WHERE f.order_id = o.id)::boolean AS shipped,
        count(*) OVER () AS total
 FROM commerce.orders o
-WHERE o.customer_id = $1::bigint
+WHERE o.customer_id = $1::bigint OR EXISTS(
+ SELECT FROM commerce.company_records l WHERE o.business_purchase->>'location_id'=l.id::text
+ AND l.purchasing->'buyers'->>CAST($1::bigint AS text)='admin')
 ORDER BY o.created_at DESC, o.id DESC
 LIMIT $3::int OFFSET $2::int
 `
@@ -34,6 +36,7 @@ type AccountOrdersParams struct {
 
 type AccountOrdersRow struct {
 	ID            int64
+	Owned         bool
 	Number        string
 	OrderKey      string
 	OrderState    string
@@ -47,7 +50,7 @@ type AccountOrdersRow struct {
 	Total         int64
 }
 
-// A signed-in customer's orders, newest first.
+// Location admins may see colleagues' orders, but never their payment links.
 func (q *Queries) AccountOrders(ctx context.Context, arg AccountOrdersParams) ([]AccountOrdersRow, error) {
 	rows, err := q.db.Query(ctx, accountOrders, arg.CustomerID, arg.StartAt, arg.PageSize)
 	if err != nil {
@@ -59,6 +62,7 @@ func (q *Queries) AccountOrders(ctx context.Context, arg AccountOrdersParams) ([
 		var i AccountOrdersRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Owned,
 			&i.Number,
 			&i.OrderKey,
 			&i.OrderState,
@@ -81,6 +85,63 @@ func (q *Queries) AccountOrders(ctx context.Context, arg AccountOrdersParams) ([
 	return items, nil
 }
 
+const buyerLocations = `-- name: BuyerLocations :many
+SELECT l.id,c.name AS company,l.name AS location,l.purchasing,l.revision FROM commerce.company_records l
+ JOIN commerce.company_records c ON c.id=l.parent_id
+ WHERE l.purchasing->'buyers' ? $1::text ORDER BY c.name,l.name,l.id
+`
+
+type BuyerLocationsRow struct {
+	ID         int64
+	Company    string
+	Location   string
+	Purchasing []byte
+	Revision   int64
+}
+
+func (q *Queries) BuyerLocations(ctx context.Context, buyer string) ([]BuyerLocationsRow, error) {
+	rows, err := q.db.Query(ctx, buyerLocations, buyer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BuyerLocationsRow{}
+	for rows.Next() {
+		var i BuyerLocationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Company,
+			&i.Location,
+			&i.Purchasing,
+			&i.Revision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const canReviewCompanyOrder = `-- name: CanReviewCompanyOrder :one
+SELECT EXISTS(SELECT FROM commerce.company_records l JOIN commerce.orders o ON o.business_purchase->>'location_id'=l.id::text
+ WHERE o.id= $1 AND l.purchasing->'buyers'->>$2::text='admin')::boolean
+`
+
+type CanReviewCompanyOrderParams struct {
+	OrderID int64
+	Buyer   string
+}
+
+func (q *Queries) CanReviewCompanyOrder(ctx context.Context, arg CanReviewCompanyOrderParams) (bool, error) {
+	row := q.db.QueryRow(ctx, canReviewCompanyOrder, arg.OrderID, arg.Buyer)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const cancelOrder = `-- name: CancelOrder :execrows
 UPDATE commerce.orders
 SET order_state = 'cancelled', stock_state = $1::text, cancelled_at = $2::timestamptz, updated_at = $2::timestamptz, version = version + 1
@@ -100,6 +161,23 @@ func (q *Queries) CancelOrder(ctx context.Context, arg CancelOrderParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const checkPurchaseLocation = `-- name: CheckPurchaseLocation :one
+SELECT commerce.check_purchase_location(($1::text)::bigint,$2::bigint,($3::text)::bigint)::boolean AS authorized
+`
+
+type CheckPurchaseLocationParams struct {
+	LocationID string
+	Buyer      int64
+	Expected   string
+}
+
+func (q *Queries) CheckPurchaseLocation(ctx context.Context, arg CheckPurchaseLocationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, checkPurchaseLocation, arg.LocationID, arg.Buyer, arg.Expected)
+	var authorized bool
+	err := row.Scan(&authorized)
+	return authorized, err
 }
 
 const customerHasOrder = `-- name: CustomerHasOrder :one
@@ -125,21 +203,22 @@ func (q *Queries) CustomerHasOrder(ctx context.Context, arg CustomerHasOrderPara
 }
 
 const insertOrder = `-- name: InsertOrder :one
-INSERT INTO commerce.orders(order_key, checkout_marketing_until, checkout_id, customer_id, source, order_state, funds_state, stock_state,
+INSERT INTO commerce.orders(business_purchase,order_key, checkout_marketing_until, checkout_id, customer_id, source, order_state, funds_state, stock_state,
     fulfillment_holds, market_id, locale, currency, price_decimals, exchange_rate, prices_include_tax, payment_method, payment_method_title,
     provider_reference, billing_address, shipping_address, pickup_point, subtotal_amount, discount_total, discount_tax, shipping_total,
     shipping_tax, tax_total, total_amount, refunded_total, location_needed, customer_note, paid_at)
-VALUES ($1, $2::timestamptz, $3::uuid, $4::bigint, 'storefront',
-    $5, $6, $7, '{}', $8, $9, $10,
-    $11::smallint, $12, $13::boolean, $14, $15,
-    '', $16::jsonb, $17::jsonb, $18::jsonb,
-    $19::numeric, $20::numeric, $21::numeric, $22::numeric,
-    $23::numeric, $24::numeric, $25::numeric, 0, $26::boolean,
-    $27, $28::timestamptz)
+VALUES ($1::jsonb,$2, $3::timestamptz, $4::uuid, $5::bigint, 'storefront',
+    $6, $7, $8, '{}', $9, $10, $11,
+    $12::smallint, $13, $14::boolean, $15, $16,
+    '', $17::jsonb, $18::jsonb, $19::jsonb,
+    $20::numeric, $21::numeric, $22::numeric, $23::numeric,
+    $24::numeric, $25::numeric, $26::numeric, 0, $27::boolean,
+    $28, $29::timestamptz)
 RETURNING id
 `
 
 type InsertOrderParams struct {
+	BusinessPurchase       []byte
 	OrderKey               pgtype.Text
 	CheckoutMarketingUntil pgtype.Timestamptz
 	CheckoutID             uuid.UUID
@@ -172,6 +251,7 @@ type InsertOrderParams struct {
 
 func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (int64, error) {
 	row := q.db.QueryRow(ctx, insertOrder,
+		arg.BusinessPurchase,
 		arg.OrderKey,
 		arg.CheckoutMarketingUntil,
 		arg.CheckoutID,

@@ -9,11 +9,11 @@ FROM commerce.orders o WHERE o.checkout_id = sqlc.arg(checkout_id)::uuid
 ORDER BY o.id DESC LIMIT 1;
 
 -- name: InsertOrder :one
-INSERT INTO commerce.orders(order_key, checkout_marketing_until, checkout_id, customer_id, source, order_state, funds_state, stock_state,
+INSERT INTO commerce.orders(business_purchase,order_key, checkout_marketing_until, checkout_id, customer_id, source, order_state, funds_state, stock_state,
     fulfillment_holds, market_id, locale, currency, price_decimals, exchange_rate, prices_include_tax, payment_method, payment_method_title,
     provider_reference, billing_address, shipping_address, pickup_point, subtotal_amount, discount_total, discount_tax, shipping_total,
     shipping_tax, tax_total, total_amount, refunded_total, location_needed, customer_note, paid_at)
-VALUES (sqlc.arg(order_key), sqlc.narg(checkout_marketing_until)::timestamptz, sqlc.arg(checkout_id)::uuid, sqlc.narg(customer_id)::bigint, 'storefront',
+VALUES (@business_purchase::jsonb,sqlc.arg(order_key), sqlc.narg(checkout_marketing_until)::timestamptz, sqlc.arg(checkout_id)::uuid, sqlc.narg(customer_id)::bigint, 'storefront',
     sqlc.arg(order_state), sqlc.arg(funds_state), sqlc.arg(stock_state), '{}', sqlc.arg(market_id), sqlc.arg(locale), sqlc.arg(currency),
     sqlc.arg(price_decimals)::smallint, sqlc.arg(exchange_rate), sqlc.arg(prices_include_tax)::boolean, sqlc.arg(payment_method), sqlc.arg(payment_method_title),
     '', sqlc.arg(billing_address)::jsonb, sqlc.arg(shipping_address)::jsonb, sqlc.narg(pickup_point)::jsonb,
@@ -166,15 +166,17 @@ WHERE id = sqlc.arg(id) AND funds_state = 'unpaid' AND order_state IN ('pending'
   AND NOT EXISTS (SELECT FROM commerce.purchase_cycles pc WHERE pc.order_id=commerce.orders.id);
 
 -- name: AccountOrders :many
--- A signed-in customer's orders, newest first.
-SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+-- Location admins may see colleagues' orders, but never their payment links.
+SELECT o.id,coalesce(o.customer_id=sqlc.arg(customer_id)::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
        COALESCE(o.total_amount, 0)::text AS total_amount, o.created_at,
        (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l WHERE l.order_id = o.id)::int AS item_count,
        EXISTS (SELECT FROM commerce.order_fulfillments f WHERE f.order_id = o.id)::boolean AS shipped,
        count(*) OVER () AS total
 FROM commerce.orders o
-WHERE o.customer_id = sqlc.arg(customer_id)::bigint
+WHERE o.customer_id = sqlc.arg(customer_id)::bigint OR EXISTS(
+ SELECT FROM commerce.company_records l WHERE o.business_purchase->>'location_id'=l.id::text
+ AND l.purchasing->'buyers'->>CAST(sqlc.arg(customer_id)::bigint AS text)='admin')
 ORDER BY o.created_at DESC, o.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(start_at)::int;
 
@@ -205,3 +207,15 @@ SELECT COALESCE((SELECT t.checkout_settings -> 'payments' FROM commerce.store_se
 
 -- name: OrderConfirmationSent :one
 SELECT EXISTS(SELECT FROM notification_deliveries WHERE order_id=$1 AND template='customer_processing_order' AND accepted_at IS NOT NULL AND NOT test);
+
+-- name: BuyerLocations :many
+SELECT l.id,c.name AS company,l.name AS location,l.purchasing,l.revision FROM commerce.company_records l
+ JOIN commerce.company_records c ON c.id=l.parent_id
+ WHERE l.purchasing->'buyers' ? @buyer::text ORDER BY c.name,l.name,l.id;
+
+-- name: CanReviewCompanyOrder :one
+SELECT EXISTS(SELECT FROM commerce.company_records l JOIN commerce.orders o ON o.business_purchase->>'location_id'=l.id::text
+ WHERE o.id= @order_id AND l.purchasing->'buyers'->>sqlc.arg(buyer)::text='admin')::boolean;
+
+-- name: CheckPurchaseLocation :one
+SELECT commerce.check_purchase_location((sqlc.arg(location_id)::text)::bigint,sqlc.arg(buyer)::bigint,(sqlc.arg(expected)::text)::bigint)::boolean AS authorized;

@@ -1389,6 +1389,36 @@ components:
         - variant
         - quantity
       type: object
+    BusinessPurchase:
+      additionalProperties: false
+      properties:
+        catalog:
+          type: string
+        company:
+          type: string
+        location:
+          type: string
+        location_id:
+          type: string
+        po:
+          type: string
+        review:
+          type: boolean
+        revision:
+          type: string
+        terms:
+          format: int64
+          type: integer
+      required:
+        - location_id
+        - company
+        - location
+        - catalog
+        - terms
+        - review
+        - po
+        - revision
+      type: object
     BuyInput:
       additionalProperties: false
       properties:
@@ -2221,6 +2251,8 @@ components:
         collection_condition:
           description: Use in smart collection conditions (custom-data-filters.md)
           type: boolean
+        copy_to_order:
+          type: boolean
         created_at:
           type: string
         description:
@@ -2410,6 +2442,8 @@ components:
       properties:
         collection_condition:
           description: "Use in smart collection conditions: scalar product/variant single-line text, integer, decimal, rating or boolean fields only; refused while a collection uses the field"
+          type: boolean
+        copy_to_order:
           type: boolean
         description:
           maxLength: 65535
@@ -2651,6 +2685,8 @@ components:
         collection_condition:
           description: Use in smart collection conditions (custom-data-filters.md)
           type: boolean
+        copy_to_order:
+          type: boolean
         created_at:
           type: string
         description:
@@ -2870,6 +2906,8 @@ components:
       properties:
         collection_condition:
           description: "Use in smart collection conditions: scalar product/variant single-line text, integer, decimal, rating or boolean fields only; refused while a collection uses the field"
+          type: boolean
+        copy_to_order:
           type: boolean
         description:
           maxLength: 65535
@@ -4944,6 +4982,8 @@ components:
         parent:
           pattern: ^(0|[1-9][0-9]{0,18})$
           type: string
+        purchasing:
+          $ref: "#/components/schemas/CompanyPurchasing"
       required:
         - id
         - parent
@@ -4965,15 +5005,54 @@ components:
         - nodes
         - has_more
       type: object
+    CompanyPurchasing:
+      additionalProperties: false
+      properties:
+        address:
+          additionalProperties:
+            type: string
+          maxProperties: 10
+          type: object
+        buyers:
+          additionalProperties:
+            type: string
+          maxProperties: 200
+          type: object
+        catalog:
+          maxLength: 48
+          type: string
+        flexible:
+          type: boolean
+        review:
+          type: boolean
+        terms:
+          format: int64
+          maximum: 90
+          minimum: 0
+          type: integer
+      required:
+        - buyers
+        - catalog
+        - terms
+        - review
+        - flexible
+        - address
+      type: object
     CompanyRecord:
       additionalProperties: false
       properties:
+        buyer_names:
+          additionalProperties:
+            type: string
+          type: object
         id:
           type: string
         name:
           type: string
         parent:
           type: string
+        purchasing:
+          $ref: "#/components/schemas/CompanyPurchasing"
         revision:
           type: string
       required:
@@ -14047,6 +14126,9 @@ components:
       properties:
         billing:
           $ref: "#/components/schemas/OrderAddress"
+        company_location_id:
+          pattern: ^[1-9][0-9]{0,18}$
+          type: string
         coupon_lines:
           items:
             $ref: "#/components/schemas/ManualCoupon"
@@ -14065,6 +14147,9 @@ components:
           maxItems: 100
           minItems: 1
           type: array
+        purchase_order:
+          maxLength: 100
+          type: string
         shipping:
           $ref: "#/components/schemas/OrderAddress"
         shipping_lines:
@@ -15895,6 +15980,8 @@ components:
       properties:
         billing:
           $ref: "#/components/schemas/OrderAddress"
+        business:
+          $ref: "#/components/schemas/BusinessPurchase"
         completion_unconfirmed:
           description: true when the shipment was created but marking the order completed was not confirmed
           type: boolean
@@ -15909,7 +15996,7 @@ components:
         currency_symbol:
           type: string
         customer_id:
-          description: 0 for guests
+          description: Customer profile ID, or zero without a linked profile
           format: int64
           type: integer
         customer_note:
@@ -27947,6 +28034,13 @@ paths:
     get:
       operationId: listCompanyRecords
       parameters:
+        - explode: false
+          in: query
+          name: buyer
+          schema:
+            default: "0"
+            pattern: ^(0|[1-9][0-9]{0,18})$
+            type: string
         - explode: false
           in: query
           name: parent

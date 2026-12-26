@@ -56,13 +56,13 @@ ORDER BY o.product_id,o.id LIMIT @page_size::int;
 -- name: AdminCustomFieldPage :many
 -- The two families use the same allocator. Querying by ID still binds the store.
 SELECT field.* FROM (
- SELECT n.id,0::bigint AS definition_id,n.owner_type,n.namespace,n.key,n.name,n.value_type,n.is_list,n.public_read AS public,false AS required,n.filterable,n.created_at,n.revision,n.updated_at,n.position,n.targets,n.choices,coalesce(a.name,'')::text AS app_name,coalesce(a.client_id,'')::text AS app_client_id,coalesce(to_char(a.purge_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'')::text AS app_purge_at,(n.merchant_editable AND a.state='installed')::boolean AS merchant_editable
+ SELECT n.id,0::bigint AS definition_id,n.owner_type,n.namespace,n.key,n.name,n.value_type,n.is_list,n.public_read AS public,false AS required,n.filterable,n.created_at,n.revision,n.updated_at,n.position,n.copy_to_order,n.targets,n.choices,coalesce(a.name,'')::text AS app_name,coalesce(a.client_id,'')::text AS app_client_id,coalesce(to_char(a.purge_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'')::text AS app_purge_at,(n.merchant_editable AND a.state='installed')::boolean AS merchant_editable
  FROM commerce.native_field_definitions n LEFT JOIN external_apps a ON a.id=n.external_app_id WHERE (a.purge_at IS NULL OR a.purge_at>now()) AND n.id > @after_id::bigint
  AND ((@field_id::bigint>0 AND n.id = @field_id) OR (@field_id=0 AND n.owner_type = @owner_type))
  UNION ALL
  SELECT f.id,f.definition_id,'metaobject'::text AS owner_type,''::text AS namespace,f.key,f.name,f.value_type,f.is_list,f.public,f.required,f.filterable,f.created_at,1::bigint AS revision,f.created_at AS updated_at,
   (SELECT count(*) FROM commerce.custom_field_definitions s WHERE s.definition_id=f.definition_id AND s.id<f.id)::int AS position,
-  ARRAY(SELECT t.target_definition_id FROM commerce.custom_reference_targets t WHERE t.field_id=f.id ORDER BY t.target_definition_id)::bigint[] AS targets,ARRAY[]::text[] AS choices,''::text,''::text,''::text,false
+  false AS copy_to_order,ARRAY(SELECT t.target_definition_id FROM commerce.custom_reference_targets t WHERE t.field_id=f.id ORDER BY t.target_definition_id)::bigint[] AS targets,ARRAY[]::text[] AS choices,''::text,''::text,''::text,false
  FROM commerce.custom_field_definitions f WHERE f.id > @after_id::bigint
  AND ((@field_id::bigint>0 AND f.id = @field_id) OR (@field_id=0 AND @owner_type::text='metaobject' AND f.definition_id = @definition_id::bigint))
 ) field ORDER BY id LIMIT @page_size::int;

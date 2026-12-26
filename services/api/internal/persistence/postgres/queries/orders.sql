@@ -120,7 +120,7 @@ LIMIT sqlc.arg(page_size)::int;
 
 -- name: AdminOrdersByID :many
 -- The named orders, for one detail read, a packing slip or a shipment preview.
-SELECT o.id, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
+SELECT o.id,o.business_purchase, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
        COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.source, '')::text AS source,
        COALESCE(o.order_state, '')::text AS order_state, COALESCE(o.funds_state, '')::text AS funds_state,
        COALESCE(o.stock_state, '')::text AS stock_state, (CASE WHEN EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
@@ -483,11 +483,11 @@ WHERE c.id = sqlc.arg(id);
 
 -- name: AdminInsertOrder :one
 -- A manual order. The number shoppers and staff see is the order's own id, as for a checkout order.
-INSERT INTO commerce.orders(order_key, customer_id, source, order_state, funds_state, stock_state, fulfillment_holds, market_id, locale,
+INSERT INTO commerce.orders(business_purchase,order_key, customer_id, source, order_state, funds_state, stock_state, fulfillment_holds, market_id, locale,
     currency, price_decimals, exchange_rate, prices_include_tax, payment_method, payment_method_title, provider_reference, billing_address,
     shipping_address, subtotal_amount, discount_total, discount_tax, shipping_total, shipping_tax, tax_total, total_amount, refunded_total,
     location_needed, customer_note, created_at, updated_at)
-VALUES (sqlc.arg(order_key)::text, sqlc.narg(customer_id)::bigint, 'admin', sqlc.arg(order_state)::text, 'unpaid', sqlc.arg(stock_state)::text, '{}', '', '',
+VALUES (@business_purchase::jsonb,sqlc.arg(order_key)::text, sqlc.narg(customer_id)::bigint, 'admin', sqlc.arg(order_state)::text, 'unpaid', sqlc.arg(stock_state)::text, '{}', '', '',
     sqlc.arg(currency)::text, sqlc.arg(price_decimals)::smallint, '1', sqlc.arg(prices_include_tax)::boolean, '', '', '', sqlc.arg(billing_address)::jsonb,
     sqlc.arg(shipping_address)::jsonb, (sqlc.arg(subtotal_amount)::text)::numeric, 0, 0, (sqlc.arg(shipping_total)::text)::numeric, (sqlc.arg(shipping_tax)::text)::numeric,
     (sqlc.arg(tax_total)::text)::numeric, (sqlc.arg(total_amount)::text)::numeric, 0, false, sqlc.arg(customer_note)::text, sqlc.arg(at)::timestamptz, sqlc.arg(at)::timestamptz)
@@ -496,13 +496,13 @@ RETURNING id;
 -- name: AdminUpdateDraftOrder :execrows
 -- A draft is replaced whole while it is still the Admin's draft at the version the merchant saw.
 UPDATE commerce.orders
-SET customer_id = sqlc.narg(customer_id)::bigint, order_state = sqlc.arg(order_state)::text, stock_state = sqlc.arg(stock_state)::text,
+SET business_purchase= @business_purchase::jsonb,customer_id = sqlc.narg(customer_id)::bigint, order_state = sqlc.arg(order_state)::text, stock_state = sqlc.arg(stock_state)::text,
     currency = sqlc.arg(currency)::text, price_decimals = sqlc.arg(price_decimals)::smallint, prices_include_tax = sqlc.arg(prices_include_tax)::boolean,
     billing_address = sqlc.arg(billing_address)::jsonb, shipping_address = sqlc.arg(shipping_address)::jsonb,
     subtotal_amount = (sqlc.arg(subtotal_amount)::text)::numeric, shipping_total = (sqlc.arg(shipping_total)::text)::numeric,
     shipping_tax = (sqlc.arg(shipping_tax)::text)::numeric, tax_total = (sqlc.arg(tax_total)::text)::numeric, total_amount = (sqlc.arg(total_amount)::text)::numeric,
     customer_note = sqlc.arg(customer_note)::text, updated_at = sqlc.arg(at)::timestamptz, version = version + 1
-WHERE id = sqlc.arg(id) AND order_state = 'checkout-draft' AND source = 'admin' AND version = sqlc.arg(expected_version)::bigint;
+WHERE id = sqlc.arg(id) AND order_state = 'checkout-draft' AND (source = 'admin' OR business_purchase<>'{}') AND version = sqlc.arg(expected_version)::bigint;
 
 -- name: AdminDeleteOrderPlan :exec
 DELETE FROM commerce.order_fulfillment_plans WHERE order_id = sqlc.arg(order_id);

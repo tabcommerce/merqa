@@ -209,6 +209,16 @@ CREATE FUNCTION commerce.check_public_metaobject_page_limit(p_limit integer) RET
         END
         $$;
 
+CREATE FUNCTION commerce.check_purchase_location(location_id bigint, buyer bigint, expected bigint) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+ PERFORM 1 FROM commerce.company_records l WHERE l.id=location_id AND l.revision=expected
+  AND l.purchasing->'buyers' ? buyer::text FOR SHARE;
+ RETURN FOUND;
+END $$;
+
 CREATE TABLE commerce.checkout_attempts (
     checkout_id text NOT NULL,
     quote_revision bigint NOT NULL,
@@ -849,6 +859,44 @@ SELECT CASE sort
     ELSE (lower(m.title),m.id)<(lower(t.title),t.id) END
 FROM commerce.products m, commerce.products t WHERE m.id=member AND t.id=target;
 $$;
+
+CREATE FUNCTION commerce.convert_draft_fields() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+ src uuid := (SELECT store_id FROM public.store_identity);
+ doc commerce.native_metafield_documents;
+ copied jsonb;
+BEGIN
+ IF src IS NULL THEN RETURN NEW; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('custom-data:' || src::text,0));
+ SELECT * INTO doc FROM commerce.native_metafield_documents
+ WHERE source_id=src AND owner_type='draft_order' AND owner_id=NEW.id FOR UPDATE;
+ IF NOT FOUND THEN RETURN NEW; END IF;
+ SELECT jsonb_object_agg(namespace,entries) INTO copied FROM (
+  SELECT d.namespace,jsonb_object_agg(d.key,doc.values_json->d.namespace->d.key) AS entries
+  FROM commerce.native_field_definitions d JOIN commerce.native_field_definitions o
+   ON (d.namespace,d.key,d.value_type,d.is_list,d.targets,d.choices)=(o.namespace,o.key,o.value_type,o.is_list,o.targets,o.choices)
+  WHERE d.owner_type='draft_order' AND o.owner_type='order' AND d.copy_to_order AND o.copy_to_order
+   AND (doc.values_json->d.namespace) ? d.key GROUP BY d.namespace
+ ) matched;
+ IF EXISTS(SELECT FROM commerce.native_field_definitions f JOIN commerce.native_metafield_documents x
+    ON x.owner_type='order' AND x.source_id=src AND x.values_json->f.namespace->>f.key=copied->f.namespace->>f.key
+    WHERE f.owner_type='order' AND f.value_type='id' AND f.copy_to_order) THEN
+   RAISE EXCEPTION 'duplicate order metafield ID' USING ERRCODE='23505';
+ END IF;
+ UPDATE commerce.custom_data_commands SET result_id=0,result_revision=0,result_json=NULL,request_digest=decode(repeat('00',32),'hex')
+  WHERE operation='metafields.patch' AND result_id=doc.id;
+ IF copied IS NULL THEN
+   DELETE FROM commerce.native_metafield_documents WHERE id=doc.id;
+ ELSE
+   UPDATE commerce.native_metafield_documents SET owner_type='order',values_json=copied,revision=revision+1,updated_at=now() WHERE id=doc.id;
+ END IF;
+ UPDATE commerce.extension_usage SET used_rows=greatest(0,used_rows-(copied IS NULL)::int),
+   used_bytes=greatest(0,used_bytes-commerce.custom_values_bytes(doc.values_json)+coalesce(commerce.custom_values_bytes(copied),0));
+ RETURN NEW;
+END $$;
 
 CREATE FUNCTION commerce.count_session_conversion() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2121,6 +2169,8 @@ CREATE TABLE commerce.orders (
     archived boolean DEFAULT false NOT NULL,
     tags text[] DEFAULT '{}'::text[] NOT NULL,
     guest_checkout boolean DEFAULT false NOT NULL,
+    business_purchase jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT orders_business_purchase_check CHECK ((jsonb_typeof(business_purchase) = 'object'::text)),
     CONSTRAINT orders_version_check CHECK ((version > 0))
 );
 
@@ -2323,6 +2373,16 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+CREATE FUNCTION commerce.revoke_buyer() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+ UPDATE commerce.company_records SET purchasing=jsonb_set(purchasing,'{buyers}',(purchasing->'buyers')-OLD.id::text),revision=revision+1
+ WHERE purchasing->'buyers' ? OLD.id::text;
+ RETURN OLD;
+END $$;
 
 CREATE FUNCTION commerce.revoke_support_wake() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3541,6 +3601,8 @@ CREATE TABLE commerce.company_records (
     parent_id bigint,
     name text NOT NULL,
     revision bigint DEFAULT 1 NOT NULL,
+    purchasing jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT company_records_check CHECK (((jsonb_typeof(purchasing) = 'object'::text) AND ((parent_id IS NOT NULL) OR (purchasing = '{}'::jsonb)))),
     CONSTRAINT company_records_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 160))),
     CONSTRAINT company_records_revision_check CHECK ((revision > 0))
 );
@@ -4211,7 +4273,9 @@ CREATE TABLE commerce.native_field_definitions (
     merchant_editable boolean DEFAULT false NOT NULL,
     targets bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     choices text[] DEFAULT '{}'::text[] NOT NULL,
+    copy_to_order boolean DEFAULT false NOT NULL,
     CONSTRAINT native_field_definitions_check CHECK (((NOT is_list) OR (value_type ~~ '%\_reference'::text) OR (value_type = ANY (ARRAY['single_line_text_field'::text, 'number_integer'::text, 'number_decimal'::text, 'date'::text, 'date_time'::text, 'color'::text, 'url'::text, 'link'::text, 'rating'::text, 'antenna_gain'::text, 'area'::text, 'battery_charge_capacity'::text, 'battery_energy_capacity'::text, 'capacitance'::text, 'concentration'::text, 'data_storage_capacity'::text, 'data_transfer_rate'::text, 'dimension'::text, 'display_density'::text, 'distance'::text, 'duration'::text, 'electric_current'::text, 'electrical_resistance'::text, 'energy'::text, 'frequency'::text, 'illuminance'::text, 'inductance'::text, 'luminous_flux'::text, 'mass_flow_rate'::text, 'power'::text, 'pressure'::text, 'resolution'::text, 'rotational_speed'::text, 'sound_level'::text, 'speed'::text, 'temperature'::text, 'thermal_power'::text, 'voltage'::text, 'volume'::text, 'volumetric_flow_rate'::text, 'weight'::text])))),
+    CONSTRAINT native_field_definitions_check1 CHECK (((NOT copy_to_order) OR ((owner_type = ANY (ARRAY['draft_order'::text, 'order'::text])) AND (external_app_id IS NULL)))),
     CONSTRAINT native_field_definitions_customer_check CHECK ((((NOT public_read) OR ((owner_type = ANY (ARRAY['customer'::text, 'product'::text, 'variant'::text])) AND (value_type <> ALL (ARRAY['file_reference'::text, 'collection_reference'::text, 'blog_reference'::text, 'company_reference'::text, 'customer_reference'::text, 'order_reference'::text, 'mixed_reference'::text, 'metaobject_reference'::text, 'image_reference'::text, 'video_reference'::text, 'id'::text, 'email'::text, 'choice_list'::text])))) AND ((owner_type <> 'customer'::text) OR ((NOT public_read) OR ((value_type = 'single_line_text_field'::text) AND (NOT is_list)))))),
     CONSTRAINT native_field_definitions_filterable_check CHECK (((NOT filterable) OR (public_read AND (owner_type = ANY (ARRAY['product'::text, 'variant'::text])) AND ((value_type = 'single_line_text_field'::text) OR ((NOT is_list) AND (value_type = ANY (ARRAY['number_integer'::text, 'number_decimal'::text, 'boolean'::text]))))))),
     CONSTRAINT native_field_definitions_key_check CHECK ((key ~ '^[a-z][a-z0-9_]{0,63}$'::text)),
@@ -9018,6 +9082,8 @@ CREATE TRIGGER checkout_native_order BEFORE INSERT ON commerce.checkout_attempts
 
 CREATE TRIGGER close_sample_on_selection AFTER INSERT OR UPDATE OF checkout_selection ON commerce.payment_grants FOR EACH ROW WHEN ((new.checkout_selection = 'selected'::text)) EXECUTE FUNCTION public.close_sample_payment();
 
+CREATE TRIGGER convert_draft_fields AFTER UPDATE OF order_state ON commerce.orders FOR EACH ROW WHEN (((old.order_state = 'checkout-draft'::text) AND (new.order_state = ANY (ARRAY['pending'::text, 'processing'::text, 'on-hold'::text, 'completed'::text])))) EXECUTE FUNCTION commerce.convert_draft_fields();
+
 CREATE TRIGGER fence_payment_drain BEFORE INSERT OR DELETE OR UPDATE ON commerce.payment_captures FOR EACH ROW EXECUTE FUNCTION commerce.fence_payment_drain_write();
 
 CREATE TRIGGER fence_payment_drain BEFORE INSERT OR DELETE OR UPDATE ON commerce.payment_outbox FOR EACH ROW EXECUTE FUNCTION commerce.fence_payment_drain_write();
@@ -9143,6 +9209,10 @@ CREATE TRIGGER reserved_location_balance BEFORE DELETE OR UPDATE OF quantity ON 
 CREATE TRIGGER retry_discounted_checkout BEFORE INSERT ON commerce.checkout_attempts FOR EACH ROW WHEN (((new.woo_site IS NULL) AND (new.attempt_id > 1))) EXECUTE FUNCTION commerce.retry_discounted_order();
 
 CREATE TRIGGER retry_discounted_order BEFORE UPDATE OF order_state ON commerce.orders FOR EACH ROW WHEN (((old.order_state = ANY (ARRAY['failed'::text, 'cancelled'::text])) AND (new.order_state <> ALL (ARRAY['failed'::text, 'cancelled'::text])))) EXECUTE FUNCTION commerce.retry_discounted_order();
+
+CREATE TRIGGER revoke_buyer AFTER DELETE ON commerce.customers FOR EACH ROW EXECUTE FUNCTION commerce.revoke_buyer();
+
+CREATE TRIGGER revoke_changed_buyer AFTER UPDATE OF email ON commerce.customers FOR EACH ROW WHEN ((lower(old.email) IS DISTINCT FROM lower(new.email))) EXECUTE FUNCTION commerce.revoke_buyer();
 
 CREATE TRIGGER search_sku_delete AFTER DELETE ON commerce.product_variants REFERENCING OLD TABLE AS before FOR EACH STATEMENT EXECUTE FUNCTION commerce.project_variant_search_skus();
 

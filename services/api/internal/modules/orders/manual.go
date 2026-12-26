@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"tabcommerce.io/domain/commerce/business"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -76,6 +77,9 @@ type ManualShippingTaxRate struct {
 }
 
 type ManualOrder struct {
+	LocationID    string `json:"company_location_id,omitempty" pattern:"^[1-9][0-9]{0,18}$"`
+	PO            string `json:"purchase_order,omitempty" maxLength:"100"`
+	purchase      *business.BusinessPurchase
 	Status        string                `json:"status" enum:"pending,checkout-draft"`
 	CustomerID    int64                 `json:"customer_id" minimum:"0"`
 	Billing       OrderAddress          `json:"billing"`
@@ -262,6 +266,18 @@ func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder
 	for _, r := range rows {
 		catalog[want{r.WantedProductID, r.WantedVariantID}] = r
 	}
+	var market catalogstock.Market
+	if in.purchase != nil && in.purchase.Catalog != "" {
+		current := q.CatalogStock()
+		shop, e := current.NativeShop(ctx)
+		if e != nil {
+			return out, e
+		}
+		market, _, e = catalogstock.LoadBuyerMarket(ctx, current, shop, "", nil, in.purchase.Catalog)
+		if e != nil || market.Money.Currency != out.settings.Currency || market.Money.Decimals != decimals {
+			return out, failure("The company catalog must be available in the store currency.")
+		}
+	}
 	single := make(map[want]bool)
 	for _, l := range in.LineItems {
 		key := want{l.ProductID, l.VariationID}
@@ -285,6 +301,13 @@ func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder
 		unit := row.RegularPrice
 		if row.SalePrice != "" && (unit == "" || rat(row.SalePrice).Cmp(rat(unit)) < 0) {
 			unit = row.SalePrice
+		}
+		if in.purchase != nil && in.purchase.Catalog != "" {
+			offer, e := market.Price(l.ProductID, l.VariationID, row.RegularPrice, row.SalePrice, int64(l.Quantity))
+			if e != nil || !offer.Visible {
+				return out, failure("The selected product is not available to this location.")
+			}
+			unit = decimal(scaled(offer.Unit, decimals))
 		}
 		whole := false
 		if it.unit, whole = minor(unit, decimals); unit == "" || !whole || it.unit < 0 {
@@ -517,6 +540,31 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 			in.Order.Billing.Email = found.Email
 		}
 	}
+	if in.Order.LocationID != "" {
+		loc, e := strconv.ParseInt(in.Order.LocationID, 10, 64)
+		if e != nil || loc <= 0 || !customer.Valid {
+			return 0, failure("Choose an authorized company buyer.")
+		}
+		location, e := q.BusinessLocation(ctx, sqlc.BusinessLocationParams{Buyer: strconv.FormatInt(customer.Int64, 10), LocationID: loc})
+		if errors.Is(e, pgx.ErrNoRows) {
+			return 0, failure("This customer cannot purchase for the selected location.")
+		}
+		if e != nil {
+			return 0, e
+		}
+		var policy business.CompanyPurchasing
+		if e = json.Unmarshal(location.Purchasing, &policy); e != nil {
+			return 0, e
+		}
+		if !policy.Flexible {
+			addr, _ := json.Marshal(policy.Address)
+			in.Order.Shipping = address(addr)
+			in.Order.Shipping.Company = location.Company
+		}
+		in.Order.purchase = &business.BusinessPurchase{Company: location.Company, Location: location.Location, LocationID: in.Order.LocationID, Revision: strconv.FormatInt(location.Revision, 10), Terms: policy.Terms, Catalog: policy.Catalog, PO: strings.TrimSpace(in.Order.PO), Review: policy.Review}
+	} else if in.Order.PO != "" {
+		return 0, ErrManualInvalid
+	}
 	p, err := price(ctx, q, store, in.Order)
 	if err != nil {
 		return 0, err
@@ -664,14 +712,14 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 		if _, err := rand.Read(secret); err != nil {
 			return 0, err
 		}
-		if id, err = q.AdminInsertOrder(ctx, sqlc.AdminInsertOrderParams{OrderKey: hex.EncodeToString(secret), CustomerID: customer, OrderState: in.Order.Status,
+		if id, err = q.AdminInsertOrder(ctx, sqlc.AdminInsertOrderParams{BusinessPurchase: in.Order.purchase.Encode(), OrderKey: hex.EncodeToString(secret), CustomerID: customer, OrderState: in.Order.Status,
 			StockState: stockState, Currency: p.settings.Currency, PriceDecimals: int16(decimals), PricesIncludeTax: p.shownWithTax(), BillingAddress: billing,
 			ShippingAddress: shipTo, SubtotalAmount: totals.subtotal, ShippingTotal: totals.shipping, ShippingTax: totals.shippingTax, TaxTotal: totals.tax,
 			TotalAmount: totals.total, CustomerNote: in.Order.CustomerNote, At: now}); err != nil {
 			return 0, err
 		}
 	} else {
-		n, err := q.AdminUpdateDraftOrder(ctx, sqlc.AdminUpdateDraftOrderParams{CustomerID: customer, OrderState: in.Order.Status, StockState: stockState, Currency: p.settings.Currency,
+		n, err := q.AdminUpdateDraftOrder(ctx, sqlc.AdminUpdateDraftOrderParams{BusinessPurchase: in.Order.purchase.Encode(), CustomerID: customer, OrderState: in.Order.Status, StockState: stockState, Currency: p.settings.Currency,
 			PriceDecimals: int16(decimals), PricesIncludeTax: p.shownWithTax(), BillingAddress: billing, ShippingAddress: shipTo, SubtotalAmount: totals.subtotal,
 			ShippingTotal: totals.shipping, ShippingTax: totals.shippingTax, TaxTotal: totals.tax, TotalAmount: totals.total, CustomerNote: in.Order.CustomerNote, At: now, ID: id, ExpectedVersion: draft.Version})
 		if err != nil {
@@ -757,6 +805,10 @@ func (o *record) manualForm() ManualDraft {
 	}
 	out := ManualDraft{ID: o.ID, Version: o.token(), Order: ManualOrder{Status: o.OrderState, CustomerID: o.CustomerID, Billing: address(o.BillingAddress),
 		Shipping: address(o.ShippingAddress), CustomerNote: o.CustomerNote, LineItems: []ManualLine{}, ShippingLines: &shipping, CouponLines: []ManualCoupon{}}}
+	if purchase := business.Snapshot(o.BusinessPurchase); purchase != nil {
+		out.Order.LocationID = purchase.LocationID
+		out.Order.PO = purchase.PO
+	}
 	for _, l := range o.lines {
 		out.Order.LineItems = append(out.Order.LineItems, ManualLine{ProductID: l.ProductID, VariationID: l.VariantID, Quantity: int(l.Quantity)})
 	}

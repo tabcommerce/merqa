@@ -46,6 +46,8 @@ type line struct {
 // selection is what the shopper chose: the persisted cart. The amounts are
 // never stored as an authority; every read prices it again.
 type selection struct {
+	LocationID string `json:"company_location_id,omitempty"`
+	Buyer      int64  `json:"buyer,omitempty"`
 	// The placed order owns the lines. Only a confirmed decline can make
 	// these choices visible again to the same cart session.
 	Retry    *selection     `json:"retry,omitempty"`

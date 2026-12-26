@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"tabcommerce.io/domain/commerce/business"
 	"time"
 )
 
@@ -181,6 +182,7 @@ func pickupPoint(raw []byte) *PickupPoint {
 }
 
 type Order struct {
+	Business *business.BusinessPurchase `json:"business,omitempty"`
 	// PaymentAttention lists the open payment situations the merchant must decide (payment-attention.md), oldest first.
 	PaymentAttention []PaymentAttention `json:"payment_attention,omitempty"`
 	// PickupPoint is set for an order shipping to a carrier pickup point; its shipping address is that point.
@@ -199,7 +201,7 @@ type Order struct {
 	Currency             string                `json:"currency"`
 	CurrencySymbol       string                `json:"currency_symbol"`
 	PricesIncludeTax     bool                  `json:"prices_include_tax" doc:"The customer reads the order with tax in its amounts: the basis the cart was shown on, or the one the store shows a cart on for an order the merchant wrote. Amounts here stay net with their tax beside them."`
-	CustomerID           int64                 `json:"customer_id" doc:"0 for guests"`
+	CustomerID           int64                 `json:"customer_id" doc:"Customer profile ID, or zero without a linked profile"`
 	CustomerPageID       string                `json:"customer_page_id,omitempty" doc:"The customer's id for the customer routes, from the billing email; absent without one"`
 	CustomerNote         string                `json:"customer_note" doc:"What the customer wrote at checkout"`
 	Billing              OrderAddress          `json:"billing"`

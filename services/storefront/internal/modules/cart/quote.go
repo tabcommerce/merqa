@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"tabcommerce.io/domain/commerce/business"
 	"time"
 
 	"github.com/google/uuid"
@@ -63,6 +64,8 @@ type granted struct {
 
 // quote is a priced cart: every amount Go computed for one selection at one instant.
 type quote struct {
+	locations    []storeapi.BuyerLocation
+	purchase     *business.BusinessPurchase
 	acceptedText string
 	// locale is the language problems are said in.
 	locale         string
@@ -159,7 +162,15 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 			ids = append(ids, l.ID)
 		}
 	}
-	market, rows, err := catalogstock.LoadMarket(ctx, catalog, shop, in.sel.Market.ID, ids)
+	locations, purchase, err := resolveLocation(ctx, q, &in)
+	if err != nil {
+		return nil, err
+	}
+	assigned := ""
+	if purchase != nil {
+		assigned = purchase.Catalog
+	}
+	market, rows, err := catalogstock.LoadBuyerMarket(ctx, catalog, shop, in.sel.Market.ID, ids, assigned)
 	if errors.Is(err, catalogstock.ErrUnavailable) {
 		return nil, ErrMarket
 	}
@@ -169,7 +180,7 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 	if !pricing.NativeScaleSupported(market.Money.Decimals) {
 		return nil, fmt.Errorf("cart: %d currency decimals are not supported", market.Money.Decimals)
 	}
-	out := &quote{locale: in.sel.Locale, shop: shop, market: market, decimals: market.Money.Decimals, state: in.state, refused: map[string]string{}, taxNames: map[int64]string{}}
+	out := &quote{locations: locations, purchase: purchase, locale: in.sel.Locale, shop: shop, market: market, decimals: market.Money.Decimals, state: in.state, refused: map[string]string{}, taxNames: map[int64]string{}}
 	out.state.Lines = nil
 
 	discounts, err := loadDiscountRules(ctx, q, in, out, rows)
@@ -183,7 +194,7 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 		}
 	}
 	if len(ids) > paidIDs {
-		market, _, err = catalogstock.LoadMarket(ctx, catalog, shop, market.ID, ids)
+		market, _, err = catalogstock.LoadBuyerMarket(ctx, catalog, shop, market.ID, ids, assigned)
 		if err != nil {
 			return nil, err
 		}
@@ -648,4 +659,54 @@ func discountGiftStock(cart *pricing.DiscountSnapshot, ids []int64, products map
 		}
 	}
 	return gifts, nil
+}
+
+func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]storeapi.BuyerLocation, *business.BusinessPurchase, error) {
+	if in.customer.ID <= 0 {
+		if in.state.LocationID != "" {
+			return nil, nil, errChanged
+		}
+		return nil, nil, nil
+	}
+	rows, err := q.BuyerLocations(ctx, strconv.FormatInt(in.customer.ID, 10))
+	if err != nil {
+		return nil, nil, err
+	}
+	var options []storeapi.BuyerLocation
+	var picked *business.BusinessPurchase
+	for _, r := range rows {
+		var policy business.CompanyPurchasing
+		if err := json.Unmarshal(r.Purchasing, &policy); err != nil {
+			return nil, nil, err
+		}
+		item := storeapi.BuyerLocation{ID: strconv.FormatInt(r.ID, 10), Name: r.Location, Company: r.Company, Revision: strconv.FormatInt(r.Revision, 10), Address: policy.Address, Terms: policy.Terms, Review: policy.Review, Flexible: policy.Flexible}
+		options = append(options, item)
+		if item.ID != in.state.LocationID {
+			continue
+		}
+		if in.state.Buyer != 0 && in.state.Buyer != in.customer.ID {
+			return nil, nil, errChanged
+		}
+		in.state.Buyer = in.customer.ID
+		picked = &business.BusinessPurchase{LocationID: item.ID, Location: item.Name, Revision: item.Revision, Company: item.Company, Terms: item.Terms, Catalog: policy.Catalog, Review: item.Review}
+		if !policy.Flexible {
+			if in.state.Point != nil {
+				return nil, nil, errChanged
+			}
+			in.state.Shipping = map[string]any{"company": item.Company, "first_name": address(in.state.Shipping, "first_name"), "last_name": address(in.state.Shipping, "last_name"), "phone": address(in.state.Shipping, "phone")}
+			for k, v := range policy.Address {
+				in.state.Shipping[k] = v
+			}
+		}
+	}
+	if picked == nil && in.state.LocationID != "" {
+		if in.lockStock || in.state.Buyer == 0 {
+			return nil, nil, errChanged
+		}
+		in.state.LocationID = ""
+		in.state.Buyer = 0
+		in.state.Shipping = nil
+		in.state.Method = ""
+	}
+	return options, picked, nil
 }

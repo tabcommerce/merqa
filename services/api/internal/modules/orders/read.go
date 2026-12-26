@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"slices"
 	"strings"
+	"tabcommerce.io/domain/commerce/business"
 	"time"
 
 	"github.com/google/uuid"
@@ -106,7 +107,9 @@ func (o *record) holdsFunds() bool {
 // offline: the store took the money itself (cash, bank transfer), so no payment provider is involved.
 func (o *record) offline() bool { return o.ProviderReference == "" }
 
-func (o *record) draft() bool { return o.OrderState == "checkout-draft" && o.Source == "admin" }
+func (o *record) draft() bool {
+	return o.OrderState == "checkout-draft" && (o.Source == "admin" || business.Snapshot(o.BusinessPurchase) != nil)
+}
 
 func (o *record) token() string { return versionToken(o.ID, o.Version) }
 
@@ -409,7 +412,7 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 	out := Order{
 		PaymentAttention: issues, PickupPoint: pickupPoint(o.PickupPoint),
 		MarketID: o.MarketID, LocationNeeded: o.LocationNeeded, FulfillmentLocations: locations(plan, o.fulfillments, pending), LocationVersion: o.token(),
-		ManualDraft: o.draft(), ID: o.ID, Number: o.Number, Status: o.OrderState, Currency: o.Currency, CurrencySymbol: symbol(o.Currency),
+		Business: business.Snapshot(o.BusinessPurchase), ManualDraft: o.draft(), ID: o.ID, Number: o.Number, Status: o.OrderState, Currency: o.Currency, CurrencySymbol: symbol(o.Currency),
 		PricesIncludeTax: o.PricesIncludeTax, CustomerID: o.CustomerID, CustomerNote: o.CustomerNote, Billing: address(o.BillingAddress),
 		Shipping: address(o.ShippingAddress), PaymentMethod: o.PaymentMethod, PaymentMethodTitle: o.PaymentMethodTitle, TransactionID: o.ProviderReference,
 		CreatedVia: o.Source, LineItems: []LineItem{}, ShippingLines: []ShippingLine{}, FeeLines: []FeeLine{}, CouponLines: []CouponLine{},

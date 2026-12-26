@@ -438,3 +438,71 @@ func TestSampleSession(t *testing.T) {
 		t.Fatal("sample session outlived sample mode", err)
 	}
 }
+
+func TestBuyerCheckout(t *testing.T) {
+	for _, review := range []bool{false, true} {
+		t.Run(map[bool]string{true: "review", false: "terms"}[review], func(t *testing.T) {
+			c := newCenter(t)
+			ctx := t.Context()
+			item := c.Product("Book", "book", "10")
+			buyer := c.signIn(t, "buyer@example.test")
+			c.Exec(`INSERT INTO commerce.company_records(id,parent_id,name,purchasing) VALUES(90,NULL,'Business','{}'),(91,90,'Branch',jsonb_build_object('buyers',jsonb_build_object($1::bigint::text,'ordering'),'terms',30,'review',$2::bool,'flexible',true,'address','{}'::jsonb))`, buyer.Customer.ID, review)
+			v := cart.Visit{Host: "shop.test", Market: "us", Locale: "en_US"}
+			_, token, err := c.cart.Cart(ctx, v, cart.Change{Add: item, Quantity: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			v.Token = token
+			id := "91"
+			home := map[string]any{"email": "buyer@example.test", "first_name": "Ada", "last_name": "Lovelace", "address_1": "1 Main St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}
+			change := storeapi.CustomerInput{BillingAddress: home, ShippingAddress: home, LocationID: &id}
+			if _, _, err = c.cart.UpdateCustomer(ctx, v, change); err == nil {
+				t.Fatal("guest used business location")
+			}
+			v.Customer = buyer.Session
+			ch, _, err := c.cart.UpdateCustomer(ctx, v, change)
+			if err != nil || len(ch.Locations) != 1 || ch.LocationID != id || ch.NeedsPayment {
+				t.Fatal("location quote", err)
+			}
+			in := storeapi.SubmitInput{BillingAddress: home, ShippingAddress: home, PaymentMethod: "company_terms", ExpectedTotal: ch.Cart.Total, LocationID: id, PO: "PO-42"}
+			if _, _, err = c.cart.Submit(ctx, v, in); err == nil {
+				t.Fatal("stale terms accepted")
+			}
+			in.LocationRevision = ch.Locations[0].Revision
+			c.Exec(`UPDATE commerce.company_records SET purchasing=jsonb_set(purchasing,'{buyers}','{}'),revision=revision+1 WHERE id=91`)
+			if _, _, err = c.cart.Submit(ctx, v, in); err == nil {
+				t.Fatal("revoked buyer submitted")
+			}
+			manager := c.signIn(t, "manager@example.test")
+			c.Exec(`UPDATE commerce.company_records SET purchasing=jsonb_set(purchasing,'{buyers}',jsonb_build_object($1::bigint::text,'ordering',$2::bigint::text,'admin')),revision=revision+1 WHERE id=91`, buyer.Customer.ID, manager.Customer.ID)
+			ch, _, err = c.cart.UpdateCustomer(ctx, v, change)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.LocationRevision = ch.Locations[0].Revision
+			out, _, err := c.cart.Submit(ctx, v, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "pending"
+			if review {
+				want = "checkout-draft"
+			}
+			if out.Order.Status != want || c.Count(`SELECT count(*) FROM commerce.orders WHERE funds_state='unpaid' AND business_purchase->>'po'='PO-42' AND business_purchase->>'location_id'='91' AND (order_state<>'checkout-draft' OR stock_state='none')`) != 1 {
+				t.Fatal("wrong order", out)
+			}
+			history, err := c.svc.Orders(ctx, c.visit(manager.Session), 1)
+			if err != nil || len(history.Orders) != 1 || history.Orders[0].PayURL != "" {
+				t.Fatal("location history", history, err)
+			}
+			detail, err := c.svc.Order(ctx, c.visit(manager.Session), history.Orders[0].ID)
+			if err != nil || detail.PayURL != "" || detail.ServiceRequests.CanCancel {
+				t.Fatal("location permissions", err)
+			}
+			c.Exec(`UPDATE commerce.company_records SET purchasing=jsonb_set(purchasing,'{buyers}','{}'),revision=revision+1 WHERE id=91`)
+			if _, err = c.svc.Order(ctx, c.visit(manager.Session), history.Orders[0].ID); !errors.Is(err, ErrNoOrder) {
+				t.Fatal("revoked location access", err)
+			}
+		})
+	}
+}

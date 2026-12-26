@@ -56,6 +56,47 @@ func (q *Queries) AppFields(ctx context.Context, externalAppID pgtype.UUID) ([]A
 	return items, nil
 }
 
+const businessLocation = `-- name: BusinessLocation :one
+SELECT c.name AS company,l.name AS location,l.purchasing,l.revision FROM commerce.company_records l
+ JOIN commerce.company_records c ON c.id=l.parent_id
+ WHERE l.id= $1 AND l.purchasing->'buyers' ? $2::text FOR SHARE OF l
+`
+
+type BusinessLocationParams struct {
+	LocationID int64
+	Buyer      string
+}
+
+type BusinessLocationRow struct {
+	Company    string
+	Location   string
+	Purchasing []byte
+	Revision   int64
+}
+
+func (q *Queries) BusinessLocation(ctx context.Context, arg BusinessLocationParams) (BusinessLocationRow, error) {
+	row := q.db.QueryRow(ctx, businessLocation, arg.LocationID, arg.Buyer)
+	var i BusinessLocationRow
+	err := row.Scan(
+		&i.Company,
+		&i.Location,
+		&i.Purchasing,
+		&i.Revision,
+	)
+	return i, err
+}
+
+const checkCompanyBuyers = `-- name: CheckCompanyBuyers :one
+SELECT count(*) FROM commerce.customers WHERE id=ANY($1::bigint[]) AND email<>''
+`
+
+func (q *Queries) CheckCompanyBuyers(ctx context.Context, ids []int64) (int64, error) {
+	row := q.db.QueryRow(ctx, checkCompanyBuyers, ids)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const clearAppValues = `-- name: ClearAppValues :one
 WITH changed AS (
  UPDATE commerce.native_metafield_documents d SET values_json=CASE WHEN (d.values_json-> $1::text)- $2::text='{}'::jsonb
@@ -112,14 +153,15 @@ func (q *Queries) CreateAppField(ctx context.Context, arg CreateAppFieldParams) 
 }
 
 const createCompanyRecord = `-- name: CreateCompanyRecord :one
-INSERT INTO commerce.company_records(parent_id,name)
-SELECT nullif($1::bigint,0),$2::text WHERE $1=0 OR EXISTS(SELECT FROM commerce.company_records WHERE id= $1 AND parent_id IS NULL)
+INSERT INTO commerce.company_records(parent_id,name,purchasing)
+SELECT nullif($1::bigint,0),$2::text,coalesce($3::jsonb,'{}') WHERE $1=0 OR EXISTS(SELECT FROM commerce.company_records WHERE id= $1 AND parent_id IS NULL)
 RETURNING id,revision
 `
 
 type CreateCompanyRecordParams struct {
-	Parent int64
-	Name   string
+	Parent     int64
+	Name       string
+	Purchasing []byte
 }
 
 type CreateCompanyRecordRow struct {
@@ -128,7 +170,7 @@ type CreateCompanyRecordRow struct {
 }
 
 func (q *Queries) CreateCompanyRecord(ctx context.Context, arg CreateCompanyRecordParams) (CreateCompanyRecordRow, error) {
-	row := q.db.QueryRow(ctx, createCompanyRecord, arg.Parent, arg.Name)
+	row := q.db.QueryRow(ctx, createCompanyRecord, arg.Parent, arg.Name, arg.Purchasing)
 	var i CreateCompanyRecordRow
 	err := row.Scan(&i.ID, &i.Revision)
 	return i, err
@@ -165,23 +207,24 @@ func (q *Queries) CreateNativeCustomDocument(ctx context.Context, arg CreateNati
 }
 
 const createNativeCustomField = `-- name: CreateNativeCustomField :one
-INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,public_read,filterable,position,targets,choices)
-SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9::integer,$10::bigint[],$11::text[] WHERE
+INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,public_read,filterable,position,targets,choices,copy_to_order)
+SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9::integer,$10::bigint[],$11::text[],$12::boolean WHERE
  (SELECT count(*) FROM commerce.native_field_definitions f WHERE f.external_app_id IS NULL AND f.owner_type = $1)<100 RETURNING id
 `
 
 type CreateNativeCustomFieldParams struct {
-	OwnerType  string
-	Namespace  string
-	Key        string
-	Name       string
-	ValueType  string
-	IsList     bool
-	PublicRead bool
-	Filterable bool
-	Ordinal    pgtype.Int4
-	Targets    []int64
-	Choices    []string
+	OwnerType   string
+	Namespace   string
+	Key         string
+	Name        string
+	ValueType   string
+	IsList      bool
+	PublicRead  bool
+	Filterable  bool
+	Ordinal     pgtype.Int4
+	Targets     []int64
+	Choices     []string
+	CopyToOrder bool
 }
 
 func (q *Queries) CreateNativeCustomField(ctx context.Context, arg CreateNativeCustomFieldParams) (int64, error) {
@@ -197,6 +240,7 @@ func (q *Queries) CreateNativeCustomField(ctx context.Context, arg CreateNativeC
 		arg.Ordinal,
 		arg.Targets,
 		arg.Choices,
+		arg.CopyToOrder,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -277,12 +321,15 @@ func (q *Queries) KnownNativeCustomIdentities(ctx context.Context, identities []
 }
 
 const listCompanyRecords = `-- name: ListCompanyRecords :many
-SELECT id,name,coalesce(parent_id,0)::bigint AS parent,revision FROM commerce.company_records
-WHERE ($1::bigint>0 AND id= $1) OR ($1=0 AND coalesce(parent_id,0)= $2::bigint AND id> $3::bigint AND strpos(lower(name),lower($4::text))>0)
+SELECT id,name,purchasing,
+ coalesce((SELECT jsonb_object_agg(b.id::text,coalesce(nullif(trim(concat_ws(' ',b.first_name,b.last_name)),''),b.email)) FROM commerce.customers b WHERE purchasing->'buyers' ? b.id::text),'{}'::jsonb)::jsonb AS buyer_names,
+ coalesce(parent_id,0)::bigint AS parent,revision FROM commerce.company_records
+WHERE ($1::text='0' OR purchasing->'buyers' ? $1::text) AND (($2::bigint>0 AND id= $2) OR ($2=0 AND ($1<>'0' OR coalesce(parent_id,0)= $3::bigint) AND id> $4::bigint AND strpos(lower(name),lower($5::text))>0))
 ORDER BY id LIMIT 51
 `
 
 type ListCompanyRecordsParams struct {
+	Buyer   string
 	OnlyID  int64
 	Parent  int64
 	AfterID int64
@@ -290,14 +337,17 @@ type ListCompanyRecordsParams struct {
 }
 
 type ListCompanyRecordsRow struct {
-	ID       int64
-	Name     string
-	Parent   int64
-	Revision int64
+	ID         int64
+	Name       string
+	Purchasing []byte
+	BuyerNames []byte
+	Parent     int64
+	Revision   int64
 }
 
 func (q *Queries) ListCompanyRecords(ctx context.Context, arg ListCompanyRecordsParams) ([]ListCompanyRecordsRow, error) {
 	rows, err := q.db.Query(ctx, listCompanyRecords,
+		arg.Buyer,
 		arg.OnlyID,
 		arg.Parent,
 		arg.AfterID,
@@ -313,6 +363,8 @@ func (q *Queries) ListCompanyRecords(ctx context.Context, arg ListCompanyRecords
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.Purchasing,
+			&i.BuyerNames,
 			&i.Parent,
 			&i.Revision,
 		); err != nil {
@@ -533,14 +585,46 @@ func (q *Queries) NativeUniqueIDConflicts(ctx context.Context, arg NativeUniqueI
 	return items, nil
 }
 
+const pairOrderFields = `-- name: PairOrderFields :one
+WITH original AS (
+ SELECT src.id, src.owner_type, src.namespace, src.key, src.name, src.value_type, src.is_list, src.created_at, src.public_read, src.revision, src.updated_at, src.filterable, src.position, src.external_app_id, src.merchant_editable, src.targets, src.choices, src.copy_to_order FROM commerce.native_field_definitions src WHERE src.id= $1 AND external_app_id IS NULL AND owner_type IN ('draft_order','order')
+), paired AS (
+ INSERT INTO commerce.native_field_definitions(owner_type,namespace,key,name,value_type,is_list,targets,choices,copy_to_order)
+ SELECT CASE WHEN f.owner_type='order' THEN 'draft_order' ELSE 'order' END,f.namespace,f.key,f.name,f.value_type,f.is_list,f.targets,f.choices,true
+ FROM original f WHERE $2::boolean AND
+ (SELECT count(*) FROM commerce.native_field_definitions d WHERE d.owner_type IN ('order','draft_order') AND d.owner_type<>f.owner_type AND d.external_app_id IS NULL)<100
+ ON CONFLICT DO NOTHING RETURNING id
+), changed AS (
+ UPDATE commerce.native_field_definitions d SET copy_to_order= $2,revision=d.revision+1,updated_at=now()
+ FROM original f WHERE d.owner_type IN ('draft_order','order') AND d.id<>f.id AND d.external_app_id IS NULL
+ AND (d.namespace,d.key,d.value_type,d.is_list,d.targets,d.choices)=(f.namespace,f.key,f.value_type,f.is_list,f.targets,f.choices)
+ RETURNING d.id
+)
+SELECT EXISTS(SELECT FROM paired) OR EXISTS(SELECT FROM changed) AS matched
+`
+
+type PairOrderFieldsParams struct {
+	ID      int64
+	Enabled bool
+}
+
+func (q *Queries) PairOrderFields(ctx context.Context, arg PairOrderFieldsParams) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, pairOrderFields, arg.ID, arg.Enabled)
+	var matched pgtype.Bool
+	err := row.Scan(&matched)
+	return matched, err
+}
+
 const renameCompanyRecord = `-- name: RenameCompanyRecord :one
-UPDATE commerce.company_records SET name= $1,revision=revision+1 WHERE id= $2 AND revision= $3 RETURNING id,revision
+UPDATE commerce.company_records SET name= $1,purchasing=coalesce($2::jsonb,purchasing),revision=revision+1 WHERE id= $3 AND coalesce(parent_id,0)= $4::bigint AND revision= $5 RETURNING id,revision
 `
 
 type RenameCompanyRecordParams struct {
-	Name     string
-	ID       int64
-	Revision int64
+	Name       string
+	Purchasing []byte
+	ID         int64
+	Parent     int64
+	Revision   int64
 }
 
 type RenameCompanyRecordRow struct {
@@ -549,7 +633,13 @@ type RenameCompanyRecordRow struct {
 }
 
 func (q *Queries) RenameCompanyRecord(ctx context.Context, arg RenameCompanyRecordParams) (RenameCompanyRecordRow, error) {
-	row := q.db.QueryRow(ctx, renameCompanyRecord, arg.Name, arg.ID, arg.Revision)
+	row := q.db.QueryRow(ctx, renameCompanyRecord,
+		arg.Name,
+		arg.Purchasing,
+		arg.ID,
+		arg.Parent,
+		arg.Revision,
+	)
 	var i RenameCompanyRecordRow
 	err := row.Scan(&i.ID, &i.Revision)
 	return i, err
@@ -579,6 +669,29 @@ func (q *Queries) SaveNativeCustomDocument(ctx context.Context, arg SaveNativeCu
 		arg.SourceID,
 	)
 	var i SaveNativeCustomDocumentRow
+	err := row.Scan(&i.ID, &i.Revision)
+	return i, err
+}
+
+const setOrderCopy = `-- name: SetOrderCopy :one
+UPDATE commerce.native_field_definitions SET copy_to_order= $1::boolean,revision=revision+1,updated_at=now()
+WHERE id= $2 AND revision= $3 AND owner_type IN ('order','draft_order') AND external_app_id IS NULL RETURNING id,revision
+`
+
+type SetOrderCopyParams struct {
+	Enabled  bool
+	ID       int64
+	Revision int64
+}
+
+type SetOrderCopyRow struct {
+	ID       int64
+	Revision int64
+}
+
+func (q *Queries) SetOrderCopy(ctx context.Context, arg SetOrderCopyParams) (SetOrderCopyRow, error) {
+	row := q.db.QueryRow(ctx, setOrderCopy, arg.Enabled, arg.ID, arg.Revision)
+	var i SetOrderCopyRow
 	err := row.Scan(&i.ID, &i.Revision)
 	return i, err
 }

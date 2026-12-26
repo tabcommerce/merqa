@@ -128,7 +128,20 @@ type CheckoutFee struct {
 }
 
 // Checkout is the cart with what a checkout page needs. Amounts are minor units of the cart's currency.
+type BuyerLocation struct {
+	ID       string            `json:"id"`
+	Company  string            `json:"company"`
+	Name     string            `json:"name"`
+	Terms    int               `json:"terms"`
+	Review   bool              `json:"review"`
+	Flexible bool              `json:"flexible"`
+	Address  map[string]string `json:"address"`
+	Revision string            `json:"revision"`
+}
+
 type Checkout struct {
+	Locations          []BuyerLocation           `json:"company_locations,omitempty"`
+	LocationID         string                    `json:"company_location_id,omitempty"`
 	DigitalOnly        bool                      `json:"digital_only,omitempty"`
 	CalculatedShipping bool                      `json:"-"`
 	ShowFinalSummary   bool                      `json:"show_final_summary,omitempty"`
@@ -243,6 +256,7 @@ type Problem struct {
 
 // CustomerInput sets the cart's addresses; nil keeps an address.
 type CustomerInput struct {
+	LocationID      *string        `json:"company_location_id,omitempty"`
 	BillingAddress  map[string]any `json:"billing_address,omitempty"`
 	ShippingAddress map[string]any `json:"shipping_address,omitempty"`
 }
@@ -254,17 +268,18 @@ type KeyValue struct {
 
 // SubmitInput is a checkout submit (storefront-api.openapi.yaml, CheckoutSubmit).
 type SubmitInput struct {
-	MarketingExpires         int64
-	AcceptedAcknowledgements []string
-	BillingAddress           map[string]any
-	ShippingAddress          map[string]any
-	CustomerNote             string
-	AdditionalFields         map[string]any
-	PaymentMethod            string
-	PaymentData              []KeyValue
-	ExpectedTotal            int64
-	Marketing                *Marketing
-	Attribution              *Attribution
+	LocationID, LocationRevision, PO string
+	MarketingExpires                 int64
+	AcceptedAcknowledgements         []string
+	BillingAddress                   map[string]any
+	ShippingAddress                  map[string]any
+	CustomerNote                     string
+	AdditionalFields                 map[string]any
+	PaymentMethod                    string
+	PaymentData                      []KeyValue
+	ExpectedTotal                    int64
+	Marketing                        *Marketing
+	Attribution                      *Attribution
 	// Session is the storefront session the order converts (analytics.md "Converted sessions").
 	Session *Session
 }

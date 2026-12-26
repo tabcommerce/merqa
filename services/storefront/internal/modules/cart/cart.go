@@ -81,6 +81,14 @@ func (s *Service) change(ctx context.Context, v visit, edit func(*selection) err
 					return err
 				}
 			}
+			if h.state.Buyer != 0 && h.state.Buyer != v.customer.ID {
+				h.state.LocationID = ""
+				h.state.Buyer = 0
+				h.state.Shipping = nil
+				h.state.Billing = nil
+				h.state.Method = ""
+				h.state.Point = nil
+			}
 			if edit != nil {
 				if err := edit(&h.state); err != nil {
 					return err

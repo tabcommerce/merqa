@@ -145,7 +145,8 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 	}
 	// A provider payment takes nothing yet: Payments reserves these units before it charges, and they
 	// leave the balances when the order is paid.
-	unpaid := online[method.ID] != "" && qt.total > 0
+	review := qt.purchase != nil && qt.purchase.Review
+	unpaid := review || online[method.ID] != "" && qt.total > 0
 	if unpaid {
 		clear(deducted)
 	}
@@ -173,6 +174,10 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 	out := placed{state: "processing"}
 	funds, paidAt := "unpaid", pgtype.Timestamptz{}
 	switch {
+	case review:
+		out.state = "checkout-draft"
+	case method.ID == "company_terms" && qt.total > 0:
+		out.state = "pending"
 	case qt.total == 0 || method.ID == "merqa_test":
 		funds, paidAt, out.paid = "paid", pgtype.Timestamptz{Time: now, Valid: true}, true
 	case method.ID == "bacs" || method.ID == "cheque":
@@ -290,7 +295,7 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 			marketingUntil = pgtype.Timestamptz{Time: until, Valid: true}
 		}
 	}
-	out.id, err = q.InsertOrder(ctx, sqlc.InsertOrderParams{CheckoutMarketingUntil: marketingUntil, OrderKey: text(out.key), CheckoutID: checkout, CustomerID: customer, OrderState: text(out.state),
+	out.id, err = q.InsertOrder(ctx, sqlc.InsertOrderParams{BusinessPurchase: qt.purchase.Encode(), CheckoutMarketingUntil: marketingUntil, OrderKey: text(out.key), CheckoutID: checkout, CustomerID: customer, OrderState: text(out.state),
 		FundsState: text(funds), StockState: text(stockState), MarketID: text(qt.market.ID), Locale: text(v.sel.Locale), Currency: text(qt.market.Money.Currency),
 		PriceDecimals: int16(qt.decimals), ExchangeRate: text(qt.market.Money.Rate), PricesIncludeTax: qt.displayInclusive, PaymentMethod: text(method.ID),
 		PaymentMethodTitle: text(method.Title), BillingAddress: billing, ShippingAddress: shippingJSON, PickupPoint: pickupJSON, SubtotalAmount: numeric(subtotal, microPlaces),
@@ -300,7 +305,7 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 	if err != nil {
 		return placed{}, err
 	}
-	if _, preview := sites.CurrentPreview(ctx); analytics && !preview {
+	if _, preview := sites.CurrentPreview(ctx); analytics && !preview && !review {
 		if session, ok := sessions.CheckoutVisit(v.Tracking, v.Shopper.UserAgent, v.Country, s.now()); ok {
 			session.OrderID = out.id
 			if err := q.SaveCheckoutVisit(ctx, session); err != nil {
@@ -466,6 +471,9 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 	}
 	if err := q.InsertOrderFulfillmentPlan(ctx, sqlc.InsertOrderFulfillmentPlanParams{OrderID: out.id, Plan: rawPlan}); err != nil {
 		return placed{}, err
+	}
+	if review {
+		return out, nil
 	}
 	if err := orders.Record(ctx, tx, v.store, "order_placed", out.id, moves); err != nil {
 		return placed{}, err

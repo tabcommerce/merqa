@@ -194,7 +194,7 @@ func (qt *quote) digitalOnly() bool {
 // A provider may require a full billing address. For store-settled file
 // orders keep the location fields for tax and omit name and street.
 func (qt *quote) checkout(prefix string, methods []storeapi.PaymentMethod) storeapi.Checkout {
-	out := storeapi.Checkout{DigitalOnly: qt.digitalOnly(), Cart: qt.cart(prefix), BillingAddress: qt.state.Billing, ShippingAddress: qt.state.Shipping, NeedsShipping: qt.needsShipping,
+	out := storeapi.Checkout{Locations: qt.locations, LocationID: qt.state.LocationID, DigitalOnly: qt.digitalOnly(), Cart: qt.cart(prefix), BillingAddress: qt.state.Billing, ShippingAddress: qt.state.Shipping, NeedsShipping: qt.needsShipping,
 		NeedsPayment: qt.total > 0, ShippingPackages: []storeapi.ShippingPackage{}, PaymentMethods: []string{}, CalculatedShipping: qt.destination.Country != ""}
 	if n := qt.downloadNotice(); n != nil {
 		out.Acknowledgements = []storeapi.CheckoutAcknowledgement{*n}
@@ -205,6 +205,10 @@ func (qt *quote) checkout(prefix string, methods []storeapi.PaymentMethod) store
 	}
 	if out.ShippingAddress == nil {
 		out.ShippingAddress = map[string]any{}
+	}
+	if qt.purchase != nil && (qt.purchase.Review || qt.purchase.Terms > 0) {
+		methods = []storeapi.PaymentMethod{{ID: "company_terms"}}
+		out.NeedsPayment = false
 	}
 	for _, m := range methods {
 		out.PaymentMethods = append(out.PaymentMethods, m.ID)
@@ -277,6 +281,13 @@ func (s *Service) UpdateCustomer(ctx context.Context, v Visit, in storeapi.Custo
 	return s.checkoutWith(ctx, v, func(sel *selection) error {
 		if sel.empty() {
 			return errCartEmpty
+		}
+		if in.LocationID != nil && *in.LocationID != sel.LocationID {
+			sel.LocationID = *in.LocationID
+			sel.Buyer = 0
+			sel.Method = ""
+			sel.Point = nil
+			sel.Shipping = nil
 		}
 		if in.BillingAddress != nil {
 			sel.Billing = in.BillingAddress
@@ -468,6 +479,25 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 			}
 			qt.acceptedText = n.Text
 		}
+		if qt.state.LocationID != in.LocationID {
+			return errChanged
+		}
+		if qt.purchase != nil {
+			if in.LocationRevision != qt.purchase.Revision || !strings.EqualFold(address(qt.state.Billing, "email"), resolved.customer.Email) {
+				return errChanged
+			}
+			authorized, e := q.CheckPurchaseLocation(ctx, sqlc.CheckPurchaseLocationParams{LocationID: in.LocationID, Buyer: resolved.customer.ID, Expected: in.LocationRevision})
+			if e != nil {
+				return e
+			}
+			if !authorized {
+				return errChanged
+			}
+			qt.purchase.PO = strings.TrimSpace(in.PO)
+			h.state.Shipping = qt.state.Shipping
+		} else if in.PO != "" || in.PaymentMethod == "company_terms" {
+			return errMethodUnavailable
+		}
 		fields := addressErrors("billing_address", h.state.Billing, true)
 		if qt.digitalOnly() && (qt.total == 0 || offline[in.PaymentMethod] != "") {
 			fields = slices.DeleteFunc(fields, func(e storeapi.FieldError) bool {
@@ -500,7 +530,16 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 			return &storeapi.CheckoutError{Status: 409, Code: "total_changed", Message: "Your order total changed. Review it and try again."}
 		}
 		method := storeapi.PaymentMethod{}
-		if qt.total > 0 {
+		review := qt.purchase != nil && qt.purchase.Review
+		if qt.purchase != nil && (review || qt.purchase.Terms > 0) {
+			if in.PaymentMethod != "company_terms" {
+				return errMethodUnavailable
+			}
+			method = storeapi.PaymentMethod{ID: "company_terms", Title: fmt.Sprintf("Net %d", qt.purchase.Terms)}
+			if review {
+				method.Title = "Awaiting approval"
+			}
+		} else if qt.total > 0 {
 			methods, err := s.checkoutMethods(ctx, q, resolved.store)
 			if err != nil {
 				return err
@@ -529,7 +568,9 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 		if err != nil {
 			return err
 		}
-		if provider == uuid.Nil {
+		if review {
+			// Draft approval publishes the order.
+		} else if provider == uuid.Nil {
 			err = platformevents.Publish(ctx, tx, "order.created", 0, placed.id)
 		} else {
 			err = platformevents.QueueProviderOrder(ctx, tx, placed.id)
@@ -543,8 +584,10 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 			}
 		}
 		// An order awaiting its provider payment keeps a pending conversion: Jobs announces it at the first payment.
-		if err := s.recordConversion(ctx, tx, resolved, placed.id, placed.paid, h.state.Billing); err != nil {
-			return err
+		if !review {
+			if err := s.recordConversion(ctx, tx, resolved, placed.id, placed.paid, h.state.Billing); err != nil {
+				return err
+			}
 		}
 		// The cart keeps its row, emptied: a repeated submit of the same cart finds its order by the checkout id.
 		h.state = selection{}
