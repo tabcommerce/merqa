@@ -9,13 +9,15 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database"
 	"github.com/jackc/pgx/v5/pgconn"
+	"tabcommerce.io/db-migrator/internal/mediarefs"
 )
 
 // The migrate library holds the PostgreSQL advisory lock across SetVersion and Run.
 // Use its same pinned connection for recovery. A pre-existing dirty version never reaches Run.
 type upDriver struct {
 	database.Driver
-	target int
+	target         int
+	checkedRefunds bool
 }
 
 // An unreleased branch numbered order annotations through business orders
@@ -84,6 +86,21 @@ func (d *upDriver) SetVersion(version int, dirty bool) error {
 		if wasDirty || prev != version-1 {
 			return fmt.Errorf("cannot append version %d to version %d (dirty=%t)", version, prev, wasDirty)
 		}
+		// Check the stopped source once under the migration lock, before
+		// even the first pending step can discard legacy evidence. Older
+		// histories enter the supported cutover window at version 59.
+		if !d.checkedRefunds && prev >= 59 && prev <= 84 {
+			check := `DO $preflight$ DECLARE invalid bigint; BEGIN
+    SELECT * INTO invalid FROM (` + refundPreflight(prev) + `) problems;
+    IF invalid<>0 THEN
+     RAISE EXCEPTION '% orders require review of refund tax, quantities or amounts; run the offline commerce audit before upgrading', invalid;
+    END IF;
+   END $preflight$`
+			if err := d.Driver.Run(strings.NewReader(check)); err != nil {
+				return fmt.Errorf("refund preflight at version %d: %w", prev, err)
+			}
+			d.checkedRefunds = true
+		}
 	}
 	err := d.Driver.SetVersion(version, dirty)
 	if err != nil && version > 1 {
@@ -99,6 +116,9 @@ func (d *upDriver) Run(body io.Reader) error {
 	run := func(sql string) error { return d.Driver.Run(strings.NewReader(sql)) }
 	if err := run("BEGIN; SAVEPOINT merqa_append_start"); err != nil {
 		return recoveryRequired(err)
+	}
+	if d.target == 60 {
+		body = io.MultiReader(strings.NewReader(mediarefs.Check+"\n"), body)
 	}
 	if err := d.Driver.Run(body); err != nil {
 		// Reaching the savepoint proves the body stayed in the original transaction.

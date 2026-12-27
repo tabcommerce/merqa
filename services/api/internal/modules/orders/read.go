@@ -202,7 +202,9 @@ func (o *record) pending(f facts, except uuid.UUID) map[int64]int {
 	out := map[int64]int{}
 	for _, l := range o.lines {
 		if !l.Virtual {
-			out[l.ID] = max(0, int(l.Quantity)-max(shipped[l.ID], f.returned[l.ID])-max(0, f.refunded[l.ID]-f.returned[l.ID]))
+			// Receiving a different unit later must not reopen a cancelled slot.
+			cancelled := max(int(l.RefundUnshipped), f.refunded[l.ID]-int(l.RefundShipped)-f.returned[l.ID])
+			out[l.ID] = max(0, int(l.Quantity)-max(shipped[l.ID], f.returned[l.ID])-cancelled)
 		}
 	}
 	// A tracking edit may retain the original quantity, including returned units.
@@ -330,12 +332,14 @@ func locations(plan []sqlc.AdminOrderPlanRow, fulfillments []sqlc.AdminOrderFulf
 		}
 		// Units shipped from here first, then units shipped without a recorded location, in plan order.
 		quantity := int(p.Quantity)
-		here := min(quantity, located[at{p.LocationID, p.LineID}])
+		// A refund credited before shipment already took these slots.
+		capacity := quantity - int(p.RefundUnshipped)
+		here := min(capacity, located[at{p.LocationID, p.LineID}])
 		located[at{p.LocationID, p.LineID}] -= here
-		loose := min(quantity-here, anywhere[p.LineID])
+		loose := min(capacity-here, anywhere[p.LineID])
 		anywhere[p.LineID] -= loose
 		// Refunds and returns reduce the open units across all locations of this line.
-		open := min(quantity-here-loose, remaining[p.LineID])
+		open := min(capacity-here-loose, remaining[p.LineID])
 		remaining[p.LineID] -= open
 		out[i].Lines = append(out[i].Lines, FulfillmentLocationLine{ItemID: p.LineID, Quantity: quantity, Unfulfilled: open, Backorder: p.Backorder})
 	}

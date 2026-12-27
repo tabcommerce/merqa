@@ -70,7 +70,11 @@ func (o *record) returnable(f facts) map[int64]int {
 	}
 	for _, l := range o.lines {
 		if !l.Virtual {
-			available[l.ID] = max(0, min(shipped[l.ID], int(l.Quantity))-max(f.refunded[l.ID], f.returned[l.ID])-reserved[l.ID])
+			// Only shipped refunds compete with receipts for shipped units.
+			received := f.returned[l.ID]
+			sent := shipped[l.ID] - received - int(l.RefundShipped)
+			left := int(l.Quantity) - max(f.refunded[l.ID], received+int(l.RefundUnshipped)+int(l.RefundShipped))
+			available[l.ID] = max(0, min(sent, left)-reserved[l.ID])
 		}
 	}
 	return available
@@ -78,12 +82,17 @@ func (o *record) returnable(f facts) map[int64]int {
 
 // A return cannot silently pick a warehouse when the order line was split.
 // The order lock serializes authorization, receipts and shipment corrections.
-func (o *record) returnSource(line OperationLine) uuid.UUID {
+func (o *record) returnSource(line OperationLine, plan []sqlc.AdminOrderPlanRow) uuid.UUID {
+	// A direct stock credit after shipment consumes that warehouse's
+	// shipped units. Reserve them in shipment order after existing returns.
+	credited := map[int64]int{}
+	for _, p := range plan {
+		if p.LineID == line.ID {
+			credited[p.LocationID] += int(p.RefundShipped)
+		}
+	}
 	var source uuid.UUID
 	for _, f := range o.fulfillments {
-		if line.ShipmentID != 0 && shipmentID(f.ID) != line.ShipmentID {
-			continue
-		}
 		for _, item := range shippedItems(f.Items) {
 			if item.LineID != line.ID {
 				continue
@@ -98,6 +107,13 @@ func (o *record) returnSource(line OperationLine) uuid.UUID {
 				} else {
 					left -= int(r.ReceivedQty)
 				}
+			}
+			here := f.LocationID.Int64
+			used := min(max(0, left), credited[here])
+			credited[here] -= used
+			left -= used
+			if line.ShipmentID != 0 && shipmentID(f.ID) != line.ShipmentID {
+				continue
 			}
 			if left < line.Quantity {
 				continue
@@ -152,9 +168,13 @@ func (s *Service) changeReturn(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 			Quantity int       `json:"quantity"`
 			Shipment uuid.UUID `json:"fulfillment_id"`
 		}
+		plan, err := q.AdminOrderPlan(ctx, o.ID)
+		if err != nil {
+			return err
+		}
 		var authorizations []authorization
 		for _, l := range in.Lines {
-			source := o.returnSource(l)
+			source := o.returnSource(l, plan)
 			if source == uuid.Nil || l.Quantity > available[l.ID] {
 				return invalid
 			}

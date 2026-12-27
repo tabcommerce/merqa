@@ -72,6 +72,13 @@ The payment link of an Admin-created order, or of an exchange replacement, is a 
 
 ## Item and shipping refunds
 
+A refund with restocking reserves units on the original warehouse plan. Unsent
+units are credited first, in plan order. Those units cannot ship or be credited
+again. Units already shipped from a different warehouse remain returnable there.
+A credit against shipped units consumes return capacity at its own warehouse.
+Receiving a return cannot reopen a previously cancelled shipment slot.
+An unallocated cash adjustment alone does not cancel quantities.
+
 For receipt-backed orders, an amount alone is allocated to remaining item and shipping balances by largest remainder in integer minor units, then across each line’s net and tax rates. A manual refund can have an empty external reference. The confirmed order projection applies requested stock returns exactly once. Pending and failed commands leave stock untouched. If a confirmed refund cannot credit every required warehouse balance, the financial result remains final and the complete stock adjustment stays pending. The operations snapshot reports the command key with action `refund.restock` and status `review`. Until the warehouse balances are repaired, receipt and competing stock restorations return 409 `stock_unavailable`. The worker retries the stock adjustment after repair without calling the payment provider again.
 
 The Admin refund input accepts `refund_shipping` (default false). It requests all remaining original shipping and shipping tax, allocated to the order's shipping lines, never an amount-only substitute.

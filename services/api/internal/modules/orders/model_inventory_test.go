@@ -146,3 +146,120 @@ func TestReceiptSeparatesDamageFromUntrackedUnits(t *testing.T) {
 		t.Fatalf("wrong dispositions, %d matched", got)
 	}
 }
+
+func TestRefundKeepsShipmentAndReturnAtRemainingWarehouse(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		first, shipped int64
+	}{
+		{"before shipment", 12, 0}, {"reverse warehouse priority", 13, 0},
+		{"first warehouse already shipped", 12, 12}, {"second warehouse already shipped", 12, 13},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newShop(t)
+			ctx := t.Context()
+			s.exec("UPDATE commerce.stock_balances SET quantity=1 WHERE owner_id=$1", s.shirt)
+			if tc.first == 13 {
+				s.exec("UPDATE commerce.stock_locations SET rank=3 WHERE location_id=12")
+			}
+			s.exec("INSERT INTO commerce.stock_locations(location_id,rank,country_code) VALUES(13,2,'DE')")
+			s.stock(s.shirt, 13, 1)
+			id, line := s.shippedOrder()
+			s.paid(id)
+			ship := func(loc int64) error {
+				_, err := s.svc.CreateShipment(ctx, s.actor, id, ShipmentInput{LocationID: &loc, Items: []ShipmentItem{{LineItemID: line, Quantity: 1}}})
+				return err
+			}
+			credit := tc.first
+			if tc.shipped != 0 {
+				if err := ship(tc.shipped); err != nil {
+					t.Fatal(err)
+				}
+				credit = 25 - tc.shipped
+			}
+			other := 25 - credit
+			refund := RefundInput{IdempotencyKey: uuid.NewString(), Restock: true, Amount: "23.80", Items: []RefundLine{{ID: line, Quantity: 1}}}
+			for range 2 {
+				order, err := s.svc.Refund(ctx, s.actor, id, refund)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if s.balance(s.shirt, credit) != 1 || s.balance(s.shirt, other) != 0 {
+					t.Fatalf("expected only warehouse %d to be credited", credit)
+				}
+				for _, location := range order.FulfillmentLocations {
+					want := 0
+					if tc.shipped == 0 && location.LocationID == other {
+						want = 1
+					}
+					if location.Lines[0].Unfulfilled != want {
+						t.Errorf("warehouse %d pending=%d, want %d", location.LocationID, location.Lines[0].Unfulfilled, want)
+					}
+				}
+			}
+			if tc.shipped == 0 {
+				refused(t, ship(credit), 422, "location_mismatch")
+				if err := ship(other); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ops, err := s.svc.Operations(ctx, s.actor.StoreID, id)
+			if err != nil || ops.Lines[0].Returnable != 1 {
+				t.Fatalf("remaining shipped unit not returnable: %+v %v", ops.Lines, err)
+			}
+			yes := true
+			act := func(action, rid string) OperationOutcome {
+				t.Helper()
+				out, err := s.svc.Operate(ctx, s.actor, id, action, rid, OperationInput{Key: uuid.NewString(), ExpectedVersion: s.version(id), Reason: "Size", Lines: []OperationLine{{ID: line, Quantity: 1, Restock: &yes}}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return out
+			}
+			act("return-receive", act("return-authorize", "").ReturnID)
+			if s.balance(s.shirt, other) != 1 || s.balance(s.shirt, credit) != 1 || s.count("SELECT count(*) FROM commerce.stock_movements WHERE reference_id=$1 AND delta=1 AND ((reason='order_refunded' AND location_id=$2) OR (reason='return' AND location_id=$3))", ref(id), credit, other) != 2 {
+				t.Fatal("incorrect stock movement attribution")
+			}
+			if got := s.order(id).LineItems[0].PendingQuantity; got != 0 {
+				t.Errorf("received unit reopened %d shipments", got)
+			}
+			refused(t, ship(credit), 422, "quantity_unavailable")
+		})
+	}
+}
+
+func TestRefundAfterSplitShipmentReservesOnlyCreditedSource(t *testing.T) {
+	s := newShop(t)
+	ctx := t.Context()
+	s.exec("UPDATE commerce.stock_balances SET quantity=1 WHERE owner_id=$1", s.shirt)
+	s.exec("INSERT INTO commerce.stock_locations(location_id,rank,country_code) VALUES(13,2,'DE')")
+	s.stock(s.shirt, 13, 1)
+	id, line := s.shippedOrder()
+	s.paid(id)
+	sources := map[int64]int64{}
+	for _, loc := range []int64{13, 12} {
+		order, err := s.svc.CreateShipment(ctx, s.actor, id, ShipmentInput{LocationID: &loc, Items: []ShipmentItem{{LineItemID: line, Quantity: 1}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range order.Shipments {
+			sources[*f.LocationID] = f.ID
+		}
+	}
+	if _, err := s.svc.Refund(ctx, s.actor, id, RefundInput{Amount: "23.80", Items: []RefundLine{{ID: line, Quantity: 1}}, Restock: true, IdempotencyKey: uuid.NewString()}); err != nil {
+		t.Fatal(err)
+	}
+	auth := func(loc int64) error {
+		_, err := s.svc.Operate(ctx, s.actor, id, "return-authorize", "", OperationInput{Key: uuid.NewString(), ExpectedVersion: s.version(id), Reason: "Size", Lines: []OperationLine{{ID: line, Quantity: 1, ShipmentID: sources[loc]}}})
+		return err
+	}
+	refused(t, auth(12), 409, "return_unavailable")
+	if err := auth(13); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.svc.DeleteShipment(ctx, s.actor, id, sources[12])
+	refused(t, err, 409, "shipment_linked")
+	if s.balance(s.shirt, 12) != 1 || s.balance(s.shirt, 13) != 0 {
+		t.Fatal("wrong source credited")
+	}
+}

@@ -163,6 +163,17 @@ func (o *record) allocateAgainst(in RefundInput, capture refundCapture) (allocat
 		if item.Quantity < 1 || item.Quantity > int(line.Quantity)-f.refunded[item.ID] {
 			return out, ErrTooManyRefunds
 		}
+		if in.Restock {
+			free := int(line.Quantity) - f.refunded[item.ID]
+			for _, r := range o.returns {
+				if r.LineID == item.ID && (r.Status == "authorized" || r.Status == "partial") {
+					free -= int(r.AuthorizedQty - r.ReceivedQty)
+				}
+			}
+			if item.Quantity > free {
+				return out, refuse(409, "return_unavailable", "These units are reserved by an open return.")
+			}
+		}
 		quantities[item.ID] = int64(item.Quantity)
 	}
 	// The payment boundary requires a fully itemized amount-only claim.
@@ -394,11 +405,44 @@ func (s *Service) recordRefund(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 }
 
 func (s *Service) restockRefund(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, in RefundInput) error {
-	wanted := map[int64]int{}
-	for _, item := range in.Items {
-		wanted[item.ID] += item.Quantity
+	if o.RestockPending != "" {
+		return restockPending()
 	}
-	return s.restock(ctx, tx, q, o, wanted, "order_refunded")
+	if err := lockInventoryForWrite(ctx, q); err != nil {
+		return err
+	}
+	var released []shippedItem
+	for _, item := range in.Items {
+		if n := min(item.Quantity, int(o.line(item.ID).DeductedQty)); n > 0 {
+			released = append(released, shippedItem{LineID: item.ID, Quantity: n})
+		}
+	}
+	if len(released) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(released)
+	if err != nil {
+		return err
+	}
+	rows, err := q.AdminReserveRefundStock(ctx, sqlc.AdminReserveRefundStockParams{OrderID: o.ID, Lines: raw})
+	if err != nil {
+		return err
+	}
+	given := map[int64]int{}
+	var credits []units
+	for _, r := range rows {
+		given[r.LineID] += int(r.Units)
+		credits = add(credits, r.OwnerID, r.LocationID, int64(r.Units))
+	}
+	for _, item := range released {
+		if given[item.LineID] != item.Quantity {
+			return refuse(409, "stock_unavailable", "Check the original warehouse and outstanding returns before restocking.")
+		}
+	}
+	if err := postRestock(ctx, tx, q, o, "order_refunded", credits); err != nil {
+		return err
+	}
+	return q.AdminReleaseDeducted(ctx, sqlc.AdminReleaseDeductedParams{OrderID: o.ID, Lines: raw})
 }
 
 // Refund refunds an order. It is never retried automatically: a repeat with the same idempotency

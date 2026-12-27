@@ -15,6 +15,7 @@ import (
 
 	"github.com/golang-migrate/migrate/v4/database"
 	"github.com/jackc/pgx/v5"
+	"tabcommerce.io/db-migrator/internal/mediarefs"
 )
 
 const (
@@ -108,6 +109,9 @@ func Convert(ctx context.Context, dsn, dbName, store, dir, sourceSum string) err
 		}
 		if !ok {
 			return errors.New("expected matching store identity and clean annotation history at 71")
+		}
+		if _, err := tx.Exec(ctx, mediarefs.Check); err != nil {
+			return err
 		}
 		// setval in the original media migration is nontransactional. Restart
 		// the allocator in this transaction first so a rollback restores it.

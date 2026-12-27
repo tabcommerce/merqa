@@ -92,21 +92,12 @@ WITH work AS MATERIALIZED (
  AND w.total_amount*power(10::numeric,w.price_decimals)=w.captured_minor
  AND NOT EXISTS(SELECT FROM commerce.order_operation_receipts r WHERE r.intent_key=w.command_id)
  RETURNING o.id,o.version
-), planned AS (
- -- The tail of each fulfillment plan is still deducted after earlier returns.
- SELECT plan.line_id,plan.owner_id,coalesce(plan.location_id,0) AS location_id,plan.quantity,
-   sum(plan.quantity) OVER (PARTITION BY plan.line_id ORDER BY plan.position DESC) AS end_from_tail,
-   l.deducted_qty, a.quantity::bigint AS requested
- FROM changed c JOIN work w ON w.restock
- JOIN commerce.order_fulfillment_plans plan ON plan.order_id=c.id
- JOIN allocations a ON a.line_id=plan.line_id
- JOIN commerce.order_lines l ON l.order_id=c.id AND l.id=plan.line_id
- WHERE plan.owner_id IS NOT NULL AND NOT coalesce(plan.backorder,false) AND plan.quantity>0
-   AND a.quantity>0 AND l.deducted_qty>0
-), returned AS (
- SELECT plan.*,greatest(0, least(plan.deducted_qty,plan.end_from_tail)
-     - greatest(0,plan.end_from_tail-plan.quantity,plan.deducted_qty-plan.requested)) AS units
- FROM planned plan
+), returned AS MATERIALIZED (
+ -- Reserve each warehouse once, including a deferred stock adjustment.
+ SELECT a.line_id,r.owner_id::bigint AS owner_id,r.location_id::bigint AS location_id,r.units::integer AS units
+ FROM changed c CROSS JOIN work w CROSS JOIN allocations a
+ CROSS JOIN LATERAL commerce.reserve_refund_stock(c.id,a.line_id,a.quantity) r
+ WHERE w.restock AND a.quantity>0
 ), stock_policy AS MATERIALIZED (
  -- Serialize any stock adjustment with changes to the merchant's lock.
  SELECT inventory_locked FROM commerce.store_settings FOR SHARE

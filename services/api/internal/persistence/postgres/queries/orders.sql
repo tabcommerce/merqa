@@ -15,12 +15,16 @@ WITH shipping AS NOT MATERIALIZED (
     SELECT l.order_id, COALESCE(sum(l.quantity), 0)::int AS item_count,
            (CASE WHEN NOT bool_or(units.required > 0) THEN 'not_required'
                  WHEN NOT bool_or(sent.qty > 0) THEN 'unfulfilled'
-                 WHEN bool_or(units.required + LEAST(received.qty, COALESCE(l.refunded_qty, 0)) > GREATEST(sent.qty, received.qty) AND NOT l.virtual) THEN 'partially_fulfilled'
+                 WHEN bool_or(l.quantity > GREATEST(sent.qty,received.qty) + GREATEST(credited.unsent,l.refunded_qty-credited.sent-received.qty) AND NOT l.virtual) THEN 'partially_fulfilled'
                  ELSE 'fulfilled' END)::text AS fulfillment
     FROM commerce.order_line_sales l
     CROSS JOIN LATERAL (
         SELECT CASE WHEN l.virtual THEN 0 ELSE COALESCE(l.quantity, 0) - COALESCE(l.refunded_qty, 0) END AS required
     ) units
+    CROSS JOIN LATERAL (
+        SELECT coalesce(sum(p.refund_unshipped),0) AS unsent,coalesce(sum(p.refund_shipped),0) AS sent
+        FROM commerce.order_fulfillment_plans p WHERE p.order_id=l.order_id AND p.line_id=l.id
+    ) credited
     CROSS JOIN LATERAL (
         SELECT COALESCE(sum(rl.received_qty), 0) AS qty
         FROM commerce.order_returns r JOIN commerce.order_return_lines rl ON rl.return_id = r.id
@@ -156,6 +160,10 @@ SELECT coalesce((SELECT jsonb_agg(entry - 'body' ORDER BY n) FROM jsonb_array_el
        COALESCE(l.virtual, false)::boolean AS virtual,
        COALESCE(l.subtotal_net, 0)::text AS subtotal_net, COALESCE(l.total_net, 0)::text AS total_net,
        COALESCE(l.total_tax, 0)::text AS total_tax, COALESCE(l.taxes_by_rate, '[]'::jsonb)::jsonb AS taxes_by_rate,
+       COALESCE((SELECT sum(p.refund_unshipped) FROM commerce.order_fulfillment_plans p
+                 WHERE p.order_id=l.order_id AND p.line_id=l.id),0)::int AS refund_unshipped,
+       COALESCE((SELECT sum(p.refund_shipped) FROM commerce.order_fulfillment_plans p
+                 WHERE p.order_id=l.order_id AND p.line_id=l.id),0)::int AS refund_shipped,
        COALESCE(l.refunded_qty, 0)::int AS refunded_qty, COALESCE(l.refunded_net, 0)::text AS refunded_net,
        COALESCE(l.refunded_tax, 0)::text AS refunded_tax, COALESCE(l.deducted_qty, 0)::int AS deducted_qty,
        COALESCE((SELECT jsonb_object_agg(r.rate, r.tax::text) FROM (
@@ -228,7 +236,7 @@ ORDER BY f.order_id, f.created_at, f.id;
 
 -- name: AdminOrderPlan :many
 -- Where each line's units ship from, in plan order, with what is known of the location.
-SELECT p.position, p.line_id, COALESCE(p.owner_id, 0)::bigint AS owner_id, COALESCE(p.location_id, 0)::bigint AS location_id,
+SELECT p.position, p.line_id, p.refund_unshipped, p.refund_shipped, COALESCE(p.owner_id, 0)::bigint AS owner_id, COALESCE(p.location_id, 0)::bigint AS location_id,
        COALESCE(p.quantity, 0)::int AS quantity, COALESCE(p.backorder, false)::boolean AS backorder,
        COALESCE(l.country_code, '')::text AS country_code,
        COALESCE(l.address_fields->>'state', '')::text AS state,
@@ -374,6 +382,9 @@ WHERE f.order_id = sqlc.arg(order_id) AND f.id = sqlc.arg(id) AND f.status IS DI
 UPDATE commerce.order_fulfillments f SET status='reversed', updated_at=sqlc.arg(at)::timestamptz
 WHERE f.order_id=sqlc.arg(order_id) AND f.id=sqlc.arg(id) AND f.status IS DISTINCT FROM 'reversed'
 AND NOT EXISTS (SELECT FROM commerce.order_return_lines r WHERE (r.order_id,r.fulfillment_id)=(f.order_id,f.id))
+AND NOT EXISTS (SELECT FROM commerce.order_fulfillment_lines l JOIN commerce.order_fulfillment_plans p
+                ON (p.order_id,p.line_id)=(l.order_id,l.line_id)
+                WHERE l.fulfillment_id=f.id AND p.location_id=f.location_id AND p.refund_shipped>0)
 AND NOT EXISTS (SELECT FROM commerce.shipping_labels l WHERE (l.order_id,l.fulfillment_id)=(f.order_id,f.id)
                 AND l.status IN ('requested','purchased','void_requested'));
 
@@ -439,6 +450,11 @@ SELECT w.owner_id, w.location_id, w.before_balance, w.after_balance, w.owner_tot
        sqlc.arg(reason)::text, 'order', sqlc.arg(reference_id)::text
 FROM jsonb_to_recordset(sqlc.arg(movements)::jsonb) AS w(owner_id bigint, location_id bigint, before_balance int, after_balance int, owner_total int, delta int)
 ORDER BY w.owner_id, w.location_id;
+
+-- name: AdminReserveRefundStock :many
+SELECT a.line_id::bigint AS line_id,r.owner_id::bigint AS owner_id,r.location_id::bigint AS location_id,r.units::integer AS units
+FROM jsonb_to_recordset(sqlc.arg(lines)::jsonb) AS a(line_id bigint,quantity int)
+CROSS JOIN LATERAL commerce.reserve_refund_stock(sqlc.arg(order_id)::bigint,a.line_id,a.quantity) r;
 
 -- name: AdminReleaseDeducted :exec
 -- Units a line no longer holds out of stock.

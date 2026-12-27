@@ -817,6 +817,10 @@ SELECT coalesce((SELECT jsonb_agg(entry - 'body' ORDER BY n) FROM jsonb_array_el
        COALESCE(l.virtual, false)::boolean AS virtual,
        COALESCE(l.subtotal_net, 0)::text AS subtotal_net, COALESCE(l.total_net, 0)::text AS total_net,
        COALESCE(l.total_tax, 0)::text AS total_tax, COALESCE(l.taxes_by_rate, '[]'::jsonb)::jsonb AS taxes_by_rate,
+       COALESCE((SELECT sum(p.refund_unshipped) FROM commerce.order_fulfillment_plans p
+                 WHERE p.order_id=l.order_id AND p.line_id=l.id),0)::int AS refund_unshipped,
+       COALESCE((SELECT sum(p.refund_shipped) FROM commerce.order_fulfillment_plans p
+                 WHERE p.order_id=l.order_id AND p.line_id=l.id),0)::int AS refund_shipped,
        COALESCE(l.refunded_qty, 0)::int AS refunded_qty, COALESCE(l.refunded_net, 0)::text AS refunded_net,
        COALESCE(l.refunded_tax, 0)::text AS refunded_tax, COALESCE(l.deducted_qty, 0)::int AS deducted_qty,
        COALESCE((SELECT jsonb_object_agg(r.rate, r.tax::text) FROM (
@@ -846,6 +850,8 @@ type AdminOrderLinesRow struct {
 	TotalNet            string
 	TotalTax            string
 	TaxesByRate         []byte
+	RefundUnshipped     int32
+	RefundShipped       int32
 	RefundedQty         int32
 	RefundedNet         string
 	RefundedTax         string
@@ -879,6 +885,8 @@ func (q *Queries) AdminOrderLines(ctx context.Context, orderIds []int64) ([]Admi
 			&i.TotalNet,
 			&i.TotalTax,
 			&i.TaxesByRate,
+			&i.RefundUnshipped,
+			&i.RefundShipped,
 			&i.RefundedQty,
 			&i.RefundedNet,
 			&i.RefundedTax,
@@ -971,7 +979,7 @@ func (q *Queries) AdminOrderNotes(ctx context.Context, orderID int64) ([]AdminOr
 }
 
 const adminOrderPlan = `-- name: AdminOrderPlan :many
-SELECT p.position, p.line_id, COALESCE(p.owner_id, 0)::bigint AS owner_id, COALESCE(p.location_id, 0)::bigint AS location_id,
+SELECT p.position, p.line_id, p.refund_unshipped, p.refund_shipped, COALESCE(p.owner_id, 0)::bigint AS owner_id, COALESCE(p.location_id, 0)::bigint AS location_id,
        COALESCE(p.quantity, 0)::int AS quantity, COALESCE(p.backorder, false)::boolean AS backorder,
        COALESCE(l.country_code, '')::text AS country_code,
        COALESCE(l.address_fields->>'state', '')::text AS state,
@@ -987,19 +995,21 @@ ORDER BY p.position
 `
 
 type AdminOrderPlanRow struct {
-	Position     int32
-	LineID       int64
-	OwnerID      int64
-	LocationID   int64
-	Quantity     int32
-	Backorder    bool
-	CountryCode  string
-	State        string
-	City         string
-	Postcode     string
-	Address      string
-	Phone        string
-	LocationName string
+	Position        int32
+	LineID          int64
+	RefundUnshipped int32
+	RefundShipped   int32
+	OwnerID         int64
+	LocationID      int64
+	Quantity        int32
+	Backorder       bool
+	CountryCode     string
+	State           string
+	City            string
+	Postcode        string
+	Address         string
+	Phone           string
+	LocationName    string
 }
 
 // Where each line's units ship from, in plan order, with what is known of the location.
@@ -1015,6 +1025,8 @@ func (q *Queries) AdminOrderPlan(ctx context.Context, orderID int64) ([]AdminOrd
 		if err := rows.Scan(
 			&i.Position,
 			&i.LineID,
+			&i.RefundUnshipped,
+			&i.RefundShipped,
 			&i.OwnerID,
 			&i.LocationID,
 			&i.Quantity,
@@ -1445,12 +1457,16 @@ WITH shipping AS NOT MATERIALIZED (
     SELECT l.order_id, COALESCE(sum(l.quantity), 0)::int AS item_count,
            (CASE WHEN NOT bool_or(units.required > 0) THEN 'not_required'
                  WHEN NOT bool_or(sent.qty > 0) THEN 'unfulfilled'
-                 WHEN bool_or(units.required + LEAST(received.qty, COALESCE(l.refunded_qty, 0)) > GREATEST(sent.qty, received.qty) AND NOT l.virtual) THEN 'partially_fulfilled'
+                 WHEN bool_or(l.quantity > GREATEST(sent.qty,received.qty) + GREATEST(credited.unsent,l.refunded_qty-credited.sent-received.qty) AND NOT l.virtual) THEN 'partially_fulfilled'
                  ELSE 'fulfilled' END)::text AS fulfillment
     FROM commerce.order_line_sales l
     CROSS JOIN LATERAL (
         SELECT CASE WHEN l.virtual THEN 0 ELSE COALESCE(l.quantity, 0) - COALESCE(l.refunded_qty, 0) END AS required
     ) units
+    CROSS JOIN LATERAL (
+        SELECT coalesce(sum(p.refund_unshipped),0) AS unsent,coalesce(sum(p.refund_shipped),0) AS sent
+        FROM commerce.order_fulfillment_plans p WHERE p.order_id=l.order_id AND p.line_id=l.id
+    ) credited
     CROSS JOIN LATERAL (
         SELECT COALESCE(sum(rl.received_qty), 0) AS qty
         FROM commerce.order_returns r JOIN commerce.order_return_lines rl ON rl.return_id = r.id
@@ -1895,6 +1911,49 @@ func (q *Queries) AdminReleaseDeducted(ctx context.Context, arg AdminReleaseDedu
 	return err
 }
 
+const adminReserveRefundStock = `-- name: AdminReserveRefundStock :many
+SELECT a.line_id::bigint AS line_id,r.owner_id::bigint AS owner_id,r.location_id::bigint AS location_id,r.units::integer AS units
+FROM jsonb_to_recordset($1::jsonb) AS a(line_id bigint,quantity int)
+CROSS JOIN LATERAL commerce.reserve_refund_stock($2::bigint,a.line_id,a.quantity) r
+`
+
+type AdminReserveRefundStockParams struct {
+	Lines   []byte
+	OrderID int64
+}
+
+type AdminReserveRefundStockRow struct {
+	LineID     int64
+	OwnerID    int64
+	LocationID int64
+	Units      int32
+}
+
+func (q *Queries) AdminReserveRefundStock(ctx context.Context, arg AdminReserveRefundStockParams) ([]AdminReserveRefundStockRow, error) {
+	rows, err := q.db.Query(ctx, adminReserveRefundStock, arg.Lines, arg.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminReserveRefundStockRow{}
+	for rows.Next() {
+		var i AdminReserveRefundStockRow
+		if err := rows.Scan(
+			&i.LineID,
+			&i.OwnerID,
+			&i.LocationID,
+			&i.Units,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adminResolvePendingRestock = `-- name: AdminResolvePendingRestock :one
 WITH pending AS MATERIALIZED (
     SELECT p.id, p.order_id, p.command_id, p.line_id, p.owner_id, p.location_id, p.quantity FROM commerce.stock_restock_pending p
@@ -2019,6 +2078,9 @@ const adminReverseFulfillment = `-- name: AdminReverseFulfillment :execrows
 UPDATE commerce.order_fulfillments f SET status='reversed', updated_at=$1::timestamptz
 WHERE f.order_id=$2 AND f.id=$3 AND f.status IS DISTINCT FROM 'reversed'
 AND NOT EXISTS (SELECT FROM commerce.order_return_lines r WHERE (r.order_id,r.fulfillment_id)=(f.order_id,f.id))
+AND NOT EXISTS (SELECT FROM commerce.order_fulfillment_lines l JOIN commerce.order_fulfillment_plans p
+                ON (p.order_id,p.line_id)=(l.order_id,l.line_id)
+                WHERE l.fulfillment_id=f.id AND p.location_id=f.location_id AND p.refund_shipped>0)
 AND NOT EXISTS (SELECT FROM commerce.shipping_labels l WHERE (l.order_id,l.fulfillment_id)=(f.order_id,f.id)
                 AND l.status IN ('requested','purchased','void_requested'))
 `

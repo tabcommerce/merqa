@@ -198,9 +198,9 @@ func TestFreshAndUpgradeConverge(t *testing.T) {
 	t.Setenv("MIGRATIONS_DIR", through(t, dir, 59))
 	up(t)
 	seed(t, db)
-	originalFacts := commerceAudit(t, db, true)
 	run(t, db, `INSERT INTO commerce.media_files(id,mime_type,url,alt_text) VALUES(42,'image/png','/tea','Tea');
  UPDATE commerce.products SET images='[{"id":42}]' WHERE id=812`)
+	originalFacts := commerceAudit(t, db, true)
 	t.Setenv("MIGRATIONS_DIR", through(t, dir, 60))
 	up(t)
 	commerceAudit(t, db, true)

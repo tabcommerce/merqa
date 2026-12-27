@@ -167,8 +167,10 @@ const labelCustomsLines = `-- name: LabelCustomsLines :one
 SELECT CASE WHEN $1::uuid IS NULL THEN
  (SELECT coalesce(jsonb_agg(jsonb_build_object('line_id',u.id,'quantity',u.pending) ORDER BY u.id),'[]')
   FROM (
-    SELECT l.id, l.quantity - greatest(sent.qty,received.qty) - greatest(0,l.refunded_qty-received.qty) AS pending
+    SELECT l.id, l.quantity - greatest(sent.qty,received.qty) - greatest(credited.unsent,l.refunded_qty-credited.sent-received.qty) AS pending
     FROM commerce.order_line_sales l
+    CROSS JOIN LATERAL (SELECT coalesce(sum(p.refund_unshipped),0) AS unsent,coalesce(sum(p.refund_shipped),0) AS sent
+                       FROM commerce.order_fulfillment_plans p WHERE p.order_id=l.order_id AND p.line_id=l.id) credited
     CROSS JOIN LATERAL (SELECT coalesce(sum(f.quantity),0) AS qty FROM commerce.order_fulfillment_lines f
                        JOIN commerce.order_fulfillments h ON (h.order_id,h.id)=(f.order_id,f.fulfillment_id)
                        WHERE f.order_id=l.order_id AND f.line_id=l.id AND h.status IS DISTINCT FROM 'reversed') sent

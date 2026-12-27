@@ -278,8 +278,8 @@ insert_order_discounts AS (
     RETURNING id
 ),
 insert_order_fulfillment_plans AS (
-    INSERT INTO commerce.order_fulfillment_plans(order_id, position, line_id, owner_id, location_id, quantity, backorder)
-    SELECT v.order_id, v.position, v.line_id, v.owner_id, v.location_id, v.quantity, v.backorder
+    INSERT INTO commerce.order_fulfillment_plans(order_id, position, line_id, owner_id, location_id, quantity, backorder, refund_unshipped, refund_shipped)
+    SELECT v.order_id, v.position, v.line_id, v.owner_id, v.location_id, v.quantity, v.backorder, v.refund_unshipped, v.refund_shipped
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_fulfillment_plans, r.fact) v
     WHERE r.section = 'order_fulfillment_plans'
     RETURNING 1

@@ -1043,13 +1043,15 @@ type CommerceOrderFulfillmentLine struct {
 }
 
 type CommerceOrderFulfillmentPlan struct {
-	OrderID    int64
-	Position   int32
-	LineID     int64
-	OwnerID    pgtype.Int8
-	LocationID pgtype.Int8
-	Quantity   int32
-	Backorder  pgtype.Bool
+	OrderID         int64
+	Position        int32
+	LineID          int64
+	OwnerID         pgtype.Int8
+	LocationID      pgtype.Int8
+	Quantity        int32
+	Backorder       pgtype.Bool
+	RefundUnshipped int32
+	RefundShipped   int32
 }
 
 type CommerceOrderLine struct {

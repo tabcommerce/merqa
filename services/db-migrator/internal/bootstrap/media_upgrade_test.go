@@ -1,6 +1,12 @@
 package bootstrap
 
-import "testing"
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"tabcommerce.io/db-migrator/internal/mediarefs"
+)
 
 func TestSharedMediaUpgrade(t *testing.T) {
 	db, dir, _ := upgradeDB(t)
@@ -16,7 +22,54 @@ INSERT INTO commerce.product_variants(product_id,image) VALUES(12,'{"src":"/red.
 INSERT INTO commerce.product_brands(image) VALUES('{"url":"https://example.com/side.png","alt":"Side"}');
 INSERT INTO commerce.collections(mode,image) VALUES('manual','42');
 INSERT INTO commerce.content_entries(kind,status,image) VALUES('page','draft','{"src":"/new"}');`)
+	audit, err := os.ReadFile("../../../../db/commerce-audit.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(audit), mediarefs.Source) {
+		t.Fatal("audit and migration use different media resolvers")
+	}
+	review := func(want int) {
+		t.Helper()
+		var report struct {
+			Review struct {
+				Unresolved int `json:"unresolved_media"`
+			}
+		}
+		if err := db.QueryRow(t.Context(), string(audit)).Scan(&report); err != nil {
+			t.Fatal(err)
+		}
+		if report.Review.Unresolved != want {
+			t.Errorf("unresolved media = %d, want %d", report.Review.Unresolved, want)
+		}
+	}
 	t.Setenv("MIGRATIONS_DIR", through(t, dir, 60))
+	review(1)
+	if err := Run([]string{"up"}); err == nil || !strings.Contains(err.Error(), "unresolved media") {
+		t.Fatalf("expected an unresolved media refusal, got %v", err)
+	}
+	holds(t, db, "refusal preserves old gallery and leaves the allocator untouched", `
+ SELECT version=59 AND NOT dirty AND to_regclass('commerce.product_media') IS NULL
+ AND (SELECT images->1->>'id'='999' FROM commerce.products WHERE id=13)
+ AND (SELECT last_value=1 AND NOT is_called FROM commerce.media_files_id_seq)
+ FROM public.schema_migrations`)
+	run(t, db, `UPDATE commerce.products SET images=images-1 WHERE id=13;
+ UPDATE commerce.product_brands SET image='{"src":"   "}';
+ UPDATE commerce.products SET images='{}' WHERE id=13;
+ UPDATE commerce.content_entries SET image='false';
+ UPDATE commerce.collections SET image='999';
+ UPDATE commerce.product_variants SET image='{"id":"bogus"}'`)
+	review(5)
+	if err := Run([]string{"up"}); err == nil || !strings.Contains(err.Error(), "unresolved media") {
+		t.Fatalf("invalid snapshots must not be discarded: %v", err)
+	}
+	run(t, db, `UPDATE commerce.products SET images='[{"src":"/same.png","alt":"Coat"}]' WHERE id=13;
+ UPDATE commerce.product_brands SET image='{"url":"https://example.com/side.png","alt":"Side"}';
+ UPDATE commerce.collections SET image='42';
+ UPDATE commerce.product_variants SET image='{"src":"/red.png","alt":"Red"}';
+ UPDATE commerce.content_entries SET image='{"src":"/new"}'`)
+	review(0)
+	facts := commerceAudit(t, db, true)
 	check := func() {
 		up(t)
 		holds(t, db, "ambiguous URL keeps its own description without claiming stored bytes", `
@@ -34,6 +87,15 @@ SELECT jsonb_array_length(commerce.product_images(12))=3
 FROM commerce.product_variants v, commerce.product_brands b, commerce.collections c, commerce.content_entries e`)
 	}
 	check()
+	review(0)
+	if facts != commerceAudit(t, db, true) {
+		t.Fatal("media ownership or order changed during upgrade")
+	}
+	run(t, db, `SET CONSTRAINTS ALL DEFERRED; UPDATE commerce.product_media SET position=3-position WHERE product_id=12 AND position<=2`)
+	if facts == commerceAudit(t, db, true) {
+		t.Fatal("audit missed swapped gallery positions")
+	}
+	run(t, db, `SET CONSTRAINTS ALL DEFERRED; UPDATE commerce.product_media SET position=3-position WHERE product_id=12 AND position<=2`)
 	if err := Run([]string{"down", "1"}); err != nil {
 		t.Fatal(err)
 	}

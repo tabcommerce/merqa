@@ -124,28 +124,17 @@ func (s *Service) restockAt(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *
 		if give <= 0 {
 			continue
 		}
-		planned := 0
-		for _, p := range plan {
-			if p.LineID == l.ID && p.OwnerID > 0 && p.LocationID > 0 && !p.Backorder {
-				planned += int(p.Quantity)
-			}
-		}
-		// Account for prior receipts at their actual source before allocating
-		// unlocated adjustments (manual refunds or cancellation).
-		gone, given := planned-int(l.DeductedQty), 0
-		if gone < 0 {
-			return missing
-		}
+		// Only source-linked receipts and explicit refund reservations can
+		// consume this plan. A line total cannot identify the warehouse.
 		already := map[int64]int{}
+		given := 0
 		for _, r := range o.returns {
 			if r.LineID != l.ID || !r.FulfillmentID.Valid {
 				continue
 			}
 			for _, f := range o.fulfillments {
 				if f.ID == r.FulfillmentID.Bytes && f.LocationID.Valid {
-					n := min(gone, int(r.ReceivedQty))
-					already[f.LocationID.Int64] += n
-					gone -= n
+					already[f.LocationID.Int64] += int(r.ReceivedQty)
 				}
 			}
 		}
@@ -153,14 +142,10 @@ func (s *Service) restockAt(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *
 			if p.LineID != l.ID || p.OwnerID <= 0 || p.LocationID <= 0 || p.Backorder || given == give {
 				continue
 			}
-			here := int(p.Quantity)
+			here := int(p.Quantity - p.RefundUnshipped - p.RefundShipped)
 			known := min(here, already[p.LocationID])
 			here -= known
 			already[p.LocationID] -= known
-			if skip := min(gone, here); skip > 0 {
-				gone -= skip
-				here -= skip
-			}
 			if source[l.ID] != 0 && source[l.ID] != p.LocationID {
 				continue
 			}

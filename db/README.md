@@ -129,7 +129,11 @@ Resolve all paused operations before downgrading migration 81.
 
 Migration 60 keeps the first occurrence of each file, appends variant-only images
 and matches URL-only images to unique library images. It registers unmatched URLs
-without fetching them. Entries with neither a valid file nor a URL are skipped.
+without fetching them. Both upgrade paths check all five image owners before
+running migration 60. A malformed gallery or an entry with neither a known file
+nor a usable URL stops conversion. Repair the original reference on the offline
+copy, repeat the audit and retry. If a previous binary already discarded a
+reference, compare with the pre-60 backup before deciding how to restore it.
 Linked files take precedence over embedded data, including custom alt text.
 Downgrading rebuilds snapshots from current files and keeps newly registered files.
 Back up before upgrading to preserve the original snapshots.
@@ -166,6 +170,26 @@ differences. Reconcile each `review` count against the underlying receipts
 and unfinished commands before resuming writes. The structural checks cover
 the listed cutover milestones. They supplement release file verification
 and a restore rehearsal. The report never authorizes a migration.
+
+The offline report requires PostgreSQL with XML support. It hashes media
+ownership, gallery order and resolved URLs without exposing the URLs. The
+`unresolved_media` count includes malformed galleries and unresolvable entries.
+Review the original snapshots before changing them.
+
+`refund_mismatches` counts affected orders once. Check order and refund
+totals, allocations against each refund, cumulative units and amounts against
+the original product or shipping line, and the original capture when available.
+Manual refunds can include an unallocated balance. The migrator checks refund
+evidence under the migration lock before appending to versions 59–84.
+For a rejected upgrade, preserve the source and resolve discrepancies against
+original receipts on a fresh copy. Never adjust quantities just to pass the check.
+
+Migration 84 restores uniquely attributable manual tax allocations. A partial
+refund with several possible positive rates needs review. Migration 85 uses
+warehouse movements, pending adjustments and write-off receipts to account for
+credited units on each fulfillment plan. Conflicting or ambiguous warehouse
+evidence requires reconciliation. Keep the original backup until order,
+shipment, return and stock histories agree.
 
 ### Discount identity review
 

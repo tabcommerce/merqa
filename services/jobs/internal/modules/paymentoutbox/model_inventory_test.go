@@ -71,19 +71,31 @@ func TestPaidCheckoutDeductsOnlyPhysicalPlanUnits(t *testing.T) {
 }
 
 func TestLockedInventoryDefersConfirmedRefundUntilUnlock(t *testing.T) {
+	t.Run("before shipment", func(t *testing.T) { deferredRefund(t, false) })
+	t.Run("after first shipment", func(t *testing.T) { deferredRefund(t, true) })
+}
+
+func deferredRefund(t *testing.T, firstShipped bool) {
 	db := pgtest.PristinePool(t)
 	ctx := t.Context()
 	pgtest.Store(t, db)
 	f := fixture{db}
 	cmd, receipt, checkout := uuid.New(), uuid.New(), uuid.New()
 	f.exec(t, `INSERT INTO commerce.store_settings(inventory_locked) VALUES(true);
- INSERT INTO commerce.stock_locations(location_id,rank) VALUES(1,1);
+ INSERT INTO commerce.stock_locations(location_id,rank) VALUES(1,1),(2,2);
  INSERT INTO commerce.stock_owners(owner_id) VALUES(7);
- INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES(7,1,2)`)
+ INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES(7,1,2),(7,2,2)`)
 	f.exec(t, `INSERT INTO commerce.orders(id,checkout_id,provider_reference,version,currency,price_decimals,total_amount,tax_total,refunded_total)
  VALUES(51,$1,'payment',7,'USD',2,31,1,0)`, checkout)
-	f.exec(t, `INSERT INTO commerce.order_lines(id,order_id,owner_id,quantity,deducted_qty,total_net,total_tax) VALUES(83,51,7,1,1,10,1);
- INSERT INTO commerce.order_fulfillment_plans(order_id,position,line_id,owner_id,location_id,quantity,backorder) VALUES(51,1,83,7,1,1,false)`)
+	f.exec(t, `INSERT INTO commerce.order_lines(id,order_id,owner_id,quantity,deducted_qty,total_net,total_tax) VALUES(83,51,7,2,2,20,2);
+ INSERT INTO commerce.order_fulfillment_plans(order_id,position,line_id,owner_id,location_id,quantity,backorder) VALUES(51,1,83,7,1,1,false),(51,2,83,7,2,1,false)`)
+	credit := 1
+	if firstShipped {
+		credit = 2
+		f.exec(t, `WITH h AS (INSERT INTO commerce.order_fulfillments(order_id,location_id) VALUES (51,1) RETURNING id)
+      INSERT INTO commerce.order_fulfillment_lines(order_id,fulfillment_id,line_id,position,quantity)
+      SELECT 51,h.id,83,1,1 FROM h`)
+	}
 	f.exec(t, `INSERT INTO commerce.order_operation_receipts(order_id,intent_key,action,status,response)
  VALUES(51,gen_random_uuid(),'order.refund.request','completed',jsonb_build_object('Command',$1::uuid,'Restock',true))`, cmd)
 	f.exec(t, `INSERT INTO commerce.payment_captures(id,source,checkout_id,quote_revision,attempt_id,provider,mode,merchant,connection_generation,payment_reference,currency,captured_minor,woo_order_id,order_version,currency_scale)
@@ -111,9 +123,10 @@ func TestLockedInventoryDefersConfirmedRefundUntilUnlock(t *testing.T) {
 		t.Fatalf("bypassed stock lock: %v %+v", err, owners)
 	}
 	f.count(t, 1, "SELECT count(*) FROM commerce.order_refunds WHERE ledger_refund_id=$1 AND amount=11 AND NOT restocked", cmd)
-	f.count(t, 1, "SELECT count(*) FROM commerce.stock_restock_pending WHERE command_id=$1 AND line_id=83 AND owner_id=7 AND location_id=1 AND quantity=1", cmd)
-	f.count(t, 1, "SELECT count(*) FROM commerce.order_lines WHERE id=83 AND deducted_qty=1")
-	f.count(t, 1, "SELECT count(*) FROM commerce.stock_balances WHERE quantity=2")
+	f.count(t, 1, "SELECT count(*) FROM commerce.stock_restock_pending WHERE command_id=$1 AND line_id=83 AND owner_id=7 AND location_id=$2 AND quantity=1", cmd, credit)
+	f.count(t, 1, "SELECT count(*) FROM commerce.order_lines WHERE id=83 AND deducted_qty=2")
+	f.count(t, 2, "SELECT count(*) FROM commerce.stock_balances WHERE quantity=2")
+	f.count(t, 1, "SELECT count(*) FROM commerce.order_fulfillment_plans WHERE location_id=$1 AND refund_unshipped=1 AND refund_shipped=0", credit)
 	f.count(t, 0, "SELECT count(*) FROM commerce.stock_movements")
 	f.exec(t, "UPDATE commerce.store_settings SET inventory_locked=false")
 	for range 2 {
@@ -123,9 +136,9 @@ func TestLockedInventoryDefersConfirmedRefundUntilUnlock(t *testing.T) {
 	}
 	f.count(t, 1, "SELECT count(*) FROM commerce.order_refunds WHERE ledger_refund_id=$1 AND amount=11 AND restocked", cmd)
 	f.count(t, 1, "SELECT count(*) FROM commerce.orders WHERE id=51 AND refunded_total=11 AND version=8")
-	f.count(t, 1, "SELECT count(*) FROM commerce.order_lines WHERE id=83 AND deducted_qty=0")
-	f.count(t, 1, "SELECT count(*) FROM commerce.stock_balances WHERE quantity=3")
-	f.count(t, 1, "SELECT count(*) FROM commerce.stock_movements WHERE delta=1 AND reason='order_refunded'")
+	f.count(t, 1, "SELECT count(*) FROM commerce.order_lines WHERE id=83 AND deducted_qty=1")
+	f.count(t, 1, "SELECT count(*) FROM commerce.stock_balances WHERE quantity=3 AND location_id=$1", credit)
+	f.count(t, 1, "SELECT count(*) FROM commerce.stock_movements WHERE delta=1 AND reason='order_refunded' AND location_id=$1", credit)
 	f.count(t, 0, "SELECT count(*) FROM commerce.stock_restock_pending")
 }
 
