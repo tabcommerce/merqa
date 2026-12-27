@@ -86,10 +86,12 @@ func (d *upDriver) SetVersion(version int, dirty bool) error {
 		if wasDirty || prev != version-1 {
 			return fmt.Errorf("cannot append version %d to version %d (dirty=%t)", version, prev, wasDirty)
 		}
-		// Check the stopped source once under the migration lock, before
-		// even the first pending step can discard legacy evidence. Older
-		// histories enter the supported cutover window at version 59.
-		if !d.checkedRefunds && prev >= 59 {
+		// Check the stopped source before the first pending step can discard
+		// legacy evidence. A check before source attribution cannot validate
+		// warehouse credits against individual refunds. Repeat it under the
+		// same lock once the classification is committed, before marking the
+		// next version dirty.
+		if prev >= 59 && (!d.checkedRefunds || prev == refundSourceVersion) {
 			check := `DO $preflight$ DECLARE invalid bigint; BEGIN
     SELECT * INTO invalid FROM (` + refundPreflight(prev) + `) problems;
     IF invalid<>0 THEN

@@ -233,9 +233,13 @@ func (s *Service) changeReturn(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 			Damaged   int   `json:"damaged"`
 		}
 		var updates []disposition
-		var damaged []shippedItem
-		restock := map[int64]int{}
-		sources := map[int64]int64{}
+		plan, err := q.AdminOrderPlan(ctx, o.ID)
+		if err != nil {
+			return err
+		}
+		deductions := o.deductions(plan)
+		var credits []units
+		var released []shippedItem
 		available := o.receivable(o.facts())
 		for _, l := range in.Lines {
 			r := lines[l.ID]
@@ -243,53 +247,31 @@ func (s *Service) changeReturn(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 			if item == nil || l.Restock == nil || l.Quantity > int(r.AuthorizedQty-r.ReceivedQty) || l.Quantity > available[l.ID] {
 				return invalid
 			}
-			n := min(l.Quantity, int(item.DeductedQty))
-			damagedUnits := 0
-			if *l.Restock && n > 0 {
-				if !r.FulfillmentID.Valid {
-					return invalid
-				}
-				for _, f := range o.fulfillments {
-					if f.ID == r.FulfillmentID.Bytes && f.LocationID.Valid {
-						sources[l.ID] = f.LocationID.Int64
-					}
-				}
-				if sources[l.ID] <= 0 {
-					return invalid
-				}
-				restock[l.ID] = n
-			} else if n > 0 {
-				damagedUnits = n
-				damaged = append(damaged, shippedItem{LineID: l.ID, Quantity: n})
-			}
-			result := ReturnDisposition{ID: l.ID, Received: l.Quantity, Restocked: restock[l.ID], Damaged: damagedUnits,
-				Other: l.Quantity - restock[l.ID] - damagedUnits, LocationID: sources[l.ID]}
+			result := ReturnDisposition{ID: l.ID, Received: l.Quantity, Other: l.Quantity}
 			if r.FulfillmentID.Valid {
 				result.ShipmentID = shipmentID(r.FulfillmentID.Bytes)
 			}
-			batch.Dispositions = append(batch.Dispositions, result)
-			updates = append(updates, disposition{l.ID, l.Quantity, restock[l.ID], damagedUnits})
-			left -= l.Quantity
-		}
-		// A damaged unit also consumes a deduction, even without a balance credit.
-		if len(restock) > 0 || len(damaged) > 0 {
-			if err := lockInventoryForWrite(ctx, q); err != nil {
-				return err
-			}
-		}
-		if len(restock) > 0 {
-			if err := s.restockAt(ctx, tx, q, o, restock, "return", sources); err != nil {
-				return err
-			}
-		}
-		if len(damaged) > 0 {
-			raw, err := json.Marshal(damaged)
+			source, err := deductions.forReceipt(item, r)
 			if err != nil {
 				return err
 			}
-			if err = q.AdminReleaseDeducted(ctx, sqlc.AdminReleaseDeductedParams{OrderID: o.ID, Lines: raw}); err != nil {
-				return err
+			if n := min(l.Quantity, int(source.Quantity)); n > 0 {
+				result.Other -= n
+				released = append(released, shippedItem{LineID: l.ID, Quantity: n})
+				if *l.Restock {
+					credits = add(credits, source.Owner, source.Location, int64(n))
+					result.Restocked = n
+					result.LocationID = source.Location
+				} else {
+					result.Damaged = n
+				}
 			}
+			batch.Dispositions = append(batch.Dispositions, result)
+			updates = append(updates, disposition{l.ID, l.Quantity, result.Restocked, result.Damaged})
+			left -= l.Quantity
+		}
+		if err := releaseStock(ctx, tx, q, o, "return", credits, released); err != nil {
+			return err
 		}
 		raw, err := json.Marshal(updates)
 		if err != nil {

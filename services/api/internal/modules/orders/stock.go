@@ -94,78 +94,143 @@ func journal(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, store uuid.UUID, r
 	return q.AdminInsertStockMovements(ctx, sqlc.AdminInsertStockMovementsParams{Reason: reason, ReferenceID: ref(order), Movements: raw})
 }
 
-// restock gives back wanted units per line to the balances the order's plan took them from, behind the
-// order's lock. A line gives back no more than it still holds out of stock, so units already returned
-// (an earlier restocked refund, a cancellation) are never returned twice.
-func (s *Service) restock(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, wanted map[int64]int, reason string) error {
-	if o.RestockPending != "" {
-		return restockPending()
-	}
-	if err := lockInventoryForWrite(ctx, q); err != nil {
-		return err
-	}
-	return s.restockAt(ctx, tx, q, o, wanted, reason, nil)
-}
-
 func restockPending() error {
 	return refuse(409, "stock_unavailable", "Resolve the confirmed refund’s pending inventory adjustment before changing this order’s stock.")
 }
 
-func (s *Service) restockAt(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, wanted map[int64]int, reason string, source map[int64]int64) error {
-	missing := refuse(409, "stock_unavailable", "Review the original warehouse balances before restoring stock.")
+// A warehouse deduction belongs to an order line and its original location.
+// The order lock protects both the plan and the receipt dispositions. Neither
+// a backorder nor a receipt classified as other ever consumes physical stock.
+type warehouseDeductions struct {
+	locations  map[uuid.UUID]int64
+	lines      map[int64]map[int64]units
+	unresolved map[int64]bool
+	held       bool
+}
+
+func (o *record) deductions(plan []sqlc.AdminOrderPlanRow) warehouseDeductions {
+	d := warehouseDeductions{
+		locations:  make(map[uuid.UUID]int64),
+		lines:      make(map[int64]map[int64]units),
+		unresolved: make(map[int64]bool),
+		held:       o.StockState == "reduced" || o.StockState == "deducted",
+	}
+	for _, f := range o.fulfillments {
+		if f.LocationID.Valid {
+			d.locations[f.ID] = f.LocationID.Int64
+		}
+	}
+	for _, p := range plan {
+		if p.Backorder || p.OwnerID <= 0 || p.LocationID <= 0 {
+			continue
+		}
+		if d.lines[p.LineID] == nil {
+			d.lines[p.LineID] = make(map[int64]units)
+		}
+		u := d.lines[p.LineID][p.LocationID]
+		if u.Owner != 0 && u.Owner != p.OwnerID {
+			d.unresolved[p.LineID] = true
+		}
+		u.Owner, u.Location = p.OwnerID, p.LocationID
+		u.Quantity += int64(p.Quantity) - int64(p.RefundUnshipped) - int64(p.RefundShipped)
+		d.lines[p.LineID][p.LocationID] = u
+	}
+	for _, r := range o.returns {
+		consumed := int64(r.RestockedQty) + int64(r.DamagedQty)
+		if consumed == 0 {
+			continue
+		}
+		loc := d.locations[r.FulfillmentID.Bytes]
+		u, ok := d.lines[r.LineID][loc]
+		if !r.FulfillmentID.Valid || !ok || u.Quantity < consumed {
+			d.unresolved[r.LineID] = true
+			continue
+		}
+		u.Quantity -= consumed
+		d.lines[r.LineID][loc] = u
+	}
+	return d
+}
+
+// The line total checks the source breakdown. It cannot choose a warehouse.
+func (d warehouseDeductions) remaining(line *sqlc.AdminOrderLinesRow) (map[int64]units, error) {
+	if d.unresolved[line.ID] {
+		return nil, missingDeduction()
+	}
+	if line.DeductedQty == 0 && !d.held {
+		return nil, nil
+	}
+	rows := d.lines[line.ID]
+	var total int64
+	for _, u := range rows {
+		total += u.Quantity
+	}
+	if total != int64(line.DeductedQty) {
+		return nil, missingDeduction()
+	}
+	return rows, nil
+}
+
+func (d warehouseDeductions) forReceipt(line *sqlc.AdminOrderLinesRow, r sqlc.AdminOrderReturnLinesRow) (units, error) {
+	rows, err := d.remaining(line)
+	if err != nil || line.DeductedQty == 0 {
+		return units{}, err
+	}
+	u, ok := rows[d.locations[r.FulfillmentID.Bytes]]
+	if !r.FulfillmentID.Valid || !ok {
+		return units{}, missingDeduction()
+	}
+	return u, nil
+}
+
+func missingDeduction() error {
+	return refuse(409, "stock_unavailable", "Review the original warehouse deductions before changing stock.")
+}
+
+// Cancelling an unshipped order restores all remaining physical deductions.
+func restockCancellation(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record) error {
+	if o.RestockPending != "" {
+		return restockPending()
+	}
 	plan, err := q.AdminOrderPlan(ctx, o.ID)
 	if err != nil {
 		return err
 	}
-	var returned []units
+	d := o.deductions(plan)
+	var credits []units
 	var released []shippedItem
-	for _, l := range o.lines {
-		give := min(wanted[l.ID], int(l.DeductedQty))
-		if give <= 0 {
+	for i := range o.lines {
+		line := &o.lines[i]
+		if line.DeductedQty <= 0 {
 			continue
 		}
-		// Only source-linked receipts and explicit refund reservations can
-		// consume this plan. A line total cannot identify the warehouse.
-		already := map[int64]int{}
-		given := 0
-		for _, r := range o.returns {
-			if r.LineID != l.ID || !r.FulfillmentID.Valid {
-				continue
-			}
-			for _, f := range o.fulfillments {
-				if f.ID == r.FulfillmentID.Bytes && f.LocationID.Valid {
-					already[f.LocationID.Int64] += int(r.ReceivedQty)
-				}
-			}
+		rows, err := d.remaining(line)
+		if err != nil {
+			return err
 		}
-		for _, p := range plan {
-			if p.LineID != l.ID || p.OwnerID <= 0 || p.LocationID <= 0 || p.Backorder || given == give {
-				continue
+		released = append(released, shippedItem{LineID: line.ID, Quantity: int(line.DeductedQty)})
+		for _, u := range rows {
+			if u.Quantity > 0 {
+				credits = add(credits, u.Owner, u.Location, u.Quantity)
 			}
-			here := int(p.Quantity - p.RefundUnshipped - p.RefundShipped)
-			known := min(here, already[p.LocationID])
-			here -= known
-			already[p.LocationID] -= known
-			if source[l.ID] != 0 && source[l.ID] != p.LocationID {
-				continue
-			}
-			if take := min(here, give-given); take > 0 {
-				returned = add(returned, p.OwnerID, p.LocationID, int64(take))
-				given += take
-			}
-		}
-		if given != give {
-			return missing
-		}
-		if given > 0 {
-			released = append(released, shippedItem{LineID: l.ID, Quantity: given})
 		}
 	}
-	if len(returned) == 0 {
+	return releaseStock(ctx, tx, q, o, "order_cancelled", credits, released)
+}
+
+// Restocks and damage release deductions together. Only credited units
+// produce a balance change and a movement.
+func releaseStock(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, reason string, credits []units, released []shippedItem) error {
+	if len(released) == 0 {
 		return nil
 	}
-	if err := postRestock(ctx, tx, q, o, reason, returned); err != nil {
+	if err := lockInventoryForWrite(ctx, q); err != nil {
 		return err
+	}
+	if len(credits) > 0 {
+		if err := postRestock(ctx, tx, q, o, reason, credits); err != nil {
+			return err
+		}
 	}
 	raw, err := json.Marshal(released)
 	if err != nil {

@@ -21,6 +21,9 @@ const noFrozenRefunds = ", frozen_invalid AS (SELECT NULL::bigint AS order_id WH
 
 const noRefundSources = ", source_invalid AS (SELECT NULL::bigint AS order_id WHERE false)\n"
 
+// Migration 86 materializes the per-posting quantities needed by refundSources.
+const refundSourceVersion = 86
+
 func refundPreflight(version int) string {
 	lines, frozen, sources := legacyRefunds, noFrozenRefunds, noRefundSources
 	if version >= 76 {
@@ -29,7 +32,7 @@ func refundPreflight(version int) string {
 	if version >= 83 {
 		frozen = frozenRefunds
 	}
-	if version >= 86 {
+	if version >= refundSourceVersion {
 		sources = refundSources
 	}
 	return lines + frozen + sources + refundChecks

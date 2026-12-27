@@ -1254,7 +1254,8 @@ const adminOrderReturnLines = `-- name: AdminOrderReturnLines :many
 SELECT r.order_id, r.id, COALESCE(r.status, '')::text AS status, COALESCE(r.reason, '')::text AS reason,
        COALESCE(r.replacement_order_id, 0)::bigint AS replacement_order_id, r.created_at,
        COALESCE(l.line_id, 0)::bigint AS line_id, COALESCE(l.authorized_qty, 0)::int AS authorized_qty,
-       l.fulfillment_id, COALESCE(l.received_qty, 0)::int AS received_qty, COALESCE(l.restocked_qty, 0)::int AS restocked_qty
+       l.fulfillment_id, COALESCE(l.received_qty, 0)::int AS received_qty, COALESCE(l.restocked_qty, 0)::int AS restocked_qty,
+       COALESCE(l.damaged_qty, 0)::int AS damaged_qty
 FROM commerce.order_returns r
 LEFT JOIN commerce.order_return_lines l ON l.return_id = r.id
 WHERE r.order_id = ANY($1::bigint[])
@@ -1273,6 +1274,7 @@ type AdminOrderReturnLinesRow struct {
 	FulfillmentID      pgtype.UUID
 	ReceivedQty        int32
 	RestockedQty       int32
+	DamagedQty         int32
 }
 
 // Every line of the orders' returns; a return without lines still answers one row with line_id 0.
@@ -1297,6 +1299,7 @@ func (q *Queries) AdminOrderReturnLines(ctx context.Context, orderIds []int64) (
 			&i.FulfillmentID,
 			&i.ReceivedQty,
 			&i.RestockedQty,
+			&i.DamagedQty,
 		); err != nil {
 			return nil, err
 		}

@@ -208,6 +208,9 @@ and shipped units and check for outstanding returns on refunded shipments.
 The offline audit and upgrade preflight also compare each refund's tax with
 its allocations at storage precision. From schema 83 they verify cumulative
 shop-currency tax differences separately for receipts and allocation lines.
+A single upgrade across version 86 runs the refund checks again after
+fulfillment classification commits and before migration 87 starts. If the
+newly available sources conflict, the database stays at clean version 86.
 Keep the original ledger and physical counts for any disputed order.
 
 ### Discount identity review

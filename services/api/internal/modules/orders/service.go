@@ -339,11 +339,7 @@ func (s *Service) cancel(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *rec
 	}
 	stock := o.StockState
 	if restock && o.StockState == "reduced" {
-		units := map[int64]int{}
-		for _, l := range o.lines {
-			units[l.ID] = int(l.DeductedQty)
-		}
-		if err := s.restock(ctx, tx, q, o, units, "order_cancelled"); err != nil {
+		if err := restockCancellation(ctx, tx, q, o); err != nil {
 			return err
 		}
 		stock = "released"
