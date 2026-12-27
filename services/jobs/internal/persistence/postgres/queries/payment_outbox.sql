@@ -59,6 +59,7 @@ WITH work AS MATERIALIZED (
         (e.value->>'quantity')::integer AS quantity,
         (e.value->>'net')::numeric/power(10::numeric,w.price_decimals) AS net,
         coalesce(t.tax,0) AS tax,coalesce(t.rates,'{}') AS taxes_by_rate,
+        w.original_lines->e.key AS charged,
         (w.original_lines->e.key->>'net')::numeric/power(10::numeric,w.price_decimals) AS charged_net,
         CASE WHEN w.original_lines IS NOT NULL THEN coalesce((SELECT sum(v.value::numeric)
           FROM jsonb_each_text(nullif(w.original_lines->e.key->'taxes','null'::jsonb)) v),0)
@@ -83,7 +84,22 @@ WITH work AS MATERIALIZED (
         OR l.refunded_qty+a.quantity>coalesce(l.quantity,0)
         -- The receipt apportions minor units across the entire checkout.
         -- A sum of rounded rates may differ from the rounded raw line tax.
-        OR (w.original_lines IS NOT NULL AND a.charged_net IS NULL)
+        OR (w.original_lines IS NOT NULL AND (a.charged_net IS NULL
+           OR coalesce(l.refunded_qty,0)+a.quantity>coalesce((a.charged->>'quantity')::bigint,0)))
+        -- A receipt fixes each rate separately. A balanced total cannot
+        -- borrow cents from another rate or another line.
+        OR EXISTS (
+           SELECT FROM jsonb_each_text(a.taxes_by_rate) rate
+           WHERE rate.key !~ '^[1-9][0-9]*$' OR rate.value IS NULL OR rate.value::numeric<0
+              OR (w.original_lines IS NOT NULL AND (
+                  a.charged->'taxes'->>rate.key IS NULL OR
+                  (rate.value::numeric+coalesce((
+                      SELECT sum((prev.taxes_by_rate->>rate.key)::numeric)
+                      FROM commerce.order_refund_allocations prev
+                      WHERE prev.order_id=w.native_order
+                        AND (prev.line_id=a.line_id OR prev.shipping_id=a.shipping_id)
+                  ),0))*power(10::numeric,w.price_decimals)>(a.charged->'taxes'->>rate.key)::numeric))
+        )
         OR round(coalesce(l.refunded_net,s.refunded_total,0),w.price_decimals)+a.net>
            coalesce(a.charged_net,round(coalesce(l.total_net,s.amount,0),w.price_decimals))
         OR round(coalesce(l.refunded_tax,s.refunded_tax,0),w.price_decimals)+a.tax>

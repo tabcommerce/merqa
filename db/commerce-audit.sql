@@ -73,7 +73,11 @@ $digest$,false,false,'') COLUMNS missing bigint, refs bigint, digest text) m
         (SELECT count(*)=2 FROM pg_attribute WHERE attrelid='commerce.order_fulfillment_plans'::regclass
          AND attname IN ('refund_unshipped','refund_shipped') AND attnotnull
          AND atttypid='integer'::regtype AND NOT attisdropped) AS refund_warehouses,
-        to_regprocedure('commerce.reserve_refund_stock(bigint,bigint,integer)') IS NOT NULL AS reserve_refund
+        to_regprocedure('commerce.reserve_refund_stock(bigint,bigint,integer)') IS NOT NULL AS reserve_refund,
+        to_regclass('commerce.order_line_fulfillment') IS NOT NULL AS fulfillment,
+        (SELECT count(*)=2 FROM pg_attribute WHERE attrelid=to_regclass('commerce.order_refund_allocations')
+         AND attname IN ('cancelled_qty','matched_return_qty') AND attnotnull
+         AND atttypid='integer'::regtype AND NOT attisdropped) AS refund_actions
 ), refund_check AS (
  -- Resolve only the tables present on this copy. No row data or inputs are
  -- interpolated, and only the affected order count crosses the XML boundary.
@@ -104,12 +108,19 @@ WITH allocations AS (
    jsonb_object_agg(key,value::numeric/power(10::numeric,o.price_decimals)) rates
    FROM jsonb_each_text(nullif(v->'taxes','null'))) t
 )
-$legacy$ END || $checks$, receipts AS (
+$legacy$ END || $checks$-- Use the exact receipt, including its currency and original minor units.
+-- A projected command has exactly one order posting and vice versa.
+, projected AS (
+ SELECT p.command_id,p.woo_refund_id,p.amount_minor,p.lines,p.refund_reference,
+        c.woo_order_id,c.checkout_id,c.payment_reference,c.currency,c.currency_scale,
+        c.captured_minor,c.original_lines
+ FROM commerce.payment_refunds p LEFT JOIN commerce.payment_captures c ON c.id=p.receipt_id
+ WHERE p.state='projected'
+), receipts AS (
  SELECT r.order_id,r.id,r.amount,r.ledger_refund_id,
-        coalesce(o.price_decimals,2) AS places,c.original_lines,c.currency_scale
+        coalesce(o.price_decimals,2) AS places,p.original_lines,p.currency_scale
  FROM commerce.order_refunds r JOIN commerce.orders o ON o.id=r.order_id
- LEFT JOIN commerce.payment_refunds p ON p.command_id=r.ledger_refund_id
- LEFT JOIN commerce.payment_captures c ON c.id=p.receipt_id AND c.woo_order_id=o.id
+ LEFT JOIN projected p ON p.command_id=r.ledger_refund_id
 ), lines AS (
  SELECT a.*,r.ledger_refund_id,r.places,l.quantity AS sold,
         coalesce(l.total_net,s.amount) AS net_due,coalesce(l.total_tax,s.tax) AS tax_due,
@@ -124,7 +135,84 @@ $legacy$ END || $checks$, receipts AS (
  SELECT l.*,
    sum(quantity) OVER line AS units,sum(net) OVER line AS refunded_net,sum(tax) OVER line AS refunded_tax
  FROM lines l WINDOW line AS (PARTITION BY order_id,line_id,shipping_id)
+), payment_items AS (
+ -- The historical format uses negative shipping keys. Missing taxes and
+ -- an empty tax map both mean no tax. Preserve every other component.
+ SELECT p.command_id,p.woo_order_id,
+        CASE WHEN (SELECT version FROM public.schema_migrations)<76
+             THEN regexp_replace(e.key,'^-','shipping:') ELSE e.key END AS item,
+        e.value->'quantity' AS quantity,e.value->'net' AS net,
+        coalesce(nullif(e.value->'taxes','null'),'{}') AS rates
+ FROM projected p CROSS JOIN LATERAL jsonb_each(p.lines) e
+), order_items AS (
+ SELECT ledger_refund_id,order_id,coalesce(line_id::text,'shipping:'||shipping_id) AS item,
+        to_jsonb(quantity) AS quantity,to_jsonb(net*power(10::numeric,places)) AS net,
+        coalesce((SELECT jsonb_object_agg(key,value::numeric*power(10::numeric,places))
+                  FROM jsonb_each_text(rates)),'{}') AS rates
+ FROM lines WHERE ledger_refund_id IS NOT NULL
+), tax_basis AS (
+ -- Preserve the exact captured cents. For offline sales, apportion the
+ -- rounded line tax by six-place weights as orderTaxShares does. Use one
+ -- basis per original line, regardless of the number of partial refunds.
+ SELECT DISTINCT order_id,line_id,shipping_id,places,tax_due,item_rates,shipping_rates,captured
+ FROM lines WHERE tax>0 OR rates<>'{}'
+), weights AS (
+ SELECT b.order_id,b.line_id,b.shipping_id,t.rate,t.weight,
+        CASE WHEN b.captured IS NULL THEN round(b.tax_due*power(10::numeric,b.places)) END AS units,
+        sum(t.weight) OVER source AS basis,
+        count(*) OVER (PARTITION BY b.order_id,b.line_id,b.shipping_id,t.rate) AS copies
+ FROM tax_basis b CROSS JOIN LATERAL (
+   SELECT (v->>'rate_id')::bigint AS rate,round((v->>'total')::numeric,6) AS weight
+   FROM jsonb_array_elements(nullif(b.item_rates,'null')) v WHERE b.captured IS NULL
+   UNION ALL
+   SELECT key::bigint,round(value::numeric,6) FROM jsonb_each_text(nullif(b.shipping_rates,'null'))
+   WHERE b.captured IS NULL
+   UNION ALL
+   SELECT key::bigint,value::numeric FROM jsonb_each_text(nullif(b.captured->'taxes','null'))
+ ) t WINDOW source AS (PARTITION BY b.order_id,b.line_id,b.shipping_id)
+), ranked AS (
+ SELECT *,div(units*weight,nullif(basis,0)) AS whole,
+        row_number() OVER (PARTITION BY order_id,line_id,shipping_id
+         ORDER BY mod(units*weight,nullif(basis,0)) DESC,rate) AS priority
+ FROM weights
+), limits AS (
+ SELECT *,CASE WHEN units IS NULL THEN weight
+        ELSE whole+CASE WHEN priority<=units-sum(whole) OVER (PARTITION BY order_id,line_id,shipping_id)
+                        THEN 1 ELSE 0 END END AS ceiling
+ FROM ranked
+), posted_rates AS (
+ SELECT l.order_id,l.line_id,l.shipping_id,t.key,l.places,
+        min(t.value::numeric) AS smallest,sum(t.value::numeric) AS used
+ FROM lines l CROSS JOIN LATERAL jsonb_each_text(l.rates) t
+ GROUP BY l.order_id,l.line_id,l.shipping_id,t.key,l.places
 ), invalid AS (
+ -- Check both directions. An orphan must not disappear in an inner join.
+ SELECT coalesce(r.order_id,p.woo_order_id) FROM projected p
+ FULL JOIN (SELECT * FROM commerce.order_refunds WHERE ledger_refund_id IS NOT NULL) r
+ ON r.ledger_refund_id=p.command_id
+ LEFT JOIN commerce.orders o ON o.id=r.order_id
+ WHERE r.id IS NULL OR p.command_id IS NULL OR p.original_lines IS NULL
+    OR (r.order_id,r.id,o.checkout_id::text,o.provider_reference,o.currency,o.price_decimals)
+        IS DISTINCT FROM
+       (p.woo_order_id,p.woo_refund_id,p.checkout_id,p.payment_reference,p.currency,p.currency_scale)
+    OR (r.provider_reference IS NOT NULL AND r.provider_reference IS DISTINCT FROM p.refund_reference)
+    OR r.amount*power(10::numeric,o.price_decimals) IS DISTINCT FROM p.amount_minor
+    OR o.total_amount*power(10::numeric,o.price_decimals) IS DISTINCT FROM p.captured_minor
+ UNION
+ SELECT coalesce(a.order_id,p.woo_order_id) FROM payment_items p FULL JOIN order_items a
+ ON (p.command_id,p.item)=(a.ledger_refund_id,a.item)
+ WHERE a.item IS NULL OR p.item IS NULL OR
+       (p.quantity,p.net,p.rates) IS DISTINCT FROM (a.quantity,a.net,a.rates)
+ UNION
+ SELECT order_id FROM limits
+ WHERE rate IS NULL OR rate<=0 OR weight IS NULL OR weight<0 OR copies<>1
+    OR (units>0 AND basis=0)
+ UNION
+ SELECT r.order_id FROM posted_rates r LEFT JOIN limits t
+ ON t.order_id=r.order_id AND t.line_id IS NOT DISTINCT FROM r.line_id
+ AND t.shipping_id IS NOT DISTINCT FROM r.shipping_id AND t.rate::text=r.key
+ WHERE t.ceiling IS NULL OR r.smallest<0 OR round(r.used*power(10::numeric,r.places))>t.ceiling
+ UNION
  -- The order and refund headers must agree, independently of allocations.
  SELECT o.id FROM commerce.orders o LEFT JOIN (
    SELECT order_id,sum(amount) AS posted FROM receipts GROUP BY order_id
@@ -149,23 +237,21 @@ $legacy$ END || $checks$, receipts AS (
        refunded_net>greatest(net_due,round(net_due,places))
        OR refunded_tax>greatest(tax_due,round(coalesce(tax_due,0),places))
        ELSE captured->>'net' IS NULL OR currency_scale IS DISTINCT FROM places
+         OR units>coalesce((captured->>'quantity')::bigint,0)
          OR refunded_net*power(10::numeric,places)>(captured->>'net')::numeric
          OR refunded_tax*power(10::numeric,places)>coalesce((
             SELECT sum(value::numeric) FROM jsonb_each_text(nullif(captured->'taxes','null'))),0)
        END
-    OR (rates<>'{}' AND (SELECT sum(value::numeric) FROM jsonb_each_text(rates))<>tax)
+    OR (rates<>'{}' AND ((SELECT sum(value::numeric) FROM jsonb_each_text(rates)) IS DISTINCT FROM tax
+       OR EXISTS (SELECT FROM jsonb_each_text(rates) WHERE value IS NULL)))
  UNION
- -- Empty original breakdowns carry aggregate tax only. A missing allocation
- -- with several positive rates can be recovered only for the full tax.
- SELECT l.order_id FROM lines l CROSS JOIN LATERAL (
-    SELECT (v->>'rate_id')::bigint AS rate,round((v->>'total')::numeric,6) AS weight
-    FROM jsonb_array_elements(nullif(l.item_rates,'null')) v
-    UNION ALL
-    SELECT key::bigint,round(value::numeric,6) FROM jsonb_each_text(nullif(l.shipping_rates,'null'))
- ) t
+ -- Only migration 84 can reconstruct missing manual rates. An original
+ -- aggregate without a rate breakdown stays aggregate-only.
+ SELECT l.order_id FROM lines l JOIN limits t ON t.order_id=l.order_id
+ AND t.line_id IS NOT DISTINCT FROM l.line_id AND t.shipping_id IS NOT DISTINCT FROM l.shipping_id
  WHERE l.ledger_refund_id IS NULL AND l.tax>0 AND l.rates='{}'
  GROUP BY l.order_id,l.refund_id,l.line_id,l.shipping_id,l.tax,l.tax_due,l.places
- HAVING count(*)<>count(DISTINCT rate) OR bool_or(rate<=0 OR weight IS NULL OR weight<0)
+ HAVING (SELECT version FROM public.schema_migrations)>=84
      OR count(*) FILTER (WHERE weight>0)=0
      OR (count(*) FILTER (WHERE weight>0)>1 AND l.tax<>round(l.tax_due,l.places))
 )
@@ -191,11 +277,12 @@ $checks$,false,false,'') COLUMNS mismatches bigint) x
 SELECT jsonb_build_object(
  'version',j.version,'dirty',j.dirty,
  'recognized',coalesce((SELECT count(*)=1 FROM journal) AND NOT j.dirty AND
-     (j.version IN (59,60) OR j.version BETWEEN 71 AND 85) AND s.gallery=(j.version>=60)
+     (j.version IN (59,60) OR j.version BETWEEN 71 AND 86) AND s.gallery=(j.version>=60)
      AND s.annotations=(j.version>=61) AND s.sales=(j.version>=73)
      AND s.allocations=(j.version>=76) AND s.inventory=(j.version>=82)
      AND s.component_money=(j.version>=83)
-     AND s.refund_warehouses=(j.version>=85) AND s.reserve_refund=(j.version>=85),false),
+     AND s.refund_warehouses=(j.version>=85) AND s.reserve_refund=(j.version>=85)
+     AND s.fulfillment=(j.version>=86) AND s.refund_actions=(j.version>=86),false),
  'facts',jsonb_build_object(
     'media',(SELECT jsonb_build_object('references',refs,'digest',digest) FROM media),
     'currencies',coalesce((SELECT jsonb_agg(to_jsonb(b) ORDER BY b.currency,b.price_decimals) FROM by_currency b),'[]'),

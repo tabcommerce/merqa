@@ -1082,6 +1082,20 @@ type CommerceOrderLine struct {
 	ShopTotalTaxMinor    pgtype.Int8
 }
 
+type CommerceOrderLineFulfillment struct {
+	OrderID          int64
+	LineID           int64
+	Quantity         int32
+	Virtual          bool
+	RefundedQty      int32
+	CancelledQty     int32
+	MatchedReturnQty int32
+	ShippedRefundQty int32
+	ShippedQty       int32
+	ReceivedQty      int32
+	PendingQty       interface{}
+}
+
 type CommerceOrderLineSale struct {
 	OrderID       int64
 	ID            int64
@@ -1152,17 +1166,19 @@ type CommerceOrderRefund struct {
 }
 
 type CommerceOrderRefundAllocation struct {
-	ID           int64
-	OrderID      int64
-	RefundID     int64
-	LineID       pgtype.Int8
-	ShippingID   pgtype.Int8
-	Quantity     int32
-	Net          pgtype.Numeric
-	Tax          pgtype.Numeric
-	TaxesByRate  []byte
-	ShopNetMinor pgtype.Int8
-	ShopTaxMinor pgtype.Int8
+	ID               int64
+	OrderID          int64
+	RefundID         int64
+	LineID           pgtype.Int8
+	ShippingID       pgtype.Int8
+	Quantity         int32
+	Net              pgtype.Numeric
+	Tax              pgtype.Numeric
+	TaxesByRate      []byte
+	ShopNetMinor     pgtype.Int8
+	ShopTaxMinor     pgtype.Int8
+	MatchedReturnQty int32
+	CancelledQty     int32
 }
 
 type CommerceOrderReturn struct {

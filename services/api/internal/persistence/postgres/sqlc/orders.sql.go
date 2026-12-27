@@ -817,10 +817,8 @@ SELECT coalesce((SELECT jsonb_agg(entry - 'body' ORDER BY n) FROM jsonb_array_el
        COALESCE(l.virtual, false)::boolean AS virtual,
        COALESCE(l.subtotal_net, 0)::text AS subtotal_net, COALESCE(l.total_net, 0)::text AS total_net,
        COALESCE(l.total_tax, 0)::text AS total_tax, COALESCE(l.taxes_by_rate, '[]'::jsonb)::jsonb AS taxes_by_rate,
-       COALESCE((SELECT sum(p.refund_unshipped) FROM commerce.order_fulfillment_plans p
-                 WHERE p.order_id=l.order_id AND p.line_id=l.id),0)::int AS refund_unshipped,
-       COALESCE((SELECT sum(p.refund_shipped) FROM commerce.order_fulfillment_plans p
-                 WHERE p.order_id=l.order_id AND p.line_id=l.id),0)::int AS refund_shipped,
+       COALESCE(u.pending_qty,0)::int AS pending_qty,
+       COALESCE(u.shipped_refund_qty,0)::int AS shipped_refund_qty,
        COALESCE(l.refunded_qty, 0)::int AS refunded_qty, COALESCE(l.refunded_net, 0)::text AS refunded_net,
        COALESCE(l.refunded_tax, 0)::text AS refunded_tax, COALESCE(l.deducted_qty, 0)::int AS deducted_qty,
        COALESCE((SELECT jsonb_object_agg(r.rate, r.tax::text) FROM (
@@ -829,6 +827,7 @@ SELECT coalesce((SELECT jsonb_agg(entry - 'body' ORDER BY n) FROM jsonb_array_el
            WHERE a.line_id=l.id GROUP BY t.key
        ) r), '{}'::jsonb)::jsonb AS refunded_taxes_by_rate
 FROM commerce.order_line_sales l
+JOIN commerce.order_line_fulfillment u ON u.order_id=l.order_id AND u.line_id=l.id
 WHERE l.order_id = ANY($1::bigint[])
 ORDER BY l.order_id, l.id
 `
@@ -850,8 +849,8 @@ type AdminOrderLinesRow struct {
 	TotalNet            string
 	TotalTax            string
 	TaxesByRate         []byte
-	RefundUnshipped     int32
-	RefundShipped       int32
+	PendingQty          int32
+	ShippedRefundQty    int32
 	RefundedQty         int32
 	RefundedNet         string
 	RefundedTax         string
@@ -885,8 +884,8 @@ func (q *Queries) AdminOrderLines(ctx context.Context, orderIds []int64) ([]Admi
 			&i.TotalNet,
 			&i.TotalTax,
 			&i.TaxesByRate,
-			&i.RefundUnshipped,
-			&i.RefundShipped,
+			&i.PendingQty,
+			&i.ShippedRefundQty,
 			&i.RefundedQty,
 			&i.RefundedNet,
 			&i.RefundedTax,
@@ -1455,29 +1454,11 @@ const adminOrders = `-- name: AdminOrders :many
 
 WITH shipping AS NOT MATERIALIZED (
     SELECT l.order_id, COALESCE(sum(l.quantity), 0)::int AS item_count,
-           (CASE WHEN NOT bool_or(units.required > 0) THEN 'not_required'
-                 WHEN NOT bool_or(sent.qty > 0) THEN 'unfulfilled'
-                 WHEN bool_or(l.quantity > GREATEST(sent.qty,received.qty) + GREATEST(credited.unsent,l.refunded_qty-credited.sent-received.qty) AND NOT l.virtual) THEN 'partially_fulfilled'
+           (CASE WHEN NOT bool_or(NOT l.virtual AND l.quantity>l.refunded_qty) THEN 'not_required'
+                 WHEN NOT bool_or(l.shipped_qty>0) THEN 'unfulfilled'
+                 WHEN bool_or(l.pending_qty>0) THEN 'partially_fulfilled'
                  ELSE 'fulfilled' END)::text AS fulfillment
-    FROM commerce.order_line_sales l
-    CROSS JOIN LATERAL (
-        SELECT CASE WHEN l.virtual THEN 0 ELSE COALESCE(l.quantity, 0) - COALESCE(l.refunded_qty, 0) END AS required
-    ) units
-    CROSS JOIN LATERAL (
-        SELECT coalesce(sum(p.refund_unshipped),0) AS unsent,coalesce(sum(p.refund_shipped),0) AS sent
-        FROM commerce.order_fulfillment_plans p WHERE p.order_id=l.order_id AND p.line_id=l.id
-    ) credited
-    CROSS JOIN LATERAL (
-        SELECT COALESCE(sum(rl.received_qty), 0) AS qty
-        FROM commerce.order_returns r JOIN commerce.order_return_lines rl ON rl.return_id = r.id
-        WHERE r.order_id = l.order_id AND rl.line_id = l.id
-    ) received
-    CROSS JOIN LATERAL (
-        SELECT COALESCE(sum(f.quantity), 0) AS qty
-        FROM commerce.order_fulfillment_lines f
-        JOIN commerce.order_fulfillments h ON (h.order_id,h.id)=(f.order_id,f.fulfillment_id)
-        WHERE f.order_id=l.order_id AND f.line_id=l.id AND h.status IS DISTINCT FROM 'reversed'
-    ) sent
+    FROM commerce.order_line_fulfillment l
     GROUP BY l.order_id
 ), services AS NOT MATERIALIZED (
     SELECT DISTINCT ON (r.order_id) r.order_id, CASE r.status

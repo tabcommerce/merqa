@@ -195,16 +195,13 @@ func (o *record) facts() facts {
 	return out
 }
 
-// pending is what each line may still ship: a received unit was already shipped and may also have been refunded.
-// A line with nothing to ship (a virtual product) has none.
-func (o *record) pending(f facts, except uuid.UUID) map[int64]int {
-	shipped := o.shipped(uuid.Nil)
+// Shipment guards, labels and the order list all consume the same persisted
+// cancellation and receipt matches through order_line_fulfillment.
+func (o *record) pending(except uuid.UUID) map[int64]int {
 	out := map[int64]int{}
 	for _, l := range o.lines {
 		if !l.Virtual {
-			// Receiving a different unit later must not reopen a cancelled slot.
-			cancelled := max(int(l.RefundUnshipped), f.refunded[l.ID]-int(l.RefundShipped)-f.returned[l.ID])
-			out[l.ID] = max(0, int(l.Quantity)-max(shipped[l.ID], f.returned[l.ID])-cancelled)
+			out[l.ID] = int(l.PendingQty)
 		}
 	}
 	// A tracking edit may retain the original quantity, including returned units.
@@ -282,12 +279,12 @@ func attention(holds []string, id int64, reference, currency string, since time.
 }
 
 // fulfillmentStatus is what the order's shipments cover of what it still has to ship.
-func fulfillmentStatus(o *record, f facts) string {
+func fulfillmentStatus(o *record) string {
 	if len(o.fulfillments) == 0 {
 		return "no_fulfillments"
 	}
 	left := 0
-	for _, n := range o.pending(f, uuid.Nil) {
+	for _, n := range o.pending(uuid.Nil) {
 		left += n
 	}
 	shipped := 0
@@ -363,7 +360,7 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 	}
 	// Earlier orders can have virtual lines in the plan. Keep stock records
 	// for restocking, but only expose lines eligible for physical shipment.
-	pending := o.pending(f, uuid.Nil)
+	pending := o.pending(uuid.Nil)
 	plan = slices.DeleteFunc(plan, func(p sqlc.AdminOrderPlanRow) bool {
 		_, shippable := pending[p.LineID]
 		return !shippable
@@ -393,7 +390,7 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 		CreatedVia: o.Source, LineItems: []LineItem{}, ShippingLines: []ShippingLine{}, FeeLines: []FeeLine{}, CouponLines: []CouponLine{},
 		DiscountTotal: amount(o.DiscountTotal, d), ShippingTotal: amount(o.ShippingTotal, d), TotalTax: amount(o.TaxTotal, d), Total: amount(o.TotalAmount, d),
 		TotalRefunded: amount(o.RefundedTotal, d), Refunds: []OrderRefund{}, Shipments: []Shipment{}, ShipmentsAvailable: shippable(o) == nil,
-		FulfillmentStatus: fulfillmentStatus(o, f), Notes: []OrderNote{}, DateCreated: gmt(o.CreatedAt), DatePaid: stamped(o.PaidAt),
+		FulfillmentStatus: fulfillmentStatus(o), Notes: []OrderNote{}, DateCreated: gmt(o.CreatedAt), DatePaid: stamped(o.PaidAt),
 		DateCompleted: stamped(o.CompletedAt), DateModified: gmt(o.UpdatedAt),
 	}
 	for _, p := range plan {

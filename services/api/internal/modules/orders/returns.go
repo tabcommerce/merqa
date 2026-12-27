@@ -51,6 +51,11 @@ func (o *record) checkReturnCoverage(except uuid.UUID, replacement []byte) error
 			return refuse(409, "return_unavailable", "This shipment contains items included in a return.")
 		}
 	}
+	for _, l := range o.lines {
+		if l.ShippedRefundQty > 0 && shipped[l.ID] < int(l.ShippedRefundQty) {
+			return refuse(409, "shipment_linked", "This shipment covers already refunded units.")
+		}
+	}
 	return nil
 }
 
@@ -70,11 +75,9 @@ func (o *record) returnable(f facts) map[int64]int {
 	}
 	for _, l := range o.lines {
 		if !l.Virtual {
-			// Only shipped refunds compete with receipts for shipped units.
-			received := f.returned[l.ID]
-			sent := shipped[l.ID] - received - int(l.RefundShipped)
-			left := int(l.Quantity) - max(f.refunded[l.ID], received+int(l.RefundUnshipped)+int(l.RefundShipped))
-			available[l.ID] = max(0, min(sent, left)-reserved[l.ID])
+			// Matched refunds are already counted by receipts. Unsent
+			// cancellations do not consume a shipped unit.
+			available[l.ID] = max(0, shipped[l.ID]-f.returned[l.ID]-int(l.ShippedRefundQty)-reserved[l.ID])
 		}
 	}
 	return available

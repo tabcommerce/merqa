@@ -93,10 +93,10 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 		exec(`INSERT INTO commerce.order_fulfillments(id,order_id,status) VALUES ($1, 1, 'fulfilled')`, store)
 		exec(`INSERT INTO commerce.order_fulfillment_lines(order_id,fulfillment_id,line_id,quantity,position) VALUES (1,$1,1,1,1)`, store)
 		exec(`INSERT INTO commerce.order_returns(id,order_id,status) VALUES ($1, 1, 'received')`, store)
-		exec(`INSERT INTO commerce.order_refunds(id,order_id,amount,tax_amount) VALUES (1, 1, 2.50,0.25)`)
-		exec(`INSERT INTO commerce.order_refund_allocations(id,order_id,refund_id,line_id,quantity,net,tax) VALUES(1,1,1,1,1,2.25,0.25)`)
-		exec(`INSERT INTO commerce.order_notes(id,order_id,body) VALUES (1, 1, 'Ready')`)
 		exec(`INSERT INTO commerce.order_return_lines(order_id,fulfillment_id,return_id,line_id,authorized_qty,received_qty,other_qty) VALUES (1,$1,$1,1,1,1,1)`, store)
+		exec(`INSERT INTO commerce.order_refunds(id,order_id,amount,tax_amount) VALUES (1, 1, 2.50,0.25)`)
+		exec(`INSERT INTO commerce.order_refund_allocations(id,order_id,refund_id,line_id,quantity,net,tax) VALUES(1,1,1,1,2,2.25,0.25)`)
+		exec(`INSERT INTO commerce.order_notes(id,order_id,body) VALUES (1, 1, 'Ready')`)
 		exec(`INSERT INTO commerce.stock_locations(location_id,rank) VALUES (7, 1)`)
 		exec(`INSERT INTO commerce.stock_owners(owner_id) VALUES (9)`)
 		exec(`INSERT INTO commerce.stock_movements(id,owner_id,delta) VALUES (1,9,10)`)
@@ -656,7 +656,7 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 	if err := target.QueryRow(ctx, `SELECT o.shop_total_minor=611 AND o.shop_refunded_minor=125
 		AND l.shop_unit_price_minor=275 AND l.shop_subtotal_net_minor=550 AND l.shop_total_net_minor=500 AND l.shop_total_tax_minor=50
 		AND s.shop_amount_minor=61 AND d.shop_discount_minor=50 AND d.shop_discount_tax_minor=5
-		AND r.shop_amount_minor=125 AND r.shop_tax_minor=13 AND a.shop_net_minor=113 AND a.shop_tax_minor=13
+		AND r.shop_amount_minor=125 AND r.shop_tax_minor=13 AND a.shop_net_minor=113 AND a.shop_tax_minor=13 AND a.cancelled_qty=1 AND a.matched_return_qty=1
 		FROM commerce.orders o JOIN commerce.order_lines l ON l.order_id=o.id
 		JOIN commerce.order_shipping_lines s ON s.order_id=o.id JOIN commerce.order_discounts d ON d.order_id=o.id
 		JOIN commerce.order_refunds r ON r.order_id=o.id JOIN commerce.order_refund_allocations a ON a.refund_id=r.id

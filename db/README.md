@@ -179,8 +179,12 @@ Review the original snapshots before changing them.
 `refund_mismatches` counts affected orders once. Check order and refund
 totals, allocations against each refund, cumulative units and amounts against
 the original product or shipping line, and the original capture when available.
-Manual refunds can include an unallocated balance. The migrator checks refund
-evidence under the migration lock before appending to versions 59–84.
+Every projected payment refund needs a matching order posting and vice versa.
+Compare command, capture, order, currency scale, minor units, quantities, net
+and per-rate taxes for each product and shipping line. On manual postings
+use the original tax shares and check cumulative usage of each rate.
+Manual refunds can include an unallocated balance. The same query runs
+under the migration lock before the first pending step from version 59 onward.
 For a rejected upgrade, preserve the source and resolve discrepancies against
 original receipts on a fresh copy. Never adjust quantities just to pass the check.
 
@@ -190,6 +194,13 @@ warehouse movements, pending adjustments and write-off receipts to account for
 credited units on each fulfillment plan. Conflicting or ambiguous warehouse
 evidence requires reconciliation. Keep the original backup until order,
 shipment, return and stock histories agree.
+
+Migration 86 records the effects of a refund at posting time, independently
+of stock movements. A later return cannot reopen a cancelled shipment.
+When upgrading, compare dated shipments, refund allocations and return
+receipts. Missing receipt evidence for a return that spans a refund, an
+ambiguous event order, a shipment consuming an already cancelled slot or
+disagreement with warehouse credits requires review before continuing.
 
 ### Discount identity review
 

@@ -60,19 +60,9 @@ DELETE FROM shipping_provider_connections c WHERE c.provider=$1 AND NOT EXISTS (
 
 -- name: LabelCustomsLines :one
 SELECT CASE WHEN sqlc.narg(fulfillment)::uuid IS NULL THEN
- (SELECT coalesce(jsonb_agg(jsonb_build_object('line_id',u.id,'quantity',u.pending) ORDER BY u.id),'[]')
-  FROM (
-    SELECT l.id, l.quantity - greatest(sent.qty,received.qty) - greatest(credited.unsent,l.refunded_qty-credited.sent-received.qty) AS pending
-    FROM commerce.order_line_sales l
-    CROSS JOIN LATERAL (SELECT coalesce(sum(p.refund_unshipped),0) AS unsent,coalesce(sum(p.refund_shipped),0) AS sent
-                       FROM commerce.order_fulfillment_plans p WHERE p.order_id=l.order_id AND p.line_id=l.id) credited
-    CROSS JOIN LATERAL (SELECT coalesce(sum(f.quantity),0) AS qty FROM commerce.order_fulfillment_lines f
-                       JOIN commerce.order_fulfillments h ON (h.order_id,h.id)=(f.order_id,f.fulfillment_id)
-                       WHERE f.order_id=l.order_id AND f.line_id=l.id AND h.status IS DISTINCT FROM 'reversed') sent
-    CROSS JOIN LATERAL (SELECT coalesce(sum(r.received_qty),0) AS qty FROM commerce.order_return_lines r
-                       WHERE r.order_id=l.order_id AND r.line_id=l.id) received
-    WHERE l.order_id=sqlc.arg(order_id) AND NOT coalesce(l.virtual,false)
-  ) u WHERE u.pending>0)
+ (SELECT coalesce(jsonb_agg(jsonb_build_object('line_id',u.line_id,'quantity',u.pending_qty) ORDER BY u.line_id),'[]')
+  FROM commerce.order_line_fulfillment u
+  WHERE u.order_id=sqlc.arg(order_id) AND u.pending_qty>0)
  ELSE (SELECT commerce.shipment_items(f.id) FROM commerce.order_fulfillments f WHERE f.order_id=sqlc.arg(order_id) AND id=sqlc.narg(fulfillment) AND f.status IS DISTINCT FROM 'reversed') END::jsonb AS items;
 
 -- name: ReadLabelClientKey :one

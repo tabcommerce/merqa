@@ -113,7 +113,7 @@ func (o *record) plan(ctx context.Context, q *sqlc.Queries, in ShipmentInput, ex
 	if except != nil {
 		skip = except.ID
 	}
-	pending := o.pending(o.facts(), skip)
+	pending := o.pending(skip)
 	items := make([]shippedItem, 0, len(in.Items))
 	for _, it := range in.Items {
 		if it.Quantity < 1 || slices.ContainsFunc(items, func(s shippedItem) bool { return s.LineID == it.LineItemID }) {
@@ -650,7 +650,7 @@ func (s *Service) PreviewShipments(ctx context.Context, store uuid.UUID, ids []i
 			continue
 		}
 		row := ShipmentPreviewRow{ID: id, Number: o.Number, Version: o.token(), Items: []ShipmentPreviewItem{}}
-		pending := o.pending(o.facts(), uuid.Nil)
+		pending := o.pending(uuid.Nil)
 		for _, l := range o.lines {
 			if pending[l.ID] > 0 {
 				row.Items = append(row.Items, ShipmentPreviewItem{LineItemID: l.ID, Name: lineName(l), Quantity: pending[l.ID]})

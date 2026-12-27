@@ -65,7 +65,7 @@ func TestOneConfirmedRefund(t *testing.T) {
 		t.Fatalf("lost acknowledgement triggered a second review: %s %v", state, err)
 	}
 	f.count(t, 1, `SELECT count(*) FROM commerce.order_refunds WHERE amount=11 AND tax_amount=1 AND ledger_refund_id=$1`, cmd)
-	f.count(t, 1, `SELECT count(*) FROM commerce.order_refund_allocations WHERE net=10 AND tax=1 AND line_id=83 AND quantity=1 AND (taxes_by_rate->>'9')::numeric=1`)
+	f.count(t, 1, `SELECT count(*) FROM commerce.order_refund_allocations WHERE net=10 AND tax=1 AND line_id=83 AND quantity=1 AND cancelled_qty=1 AND matched_return_qty=0 AND (taxes_by_rate->>'9')::numeric=1`)
 	f.count(t, 1, `SELECT count(*) FROM commerce.order_line_sales WHERE id=84 AND refunded_qty=0 AND refunded_net=0`)
 	f.count(t, 1, `SELECT count(*) FROM commerce.orders WHERE refunded_total=11 AND version=8`)
 	f.count(t, 1, `SELECT count(*) FROM commerce.order_notes WHERE event_key=$1`, cmd.String())
@@ -148,6 +148,25 @@ func TestConfirmedRefundUsesCapturedTaxRates(t *testing.T) {
 	if err := db.QueryRow(ctx, `INSERT INTO commerce.payment_outbox(event_id,business_key,topic,body,state,due_at,job_id,wake_hash)
  VALUES($1,$2,'payment.recheck','fact','working',now()+interval '60 seconds',4,sha256('wake')) RETURNING digest,wake_hash`, arg.EventID, "refund:"+cmd.String()).Scan(&arg.Digest, &arg.WakeHash); err != nil {
 		t.Fatal(err)
+	}
+	// A balanced command may still claim an unrelated rate or exhaust one
+	// rate with another's share. Neither case may create a posting witness.
+	for _, split := range []string{`{"99":22}`, `{"1":12,"2":10}`, `{"1":-1,"2":23}`} {
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec(ctx, `UPDATE commerce.payment_refunds SET lines=jsonb_set(lines,'{83,taxes}',$1::jsonb) WHERE command_id=$2`, split, cmd); err != nil {
+			tx.Rollback(ctx)
+			t.Fatal(err)
+		}
+		_, err = sqlc.New(tx).ApplyNativeRefund(ctx, arg)
+		if rollbackErr := tx.Rollback(ctx); rollbackErr != nil {
+			t.Fatal(rollbackErr)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("invalid distribution %s was not rejected: %v", split, err)
+		}
 	}
 	for range 2 {
 		if _, err := sqlc.New(db).ApplyNativeRefund(ctx, arg); err != nil {

@@ -64,7 +64,17 @@ The payment link of an Admin-created order, or of an exchange replacement, is a 
 - Item receipts reduce the original order's remaining shipment allowance while preserving existing fulfillment quantities for tracking edits.
 - In the service workspace, an authorized or partially received return appears as approved, a received or closed one as completed, a cancelled one as declined. The task queue filters by received quantity before pagination.
 
-**Quantity rule.** A line refund settles already-received return quantities first: the unavailable physical quantity is `max(refunded quantity, received-return quantity)`, never their sum. A return authorization reserves received plus still-authorized quantities and deducts only refunded quantities in excess of received returns. Fulfillment guards, shipping previews (including label admission), detail facts and the workspace query share this rule. Refunds remain financial records and never trigger a second stock disposition.
+**Quantity rule.** Each item allocation records how many units settled
+previously received returns and how many cancelled open shipment slots. It
+settles unmatched receipts first, then cancels unsent units. Any remainder
+covers units already shipped and consumes their return capacity. These
+decisions are permanent, including when the merchant declines to restock.
+Later receipts cannot undo a cancellation or be matched twice. Shipment
+correction must preserve coverage for refunded shipments and active returns.
+The order, workspace, shipment guards and label previews share the same
+remaining quantity. Use the server's `pending_quantity` directly. Subtracting
+cumulative shipments, receipts and refunds from the ordered quantity counts
+overlapping units more than once. Restocking is a separate warehouse decision.
 
 ## Exchanges
 

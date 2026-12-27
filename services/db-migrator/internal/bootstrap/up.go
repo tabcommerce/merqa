@@ -89,7 +89,7 @@ func (d *upDriver) SetVersion(version int, dirty bool) error {
 		// Check the stopped source once under the migration lock, before
 		// even the first pending step can discard legacy evidence. Older
 		// histories enter the supported cutover window at version 59.
-		if !d.checkedRefunds && prev >= 59 && prev <= 84 {
+		if !d.checkedRefunds && prev >= 59 {
 			check := `DO $preflight$ DECLARE invalid bigint; BEGIN
     SELECT * INTO invalid FROM (` + refundPreflight(prev) + `) problems;
     IF invalid<>0 THEN

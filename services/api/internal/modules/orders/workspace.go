@@ -289,7 +289,7 @@ func fulfilmentState(o *record) string {
 			if len(o.fulfillments) == 0 {
 				return "unfulfilled"
 			}
-			return fulfillmentStatus(o, f)
+			return fulfillmentStatus(o)
 		}
 	}
 	return "not_required"

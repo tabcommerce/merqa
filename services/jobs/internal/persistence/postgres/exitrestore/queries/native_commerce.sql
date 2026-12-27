@@ -320,9 +320,9 @@ insert_order_refunds AS (
 ),
 insert_order_refund_allocations AS (
     INSERT INTO commerce.order_refund_allocations(id, order_id, refund_id, line_id, shipping_id, quantity, net, tax, taxes_by_rate,
-        shop_net_minor, shop_tax_minor)
+        shop_net_minor, shop_tax_minor, matched_return_qty, cancelled_qty)
     SELECT v.id, v.order_id, v.refund_id, v.line_id, v.shipping_id, v.quantity, v.net, v.tax, v.taxes_by_rate,
-        v.shop_net_minor, v.shop_tax_minor
+        v.shop_net_minor, v.shop_tax_minor, v.matched_return_qty, v.cancelled_qty
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_refund_allocations, r.fact) v
     WHERE r.section = 'order_refund_allocations' AND to_jsonb(v) = r.fact
     ORDER BY v.id
