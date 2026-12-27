@@ -384,7 +384,7 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 		PaymentAttention: issues, PickupPoint: pickupPoint(o.PickupPoint),
 		MarketID: o.MarketID, LocationNeeded: o.LocationNeeded, FulfillmentLocations: locations(plan, o.fulfillments, pending), LocationVersion: o.token(),
 		Business: business.Snapshot(o.BusinessPurchase), ManualDraft: o.draft(), ID: o.ID, Number: o.Number, Status: o.OrderState, Currency: o.Currency, CurrencyScale: d, CurrencySymbol: symbol(o.Currency),
-		PricesIncludeTax: o.PricesIncludeTax, CustomerID: o.CustomerID, CustomerNote: o.CustomerNote, Billing: address(o.BillingAddress),
+		PricesIncludeTax: o.PricesIncludeTax, CustomerID: o.CustomerID, ProfileEmail: o.ProfileEmail, CustomerNote: o.CustomerNote, Billing: address(o.BillingAddress),
 		Shipping: address(o.ShippingAddress), PaymentMethod: o.PaymentMethod, PaymentMethodTitle: o.PaymentMethodTitle, TransactionID: o.ProviderReference,
 		CreatedVia: o.Source, LineItems: []LineItem{}, ShippingLines: []ShippingLine{}, FeeLines: []FeeLine{}, CouponLines: []CouponLine{},
 		DiscountTotal: amount(o.DiscountTotal, d), ShippingTotal: amount(o.ShippingTotal, d), TotalTax: amount(o.TaxTotal, d), Total: amount(o.TotalAmount, d),

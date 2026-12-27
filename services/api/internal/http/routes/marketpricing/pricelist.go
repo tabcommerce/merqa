@@ -14,8 +14,15 @@ import (
 	platformhttp "tabcommerce.io/platform/http"
 )
 
-// A JSON-escaped CSV can grow; a 5,000-row structured list stays well below this.
-const priceListBodyLimit = 3*markets.MaxPriceListBytes + 4096
+const (
+	// The decoded file is still capped at 2 MiB. Allow for CSV escaping or base64.
+	priceFileBodyLimit = 3*markets.MaxPriceListBytes + 4096
+
+	// 5,000 versioned rows with 20 tiers and four-decimal amounts can exceed
+	// 6 MiB even in compact JSON. Reserve extra space for the apply token and key.
+	priceListBodyLimit  = 8 << 20
+	priceApplyBodyLimit = priceListBodyLimit + 4096
+)
 
 type priceListExportInput struct {
 	Catalog string `path:"catalog_id" pattern:"^[a-z][a-z0-9-]{0,47}$"`
@@ -41,9 +48,9 @@ func (h *Handler) registerPriceLists(api huma.API) {
 	tags := []string{"catalogs"}
 	errs := []int{400, 401, 403, 404, 409, 422, 502, 503, 504}
 	huma.Register(api, huma.Operation{OperationID: "exportCatalogPriceList", Method: http.MethodGet, Path: "/api/v1/catalogs/{catalog_id}/prices/export", Summary: "Export a catalog's products, availability and prices as a CSV or Excel workbook", Tags: tags, Errors: errs}, h.exportPriceList)
-	huma.Register(api, huma.Operation{OperationID: "resolveCatalogPriceList", Method: http.MethodPost, Path: "/api/v1/catalogs/{catalog_id}/prices/resolve", Summary: "Resolve a CSV or Excel price file to a versioned preview without writing", Tags: tags, Errors: errs, MaxBodyBytes: priceListBodyLimit}, h.resolvePriceList)
+	huma.Register(api, huma.Operation{OperationID: "resolveCatalogPriceList", Method: http.MethodPost, Path: "/api/v1/catalogs/{catalog_id}/prices/resolve", Summary: "Resolve a CSV or Excel price file to a versioned preview without writing", Tags: tags, Errors: errs, MaxBodyBytes: priceFileBodyLimit}, h.resolvePriceList)
 	huma.Register(api, huma.Operation{OperationID: "previewCatalogPriceList", Method: http.MethodPost, Path: "/api/v1/catalogs/{catalog_id}/prices/preview", Summary: "Validate a structured price list and show each row's price and availability change; writes nothing", Tags: tags, Errors: errs, MaxBodyBytes: priceListBodyLimit}, h.previewPriceList)
-	huma.Register(api, huma.Operation{OperationID: "applyCatalogPriceList", Method: http.MethodPost, Path: "/api/v1/catalogs/{catalog_id}/prices/apply", Summary: "Apply a previewed price list in batches", Tags: tags, Errors: errs, MaxBodyBytes: priceListBodyLimit}, h.applyPriceList)
+	huma.Register(api, huma.Operation{OperationID: "applyCatalogPriceList", Method: http.MethodPost, Path: "/api/v1/catalogs/{catalog_id}/prices/apply", Summary: "Apply a previewed price list in batches", Tags: tags, Errors: errs, MaxBodyBytes: priceApplyBodyLimit}, h.applyPriceList)
 }
 
 func priceListError(err error) error {

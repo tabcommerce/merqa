@@ -19,6 +19,11 @@ func (h *Handler) saveManual(ctx context.Context, in *manualSaveInput) (*manualS
 	if err != nil {
 		return nil, err
 	}
+	if in.Body.Order.CustomerID != 0 {
+		if err := identity.Permit(ctx, "customers.read"); err != nil {
+			return nil, err
+		}
+	}
 	out, err := h.orders.SaveManual(ctx, actor, orders.ManualInput(in.Body))
 	if err != nil {
 		return nil, mapError(err)

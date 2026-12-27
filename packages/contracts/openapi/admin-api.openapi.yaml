@@ -16180,7 +16180,7 @@ components:
           description: What the customer wrote at checkout
           type: string
         customer_page_id:
-          description: The customer's id for the customer routes, from the billing email; absent without one
+          description: URL identifier for the linked profile. Requires customers.read and a profile email.
           type: string
         date_completed:
           type: string

@@ -114,6 +114,7 @@ SELECT o.id,o.business_purchase, o.archived, o.tags,
        coalesce((SELECT p.command_id::text FROM commerce.stock_restock_pending p
                  WHERE p.order_id=o.id ORDER BY p.command_id LIMIT 1),'')::text AS restock_pending,
        COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
+       COALESCE(c.email,'')::text AS profile_email,
        COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.source, '')::text AS source,
        COALESCE(o.order_state, '')::text AS order_state, COALESCE(o.funds_state, '')::text AS funds_state,
        COALESCE(o.stock_state, '')::text AS stock_state, (CASE WHEN EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
@@ -132,6 +133,7 @@ SELECT o.id,o.business_purchase, o.archived, o.tags,
        COALESCE(o.refunded_total, 0)::text AS refunded_total, COALESCE(o.location_needed, false)::boolean AS location_needed,
        COALESCE(o.customer_note, '')::text AS customer_note, o.version, o.paid_at, o.completed_at, o.cancelled_at, o.created_at, o.updated_at
 FROM commerce.orders o
+LEFT JOIN commerce.customers c ON c.id = o.customer_id
 WHERE o.id = ANY(sqlc.arg(ids)::bigint[])
 ORDER BY o.id;
 

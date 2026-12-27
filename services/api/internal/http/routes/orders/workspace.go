@@ -33,7 +33,8 @@ func (h *Handler) handlePaymentAttention(ctx context.Context, in *paymentAttenti
 	if err != nil {
 		return nil, err
 	}
-	return h.result(h.orders.HandlePaymentAttention(ctx, actor, in.ID, in.AttentionID))
+	o, err := h.orders.HandlePaymentAttention(ctx, actor, in.ID, in.AttentionID)
+	return h.visibleOrder(ctx, o, err)
 }
 func (h *Handler) bulkAnnotate(ctx context.Context, in *bulkAnnotationInput) (*bulkAnnotationOutput, error) {
 	actor, err := identity.Actor(ctx)

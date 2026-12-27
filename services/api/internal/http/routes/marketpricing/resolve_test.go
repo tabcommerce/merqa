@@ -2,9 +2,15 @@ package marketpricing
 
 import (
 	"encoding/json"
+	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	markets "tabcommerce.io/api/internal/modules/marketpricing"
 	"tabcommerce.io/platform/pgtest"
 )
 
@@ -99,5 +105,37 @@ func TestResolveCatalogFile(t *testing.T) {
 	send("resolve", map[string]any{"expected_version": version, "csv": "ID,Published\n1,FALSE"}, 422)
 	if res := do(r, uuid.Nil, "POST", path+"resolve", `{"expected_version":"v","csv":"ID,Price\n1,3"}`); res.Code != 401 {
 		t.Fatal(res.Code)
+	}
+}
+
+// A compressed workbook can resolve to a much larger command than the uploaded file.
+// Exercise Huma's actual request limits. Missing identity stops both handlers after
+// decoding and validation, before a service or database is needed.
+func TestFullCatalogPriceListFitsPreviewAndApply(t *testing.T) {
+	router := chi.NewRouter()
+	NewHandler(nil).registerPriceLists(humachi.New(router, huma.DefaultConfig("test", "1")))
+	price, compare := "999999999999.9998", "999999999999.9999"
+	tiers := make([]CatalogPriceBreak, 20)
+	for i := range tiers {
+		tiers[i] = CatalogPriceBreak{MinimumQuantity: 980 + i, Price: price}
+	}
+	rows := make([]CatalogPriceListRow, markets.MaxPriceListRows)
+	for i := range rows {
+		rows[i] = CatalogPriceListRow{SaleItemID: uuid.New(), ExpectedPriceVersion: uuid.NewString(), Price: &price, CompareAtPrice: &compare, QuantityPrices: tiers}
+	}
+	source := CatalogPriceListSource{ExpectedVersion: uuid.NewString(), List: CatalogPriceList{Fields: []string{"price", "compare_at_price", "quantity_prices"}, Rows: rows}}
+	command := CatalogPriceListApply{CatalogPriceListSource: source, RequestKey: uuid.New(), PreviewToken: strings.Repeat("a", 64)}
+	for action, body := range map[string]any{"preview": source, "apply": command} {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := "/api/v1/catalogs/eu/prices/" + action
+		if res := do(router, uuid.Nil, "POST", path, string(raw)); res.Code != http.StatusUnauthorized {
+			t.Errorf("%s rejected %d bytes before authentication: HTTP %d", action, len(raw), res.Code)
+		}
+		if res := do(router, uuid.Nil, "POST", path, strings.Repeat(" ", 9<<20)); res.Code != http.StatusRequestEntityTooLarge {
+			t.Errorf("%s should reject oversized requests, got HTTP %d", action, res.Code)
+		}
 	}
 }

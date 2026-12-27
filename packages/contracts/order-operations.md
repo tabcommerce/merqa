@@ -95,17 +95,17 @@ The stock lock rejects manual inventory changes with 409 `merqa_inventory_locked
 - The decision, quantities, staff identity and reason are recorded with the operation receipt. A private note records the decision and reason. Both decisions leave the confirmed payment and refund amounts intact.
 - Staff and automatic recovery share the order lock. A repeated key with the same request returns the recorded result. A changed request under that key, a stale version or a command already resolved elsewhere returns 409.
 
+## Order customer access
+
+A manual order or draft with a nonzero `customer_id` requires `customers.read`. An order contact can have a billing email different from the linked profile’s address. The optional `customer_page_id` follows that profile and is omitted without customer read access, a linked profile or a usable profile email. The presence of a profile does not imply account sign-in.
+
 ## Cancel order
 
 `POST /api/v1/orders/{order_id}/cancel` accepts the operations snapshot's `expected_version`, a UUID `key`, explicit booleans `restock` and `notify_customer`, an optional plain-text `reason` (at most 1000 characters) and an optional positive decimal string `refund_amount` in the order currency. It requires `orders.write` and, when an amount is supplied, `orders.refund`.
 
-- Omit the amount to keep the captured balance. A supplied amount must be a positive decimal string in the order's frozen precision.
-- The snapshot includes `gateway_refund_available: true` when the order's payment method supports API refunds; when absent the Admin offers to record an offline refund.
-- The order is serialized before the refund is claimed; the claim and its intent commit together and the provider receives that claim's refund identity.
-- Outstanding deducted stock is restored when requested. An incomplete restoration keeps the cancellation actionable so the same receipt can finish the remaining lines.
-- `notify_customer` queues one customer cancellation email. No other cancellation or refund email is sent for the intent.
-- Checkout admission and settlement, refunds and fulfillment serialize against cancellation. Recheck can finish a cancellation after its refund is recorded or its stock restoration resumes. Review records the merchant's explicit decision against the current order.
-- A cancelled order with remaining captured money accepts a later `POST /api/v1/orders/{order_id}/refunds`.
+- An unpaid order can be cancelled without an amount. If the order holds money, cancellation requires a refund. Refund provider payments separately before cancelling. An offline refund can be recorded in the cancellation transaction using a positive amount in the order’s frozen precision.
+- Use the current operations snapshot and its `can_cancel` flag. The service rejects stale versions and disallows cancellation when the current state prevents it.
+- Request `restock` to restore outstanding deductions. Units already accounted for by return receipts stay out of that balance. Set `notify_customer` to request a customer notification. Retry the same intent with its original key.
 
 ## Order details and available actions
 

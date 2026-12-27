@@ -78,7 +78,7 @@ func newSite(t *testing.T) *site {
 	}
 	router := chi.NewRouter()
 	s.api = humachi.New(router, huma.DefaultConfig("test", "1"))
-	NewHandler(module.New(module.Deps{DB: db})).Register(s.api)
+	NewHandler(module.New(module.Deps{DB: db})).WithCustomerIDs(func(email string) string { return "page-" + email }).Register(s.api)
 	s.router = router
 	return s
 }
@@ -487,4 +487,42 @@ func TestOrderContactEdits(t *testing.T) {
 		t.Fatal(saved)
 	}
 	s.want(s.call(s.owner, "PATCH", path, body), 409, "edit_conflict")
+}
+
+func TestManualOrderCustomerAccess(t *testing.T) {
+	s := newSite(t)
+	if _, err := s.db.Exec(t.Context(), `INSERT INTO commerce.customers(id,email) VALUES(42,'profile@example.test')`); err != nil {
+		t.Fatal(err)
+	}
+	input := strings.Replace(s.manual(1), `"customer_id":0`, `"customer_id":42`, 1)
+	input = strings.Replace(input, "ada@example.test", "", 1)
+	s.want(s.call(staff(s.store, "orders.write", "orders.read"), "POST", "/api/v1/orders/manual", input), 403, "permission_required")
+	if s.count("select count(*) from commerce.orders") != 0 {
+		t.Fatal("saved without customer access")
+	}
+	s.want(s.call(staff(s.store, "orders.write", "orders.read", "customers.read"), "POST", "/api/v1/orders/manual", input), 200, "")
+}
+
+func TestOrderPageFollowsLinkedProfile(t *testing.T) {
+	s := newSite(t)
+	if _, err := s.db.Exec(t.Context(), `INSERT INTO commerce.customers(id,email) VALUES(42,'profile@example.test'),(43,'ada@example.test')`); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := s.place(1)
+	path := fmt.Sprintf("/api/v1/orders/%d", id)
+	if _, err := s.db.Exec(t.Context(), `UPDATE commerce.orders SET customer_id=42 WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	read := func(as who) any { return s.want(s.call(as, "GET", path, ""), 200, "").data()["customer_page_id"] }
+	if got := read(s.owner); got != "page-profile@example.test" {
+		t.Errorf("wrong profile: %v", got)
+	}
+	if got := read(staff(s.store, "orders.read")); got != nil {
+		t.Errorf("profile link without permission: %v", got)
+	}
+	body := fmt.Sprintf(`{"expected_version":%q,"customer_id":0,"billing":%s,"shipping":%s}`, s.version(id), address, address)
+	saved := s.want(s.call(s.owner, "PATCH", path+"/contact", body), 200, "").data()
+	if saved["customer_page_id"] != nil || read(s.owner) != nil {
+		t.Fatal("detached order still links billing email")
+	}
 }

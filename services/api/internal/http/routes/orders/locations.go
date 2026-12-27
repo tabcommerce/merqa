@@ -33,5 +33,6 @@ func (h *Handler) changeLocations(ctx context.Context, in *locationChangeInput) 
 	if err != nil {
 		return nil, err
 	}
-	return h.result(h.orders.ChangeLocations(ctx, actor, in.ID, orders.LocationChangeInput(in.Body)))
+	o, err := h.orders.ChangeLocations(ctx, actor, in.ID, orders.LocationChangeInput(in.Body))
+	return h.visibleOrder(ctx, o, err)
 }

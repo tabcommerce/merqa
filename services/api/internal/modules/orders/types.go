@@ -203,7 +203,8 @@ type Order struct {
 	CurrencySymbol       string                `json:"currency_symbol"`
 	PricesIncludeTax     bool                  `json:"prices_include_tax" doc:"The customer reads the order with tax in its amounts: the basis the cart was shown on, or the one the store shows a cart on for an order the merchant wrote. Amounts here stay net with their tax beside them."`
 	CustomerID           int64                 `json:"customer_id" doc:"Customer profile ID, or zero without a linked profile"`
-	CustomerPageID       string                `json:"customer_page_id,omitempty" doc:"The customer's id for the customer routes, from the billing email; absent without one"`
+	ProfileEmail         string                `json:"-"`
+	CustomerPageID       string                `json:"customer_page_id,omitempty" doc:"URL identifier for the linked profile. Requires customers.read and a profile email."`
 	CustomerNote         string                `json:"customer_note" doc:"What the customer wrote at checkout"`
 	Billing              OrderAddress          `json:"billing"`
 	Shipping             OrderAddress          `json:"shipping"`

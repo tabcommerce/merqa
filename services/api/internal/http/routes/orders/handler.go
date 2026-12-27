@@ -19,7 +19,7 @@ type Handler struct {
 	orders *orders.Service
 	// mail says whether the store can send and who the staff member is (notifications.Sender).
 	mail *notifications.Service
-	// customerID gives the customer routes' id for a billing email (customers.IDs).
+	// customerID gives the customer routes' id for the linked profile email (customers.IDs).
 	customerID func(email string) string
 }
 
@@ -136,7 +136,8 @@ func (h *Handler) setStatus(ctx context.Context, in *statusInput) (*orderOutput,
 	if err != nil {
 		return nil, err
 	}
-	return h.result(h.orders.SetStatus(ctx, actor, in.ID, in.Body.Status))
+	o, err := h.orders.SetStatus(ctx, actor, in.ID, in.Body.Status)
+	return h.visibleOrder(ctx, o, err)
 }
 
 func (h *Handler) addNote(ctx context.Context, in *noteInput) (*orderOutput, error) {
@@ -156,7 +157,8 @@ func (h *Handler) refund(ctx context.Context, in *refundInput) (*orderOutput, er
 	if err != nil {
 		return nil, err
 	}
-	return h.result(h.orders.Refund(ctx, actor, in.ID, orders.RefundInput(in.Body)))
+	o, err := h.orders.Refund(ctx, actor, in.ID, orders.RefundInput(in.Body))
+	return h.visibleOrder(ctx, o, err)
 }
 
 func (h *Handler) addShipment(ctx context.Context, in *shipmentInput) (*orderOutput, error) {
@@ -164,7 +166,8 @@ func (h *Handler) addShipment(ctx context.Context, in *shipmentInput) (*orderOut
 	if err != nil {
 		return nil, err
 	}
-	return h.result(h.orders.CreateShipment(ctx, actor, in.ID, orders.ShipmentInput(in.Body)))
+	o, err := h.orders.CreateShipment(ctx, actor, in.ID, orders.ShipmentInput(in.Body))
+	return h.visibleOrder(ctx, o, err)
 }
 
 func (h *Handler) updateShipment(ctx context.Context, in *updateShipmentInput) (*orderOutput, error) {
@@ -172,7 +175,8 @@ func (h *Handler) updateShipment(ctx context.Context, in *updateShipmentInput) (
 	if err != nil {
 		return nil, err
 	}
-	return h.result(h.orders.UpdateShipment(ctx, actor, in.ID, in.ShipmentID, orders.ShipmentInput(in.Body)))
+	o, err := h.orders.UpdateShipment(ctx, actor, in.ID, in.ShipmentID, orders.ShipmentInput(in.Body))
+	return h.visibleOrder(ctx, o, err)
 }
 
 func (h *Handler) deleteShipment(ctx context.Context, in *shipmentPath) (*orderOutput, error) {
@@ -180,17 +184,8 @@ func (h *Handler) deleteShipment(ctx context.Context, in *shipmentPath) (*orderO
 	if err != nil {
 		return nil, err
 	}
-	return h.result(h.orders.DeleteShipment(ctx, actor, in.ID, in.ShipmentID))
-}
-
-func (h *Handler) result(o orders.Order, err error) (*orderOutput, error) {
-	if err != nil {
-		return nil, mapError(err)
-	}
-	if h.customerID != nil && strings.Contains(o.Billing.Email, "@") {
-		o.CustomerPageID = h.customerID(o.Billing.Email)
-	}
-	return &orderOutput{Body: platformhttp.Data(Order(o))}, nil
+	o, err := h.orders.DeleteShipment(ctx, actor, in.ID, in.ShipmentID)
+	return h.visibleOrder(ctx, o, err)
 }
 
 func mapError(err error) error {
@@ -249,7 +244,8 @@ func (h *Handler) setCustomerNote(ctx context.Context, in *orderNoteInput) (*ord
 	if err != nil {
 		return nil, err
 	}
-	return h.result(h.orders.SetCustomerNote(ctx, actor, in.ID, in.Body.Text))
+	o, err := h.orders.SetCustomerNote(ctx, actor, in.ID, in.Body.Text)
+	return h.visibleOrder(ctx, o, err)
 }
 
 func (h *Handler) resolveServiceRequest(ctx context.Context, in *serviceRequestInput) (*orderOutput, error) {
@@ -257,7 +253,8 @@ func (h *Handler) resolveServiceRequest(ctx context.Context, in *serviceRequestI
 	if err != nil {
 		return nil, err
 	}
-	return h.result(h.orders.ResolveServiceRequest(ctx, actor, in.ID, in.RequestID, orders.ServiceRequestDecision(in.Body)))
+	o, err := h.orders.ResolveServiceRequest(ctx, actor, in.ID, in.RequestID, orders.ServiceRequestDecision(in.Body))
+	return h.visibleOrder(ctx, o, err)
 }
 
 func (h *Handler) visibleOrder(ctx context.Context, o orders.Order, err error) (*orderOutput, error) {
@@ -268,7 +265,13 @@ func (h *Handler) visibleOrder(ctx context.Context, o orders.Order, err error) (
 			o.PaymentAttention[i].CanDismiss = false
 		}
 	}
-	return h.result(o, err)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	if h.customerID != nil && o.CustomerID > 0 && strings.Contains(o.ProfileEmail, "@") && identity.Permit(ctx, "customers.read") == nil {
+		o.CustomerPageID = h.customerID(o.ProfileEmail)
+	}
+	return &orderOutput{Body: platformhttp.Data(Order(o))}, nil
 }
 
 type contactInput struct {
@@ -281,5 +284,6 @@ func (h *Handler) updateContact(ctx context.Context, in *contactInput) (*orderOu
 	if err != nil {
 		return nil, err
 	}
-	return h.result(h.orders.UpdateContact(ctx, actor, in.ID, in.Body, identity.Permit(ctx, "customers.read") == nil))
+	o, err := h.orders.UpdateContact(ctx, actor, in.ID, in.Body, identity.Permit(ctx, "customers.read") == nil)
+	return h.visibleOrder(ctx, o, err)
 }
