@@ -77,6 +77,24 @@ def ready():
     compose("up", "-d", "--no-deps", "--wait", "--wait-timeout", "120", "merqa")
 
 
+# The volume also holds runtime sockets and caches. Only the two object trees
+# belong in an asset backup. Stores with no private uploads may lack the second.
+ASSET_TREES = """
+cd /var/lib/merqa
+set -- assets
+if [ -e assets.private ] || [ -L assets.private ]; then set -- "$@" assets.private; fi
+for tree do
+    [ -d "$tree" ] && [ ! -L "$tree" ] || exit 1
+done
+"""
+
+
+def finish():
+    ready()
+    marker.unlink()
+    api["sync_directory"](project)
+
+
 def install(release, progress):
     if marker.exists():
         raise Failure("recovery_failed")
@@ -84,10 +102,18 @@ def install(release, progress):
     size = int(sql("SELECT pg_database_size('merqa')"))
     media = int(
         compose(
-            "exec", "-T", "merqa", "du", "-sb", "/var/lib/merqa/assets", stdout=sp.PIPE
-        ).stdout.split()[0]
+            "exec",
+            "-T",
+            "merqa",
+            "sh",
+            "-ec",
+            ASSET_TREES + 'du -sb --total "$@"',
+            stdout=sp.PIPE,
+        )
+        .stdout.splitlines()[-1]
+        .split()[0]
     )
-    api["require_space"](project, size * 2 + media + 512 * 1024**2)
+    api["require_space"](project, size * 3 + media * 2 + 512 * 1024**2)
     sp.run(["docker", "pull", target], check=True, timeout=900)
     # Downgrade never resolves a mutable tag again.
     original = compose("images", "-q", "merqa", stdout=sp.PIPE).stdout.decode().strip()
@@ -99,7 +125,8 @@ def install(release, progress):
     old = env.read_bytes()
     atomic(dest / ".env", old)
     progress("backup")
-    atomic(marker, json.dumps({"stamp": stamp, "previous": previous}).encode())
+    decision = {"stamp": stamp, "previous": previous, "committed": False}
+    atomic(marker, json.dumps(decision).encode())
     compose("stop", "merqa")
     try:
         with (dest / "database.dump").open("xb") as f:
@@ -114,6 +141,7 @@ def install(release, progress):
                 "merqa",
                 stdout=f,
             )
+            os.fsync(f.fileno())
         with (dest / "assets.tar").open("xb") as f:
             compose(
                 "run",
@@ -121,15 +149,15 @@ def install(release, progress):
                 "-T",
                 "--no-deps",
                 "--entrypoint",
-                "tar",
+                "sh",
                 "maintenance",
-                "-C",
-                "/var/lib/merqa",
-                "-cf",
-                "-",
-                "assets",
+                "-ec",
+                ASSET_TREES + 'exec tar -cf - "$@"',
                 stdout=f,
             )
+            os.fsync(f.fileno())
+        api["sync_directory"](dest)
+        api["sync_directory"](dest.parent)
     except Exception as e:
         raise Failure("backup_failed") from e
     progress("migrating")
@@ -146,12 +174,23 @@ def install(release, progress):
         "sh",
         "maintenance",
         "-ec",
-        "merqa-server migrate up && merqa-server migrate roles",
+        # Verify identity, schema and referenced object digests in maintenance.
+        # No listeners, jobs, or cached export from a previous attempt.
+        """
+        merqa-server migrate up
+        merqa-server migrate roles
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        merqa-server store export --out "$tmp/verify.zip"
+        """,
     )
     progress("starting")
-    ready()
     atomic(version_file, release["version"].encode())
-    marker.unlink()
+    # Even a failed health check can follow a committed checkout or a job.
+    # Once this decision is durable only the new database may be started.
+    decision["committed"] = True
+    atomic(marker, json.dumps(decision).encode())
+    finish()
 
 
 def replace_image(content, target):
@@ -171,6 +210,20 @@ def recover():
             else "failed"
         )
     data = json.loads(marker.read_text())
+    # Markers from an older updater have no reliable first-write boundary.
+    # Leave these for an operator instead of risking an automatic downgrade.
+    if type(data.get("committed")) is not bool or not re.fullmatch(
+        r"[0-9]+", data["stamp"]
+    ):
+        raise Failure("recovery_failed")
+    if data["committed"]:
+        if version_file.read_text().strip() != worker.s["latest"]:
+            raise Failure("recovery_failed")
+        # Repeat the directory sync in case a previous rename succeeded but
+        # syncing it failed. Never start writers until durability is known.
+        api["sync_directory"](project)
+        finish()
+        return "succeeded"
     stamp = data["stamp"]
     compose("stop", "merqa")
     if (
@@ -182,9 +235,8 @@ def recover():
         sql(f"ALTER DATABASE previous_{stamp} RENAME TO merqa")
     old = (project / "backups" / stamp / ".env").read_bytes()
     atomic(env, replace_image(old, data["previous"]))
-    ready()
     atomic(version_file, worker.s["current"].encode())
-    marker.unlink()
+    finish()
     return "rolled_back"
 
 
@@ -218,5 +270,8 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["tick"]:
         worker.initialize()
         worker.tick()
+    elif sys.argv[1:] == ["recover"]:
+        worker.initialize()
+        worker.retry_recovery()
     else:
-        raise SystemExit("Expected enable or tick")
+        raise SystemExit("Expected enable, tick or recover")

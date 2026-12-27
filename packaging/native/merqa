@@ -55,11 +55,22 @@ def require(ok, message):
         sys.exit(message)
 
 
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def write(path, content, mode=0o600):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
         f.write(content.encode())
         os.fchmod(f.fileno(), mode)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(f.name, path)
+    sync_directory(path.parent)
 
 
 def listen(s, number):
@@ -131,8 +142,7 @@ def preflight(args, guided=False):
                 s.bind(addr)  # DNS must point here
     if settings.exists():
         require(
-            (args.domain, args.proxy)
-            == (cfg["shop"], cfg["proxy"]),
+            (args.domain, args.proxy) == (cfg["shop"], cfg["proxy"]),
             "Use the original host and proxy options",
         )
     else:
@@ -181,7 +191,11 @@ def packages(codename, major):
     apt(
         "install",
         "libpq5",
-        *(["chromium-headless-shell", "fonts-liberation"] if codename in ("bookworm", "trixie") else []),
+        *(
+            ["chromium-headless-shell", "fonts-liberation"]
+            if codename in ("bookworm", "trixie")
+            else []
+        ),
         "qpdf",
         "libjpeg-turbo-progs",
         "imagemagick",
@@ -543,6 +557,7 @@ def switch(dest):
     temp.unlink(missing_ok=True)
     temp.symlink_to(dest.name)
     temp.replace(current)
+    sync_directory(root)
 
 
 def install(argv=None, release=None):
@@ -818,10 +833,12 @@ def backup(dest):
         maintenance(
             "store", "export", "--stdout", "--job", str(time.time_ns()), stdout=f
         )
+        os.fsync(f.fileno())
     write(
         dest / "keys.json",
         json.dumps({k: v for k, v in keys.items() if not k.endswith("_PASSWORD")}),
     )
+    sync_directory(dest.parent)
     print("Private backup", dest, flush=True)
 
 
@@ -836,6 +853,33 @@ def runtime():
 
 def update_api():
     return runpy.run_path(str(current / "updates.py"))
+
+
+def finish_store(marker):
+    runtime()
+    start()
+    marker.unlink()
+    sync_directory(root)
+
+
+def recover_store(marker):
+    saved = json.loads(marker.read_text())
+    require(
+        "manual" in saved, "Legacy update interrupted. Reconcile both databases first"
+    )
+    selected = json.loads(settings.read_text())
+    # settings.json chooses the writable database. A timeout is not evidence
+    # that no request or job has committed. Never switch back after selection.
+    committed = selected["owner"] != saved["settings"]["owner"]
+    if committed:
+        sync_directory(root)
+    else:
+        stop()
+        switch(root / saved["old"])
+    cfg.update(selected)
+    keys.update(selected["keys"])
+    finish_store(marker)
+    return "succeeded" if committed else "rolled_back"
 
 
 def update_worker(api):
@@ -856,17 +900,17 @@ def update_worker(api):
             stage = Path(tmp) / "candidate"
             api["stage_native"](stage, release, target)
             size = int(query("SELECT pg_database_size(current_database())"))
-            media = sum(p.lstat().st_size for p in (data / "assets").rglob("*"))
+            media = sum(
+                p.lstat().st_size
+                for tree in ("assets", "assets.private")
+                for p in (data / tree).rglob("*")
+            )
             api["require_space"](
                 root, size * 2 + media + sum(p.stat().st_size for p in stage.rglob("*"))
             )
             if not cfg["external"]:
                 api["require_space"](pgdata, size)
             progress("backup")
-            api["atomic"](
-                marker,
-                json.dumps({"old": current.resolve().name, "settings": cfg}).encode(),
-            )
             try:
                 replace_store(argparse.Namespace(action="upgrade"), stage, progress)
             except (Exception, SystemExit) as e:
@@ -875,7 +919,6 @@ def update_worker(api):
                     if worker.s["phase"] == "backup"
                     else "upgrade_failed"
                 ) from e
-            marker.unlink()
 
     def recover():
         if not marker.exists():
@@ -886,23 +929,8 @@ def update_worker(api):
                 if worker.s["latest"] == (current / "VERSION").read_text().strip()
                 else "failed"
             )
-        saved = json.loads(marker.read_text())
         try:
-            if (
-                json.loads(settings.read_text())["owner"] != saved["settings"]["owner"]
-                and ready()
-            ):
-                marker.unlink()
-                return "succeeded"
-            stop()
-            switch(root / saved["old"])
-            cfg.update(saved["settings"])
-            keys.update(cfg["keys"])
-            runtime()
-            save()
-            start()
-            marker.unlink()
-            return "rolled_back"
+            return recover_store(marker)
         except SystemExit as e:
             raise api["Failure"]("recovery_failed") from e
 
@@ -928,8 +956,8 @@ def configure_updates():
 def replace_store(args, staged=None, progress=None):
     # Work against a new database. Even non-reversible migrations leave the
     # last version and its exact original database available for rollback.
-    old = current.resolve()
-    previous = settings.read_text()
+    marker = root / "pending-upgrade.json"
+    require(not marker.exists(), "An interrupted update needs recovery")
     digest = current / "merqa-server.sha256"
     if args.action == "upgrade" and digest.is_file():
         expected = digest.read_text().split()[0]
@@ -939,10 +967,25 @@ def replace_store(args, staged=None, progress=None):
                 "Upgrading will overwrite your self-built binary.",
                 file=sys.stderr,
             )
-    stop()
-    if local:
-        local_database()
+    write(
+        marker,
+        json.dumps(
+            {
+                "old": current.resolve().name,
+                "settings": cfg,
+                "manual": staged is None,
+            }
+        ),
+    )
     try:
+        stop()
+        if local:
+            local_database()
+        else:
+            # systemd requires this file. On a reboot it must not start a
+            # partially switched release against either database.
+            (root / "runtime.env").unlink()
+            sync_directory(root)
         backup(root / "backups" / str(time.time_ns()))
         name = "merqa_" + str(time.time_ns())
         owner = urlsplit(cfg["owner"])
@@ -992,21 +1035,23 @@ def replace_store(args, staged=None, progress=None):
                         shutil.chown(path, "merqa", "merqa")
                 maintenance("store", "restore", "--in", archive)
                 maintenance("store", "open")
-        runtime()
+        else:
+            # Exercise schema, identity and media through the candidate in
+            # maintenance mode. No serving process or background jobs yet.
+            with tempfile.TemporaryDirectory(dir=data if local else root) as tmp:
+                if not local:
+                    shutil.chown(tmp, "merqa", "merqa")
+                maintenance("store", "export", "--out", Path(tmp) / "verify.zip")
         if staged is not None:
             progress("starting")
-        start()
         save()
+        finish_store(marker)
     except BaseException:
-        if staged is not None:
-            raise
-        stop()
-        switch(old)
-        cfg.update(json.loads(previous))
-        keys.update(cfg["keys"])
-        runtime()
-        start()
-        print("Previous version and database restored", file=sys.stderr)
+        if staged is None and marker.exists():
+            if recover_store(marker) == "succeeded":
+                print("Selected store started after retry", file=sys.stderr)
+                return
+            print("Previous version and database restored", file=sys.stderr)
         raise
 
 
@@ -1052,6 +1097,7 @@ def manage():
     for name in ("status", "logs", "start", "stop"):
         sub.add_parser(name)
     sub.add_parser("update-tick")
+    sub.add_parser("update-recover")
     sub.add_parser("enable-updates")
     sub.add_parser("domain").add_argument("hostname")
     sub.add_parser("backup").add_argument("path", type=Path)
@@ -1060,7 +1106,20 @@ def manage():
     sub.add_parser("uninstall").add_argument("--purge", action="store_true")
     args = parser.parse_args()
     require(cfg.get("initialized"), "Run the installer first")
-    if args.action in ("update-tick", "enable-updates"):
+    marker = root / "pending-upgrade.json"
+    if marker.exists() and args.action not in ("status", "logs", "stop"):
+        if json.loads(marker.read_text()).get("manual"):
+            require(
+                args.action == "start",
+                "Run merqa start to recover the manual operation",
+            )
+            recover_store(marker)
+            return
+        require(
+            args.action in ("update-tick", "update-recover"),
+            "Resolve the interrupted update first",
+        )
+    if args.action in ("update-tick", "update-recover", "enable-updates"):
         require(not local, "Server installation required")
         if args.action == "enable-updates":
             require(
@@ -1081,7 +1140,10 @@ def manage():
         else:
             worker = update_worker(update_api())
             worker.initialize()
-            worker.tick()
+            if args.action == "update-recover":
+                worker.retry_recovery()
+            else:
+                worker.tick()
     elif args.action == "domain":
         require(not local, "Additional public domains require a server install")
         wizard = runpy.run_path(str(source / "setup_wizard.py"))
@@ -1148,6 +1210,10 @@ if __name__ == "__main__":
     keys = cfg.get("keys", {})
     try:
         if installing:
+            require(
+                not (root / "pending-upgrade.json").exists(),
+                "Resolve the interrupted update before reinstalling",
+            )
             if local:
                 local_install()
             elif len(sys.argv) == 2:

@@ -228,5 +228,321 @@ class Updates(unittest.TestCase):
             api["require_space"](self.root, 10**20)
 
 
+class Cutover(unittest.TestCase):
+    """Run the installed hooks. A start may accept writes before it times out."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.package = Path(__file__).resolve().parents[1]
+        self.release = {"version": "1.1.0", "digest": "a" * 64}
+        self.worker = Worker(self.root, "1.0.0", "compose", None, None)
+        self.worker.initialize()
+        self.worker.save(latest="1.1.0", digest="a" * 64)
+        self.assets = self.root / "volume"
+        self.assets.mkdir()
+        self.files = {
+            "assets/cover": b"public",
+            "assets.private/downloads/file": b"book",
+            "assets.private/support/store/file": b"chat",
+            "cache/secret": b"not part of a backup",
+            "run/lease": b"not part of a backup",
+        }
+        for path, body in self.files.items():
+            file = self.assets / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(body)
+
+    def compose(self, start, atomic=api["atomic"]):
+        module = runpy.run_path(str(self.package / "compose/update_compose.py"))
+        self.version = self.root / "update-version"
+        self.version.write_text("1.0.0")
+        env = self.root / ".env"
+        env.write_text("MERQA_IMAGE=old\n")
+        self.marker = self.root / ".merqa-recovery"
+        self.databases = {"merqa": ["order 1"]}
+        self.sql_log = []
+        run = sp.run
+
+        def sql(statement):
+            self.sql_log.append(statement)
+            if statement.startswith("SELECT pg_database_size"):
+                return "123"
+            if statement.startswith("SELECT EXISTS"):
+                return "t" if statement.split("'")[1] in self.databases else "f"
+            words = statement.split()
+            if words[0] == "CREATE":
+                self.databases[words[2]] = self.databases[words[-1]].copy()
+            elif words[0] == "ALTER":
+                self.databases[words[-1]] = self.databases.pop(words[2])
+            else:
+                self.fail(statement)
+
+        def compose(*args, **kwargs):
+            if args[0] == "images":
+                return sp.CompletedProcess(args, 0, b"old")
+            if "du" in args or args[0] == "exec" and "pg_dump" not in args:
+                return sp.CompletedProcess(args, 0, b"42")
+            if "pg_dump" in args:
+                kwargs["stdout"].write(b"dump")
+            elif args[0] == "run" and "stdout" in kwargs:
+                cmd = list(args[args.index("maintenance") + 1 :])
+                cmd = [args[args.index("--entrypoint") + 1], *cmd]
+                cmd = [v.replace("/var/lib/merqa", str(self.assets)) for v in cmd]
+                run(cmd, check=True, **kwargs)
+            elif args[0] == "run":
+                self.assertIn("merqa-server store export --out", args[-1])
+                self.assertNotIn("merqa-server serve", args[-1])
+                self.migrate()
+            elif args[0] != "stop":
+                self.fail(args)
+
+        self.migrate = lambda: None
+        self.worker.install = module["install"]
+        self.worker.recover = module["recover"]
+        self.worker.install.__globals__.update(
+            project=self.root,
+            marker=self.marker,
+            env=env,
+            version_file=self.version,
+            worker=self.worker,
+            compose=compose,
+            ready=start,
+            sql=sql,
+            atomic=atomic,
+        )
+        mock = patch.object(sp, "run")
+        mock.start()
+        self.addCleanup(mock.stop)
+
+    def test_compose_backup_restores_both_asset_trees(self):
+        import tarfile
+
+        self.compose(lambda: None)
+        self.worker.install(self.release, self.worker.progress)
+        (archive,) = (self.root / "backups").glob("*/assets.tar")
+        restored = self.root / "restored"
+        with tarfile.open(archive) as tar:
+            tar.extractall(
+                restored,
+                **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}),
+            )
+        self.assertEqual(
+            {
+                str(p.relative_to(restored)): p.read_bytes()
+                for p in restored.rglob("*")
+                if p.is_file()
+            },
+            {k: v for k, v in self.files.items() if k.startswith("assets")},
+        )
+
+    def test_compose_interruption_after_first_write_only_recovers_forward(self):
+        def start():
+            if (
+                any(k.startswith("previous_") for k in self.databases)
+                and len(self.databases["merqa"]) == 1
+            ):
+                self.databases["merqa"].extend(["order 2", "payment confirmed"])
+                raise KeyboardInterrupt
+
+        self.compose(start)
+        with self.assertRaises(KeyboardInterrupt):
+            self.worker.install(self.release, self.worker.progress)
+        self.worker.tick()
+        self.assertEqual(
+            self.databases["merqa"], ["order 1", "order 2", "payment confirmed"]
+        )
+        self.assertEqual(self.worker.s["phase"], "succeeded")
+        self.assertEqual(self.version.read_text(), "1.1.0")
+        self.assertFalse(self.marker.exists())
+
+    def test_compose_version_write_failure_precedes_start(self):
+        def write(path, content):
+            if path == self.version and content == b"1.1.0":
+                raise OSError("disk full")
+            api["atomic"](path, content)
+
+        def start():
+            if any(k.startswith("previous_") for k in self.databases):
+                self.fail("candidate accepted traffic before a durable decision")
+
+        self.compose(start, write)
+        with self.assertRaises(OSError):
+            self.worker.install(self.release, self.worker.progress)
+        self.worker.failed("upgrade_failed")
+        self.assertEqual(self.worker.s["phase"], "rolled_back")
+        self.assertEqual(self.databases["merqa"], ["order 1"])
+
+    def test_compose_timeout_never_downgrades_or_claims_success(self):
+        def timeout():
+            if any(k.startswith("previous_") for k in self.databases):
+                self.databases["merqa"].append("payment")
+                raise TimeoutError
+
+        self.compose(timeout)
+        with self.assertRaises(TimeoutError):
+            self.worker.install(self.release, self.worker.progress)
+        self.worker.failed("upgrade_failed")
+        self.assertIn("payment", self.databases["merqa"])
+        self.assertEqual(self.worker.s["error"], "recovery_failed")
+        self.assertTrue(self.marker.exists())
+        self.worker.recover.__globals__["ready"] = lambda: None
+        self.worker.retry_recovery()
+        self.assertEqual(self.worker.s["phase"], "succeeded")
+        self.assertIn("payment", self.databases["merqa"])
+        self.assertFalse(self.marker.exists())
+
+    def test_compose_decision_write_failure_restores_old_version(self):
+        def write(path, content):
+            if path == self.marker and json.loads(content)["committed"]:
+                raise OSError("disk full")
+            api["atomic"](path, content)
+
+        started = []
+        self.compose(lambda: started.append(self.version.read_text()), write)
+        with self.assertRaisesRegex(OSError, "disk full"):
+            self.worker.install(self.release, self.worker.progress)
+        self.worker.failed("upgrade_failed")
+        self.assertEqual(self.worker.s["phase"], "rolled_back")
+        self.assertEqual(started, ["1.0.0"])
+
+    def test_compose_legacy_interruption_requires_reconciliation(self):
+        self.compose(lambda: self.fail("ambiguous writer"))
+        self.marker.write_text('{"stamp":"123","previous":"old"}')
+        self.databases["previous_123"] = ["order 1"]
+        self.databases["merqa"].append("payment")
+        with self.assertRaisesRegex(
+            self.worker.recover.__globals__["Failure"], "recovery_failed"
+        ):
+            self.worker.recover()
+        self.assertIn("payment", self.databases["merqa"])
+        self.assertTrue(self.marker.exists())
+        self.assertFalse(self.sql_log)
+
+    def test_compose_candidate_validation_fails_before_cutover(self):
+        self.compose(lambda: None)
+
+        def missing_object():
+            raise OSError("missing required object")
+
+        self.migrate = missing_object
+        with self.assertRaisesRegex(OSError, "missing required object"):
+            self.worker.install(self.release, self.worker.progress)
+        self.worker.failed("upgrade_failed")
+        self.assertEqual(self.worker.s["phase"], "rolled_back")
+        self.assertEqual(self.version.read_text(), "1.0.0")
+        self.assertEqual(self.databases["merqa"], ["order 1"])
+
+    def native(self, start):
+        import argparse
+        import hashlib
+
+        mask = os.umask(0o077)
+        try:
+            with patch.dict(os.environ):
+                module = runpy.run_path(str(self.package / "native/merqa"))
+        finally:
+            os.umask(mask)
+        old = self.root / "old"
+        old.mkdir()
+        current = self.root / "current"
+        current.symlink_to(old)
+        self.settings = self.root / "settings.json"
+        self.cfg = {
+            "external": True,
+            "owner": "postgres://test@localhost/old",
+            "keys": {},
+        }
+        self.settings.write_text(json.dumps(self.cfg))
+        self.runtime = self.root / "runtime.env"
+        self.runtime.write_text(self.cfg["owner"])
+        (old / "VERSION").write_text("1.0.0")
+        (old / "merqa-server").write_bytes(b"server")
+        (old / "merqa-server.sha256").write_text(hashlib.sha256(b"server").hexdigest())
+        (self.root / "updates").mkdir()
+
+        def stage(path, *_):
+            path.mkdir()
+            (path / "VERSION").write_text("1.1.0")
+
+        module["replace_store"].__globals__.update(
+            root=self.root,
+            current=current,
+            server=current / "merqa-server",
+            settings=self.settings,
+            cfg=self.cfg,
+            keys=self.cfg["keys"],
+            local=False,
+            data=self.assets,
+            stop=lambda: None,
+            start=start,
+            ready=lambda: False,
+            runtime=lambda: self.runtime.write_text(self.cfg["owner"]),
+            query=lambda *_: "42",
+            backup=lambda *_: None,
+            maintenance=lambda *args, **kwargs: None,
+        )
+        self.native_args = argparse.Namespace(action="restore", path=self.root)
+        (self.root / "keys.json").write_text("{}")
+        (self.root / "store.zip").write_bytes(b"test")
+        self.replace_store = module["replace_store"]
+        for target in ("shutil.chown", "subprocess.call"):
+            mock = patch(target, return_value=0)
+            mock.start()
+            self.addCleanup(mock.stop)
+        with patch("platform.machine", return_value="x86_64"):
+            worker = module["update_worker"](dict(api, stage_native=stage))
+        worker.initialize()
+        worker.save(latest="1.1.0")
+        return worker
+
+    def test_native_interruption_after_first_write_recovers_forward(self):
+        accepted = []
+
+        def start():
+            accepted.append(self.runtime.read_text())
+            if len(accepted) == 1:
+                raise KeyboardInterrupt
+
+        worker = self.native(start)
+        with self.assertRaises(KeyboardInterrupt):
+            worker.install(self.release, worker.progress)
+        worker.tick()
+        self.assertEqual(worker.s["phase"], "succeeded")
+        self.assertNotIn("/old", accepted[0])
+        self.assertEqual(json.loads(self.settings.read_text())["owner"], accepted[0])
+        self.assertEqual(self.runtime.read_text(), accepted[0])
+
+    def test_native_version_write_failure_allows_only_previous_store(self):
+        started = []
+        worker = self.native(lambda: started.append(self.runtime.read_text()))
+        with (
+            patch.dict(
+                self.replace_store.__globals__, save=lambda: self.fail("disk full")
+            ),
+            self.assertRaises(Failure),
+        ):
+            worker.install(self.release, worker.progress)
+        worker.failed("upgrade_failed")
+        self.assertEqual(worker.s["phase"], "rolled_back")
+        self.assertEqual(started, ["postgres://test@localhost/old"])
+
+    def test_native_manual_start_failure_keeps_new_database(self):
+        accepted = []
+
+        def start():
+            accepted.append(self.runtime.read_text())
+            if len(accepted) == 1:
+                raise TimeoutError
+
+        self.native(start)
+        self.replace_store(self.native_args)
+        self.assertEqual(accepted, [accepted[0]] * 2)
+        self.assertNotIn("/old", accepted[0])
+        self.assertEqual(json.loads(self.settings.read_text())["owner"], accepted[0])
+        self.assertEqual(self.runtime.read_text(), accepted[0])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -22,7 +22,7 @@ On a self-hosted store you are responsible for backups. How much you can lose is
 | What | Where | How often |
 |---|---|---|
 | The database | The `postgres` container | At least daily, and before every upgrade |
-| Media and theme files | The `assets` volume | With every database backup |
+| Media, themes, private downloads and local support attachments | The `assets` volume | With every database backup |
 | `.env` (and `local.yaml` if you have one) | The installation directory | After every change |
 | `SEALING_KEY` and `PAYMENTS_SEALING_KEY` | Inside `.env`; a copy in your password manager, **off the server** | Once, and again if you ever replace them |
 
@@ -30,7 +30,9 @@ Keep `SEALING_KEY` and `PAYMENTS_SEALING_KEY` off the server, separately from th
 
 Keep at least one backup copy on another machine or in other storage. A backup on the same disk does not survive the disk.
 
-If your media is in your own S3-compatible bucket (Settings › Media), the bucket holds it; back up the bucket with your storage provider's tools.
+Back up any external media or support attachment buckets separately with your storage provider's tools. The volume archive contains only files on this server.
+
+An update from Settings creates `backups/<timestamp>/database.dump`, `assets.tar` and `.env` in the installation directory. Use those files in place of the corresponding manual backups below. The automatic archive includes `assets` and, when present, `assets.private` with downloads and local support attachments. Protect the entire directory, including the hidden file.
 
 ## Make a backup
 
@@ -44,7 +46,7 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 # The database, in PostgreSQL's custom format (compressed, restorable with pg_restore).
 docker compose exec -T postgres pg_dump -U postgres -Fc merqa > "backups/merqa-$stamp.dump"
 
-# Media and theme files.
+# Include private downloads and support attachments in the volume backup.
 docker compose run --rm -T --entrypoint tar maintenance -C /var/lib/merqa -cf - . > "backups/assets-$stamp.tar"
 
 # The configuration.
@@ -73,8 +75,15 @@ docker compose exec -T postgres pg_restore --exit-on-error -U postgres -d merqa 
 docker compose run --rm -T --entrypoint sh maintenance -c 'find /var/lib/merqa -mindepth 1 -delete'
 docker compose run --rm -T --entrypoint tar maintenance -C /var/lib/merqa -xf - < backups/assets-<stamp>.tar
 
-# Reapply the logins' grants and start the store.
+# Reapply grants and verify referenced objects while the store is offline.
 docker compose run --rm maintenance migrate roles
+docker compose run --rm -T --entrypoint sh maintenance -ec '
+  tmp=$(mktemp -d)
+  trap "rm -rf \"$tmp\"" EXIT
+  merqa-server store export --out "$tmp/verify.zip"
+'
+
+# Start only after verification succeeds.
 docker compose up -d --wait merqa
 ./smoke.sh
 ```
@@ -87,7 +96,7 @@ On a new server, set up the installation directory with your `.env` as in [Insta
 
 ## Practise it
 
-A backup you have never restored is a guess. Once after installing, and then every few months, restore the latest backup into a second installation: copy the installation directory with your `.env`, set another `COMPOSE_PROJECT_NAME` and `SHOP_PORT` in the copy, and follow the steps for a new server above. Check that products, orders and settings are there, then remove the copy with `docker compose down -v` in its directory. Do not connect the copy to real payment accounts or your email provider: it would act as your store.
+A backup you have never restored is a guess. Once after installing, and then every few months, restore the latest backup into a second installation: copy the installation directory with your `.env`, set another `COMPOSE_PROJECT_NAME` and `SHOP_PORT` in the copy, and follow the steps for a new server above. Check products, orders and settings. Test a private download and open a support attachment with an authorized account. Then remove the copy with `docker compose down -v` in its directory. Do not connect the copy to real payment accounts or your email provider: it would act as your store.
 
 ## Backup or export?
 

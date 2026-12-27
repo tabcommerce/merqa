@@ -10,7 +10,8 @@ merqa backup /root/before
 test -s /root/before/store.zip
 merqa upgrade v2
 grep -qx v2 /opt/merqa/current/VERSION
-if merqa upgrade broken; then exit 1; fi
+# The fixture must fail in migration or maintenance export, before startup.
+if merqa upgrade broken-maintenance; then exit 1; fi
 grep -qx v2 /opt/merqa/current/VERSION
 merqa status | grep -q ready
 merqa logs >/dev/null

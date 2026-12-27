@@ -8,11 +8,19 @@ For a signed Linux server installation, sign in as the store owner. Open **Setti
 
 1. Keep an up-to-date [backup](backup-and-restore.md) off the server. Review the version and release notes. Choose **Update now** or **Schedule update** for a quiet time in the displayed time zone, up to 366 days ahead. Cancel a schedule before changing it. The server starts on the first timer tick after the selected time, normally within about a minute.
 2. Confirm the short interruption. Merqa verifies the release and checks space before stopping the store. It makes a local backup, migrates a database copy and checks that the new store starts. During maintenance the storefront and Admin may be unreachable. You can leave this page and return later.
-3. When the store is back, reload Admin. Recent updates shows the last 20 attempts. If the new version cannot start, Merqa tries to bring back the previous version and database. If recovery itself fails, contact your server administrator before retrying.
+3. When the store is back, reload Admin. Recent updates shows the last 20 attempts. If recovery fails, contact your server administrator before retrying.
 
 Automatic checks run about twice a day. They send no store details. You can turn them off and still check manually. Automatic installation is **off by default**. Turning it on allows signed security releases to interrupt service at the next background check. Other releases still need your approval. If you need a specific time, leave automatic installation off and schedule the update yourself. A failed security release is not retried automatically.
 
 Merqa Host handles its own upgrades. Local trials, unsigned builds, custom installations without the maintenance worker and unsupported Docker setups keep the manual options below. The server installer enables the worker on signed builds. For an older native install, first move to a signed build with the CLI, then run `sudo merqa enable-updates` once. For Compose, run the new installer once in the existing project with an explicit signed image. Automatic setup requires root on Linux with systemd, Python 3.10+, curl, OpenSSL and a root-controlled project directory (including its parents). Do not move the project or run a separate CLI upgrade during maintenance.
+
+## Recovering a managed update
+
+Before opening the new store, the updater runs a temporary export against the migrated database to check the schema, store identity and referenced files. It then saves the selected database and version to disk before starting the store or its background jobs. Allow space for this extra export during maintenance.
+
+If a check fails before selection, recovery can return to the previous database and release. After selection, recovery keeps the new database even if the health check timed out. A checkout, payment or job may already have written to it. Keep both databases and all backups until you have checked recent orders and payments. If an older updater left an interrupted operation without a recorded decision, reconcile both databases before choosing one.
+
+If automatic recovery fails, fix the reported problem first. Then run `sudo merqa update-recover` on a native install or `sudo python3 -I update_compose.py recover` from the Compose installation directory. The timer leaves a failed recovery for the administrator. Keep the recovery marker in place.
 
 ## Native install
 
@@ -20,7 +28,7 @@ A native upgrade replaces a [self-built server](build-from-source.md) with the o
 
 Schedule downtime and make an off-machine [backup](backup-and-restore.md). Run `sudo merqa upgrade` for the latest native release, or append its exact version. Allow disk space for a backup, a database clone and the new release.
 
-Merqa stops the server, exports a private backup under `/opt/merqa/backups`, verifies the release SHA-256 and migrates a clone of the database. If startup or readiness fails it switches back to the original database and executable. Check `sudo merqa status` and `sudo merqa logs`. Old databases, releases and backups remain on disk. Check the active database in the protected settings before retiring old copies.
+Merqa stops the server, exports a private backup under `/opt/merqa/backups`, verifies the release SHA-256 and migrates a clone of the database. The same database selection rules apply to manual upgrades and restores. After an interruption, run `sudo merqa start` to resume the selected store. Check `sudo merqa status` and `sudo merqa logs`. Old databases, releases and backups remain on disk. Check the active database in the protected settings before retiring old copies.
 
 ## Docker Compose
 
@@ -68,7 +76,7 @@ Database schema 30 turns product attributes into options and specifications. If 
 
 **`migrate up` fails.** Do not start the new version, and keep the error message. Each migration runs in one transaction, so a failed one usually leaves the database as it was: if `migrate version` shows the old version with `dirty=false`, set `MERQA_IMAGE` back to the old image and run `docker compose up -d --wait merqa` and `./smoke.sh`. If the error says `migration outcome needs recovery`, or `migrate version` shows `dirty=true`, the database may be left halfway: restore the backup from step 1 with the old image ([Restore](backup-and-restore.md#restore)). Neither version of the store starts on a database left halfway.
 
-**The migration succeeded but the new version does not work.** The database now has the new schema, which the old version refuses to start on. Set `MERQA_IMAGE` back to the old image and restore the backup from step 1 ([Restore](backup-and-restore.md#restore)). Orders placed on the new version between step 4 and the restore are lost from the store: check your payment provider's dashboard for them.
+**The manual migration succeeded but the new version does not work.** If you have never started the new store, you can restore the backup from step 1 with the old image. Once startup has been attempted, stop the store, preserve the new database and diagnose the failure. Even an unsuccessful readiness check may follow a payment or order. Repair the new version in place whenever possible. Before replacing the active database, reconcile every subsequent write with your other records, including your payment provider’s dashboard.
 
 Do not try to undo a migration by hand or to edit the migration table: on a live store that loses data or hides an inconsistency until much later. The backup is the way back.
 

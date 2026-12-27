@@ -24,6 +24,7 @@ install_merqa() {
     shift
   done
   if [ -z "$domain" ] && [ "$proxy" = yes ]; then fail "Specify the shop domain"; fi
+  [ ! -e .merqa-recovery ] || fail "Resolve the interrupted update before reinstalling"
   if [ ! -e .env ] && [ -f compose.yaml ]; then
     fail "Existing Compose directory without .env. Restore its keys first or use a clean directory."
   fi

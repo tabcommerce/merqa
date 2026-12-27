@@ -30,7 +30,11 @@ def atomic(path, content, mode=0o600):
         f.flush()
         os.fsync(f.fileno())
     os.replace(f.name, path)
-    fd = os.open(path.parent, os.O_RDONLY)
+    sync_directory(path.parent)
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY)
     try:
         os.fsync(fd)
     finally:
@@ -351,6 +355,16 @@ class Worker:
                 "invalid_release" if s["phase"] == "checking" else "upgrade_failed"
             )
         self.finish("succeeded", "")
+
+    def retry_recovery(self):
+        # Host CLI only, under the same outer install lock as the timer.
+        # Never allow a remote request or a timer to clear recovery_failed.
+        if self.s["error"] != "recovery_failed" or not self.s["latest"]:
+            raise SystemExit("No failed update recovery to retry")
+        phase = self.recover()
+        if phase not in ("succeeded", "rolled_back"):
+            raise SystemExit("Check the release and database before retrying")
+        self.finish(phase, "" if phase == "succeeded" else "upgrade_failed")
 
     def failed(self, error):
         phase = "failed"
