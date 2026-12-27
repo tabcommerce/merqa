@@ -129,7 +129,7 @@ func (s *site) want(a answer, status int, code string) answer {
 const address = `{"first_name":"Ada","last_name":"Lovelace","company":"","address_1":"Unter den Linden 1","address_2":"","city":"Berlin","state":"","postcode":"10117","country":"DE","email":"ada@example.test","phone":""}`
 
 func (s *site) manual(quantity int) string {
-	return fmt.Sprintf(`{"key":%q,"id":0,"expected_version":"","order":{"status":"pending","customer_id":0,"billing":%s,"shipping":%s,"customer_note":"","line_items":[{"product_id":%d,"variation_id":0,"quantity":%d}],"coupon_lines":[]}}`,
+	return fmt.Sprintf(`{"key":%q,"id":0,"expected_version":"","order":{"status":"pending","customer_id":"0","billing":%s,"shipping":%s,"customer_note":"","line_items":[{"product_id":%d,"variation_id":0,"quantity":%d}],"coupon_lines":[]}}`,
 		uuid.NewString(), address, address, s.shirt, quantity)
 }
 
@@ -190,7 +190,7 @@ func TestOrderRoutesRefuseUnauthenticatedRequests(t *testing.T) {
 		"POST /api/v1/orders/manual":                                             s.manual(1),
 		"POST /api/v1/orders/manual/shipping-tax":                                `{"amount":"4.90","billing":` + address + `,"shipping":` + address + `,"line_items":[]}`,
 		"POST /api/v1/orders/{order_id}/status":                                  `{"status":"processing"}`,
-		"PATCH /api/v1/orders/{order_id}/contact":                                fmt.Sprintf(`{"expected_version":%q,"customer_id":0,"billing":%s,"shipping":%s}`, version, address, address),
+		"PATCH /api/v1/orders/{order_id}/contact":                                fmt.Sprintf(`{"expected_version":%q,"customer_id":"0","billing":%s,"shipping":%s}`, version, address, address),
 		"PATCH /api/v1/orders/{order_id}/customer-note":                          `{"text":"Ring twice"}`,
 		"POST /api/v1/orders/{order_id}/notes":                                   `{"text":"Packed","customer_note":false}`,
 		"POST /api/v1/orders/{order_id}/refunds":                                 `{"amount":"1.00","restock":false,"refund_payment":false,"idempotency_key":"refund-key-000000001"}`,
@@ -481,7 +481,7 @@ func TestOrderContactEdits(t *testing.T) {
 	s := newSite(t)
 	id, _ := s.place(1)
 	path := fmt.Sprintf("/api/v1/orders/%d/contact", id)
-	body := fmt.Sprintf(`{"expected_version":%q,"customer_id":0,"billing":%s,"shipping":%s}`, s.version(id), strings.Replace(address, "ada@", "billing@", 1), strings.Replace(address, "Berlin", "Hamburg", 1))
+	body := fmt.Sprintf(`{"expected_version":%q,"customer_id":"0","billing":%s,"shipping":%s}`, s.version(id), strings.Replace(address, "ada@", "billing@", 1), strings.Replace(address, "Berlin", "Hamburg", 1))
 	saved := s.want(s.call(s.owner, "PATCH", path, body), 200, "").data()
 	if saved["shipping"].(map[string]any)["city"] != "Hamburg" || saved["billing"].(map[string]any)["email"] != "billing@example.test" {
 		t.Fatal(saved)
@@ -494,7 +494,7 @@ func TestManualOrderCustomerAccess(t *testing.T) {
 	if _, err := s.db.Exec(t.Context(), `INSERT INTO commerce.customers(id,email) VALUES(42,'profile@example.test')`); err != nil {
 		t.Fatal(err)
 	}
-	input := strings.Replace(s.manual(1), `"customer_id":0`, `"customer_id":42`, 1)
+	input := strings.Replace(s.manual(1), `"customer_id":"0"`, `"customer_id":"42"`, 1)
 	input = strings.Replace(input, "ada@example.test", "", 1)
 	s.want(s.call(staff(s.store, "orders.write", "orders.read"), "POST", "/api/v1/orders/manual", input), 403, "permission_required")
 	if s.count("select count(*) from commerce.orders") != 0 {
@@ -520,9 +520,35 @@ func TestOrderPageFollowsLinkedProfile(t *testing.T) {
 	if got := read(staff(s.store, "orders.read")); got != nil {
 		t.Errorf("profile link without permission: %v", got)
 	}
-	body := fmt.Sprintf(`{"expected_version":%q,"customer_id":0,"billing":%s,"shipping":%s}`, s.version(id), address, address)
+	body := fmt.Sprintf(`{"expected_version":%q,"customer_id":"0","billing":%s,"shipping":%s}`, s.version(id), address, address)
 	saved := s.want(s.call(s.owner, "PATCH", path+"/contact", body), 200, "").data()
 	if saved["customer_page_id"] != nil || read(s.owner) != nil {
 		t.Fatal("detached order still links billing email")
+	}
+}
+
+func TestAdminOrderProfileIDRoundTrip(t *testing.T) {
+	s := newSite(t)
+	const profile = "9007199254740993"
+	if _, err := s.db.Exec(t.Context(), `INSERT INTO commerce.customers(id,email) VALUES(9007199254740992,'wrong@example.test'),(9007199254740993,'ada@example.test')`); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/v1/orders/manual"
+	for _, invalid := range []string{`0`, `9007199254740993`, `"01"`, `"-1"`, `"9223372036854775808"`, `null`} {
+		s.want(s.call(s.owner, "POST", path, strings.Replace(s.manual(1), `"customer_id":"0"`, `"customer_id":`+invalid, 1)), 422, "")
+	}
+	input := strings.Replace(s.manual(1), `"customer_id":"0"`, `"customer_id":"`+profile+`"`, 1)
+	out := s.want(s.call(s.owner, "POST", path, strings.Replace(input, `"pending"`, `"checkout-draft"`, 1)), 200, "").data()
+	draft := s.want(s.call(s.owner, "GET", fmt.Sprintf("/api/v1/orders/%.0f/draft", out["id"]), ""), 200, "").data()["order"].(map[string]any)
+	if draft["customer_id"] != profile {
+		t.Fatalf("draft customer id %v", draft["customer_id"])
+	}
+	id, _ := s.place(1)
+	base := fmt.Sprintf("/api/v1/orders/%d", id)
+	body := fmt.Sprintf(`{"expected_version":%q,"customer_id":%q,"billing":%s,"shipping":%s}`, s.version(id), profile, address, address)
+	for _, data := range []map[string]any{s.want(s.call(s.owner, "PATCH", base+"/contact", body), 200, "").data(), s.want(s.call(s.owner, "GET", base, ""), 200, "").data()} {
+		if data["customer_id"] != profile || data["customer_page_id"] != "page-ada@example.test" {
+			t.Fatalf("customer link %v, %v", data["customer_id"], data["customer_page_id"])
+		}
 	}
 }

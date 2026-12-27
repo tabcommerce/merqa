@@ -271,12 +271,17 @@ func (h *Handler) visibleOrder(ctx context.Context, o orders.Order, err error) (
 	if h.customerID != nil && o.CustomerID > 0 && strings.Contains(o.ProfileEmail, "@") && identity.Permit(ctx, "customers.read") == nil {
 		o.CustomerPageID = h.customerID(o.ProfileEmail)
 	}
-	return &orderOutput{Body: platformhttp.Data(Order(o))}, nil
+	return &orderOutput{Body: platformhttp.Data(Order{Order: o, CustomerID: strconv.FormatInt(o.CustomerID, 10)})}, nil
+}
+
+type ContactInput struct {
+	orders.ContactInput
+	CustomerID string `json:"customer_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
 }
 
 type contactInput struct {
 	ID   int64 `path:"order_id" minimum:"1"`
-	Body orders.ContactInput
+	Body ContactInput
 }
 
 func (h *Handler) updateContact(ctx context.Context, in *contactInput) (*orderOutput, error) {
@@ -284,6 +289,11 @@ func (h *Handler) updateContact(ctx context.Context, in *contactInput) (*orderOu
 	if err != nil {
 		return nil, err
 	}
-	o, err := h.orders.UpdateContact(ctx, actor, in.ID, in.Body, identity.Permit(ctx, "customers.read") == nil)
+	contact := in.Body.ContactInput
+	contact.CustomerID, err = parseProfileID(in.Body.CustomerID)
+	if err != nil {
+		return nil, err
+	}
+	o, err := h.orders.UpdateContact(ctx, actor, in.ID, contact, identity.Permit(ctx, "customers.read") == nil)
 	return h.visibleOrder(ctx, o, err)
 }

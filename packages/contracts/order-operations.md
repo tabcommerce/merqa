@@ -97,6 +97,8 @@ The stock lock rejects manual inventory changes with 409 `merqa_inventory_locked
 
 ## Order customer access
 
+Admin order details, manual drafts, manual saves and contact changes carry `customer_id` as a canonical decimal string. Use `"0"` for no profile. Numeric JSON, leading zeros and values outside the signed 64-bit range are rejected on input. The Woo v3 projection retains its numeric ID.
+
 A manual order or draft with a nonzero `customer_id` requires `customers.read`. An order contact can have a billing email different from the linked profile’s address. The optional `customer_page_id` follows that profile and is omitted without customer read access, a linked profile or a usable profile email. The presence of a profile does not imply account sign-in.
 
 ## Cancel order

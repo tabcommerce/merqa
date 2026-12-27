@@ -2,8 +2,11 @@ package orders
 
 import (
 	"context"
-	"github.com/danielgtaylor/huma/v2"
 	"net/http"
+	"strconv"
+
+	"github.com/danielgtaylor/huma/v2"
+
 	"tabcommerce.io/api/internal/http/identity"
 	"tabcommerce.io/api/internal/modules/orders"
 	platformhttp "tabcommerce.io/platform/http"
@@ -19,12 +22,18 @@ func (h *Handler) saveManual(ctx context.Context, in *manualSaveInput) (*manualS
 	if err != nil {
 		return nil, err
 	}
-	if in.Body.Order.CustomerID != 0 {
+	customerID, err := parseProfileID(in.Body.Order.CustomerID)
+	if err != nil {
+		return nil, err
+	}
+	if customerID != 0 {
 		if err := identity.Permit(ctx, "customers.read"); err != nil {
 			return nil, err
 		}
 	}
-	out, err := h.orders.SaveManual(ctx, actor, orders.ManualInput(in.Body))
+	order := in.Body.Order.ManualOrder
+	order.CustomerID = customerID
+	out, err := h.orders.SaveManual(ctx, actor, orders.ManualInput{ID: in.Body.ID, Key: in.Body.Key, ExpectedVersion: in.Body.ExpectedVersion, Order: order})
 	if err != nil {
 		return nil, mapError(err)
 	}
@@ -39,7 +48,8 @@ func (h *Handler) manualDraft(ctx context.Context, in *idPath) (*manualDraftOutp
 	if err != nil {
 		return nil, mapError(err)
 	}
-	return &manualDraftOutput{Body: platformhttp.Data(ManualOrderDraft(out))}, nil
+	order := ManualOrder{ManualOrder: out.Order, CustomerID: strconv.FormatInt(out.Order.CustomerID, 10)}
+	return &manualDraftOutput{Body: platformhttp.Data(ManualOrderDraft{ID: out.ID, Version: out.Version, Order: order})}, nil
 }
 func (h *Handler) quoteManualShipping(ctx context.Context, in *manualShippingQuoteInput) (*manualShippingQuoteOutput, error) {
 	store, err := identity.Store(ctx)

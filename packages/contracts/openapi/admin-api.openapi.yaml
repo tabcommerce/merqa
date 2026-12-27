@@ -5459,17 +5459,16 @@ components:
         billing:
           $ref: "#/components/schemas/OrderAddress"
         customer_id:
-          format: int64
-          minimum: 0
-          type: integer
+          pattern: ^(0|[1-9][0-9]{0,18})$
+          type: string
         expected_version:
           pattern: ^[a-f0-9]{64}$
           type: string
         shipping:
           $ref: "#/components/schemas/OrderAddress"
       required:
-        - expected_version
         - customer_id
+        - expected_version
         - billing
         - shipping
       type: object
@@ -14271,9 +14270,8 @@ components:
           maxItems: 20
           type: array
         customer_id:
-          format: int64
-          minimum: 0
-          type: integer
+          pattern: ^(0|[1-9][0-9]{0,18})$
+          type: string
         customer_note:
           maxLength: 5000
           type: string
@@ -14300,8 +14298,8 @@ components:
             - checkout-draft
           type: string
       required:
-        - status
         - customer_id
+        - status
         - billing
         - shipping
         - customer_note
@@ -16173,9 +16171,8 @@ components:
         currency_symbol:
           type: string
         customer_id:
-          description: Customer profile ID, or zero without a linked profile
-          format: int64
-          type: integer
+          description: Customer profile ID in decimal, or 0 without a linked profile.
+          type: string
         customer_note:
           description: What the customer wrote at checkout
           type: string
@@ -16292,6 +16289,7 @@ components:
         transaction_id:
           type: string
       required:
+        - customer_id
         - fulfillment_locations
         - manual_draft
         - id
@@ -16301,7 +16299,6 @@ components:
         - currency_scale
         - currency_symbol
         - prices_include_tax
-        - customer_id
         - customer_note
         - billing
         - shipping
@@ -42983,12 +42980,12 @@ paths:
               - failed
               - checkout-draft
             type: string
-        - description: Id of a registered customer
+        - description: Customer profile ID
           explode: false
           in: query
           name: customer_id
           schema:
-            description: Id of a registered customer
+            description: Customer profile ID
             format: int64
             minimum: 0
             type: integer

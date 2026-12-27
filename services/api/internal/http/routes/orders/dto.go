@@ -1,12 +1,31 @@
 package orders
 
 import (
+	"strconv"
+
+	"github.com/danielgtaylor/huma/v2"
+
 	"tabcommerce.io/api/internal/modules/orders"
 	platformhttp "tabcommerce.io/platform/http"
 )
 
 type OrderSummary orders.OrderSummary
-type Order orders.Order
+
+// A profile key is a PostgreSQL bigint. Preserve all digits on the Admin
+// wire, including when a draft is read and saved in a browser.
+type Order struct {
+	orders.Order
+	CustomerID string `json:"customer_id" doc:"Customer profile ID in decimal, or 0 without a linked profile."`
+}
+
+func parseProfileID(raw string) (int64, error) {
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id < 0 || strconv.FormatInt(id, 10) != raw {
+		return 0, huma.Error422UnprocessableEntity("Invalid customer profile ID.")
+	}
+	return id, nil
+}
+
 type RefundInput orders.RefundInput
 type OrderShipmentRequest orders.ShipmentInput
 type ServiceRequestDecision orders.ServiceRequestDecision
@@ -24,7 +43,7 @@ type listInput struct {
 	PerPage    int    `query:"per_page" minimum:"1" maximum:"100" default:"25"`
 	Q          string `query:"q" maxLength:"200" doc:"Order number, customer name or email"`
 	Status     string `query:"status" enum:"pending,processing,on-hold,completed,cancelled,refunded,failed,checkout-draft"`
-	CustomerID int64  `query:"customer_id" minimum:"0" doc:"Id of a registered customer"`
+	CustomerID int64  `query:"customer_id" minimum:"0" doc:"Customer profile ID"`
 }
 
 type listOutput struct {
@@ -124,7 +143,17 @@ type annotationOutput struct {
 	Body platformhttp.Envelope[OrderAnnotations]
 }
 
-type ManualOrderInput orders.ManualInput
+type ManualOrder struct {
+	orders.ManualOrder
+	CustomerID string `json:"customer_id" pattern:"^(0|[1-9][0-9]{0,18})$"`
+}
+
+type ManualOrderInput struct {
+	Key             string      `json:"key" format:"uuid"`
+	ID              int64       `json:"id" minimum:"0"`
+	ExpectedVersion string      `json:"expected_version" maxLength:"64"`
+	Order           ManualOrder `json:"order"`
+}
 
 type manualSaveInput struct{ Body ManualOrderInput }
 
@@ -134,7 +163,11 @@ type manualSaveOutput struct {
 	Body platformhttp.Envelope[ManualOrderOutcome]
 }
 
-type ManualOrderDraft orders.ManualDraft
+type ManualOrderDraft struct {
+	ID      int64       `json:"id"`
+	Version string      `json:"version"`
+	Order   ManualOrder `json:"order"`
+}
 
 type manualDraftOutput struct {
 	Body platformhttp.Envelope[ManualOrderDraft]
