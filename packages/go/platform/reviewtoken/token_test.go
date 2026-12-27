@@ -35,6 +35,7 @@ func TestTokenScopeExpiryAndTampering(t *testing.T) {
 		{"other store", token, "store-b", key, now}, {"expired", token, "store-a", key, now.Add(time.Hour)},
 		{"tampered", token[:len(token)-5] + "abcde", "store-a", key, now}, {"other key", token, "store-a", bytes.Repeat([]byte{24}, 32), now},
 		{"oversized", strings.Repeat("x", 8193), "store-a", key, now}, {"other nonce", base64.RawURLEncoding.EncodeToString(flipped), "store-a", key, now},
+		{"noncanonical", token[:4] + "\n" + token[4:], "store-a", key, now},
 		{"truncated", token[:10], "store-a", key, now}, {"empty", "", "store-a", key, now},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

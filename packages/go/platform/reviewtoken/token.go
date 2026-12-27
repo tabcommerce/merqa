@@ -96,7 +96,7 @@ func open(key []byte, token, store, use string) (Claims, error) {
 		return c, ErrInvalid
 	}
 	sealed, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil {
+	if err != nil || base64.RawURLEncoding.EncodeToString(sealed) != token {
 		return c, ErrInvalid
 	}
 	aead, err := cipherFor(key, use)

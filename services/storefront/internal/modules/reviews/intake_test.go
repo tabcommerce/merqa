@@ -126,10 +126,16 @@ func TestBuyerUploadsAndPreviewsGoThroughTheStoreIntake(t *testing.T) {
 	svc := l.service(reviews.Deps{})
 	svc.SetIntake(intake)
 
+	// Mutate a full byte. A fixed replacement suffix can match the original token.
+	tampered, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered[len(tampered)-1] ^= 1
 	// No proof of purchase, a product not on the order, a file that is not base64: the intake is not asked.
 	for name, in := range map[string]reviews.Input{
 		"no link":            {ProductID: l.tee, MIME: "image/png", Bytes: photo.Bytes},
-		"tampered link":      {ProductID: l.tee, Token: token[:len(token)-2] + "xx", MIME: "image/png", Bytes: photo.Bytes},
+		"tampered link":      {ProductID: l.tee, Token: base64.RawURLEncoding.EncodeToString(tampered), MIME: "image/png", Bytes: photo.Bytes},
 		"product not bought": {ProductID: l.tee + 999, Token: token, MIME: "image/png", Bytes: photo.Bytes},
 		"not base64":         {ProductID: l.tee, Token: token, MIME: "image/png", Bytes: "%%%"},
 		"empty file":         {ProductID: l.tee, Token: token, MIME: "image/png"},
