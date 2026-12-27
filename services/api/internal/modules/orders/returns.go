@@ -65,7 +65,7 @@ func (o *record) checkReturnCoverage(except uuid.UUID, replacement []byte) error
 		}
 	}
 	for _, l := range o.lines {
-		if affected[l.ID] && l.ShippedRefundQty > 0 && shipped[l.ID] < int(l.ShippedRefundQty) {
+		if affected[l.ID] && shipped[l.ID] < int(l.ShippedRefundQty)+int(l.PendingRefundQty) {
 			return refuse(409, "shipment_linked", "This shipment covers already refunded units.")
 		}
 	}

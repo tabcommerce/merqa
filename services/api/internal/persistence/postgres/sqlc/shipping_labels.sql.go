@@ -166,7 +166,7 @@ func (q *Queries) GetLabelCredential(ctx context.Context, provider string) (GetL
 const labelCustomsLines = `-- name: LabelCustomsLines :one
 SELECT CASE WHEN $1::uuid IS NULL THEN
  (SELECT coalesce(jsonb_agg(jsonb_build_object('line_id',u.line_id,'quantity',u.pending_qty) ORDER BY u.line_id),'[]')
-  FROM commerce.order_line_fulfillment u
+  FROM commerce.order_line_shipping u
   WHERE u.order_id=$2 AND u.pending_qty>0)
  ELSE (SELECT commerce.shipment_items(f.id) FROM commerce.order_fulfillments f WHERE f.order_id=$2 AND id=$1 AND f.status IS DISTINCT FROM 'reversed') END::jsonb AS items
 `

@@ -370,7 +370,8 @@ SELECT commerce.publish_settled_checkout(@order_id::bigint);
 SELECT o.id AS order_id,r.ledger_refund_id::uuid AS command_id
 FROM commerce.orders o JOIN commerce.order_refunds r ON r.order_id=o.id
 JOIN commerce.stock_restock_pending p ON p.command_id=r.ledger_refund_id AND p.order_id=o.id
-WHERE NOT coalesce(r.restocked,false)
+WHERE r.restocked IS FALSE
+AND commerce.valid_restock_sources(p.order_id)
 AND NOT EXISTS(SELECT FROM commerce.store_settings WHERE inventory_locked)
 AND NOT EXISTS (
     SELECT FROM commerce.stock_restock_pending x
@@ -384,13 +385,25 @@ AND NOT EXISTS (
 ORDER BY o.id,p.command_id LIMIT 1 FOR UPDATE OF o SKIP LOCKED;
 
 -- name: ReconcileRefundStock :many
--- The merchant can lock inventory after the worker selected its order.
-WITH stock_policy AS MATERIALIZED (
+-- Recheck the complete reservation before touching balances. An earlier
+-- selection is not authority to spend a credit or bypass an inventory lock.
+WITH verified AS MATERIALIZED (
+    SELECT o.id FROM commerce.orders o
+    WHERE o.id=sqlc.arg(order_id) AND commerce.valid_restock_sources(o.id)
+    FOR UPDATE
+), stock_policy AS MATERIALIZED (
     SELECT inventory_locked FROM commerce.store_settings FOR SHARE
 ), pending AS MATERIALIZED (
-    SELECT p.* FROM commerce.stock_restock_pending p WHERE p.order_id=sqlc.arg(order_id) AND p.command_id=sqlc.arg(command_id)
+    SELECT p.* FROM commerce.stock_restock_pending p JOIN verified v ON v.id=p.order_id
+    WHERE p.command_id=sqlc.arg(command_id)
     AND NOT EXISTS(SELECT FROM stock_policy WHERE inventory_locked)
-    ORDER BY p.line_id,p.owner_id,p.location_id FOR UPDATE
+    AND NOT EXISTS (
+        SELECT FROM commerce.stock_restock_pending x
+        LEFT JOIN commerce.order_lines l ON l.order_id=x.order_id AND l.id=x.line_id
+        WHERE x.command_id=sqlc.arg(command_id)
+        GROUP BY x.line_id,l.deducted_qty,l.owner_id HAVING sum(x.quantity)>coalesce(l.deducted_qty,0)
+            OR bool_or(x.owner_id IS DISTINCT FROM l.owner_id))
+    ORDER BY p.line_id,p.owner_id,p.location_id FOR UPDATE OF p
 ), held AS MATERIALIZED (
     SELECT b.owner_id,b.location_id,b.quantity FROM commerce.stock_balances b
     WHERE b.owner_id IN(SELECT p.owner_id FROM pending p)

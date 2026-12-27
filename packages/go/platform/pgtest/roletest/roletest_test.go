@@ -202,7 +202,7 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 				p.Refuses("INSERT INTO commerce.payment_outbox DEFAULT VALUES", "UPDATE commerce.payment_outbox SET business_key='wrong'", "DELETE FROM commerce.payment_outbox")
 			}
 			if role != "api" {
-				refused = append(refused, "support_settings_receipts", "support_capacity_receipts", "support_duty_receipts")
+				refused = append(refused, "order_line_shipping", "support_settings_receipts", "support_capacity_receipts", "support_duty_receipts")
 				refused = append(refused, "disputed_orders", "payment_receipt_pairings", "checkout_review_context", "checkout_recovery_suppressions", "checkout_recovery_entries", "payment_grant_status")
 				if role != "jobs" {
 					refused = append(refused, "payment_capture_history", "payment_refund_history")

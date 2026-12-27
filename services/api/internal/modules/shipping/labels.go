@@ -103,10 +103,16 @@ func (s *LabelService) Purchase(ctx context.Context, order int64, in BuyInput) (
 		if _, e := queries.AdminLockOrder(ctx, order); e != nil {
 			return e
 		}
+		items, e := queries.LabelCustomsLines(ctx, sqlc.LabelCustomsLinesParams{OrderID: order, Fulfillment: q.Fulfillment})
+		if e != nil {
+			return e
+		}
+		if sha256.Sum256(items) != q.ItemsDigest {
+			return labelProblem(409, "label_conflict", "The items to ship have changed. Request a fresh quote")
+		}
 		if e := queries.LockLabelProvider(ctx, q.Provider); e != nil {
 			return e
 		}
-		var e error
 		row, e = queries.ClaimLabelPurchase(ctx, sqlc.ClaimLabelPurchaseParams{FulfillmentID: q.Fulfillment, Provider: q.Provider, IdempotencyKey: rec.RequestID, Attempt: q.Attempt, Carrier: q.Rate.Carrier, Service: q.Rate.Service, AmountMinor: q.Minor, Currency: q.Rate.Currency, Receipt: raw, OrderID: order, OrderVersion: q.Version, ConnectionVersion: q.Verified})
 		if e != nil {
 			return e

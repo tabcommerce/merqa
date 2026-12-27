@@ -13,6 +13,13 @@ func (s *shop) pendingRefundRestock() (int64, int64, uuid.UUID) {
 	s.paid(id)
 	cmd := uuid.New()
 	s.exec("INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,amount,restocked) VALUES($1,$2,47.60,false)", id, cmd)
+	s.exec(`INSERT INTO commerce.order_operation_receipts(order_id,intent_key,action,status,response)
+ VALUES($1,gen_random_uuid(),'order.refund.request','prepared',jsonb_build_object('Command',$2::uuid,'Restock',true))`, id, cmd)
+	s.exec(`INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax)
+ SELECT order_id,id,$2,2,40,7.60 FROM commerce.order_refunds WHERE ledger_refund_id=$1`, cmd, line)
+	s.exec("UPDATE commerce.order_fulfillment_plans SET quantity=1,refund_unshipped=1 WHERE order_id=$1", id)
+	s.exec(`INSERT INTO commerce.order_fulfillment_plans(order_id,position,line_id,owner_id,location_id,quantity,backorder,refund_unshipped)
+ SELECT order_id,position+1,line_id,owner_id,13,1,false,1 FROM commerce.order_fulfillment_plans WHERE order_id=$1`, id)
 	s.exec("INSERT INTO commerce.stock_restock_pending(order_id,command_id,line_id,owner_id,location_id,quantity) VALUES($1,$2,$3,$4,12,1),($1,$2,$3,$4,13,1)", id, cmd, line, s.shirt)
 	return id, line, cmd
 }
@@ -137,5 +144,23 @@ func TestCompetingRefundRestockDecisions(t *testing.T) {
 		s.count("SELECT count(*) FROM commerce.stock_movements WHERE reason='order_refunded'") != 2*posted ||
 		s.balance(s.shirt, 12) != 6+int64(posted) || s.balance(s.shirt, 13) != 4+int64(posted) {
 		t.Fatalf("competing stock decisions, %d winners", wins)
+	}
+}
+
+func TestResolveRestockRejectsUnreservedWarehouse(t *testing.T) {
+	for _, decision := range []string{"post", "write_off"} {
+		t.Run(decision, func(t *testing.T) {
+			s := newShop(t)
+			id, line, cmd := s.pendingRefundRestock()
+			s.exec("INSERT INTO commerce.stock_locations(location_id,rank) VALUES(14,2)")
+			s.stock(s.shirt, 14, 3)
+			s.exec("UPDATE commerce.stock_restock_pending SET location_id=14 WHERE order_id=$1 AND location_id=13", id)
+			in := RestockResolution{Key: uuid.NewString(), ExpectedVersion: s.version(id), CommandID: cmd.String(), Decision: decision, Reason: "Warehouse verification"}
+			_, err := s.svc.ResolveRefundRestock(t.Context(), s.actor, id, in)
+			refused(t, err, 409, "stock_unavailable")
+			if s.balance(s.shirt, 14) != 3 || s.balance(s.shirt, 12) != 6 || s.count("SELECT count(*) FROM commerce.stock_restock_pending WHERE order_id=$1", id) != 2 || s.count("SELECT count(*) FROM commerce.order_lines WHERE id=$1 AND deducted_qty=2", line) != 1 || s.version(id) != in.ExpectedVersion {
+				t.Fatal("an unproven resolution changed the order or stock")
+			}
+		})
 	}
 }

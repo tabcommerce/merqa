@@ -425,6 +425,7 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.digital_assignments` | derived and rebuildable | Derived from exported relations. | derived and rebuildable |
 | `commerce.digital_delivery` | derived and rebuildable | Derived from exported relations. | derived and rebuildable |
 | `commerce.catalog_price_values` | derived and rebuildable | Derived from exported relations. | derived and rebuildable |
+| `commerce.order_line_shipping` | derived and rebuildable | Shipment capacity after reserving unposted item refunds. | derived and rebuildable |
 | `commerce.order_line_fulfillment` | derived and rebuildable | Remaining shipment slots and return matches from posted quantities. | derived and rebuildable |
 | `commerce.order_line_sales` | derived and rebuildable | Line totals after posted allocations. | derived and rebuildable |
 | `commerce.order_shipping_sales` | derived and rebuildable | Delivery totals after posted allocations. | derived and rebuildable |

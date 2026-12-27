@@ -360,6 +360,7 @@ GRANT SELECT, INSERT ON commerce.catalog_price_receipts TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.stock_committed(bigint) TO :"role";
 
 GRANT EXECUTE ON FUNCTION commerce.shipment_items(uuid), commerce.online_stock(bigint,bigint) TO :"role";
+GRANT EXECUTE ON FUNCTION commerce.valid_restock_sources(bigint) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.refund_unit_split(bigint,bigint,integer) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.reserve_refund_stock(bigint,bigint,integer) TO :"role";
 
@@ -367,7 +368,7 @@ GRANT SELECT(id,review_state) ON commerce.refund_review TO :"role";
 -- Only offline restore may provide the original fulfillment partition.
 GRANT SELECT, INSERT(order_id,refund_id,line_id,shipping_id,quantity,net,tax,taxes_by_rate)
  ON commerce.order_refund_allocations TO :"role";
-GRANT SELECT ON commerce.order_line_sales, commerce.order_line_fulfillment, commerce.order_shipping_sales TO :"role";
+GRANT SELECT ON commerce.order_line_sales, commerce.order_line_fulfillment, commerce.order_line_shipping, commerce.order_shipping_sales TO :"role";
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.catalogs, commerce.catalog_markets, commerce.catalog_products, commerce.catalog_exclusions, commerce.catalog_price_tiers TO :"role";
 GRANT SELECT ON commerce.catalog_price_values TO :"role";

@@ -550,7 +550,8 @@ const lockRecoverableRestock = `-- name: LockRecoverableRestock :one
 SELECT o.id AS order_id,r.ledger_refund_id::uuid AS command_id
 FROM commerce.orders o JOIN commerce.order_refunds r ON r.order_id=o.id
 JOIN commerce.stock_restock_pending p ON p.command_id=r.ledger_refund_id AND p.order_id=o.id
-WHERE NOT coalesce(r.restocked,false)
+WHERE r.restocked IS FALSE
+AND commerce.valid_restock_sources(p.order_id)
 AND NOT EXISTS(SELECT FROM commerce.store_settings WHERE inventory_locked)
 AND NOT EXISTS (
     SELECT FROM commerce.stock_restock_pending x
@@ -699,12 +700,23 @@ func (q *Queries) PublishSettledCheckout(ctx context.Context, orderID int64) err
 }
 
 const reconcileRefundStock = `-- name: ReconcileRefundStock :many
-WITH stock_policy AS MATERIALIZED (
+WITH verified AS MATERIALIZED (
+    SELECT o.id FROM commerce.orders o
+    WHERE o.id=$1 AND commerce.valid_restock_sources(o.id)
+    FOR UPDATE
+), stock_policy AS MATERIALIZED (
     SELECT inventory_locked FROM commerce.store_settings FOR SHARE
 ), pending AS MATERIALIZED (
-    SELECT p.id, p.order_id, p.command_id, p.line_id, p.owner_id, p.location_id, p.quantity FROM commerce.stock_restock_pending p WHERE p.order_id=$1 AND p.command_id=$2
+    SELECT p.id, p.order_id, p.command_id, p.line_id, p.owner_id, p.location_id, p.quantity FROM commerce.stock_restock_pending p JOIN verified v ON v.id=p.order_id
+    WHERE p.command_id=$2
     AND NOT EXISTS(SELECT FROM stock_policy WHERE inventory_locked)
-    ORDER BY p.line_id,p.owner_id,p.location_id FOR UPDATE
+    AND NOT EXISTS (
+        SELECT FROM commerce.stock_restock_pending x
+        LEFT JOIN commerce.order_lines l ON l.order_id=x.order_id AND l.id=x.line_id
+        WHERE x.command_id=$2
+        GROUP BY x.line_id,l.deducted_qty,l.owner_id HAVING sum(x.quantity)>coalesce(l.deducted_qty,0)
+            OR bool_or(x.owner_id IS DISTINCT FROM l.owner_id))
+    ORDER BY p.line_id,p.owner_id,p.location_id FOR UPDATE OF p
 ), held AS MATERIALIZED (
     SELECT b.owner_id,b.location_id,b.quantity FROM commerce.stock_balances b
     WHERE b.owner_id IN(SELECT p.owner_id FROM pending p)
@@ -741,7 +753,8 @@ type ReconcileRefundStockParams struct {
 	CommandID uuid.UUID
 }
 
-// The merchant can lock inventory after the worker selected its order.
+// Recheck the complete reservation before touching balances. An earlier
+// selection is not authority to spend a credit or bypass an inventory lock.
 func (q *Queries) ReconcileRefundStock(ctx context.Context, arg ReconcileRefundStockParams) ([]int64, error) {
 	rows, err := q.db.Query(ctx, reconcileRefundStock, arg.OrderID, arg.CommandID)
 	if err != nil {

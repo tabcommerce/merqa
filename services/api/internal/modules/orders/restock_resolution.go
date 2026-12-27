@@ -81,6 +81,13 @@ func (s *Service) ResolveRefundRestock(ctx context.Context, actor audit.Actor, i
 		if err := lockInventoryForWrite(ctx, q); err != nil {
 			return err
 		}
+		valid, err := q.AdminValidRestockSources(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !valid {
+			return refuse(409, "stock_unavailable", "Review the original refund and warehouse credits before resolving stock.")
+		}
 		lines, err := pendingRestockLines(ctx, q, id, cmd)
 		if err != nil {
 			return err

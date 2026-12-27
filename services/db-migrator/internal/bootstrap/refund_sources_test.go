@@ -3,6 +3,8 @@ package bootstrap
 import (
 	"strings"
 	"testing"
+
+	"tabcommerce.io/platform/schemaversion"
 )
 
 func TestRefundSourceUpgrade(t *testing.T) {
@@ -154,8 +156,8 @@ func refundSourcePaths(t *testing.T, ledger bool) {
 					// a second posting cannot claim a credit the caller declined.
 					const claimed = "UPDATE commerce.order_refunds SET restocked=true WHERE NOT restocked;"
 					const forget = "DELETE FROM commerce.order_operation_receipts WHERE response->'Restock'='false'::jsonb"
-					checkRefundMismatch(t, db, 87, claimed)
-					checkRefundMismatch(t, db, 87, claimed+forget)
+					checkRefundMismatch(t, db, schemaversion.Head, claimed)
+					checkRefundMismatch(t, db, schemaversion.Head, claimed+forget)
 					// A historical money-only posting with no stock claim or
 					// reservation requires no new stock evidence.
 					run(t, db, forget)
@@ -197,6 +199,8 @@ func TestLedgerRestockEvidence(t *testing.T) {
  VALUES(1,3,8,1,20,0);`+linkRefundCommands)
 			switch state {
 			case "posted":
+				run(t, db, `INSERT INTO commerce.stock_movements(owner_id,location_id,before_balance,after_balance,owner_total,delta,reason,reference_kind,reference_id)
+ VALUES(7,13,0,1,1,1,'order_refunded','order','1')`)
 				// Even if the money still balances, a price-only adjustment
 				// cannot be marked as a successful stock posting.
 				checkRefundMismatch(t, db, 86, `

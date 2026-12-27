@@ -15,6 +15,16 @@ func TestResolveRefundRestockRequiresOrderAndStockPermissions(t *testing.T) {
 	if _, err := s.db.Exec(ctx, "INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,amount,restocked) VALUES($1,$2,23.80,false)", id, cmd); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.db.Exec(ctx, `WITH claim AS (
+ INSERT INTO commerce.order_operation_receipts(order_id,intent_key,action,status,response)
+ VALUES($1,gen_random_uuid(),'order.refund.request','prepared',jsonb_build_object('Command',$2::uuid,'Restock',true))
+ ), allocation AS (
+ INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax)
+ SELECT order_id,id,$3,1,20,3.80 FROM commerce.order_refunds WHERE ledger_refund_id=$2
+ )
+ UPDATE commerce.order_fulfillment_plans SET refund_unshipped=1 WHERE order_id=$1`, id, cmd, line); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.db.Exec(ctx, "INSERT INTO commerce.stock_restock_pending(order_id,command_id,line_id,owner_id,location_id,quantity) VALUES($1,$2,$3,$4,12,1)", id, cmd, line, s.shirt); err != nil {
 		t.Fatal(err)
 	}

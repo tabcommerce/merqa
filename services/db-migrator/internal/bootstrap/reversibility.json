@@ -47,6 +47,7 @@
   "76": {"down": true, "down_loses": ["Historic shop currency snapshots and refund allocation identities."]},
   "77": {"down": true, "down_loses": ["Discount subjects and historical quota review flags."]},
   "78": {"down": true, "down_loses": ["Form version history. Pending media cleanups block downgrade."]},
+  "88": {"down": true},
   "87": {"down": true},
   "86": {"down": true, "down_loses": ["Per-refund receipt matches and cancelled shipment quantities. Restore the pre-upgrade backup for a store rollback."]},
   "85": {"down": true, "down_loses": ["Warehouse attribution of refunded units on fulfillment plans. Restore the pre-upgrade backup for a store rollback."]},

@@ -72,8 +72,18 @@ decisions are permanent, including when the merchant declines to restock.
 An outstanding return reserves units until receipt or waiver. An itemized
 refund that would consume those units fails with 409 `return_unavailable`,
 even with restocking disabled. Unallocated cash remains independent.
-An in-flight payment refund reserves only its expected shipped portion
-against new returns. Posting the refund replaces that reservation.
+An itemized payment refund and shipment writes use the same order lock.
+A pending or confirmed claim first matches received returns. Of the remainder,
+unshipped units are reserved against shipment and shipped units against new
+returns. A failed claim releases its reservation. Posting replaces it in the
+same transaction, even before the ledger acknowledges the posting.
+A cash adjustment with zero units leaves fulfillment unchanged.
+
+Order details, batch previews, shipment creation, corrections and order-level
+label quotes use the same remaining quantities. A tracking edit may retain
+the original items. A label purchase rechecks the quoted items under the
+order lock before contacting the carrier. If the items have changed, request
+a fresh quote. Labels for existing shipments use those shipment lines.
 Later receipts cannot undo a cancellation or be matched twice. Shipment
 correction must preserve coverage for refunded shipments and active returns.
 The order, workspace, shipment guards and label previews share the same
@@ -111,6 +121,12 @@ The Admin refund input accepts `refund_shipping` (default false). It requests al
 The stock lock rejects manual inventory changes with 409 `merqa_inventory_locked`. A money-only refund remains available. A confirmed provider refund keeps its financial posting and queues any requested stock adjustment until the lock is released. Both automatic and manual recovery respect this lock.
 
 ### Resolve a pending refund restock
+
+Before retrying, posting or writing off stock, reconcile the command with its
+original line, stock owner, location and shipment status. A posted movement,
+pending reservation or saved write-off consumes a warehouse credit once.
+Conflicting or ambiguous evidence leaves the adjustment pending for review.
+The worker skips that order and manual resolution returns 409 `stock_unavailable` until the evidence is reconciled.
 
 `GET …/operations` exposes the pending command’s `key` and `lines`. Each line identifies the original order line, stock owner, warehouse, quantity and whether the corresponding balance still exists.
 

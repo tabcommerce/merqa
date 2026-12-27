@@ -47,7 +47,7 @@ func TestPaymentRoleAndCredentialIsolation(t *testing.T) {
 		}
 	}
 	p.ClassifiesCommerceTables(refused)
-	p.Refuses("SELECT * FROM commerce.order_line_fulfillment")
+	p.Refuses("SELECT * FROM commerce.order_line_fulfillment", "SELECT * FROM commerce.order_line_shipping")
 	p.Refuses("SELECT billing_address FROM commerce.orders", "UPDATE commerce.orders SET version=version+1")
 	p.Refuses("SELECT * FROM memberships", "DELETE FROM commerce.payment_refunds", "UPDATE commerce.payment_captures SET captured_minor=0", "UPDATE commerce.payment_captures SET original_lines='{}'", "UPDATE commerce.payment_refunds SET amount_minor=1", "SELECT actor_id FROM commerce.payment_refunds")
 	p.Refuses("EXPLAIN INSERT INTO commerce.payment_grants(sealed) VALUES (NULL)")
@@ -72,7 +72,7 @@ var nativeMasterTables = []string{
 	"catalog_products",
 	"catalogs",
 	"store_brand_media", "theme_media",
-	"order_line_sales", "order_line_fulfillment", "order_shipping_sales", "refund_review",
+	"order_line_sales", "order_line_fulfillment", "order_line_shipping", "order_shipping_sales", "refund_review",
 	"order_refund_allocations",
 	"media_cleanup",
 	"swatch_media",

@@ -26,6 +26,7 @@ import (
 
 type quotedRate struct {
 	InputDigest [32]byte
+	ItemsDigest [32]byte
 	Store       uuid.UUID
 	Provider    string
 	Fulfillment pgtype.UUID
@@ -141,15 +142,21 @@ func (s *LabelService) Rates(ctx context.Context, order int64, in RatesInput) ([
 	if shipment.To.Country == "" || shipment.From.Country == "" {
 		return nil, labelProblem(422, "invalid_address", "A sender and recipient address are required")
 	}
+	// Domestic quotes also bind to the remaining items. A ledger claim
+	// changes these quantities without changing the order's version.
+	raw, err := s.q.LabelCustomsLines(ctx, sqlc.LabelCustomsLinesParams{OrderID: order, Fulfillment: id})
+	if err != nil {
+		return nil, err
+	}
+	var lines []labels.Line
+	if err = json.Unmarshal(raw, &lines); err != nil {
+		return nil, err
+	}
+	if len(lines) == 0 {
+		return nil, labelProblem(409, "quantity_unavailable", "There are no items left to ship")
+	}
 	if shipment.From.Country != shipment.To.Country || in.Customs != nil {
-		raw, e := s.q.LabelCustomsLines(ctx, sqlc.LabelCustomsLinesParams{OrderID: order, Fulfillment: id})
-		if e != nil {
-			return nil, e
-		}
-		var lines []labels.Line
-		if e = json.Unmarshal(raw, &lines); e != nil {
-			return nil, e
-		}
+		var e error
 		rec.Customs, e = labels.CustomsForShipment(in.Customs, lines, shipment.From.Country, shipment.To.Country)
 		if e != nil {
 			return nil, labelProblem(422, "customs_rejected", e.Error())
@@ -167,7 +174,7 @@ func (s *LabelService) Rates(ctx context.Context, order int64, in RatesInput) ([
 			return nil, err
 		}
 		rawInput, _ := json.Marshal(in)
-		q := quotedRate{InputDigest: sha256.Sum256(rawInput), Store: store, Provider: in.Provider, Fulfillment: id, Attempt: attempt, Version: f.Version, Verified: verified, Expiry: time.Now().Add(10 * time.Minute), Rate: rate, Minor: minor, Receipt: rec}
+		q := quotedRate{ItemsDigest: sha256.Sum256(raw), InputDigest: sha256.Sum256(rawInput), Store: store, Provider: in.Provider, Fulfillment: id, Attempt: attempt, Version: f.Version, Verified: verified, Expiry: time.Now().Add(10 * time.Minute), Rate: rate, Minor: minor, Receipt: rec}
 		result := LabelRate{RateID: s.sign(q), Carrier: rate.Carrier, Service: rate.Service, AmountMinor: minor, Currency: rate.Currency}
 		if rate.EstimatedDays > 0 {
 			result.EstimatedDays = &rate.EstimatedDays

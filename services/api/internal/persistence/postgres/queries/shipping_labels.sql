@@ -61,7 +61,7 @@ DELETE FROM shipping_provider_connections c WHERE c.provider=$1 AND NOT EXISTS (
 -- name: LabelCustomsLines :one
 SELECT CASE WHEN sqlc.narg(fulfillment)::uuid IS NULL THEN
  (SELECT coalesce(jsonb_agg(jsonb_build_object('line_id',u.line_id,'quantity',u.pending_qty) ORDER BY u.line_id),'[]')
-  FROM commerce.order_line_fulfillment u
+  FROM commerce.order_line_shipping u
   WHERE u.order_id=sqlc.arg(order_id) AND u.pending_qty>0)
  ELSE (SELECT commerce.shipment_items(f.id) FROM commerce.order_fulfillments f WHERE f.order_id=sqlc.arg(order_id) AND id=sqlc.narg(fulfillment) AND f.status IS DISTINCT FROM 'reversed') END::jsonb AS items;
 

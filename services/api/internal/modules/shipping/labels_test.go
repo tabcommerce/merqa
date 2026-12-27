@@ -69,6 +69,7 @@ func labelHarness(t *testing.T) (*harness, *LabelService, *fakeCarrier) {
 	}
 	h.exec("INSERT INTO commerce.store_settings(base_country,base_address,base_city) VALUES ('US','1 Pine','Boston')")
 	h.exec(`INSERT INTO commerce.orders(id,shipping_address) VALUES (10,'{"country":"US","address_1":"2 Pine","city":"Boston"}')`)
+	h.exec("INSERT INTO commerce.order_lines(id,order_id,quantity,total_net,total_tax) VALUES(901,10,2,20,0)")
 	return h, s, f
 }
 

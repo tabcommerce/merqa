@@ -1122,6 +1122,18 @@ type CommerceOrderLineSale struct {
 	RefundedTax   int64
 }
 
+type CommerceOrderLineShipping struct {
+	OrderID          int64
+	LineID           int64
+	Quantity         int32
+	Virtual          bool
+	RefundedQty      int32
+	ShippedQty       int32
+	ShippedRefundQty int32
+	PendingQty       int32
+	PendingRefundQty int32
+}
+
 type CommerceOrderNote struct {
 	OrderID         int64
 	ID              int64

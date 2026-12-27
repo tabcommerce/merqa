@@ -220,6 +220,15 @@ the reserved order line, stock owner, location and quantity. Keep that
 evidence even after a write-off. Missing or conflicting evidence for a
 claimed credit requires review in both the upgrade and offline audit.
 
+Migration 88 serializes item refund claims and shipment writes using the
+native order lock. The shipping view reserves unposted units without changing
+the posted quantities used by refund projection. The upgrade preflight,
+offline audit and restock worker check the same warehouse evidence. Compare
+stock movements with the original refund requests, pending reservations,
+write-offs and shipped or unshipped credits at each warehouse. A movement
+or reservation cannot justify a second credit. Reconcile any ambiguity
+against the original physical records before proceeding.
+
 ### Discount identity review
 
 On a stopped copy, reconcile the claimed rows in `commerce.discount_redemptions` flagged for `identity_review` before reopening per-customer promotions. The database owner calls `commerce.review_discount_identity(claim_id, expected_profile, decision)` with the customer ID currently recorded on the order (NULL for an unlinked order). Use `verified_owner` only with independent evidence of the original owner. An email match alone is insufficient. Use `keep_anonymous` for an irrecoverable identity after review. Both decisions are final, preserve global usage and record the operator and decision in the audit log. Leave disputed cases unresolved. Verify that claimed totals still agree with `commerce.discount_usage` and that only the intended rules have resumed.

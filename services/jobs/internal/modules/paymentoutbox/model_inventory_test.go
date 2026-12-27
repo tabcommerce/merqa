@@ -16,6 +16,13 @@ func TestReconcileRestockWithoutRefundReplay(t *testing.T) {
 	f.exec(t, `INSERT INTO commerce.orders(id,version,refunded_total) VALUES(1,8,7);
  INSERT INTO commerce.order_lines(order_id,id,owner_id,quantity,deducted_qty) VALUES(1,1,8,2,2),(1,2,8,2,2);
  INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,amount,restocked) VALUES(1,gen_random_uuid(),7,false);
+ INSERT INTO commerce.order_operation_receipts(order_id,intent_key,action,status,response)
+ SELECT order_id,gen_random_uuid(),'order.refund.request','prepared',jsonb_build_object('Command',ledger_refund_id,'Restock',true)
+ FROM commerce.order_refunds;
+ INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax)
+ SELECT order_id,id,x.line,2,x.net,0 FROM commerce.order_refunds CROSS JOIN (VALUES(1,3),(2,4)) x(line,net);
+ INSERT INTO commerce.order_fulfillment_plans(order_id,position,line_id,owner_id,location_id,quantity,backorder,refund_unshipped)
+ VALUES(1,1,1,8,1,1,false,1),(1,2,1,8,2,1,false,1),(1,3,2,8,2,2,false,2);
  INSERT INTO commerce.stock_locations(location_id,rank) VALUES(1,1),(2,2);
  INSERT INTO commerce.stock_owners(owner_id) VALUES(8);
  INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES(8,1,0);

@@ -29,6 +29,14 @@ func TestRefundAuditSQL(t *testing.T) {
 			t.Fatalf("standalone audit and migrator differ in %s", tag)
 		}
 	}
+	data, err = os.ReadFile("../../../../db/migrations/000088_refund_fulfillment.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scoped := strings.Replace(refundSources, ", refund_scope AS NOT MATERIALIZED (SELECT id AS order_id FROM commerce.orders)", "WITH refund_scope AS NOT MATERIALIZED (SELECT target_order AS order_id)", 1)
+	if !strings.Contains(string(data), scoped+"SELECT NOT EXISTS (SELECT FROM source_invalid)\n") {
+		t.Fatal("restock recovery and refund preflight use different warehouse evidence")
+	}
 }
 
 func TestRefundReconciliation(t *testing.T) {
