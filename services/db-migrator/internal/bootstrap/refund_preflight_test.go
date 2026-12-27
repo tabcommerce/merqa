@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"tabcommerce.io/platform/schemaversion"
 )
 
 func TestRefundAuditSQL(t *testing.T) {
@@ -14,7 +15,15 @@ func TestRefundAuditSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for tag, fragment := range map[string]string{"legacy": legacyRefunds, "current": currentRefunds, "checks": refundChecks} {
+	for tag, fragment := range map[string]string{
+		"legacy":    legacyRefunds,
+		"current":   currentRefunds,
+		"frozen":    frozenRefunds,
+		"unfrozen":  noFrozenRefunds,
+		"sources":   refundSources,
+		"nosources": noRefundSources,
+		"checks":    refundChecks,
+	} {
 		marker := "$" + tag + "$"
 		if !strings.Contains(string(data), marker+fragment+marker) {
 			t.Fatalf("standalone audit and migrator differ in %s", tag)
@@ -28,7 +37,7 @@ func TestRefundReconciliation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, version := range []int{59, 71, 75, 76, 83, 84, 85, 86} {
+	for _, version := range []int{59, 71, 75, 76, 83, 84, 85, 86, 87} {
 		t.Setenv("MIGRATIONS_DIR", through(t, dir, version))
 		up(t)
 		for _, sample := range []struct {
@@ -71,10 +80,18 @@ VALUES(10,1,'[{"line_id":20,"quantity":%[1]d,"net":"%[2]s","tax":"%[3]s"}]',
 					if version >= 84 && sample.tax == "1" {
 						rates = `{"4":0.20,"5":0.80}`
 					}
+					// Simulate archived postings. Live writes now reject oversold
+					// units before the independent audit could inspect the row.
+					columns, item, shipping := "", "", ""
+					if version >= 86 {
+						columns = ",matched_return_qty,cancelled_qty"
+						item, shipping = fmt.Sprintf(",0,%d", sample.quantity), ",0,0"
+					}
 					sql += fmt.Sprintf(`
 INSERT INTO commerce.order_refunds(id,order_id,amount,tax_amount) VALUES(10,1,%[5]s,%[3]s);
-INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,shipping_id,quantity,net,tax,taxes_by_rate)
-VALUES(1,10,20,NULL,%[1]d,%[2]s,%[3]s,'%[6]s'),(1,10,NULL,20,0,%[4]s,0,'{}');`, sample.quantity, sample.net, sample.tax, sample.shipping, sample.amount, rates)
+INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,shipping_id,quantity,net,tax,taxes_by_rate%[7]s)
+VALUES(1,10,20,NULL,%[1]d,%[2]s,%[3]s,'%[6]s'%[8]s),(1,10,NULL,20,0,%[4]s,0,'{}'%[9]s);`,
+						sample.quantity, sample.net, sample.tax, sample.shipping, sample.amount, rates, columns, item, shipping)
 				}
 				if _, err := tx.Exec(t.Context(), sql); err != nil {
 					t.Fatal(err)
@@ -107,7 +124,7 @@ func TestRefundReconciliationCapture(t *testing.T) {
 	t.Setenv("MIGRATIONS_DIR", through(t, dir, 59))
 	up(t)
 	run(t, db, projectedRefund)
-	for _, v := range []int{59, 76, 85, 86} {
+	for _, v := range []int{59, 76, 85, 86, 87} {
 		if v != 59 {
 			t.Setenv("MIGRATIONS_DIR", through(t, dir, v))
 			up(t)
@@ -135,20 +152,9 @@ VALUES(1,1,20,1,10,0),(1,2,20,1,10,0);`)
 		quantity, net int
 	}{{"quantity", 1, 0}, {"net", 0, 1}} {
 		t.Run(tc.name, func(t *testing.T) {
-			tx, err := db.Begin(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer tx.Rollback(t.Context())
-			_, err = tx.Exec(t.Context(), `INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax)
-VALUES(1,3,20,$1,$2,0)`, tc.quantity, tc.net)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var count int
-			if err = tx.QueryRow(t.Context(), refundPreflight(85)).Scan(&count); err != nil || count != 1 {
-				t.Fatalf("invalid orders=%d, err=%v", count, err)
-			}
+			checkRefundMismatch(t, db, schemaversion.Head, `
+INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax,matched_return_qty,cancelled_qty)
+VALUES(1,3,20,$1,$2,0,0,$1)`, tc.quantity, tc.net)
 		})
 	}
 }
@@ -170,15 +176,17 @@ INSERT INTO commerce.order_refunds(id,order_id,ledger_refund_id,amount,lines)
 SELECT 10,1,command_id,2.28,lines FROM commerce.payment_refunds;`
 
 // Both readers must flag the same order, even if each book balances in isolation.
-func checkRefundMismatch(t *testing.T, db *pgxpool.Pool, version int, change string) {
+func checkRefundMismatch(t *testing.T, db *pgxpool.Pool, version int, change string, args ...any) {
 	t.Helper()
 	tx, err := db.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(t.Context())
-	if _, err = tx.Exec(t.Context(), change); err != nil {
-		t.Fatal(err)
+	if change != "" {
+		if _, err = tx.Exec(t.Context(), change, args...); err != nil {
+			t.Fatal(err)
+		}
 	}
 	audit, err := os.ReadFile("../../../../db/commerce-audit.sql")
 	if err != nil {
@@ -207,7 +215,7 @@ func TestProjectedRefundParity(t *testing.T) {
 	t.Setenv("MIGRATIONS_DIR", through(t, dir, 59))
 	up(t)
 	run(t, db, projectedRefund)
-	for _, v := range []int{59, 76, 83, 85, 86} {
+	for _, v := range []int{59, 76, 83, 85, 86, 87} {
 		if v > 59 {
 			t.Setenv("MIGRATIONS_DIR", through(t, dir, v))
 			up(t)

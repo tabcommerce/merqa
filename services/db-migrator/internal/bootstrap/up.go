@@ -93,7 +93,7 @@ func (d *upDriver) SetVersion(version int, dirty bool) error {
 			check := `DO $preflight$ DECLARE invalid bigint; BEGIN
     SELECT * INTO invalid FROM (` + refundPreflight(prev) + `) problems;
     IF invalid<>0 THEN
-     RAISE EXCEPTION '% orders require review of refund tax, quantities or amounts; run the offline commerce audit before upgrading', invalid;
+     RAISE EXCEPTION '% orders require review of refund tax, quantities, warehouse sources or amounts; run the offline commerce audit before upgrading', invalid;
     END IF;
    END $preflight$`
 			if err := d.Driver.Run(strings.NewReader(check)); err != nil {

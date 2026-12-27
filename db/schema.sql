@@ -764,16 +764,14 @@ BEGIN
  IF TG_OP='UPDATE' THEN
   RAISE EXCEPTION 'posted refund units are immutable' USING ERRCODE='23514';
  ELSIF NEW.matched_return_qty IS NOT NULL OR NEW.cancelled_qty IS NOT NULL THEN
+  -- Restore supplies the frozen partition independently of event order.
   RETURN NEW;
  ELSIF NEW.quantity=0 THEN
   NEW.matched_return_qty:=0;
   NEW.cancelled_qty:=0;
  ELSE
-  SELECT least(NEW.quantity,u.received_qty-u.matched_return_qty),
-         CASE WHEN u.virtual THEN NEW.quantity ELSE u.pending_qty END
-  INTO STRICT NEW.matched_return_qty,NEW.cancelled_qty
-  FROM commerce.order_line_fulfillment u WHERE u.order_id=NEW.order_id AND u.line_id=NEW.line_id;
-  NEW.cancelled_qty:=least(NEW.quantity-NEW.matched_return_qty,NEW.cancelled_qty);
+  SELECT s.matched,s.cancelled INTO STRICT NEW.matched_return_qty,NEW.cancelled_qty
+  FROM commerce.refund_unit_split(NEW.order_id,NEW.line_id,NEW.quantity) s;
  END IF;
  RETURN NEW;
 END $$;
@@ -2763,6 +2761,27 @@ BEGIN
     RETURN NEW;
 END $_$;
 
+CREATE FUNCTION commerce.refund_unit_split(target_order bigint, target_line bigint, wanted integer) RETURNS TABLE(matched integer, cancelled integer, shipped integer, pending integer)
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+ SELECT m.qty,c.qty,wanted-m.qty-c.qty,u.pending_qty
+ FROM commerce.order_line_fulfillment u
+ CROSS JOIN LATERAL (
+   SELECT coalesce(sum(b.authorized_qty-b.received_qty),0) AS outstanding
+   FROM commerce.order_return_lines b JOIN commerce.order_returns r
+     ON (r.order_id,r.id)=(b.order_id,b.return_id)
+   WHERE b.order_id=u.order_id AND b.line_id=u.line_id AND r.status IN ('authorized','partial')
+ ) a
+ CROSS JOIN LATERAL (SELECT least(wanted,u.received_qty-u.matched_return_qty) AS qty) m
+ CROSS JOIN LATERAL (SELECT least(wanted-m.qty,CASE WHEN u.virtual THEN wanted ELSE u.pending_qty END) AS qty) c
+ WHERE u.order_id=target_order AND u.line_id=target_line
+   AND wanted BETWEEN 0 AND u.quantity-u.refunded_qty-a.outstanding
+   AND m.qty>=0
+   AND wanted-m.qty-c.qty+u.shipped_refund_qty+u.received_qty+a.outstanding
+       <=greatest(u.shipped_qty,u.received_qty)
+$$;
+
 CREATE FUNCTION commerce.register_stock_identity() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -2899,16 +2918,24 @@ CREATE FUNCTION commerce.reserve_refund_stock(target_order bigint, target_line b
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-DECLARE remaining integer;
+DECLARE split record; deducted integer;
 BEGIN
- SELECT least(wanted,coalesce(l.deducted_qty,0)) INTO remaining
+ SELECT * INTO STRICT split FROM commerce.refund_unit_split(target_order,target_line,wanted);
+ SELECT coalesce(l.deducted_qty,0) INTO STRICT deducted
  FROM commerce.order_lines l WHERE l.order_id=target_order AND l.id=target_line;
- IF coalesce(remaining,0)<=0 THEN RETURN; END IF;
+ IF deducted<=0 THEN RETURN; END IF;
  FOR owner_id,location_id,units IN
- WITH slots AS (
-  SELECT p.position,p.quantity-p.refund_unshipped-s.qty AS unsent,
-         s.qty-p.refund_shipped-s.reserved AS sent
-  FROM commerce.order_fulfillment_plans p CROSS JOIN LATERAL (
+ WITH plans AS (
+  SELECT p.position,p.location_id,p.quantity-p.refund_unshipped AS capacity,p.refund_shipped,
+   coalesce(sum(p.quantity-p.refund_unshipped) OVER
+    (PARTITION BY p.location_id ORDER BY p.position ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) AS prior
+  FROM commerce.order_fulfillment_plans p
+  WHERE p.order_id=target_order AND p.line_id=target_line AND p.owner_id IS NOT NULL
+   AND p.location_id IS NOT NULL AND NOT coalesce(p.backorder,false)
+ ), slots AS (
+  SELECT p.position,p.capacity-least(p.capacity,greatest(0,s.qty-p.prior)) AS unsent,
+   greatest(0,least(p.capacity,s.qty-p.prior)-p.refund_shipped-greatest(0,s.reserved-p.prior)) AS sent
+  FROM plans p CROSS JOIN LATERAL (
     SELECT coalesce(sum(l.quantity),0) AS qty,coalesce(sum(r.qty),0) AS reserved
     FROM commerce.order_fulfillment_lines l JOIN commerce.order_fulfillments h
        ON (h.order_id,h.id)=(l.order_id,l.fulfillment_id)
@@ -2917,35 +2944,31 @@ BEGIN
       FROM commerce.order_return_lines b JOIN commerce.order_returns a ON a.id=b.return_id
       WHERE b.order_id=l.order_id AND b.line_id=l.line_id AND b.fulfillment_id=l.fulfillment_id
     ) r
-    WHERE l.order_id=p.order_id AND l.line_id=p.line_id AND h.status IS DISTINCT FROM 'reversed'
+    WHERE l.order_id=target_order AND l.line_id=target_line AND h.status IS DISTINCT FROM 'reversed'
      AND h.location_id=p.location_id
   ) s
-  WHERE p.order_id=target_order AND p.line_id=target_line AND p.owner_id IS NOT NULL
-   AND p.location_id IS NOT NULL AND NOT coalesce(p.backorder,false)
- ), pools AS (
-  SELECT s.position,v.shipped,v.qty,
-   sum(v.qty) OVER (ORDER BY v.shipped,s.position) AS through_slot
-  FROM slots s CROSS JOIN LATERAL (VALUES(false,s.unsent),(true,s.sent)) v(shipped,qty)
-  WHERE v.qty>0
+ ), limits AS (
+  SELECT greatest(0,split.cancelled-greatest(0,split.pending-sum(s.unsent))) AS unsent,
+         split.shipped AS sent FROM slots s
  ), take AS (
-  SELECT p.position,
-   sum(least(p.qty,remaining-(p.through_slot-p.qty))) FILTER(WHERE NOT p.shipped)::int AS unsent,
-   sum(least(p.qty,remaining-(p.through_slot-p.qty))) FILTER(WHERE p.shipped)::int AS sent
-  FROM pools p WHERE p.through_slot-p.qty<remaining GROUP BY p.position
+  SELECT s.position,
+    greatest(0,least(s.unsent,b.unsent+s.unsent-sum(s.unsent) OVER w))::int AS unsent,
+    greatest(0,least(s.sent,b.sent+s.sent-sum(s.sent) OVER w))::int AS sent
+  FROM slots s CROSS JOIN limits b WINDOW w AS (ORDER BY s.position)
  ), posted AS (
   UPDATE commerce.order_fulfillment_plans p
-  SET refund_unshipped=p.refund_unshipped+coalesce(t.unsent,0),refund_shipped=p.refund_shipped+coalesce(t.sent,0)
-  FROM take t WHERE p.order_id=target_order AND p.position=t.position
-  RETURNING p.owner_id,p.location_id,coalesce(t.unsent,0)+coalesce(t.sent,0) AS qty
+  SET refund_unshipped=p.refund_unshipped+t.unsent,refund_shipped=p.refund_shipped+t.sent
+  FROM take t WHERE p.order_id=target_order AND p.position=t.position AND t.unsent+t.sent>0
+  RETURNING p.owner_id,p.location_id,t.unsent+t.sent AS qty
  )
  SELECT p.owner_id,p.location_id,p.qty FROM posted p
  LOOP
-  remaining:=remaining-units;
+  deducted:=deducted-units;
+  IF deducted<0 THEN
+   RAISE EXCEPTION 'Refund exceeds warehouse deductions' USING ERRCODE='23514';
+  END IF;
   RETURN NEXT;
  END LOOP;
- IF remaining<>0 THEN
-  RAISE EXCEPTION 'Refund requires an unreserved warehouse deduction' USING ERRCODE='23514';
- END IF;
 END $$;
 
 CREATE FUNCTION commerce.resolve_theme_media(doc bytea) RETURNS void

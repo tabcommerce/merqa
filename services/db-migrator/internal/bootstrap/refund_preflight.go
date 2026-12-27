@@ -9,13 +9,28 @@ var (
 	legacyRefunds string
 	//go:embed refund_current.sql
 	currentRefunds string
+	//go:embed refund_frozen.sql
+	frozenRefunds string
+	//go:embed refund_sources.sql
+	refundSources string
 	//go:embed refund_checks.sql
 	refundChecks string
 )
 
+const noFrozenRefunds = ", frozen_invalid AS (SELECT NULL::bigint AS order_id WHERE false)\n"
+
+const noRefundSources = ", source_invalid AS (SELECT NULL::bigint AS order_id WHERE false)\n"
+
 func refundPreflight(version int) string {
-	if version < 76 {
-		return legacyRefunds + refundChecks
+	lines, frozen, sources := legacyRefunds, noFrozenRefunds, noRefundSources
+	if version >= 76 {
+		lines = currentRefunds
 	}
-	return currentRefunds + refundChecks
+	if version >= 83 {
+		frozen = frozenRefunds
+	}
+	if version >= 86 {
+		sources = refundSources
+	}
+	return lines + frozen + sources + refundChecks
 }

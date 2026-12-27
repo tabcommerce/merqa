@@ -7,7 +7,7 @@
  FROM commerce.payment_refunds p LEFT JOIN commerce.payment_captures c ON c.id=p.receipt_id
  WHERE p.state='projected'
 ), receipts AS (
- SELECT r.order_id,r.id,r.amount,r.ledger_refund_id,
+ SELECT r.order_id,r.id,r.amount,r.tax_amount,r.ledger_refund_id,
         coalesce(o.price_decimals,2) AS places,p.original_lines,p.currency_scale
  FROM commerce.order_refunds r JOIN commerce.orders o ON o.id=r.order_id
  LEFT JOIN projected p ON p.command_id=r.ledger_refund_id
@@ -76,6 +76,10 @@
  FROM lines l CROSS JOIN LATERAL jsonb_each_text(l.rates) t
  GROUP BY l.order_id,l.line_id,l.shipping_id,t.key,l.places
 ), invalid AS (
+ SELECT order_id FROM source_invalid
+ UNION
+ SELECT order_id FROM frozen_invalid
+ UNION
  -- Check both directions. An orphan must not disappear in an inner join.
  SELECT coalesce(r.order_id,p.woo_order_id) FROM projected p
  FULL JOIN (SELECT * FROM commerce.order_refunds WHERE ledger_refund_id IS NOT NULL) r
@@ -112,9 +116,15 @@
  -- An offline adjustment can leave cash unallocated. It cannot assign
  -- more than the header or borrow the surplus from a different refund.
  SELECT r.order_id FROM receipts r LEFT JOIN allocations a ON a.refund_id=r.id
- GROUP BY r.order_id,r.id,r.amount,r.ledger_refund_id
+ GROUP BY r.order_id,r.id,r.amount,r.tax_amount,r.ledger_refund_id
  HAVING r.amount IS NULL OR r.amount<0 OR coalesce(sum(a.net+a.tax),0)>r.amount
     OR (r.ledger_refund_id IS NOT NULL AND coalesce(sum(a.net+a.tax),0)<>r.amount)
+    -- Cash may be unallocated, tax may not. Keep the full decimal precision.
+    -- Before 76 the payment projector omitted the header tax. Its original
+    -- receipt (checked above) supplies that number during conversion.
+    OR (coalesce(r.tax_amount,0)<>coalesce(sum(a.tax),0)
+        AND NOT (r.tax_amount IS NULL AND r.ledger_refund_id IS NOT NULL
+                 AND (SELECT version FROM public.schema_migrations)<76))
  UNION
  -- The actual captured amounts take precedence over re-rounded order tax.
  SELECT order_id FROM totals

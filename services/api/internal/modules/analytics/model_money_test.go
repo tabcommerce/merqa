@@ -52,6 +52,34 @@ func TestRefundedLineNetSales(t *testing.T) {
 	}
 }
 
+func TestManualRefundTaxInOrderFacts(t *testing.T) {
+	db := pgtest.Pool(t)
+	ctx := t.Context()
+	store := pgtest.Store(t, db)
+	shopSettings(t, db, store, "UTC")
+	_, err := db.Exec(ctx, `
+ UPDATE commerce.store_settings SET currency='EUR';
+ INSERT INTO commerce.orders(id,order_state,currency,price_decimals,shop_currency,shop_price_decimals,exchange_rate,total_amount,tax_total,refunded_total,created_at)
+ VALUES(1,'processing','EUR',2,'EUR',2,'1',47.60,7.60,23.80,'2026-01-10T12:00:00Z');
+ INSERT INTO commerce.order_lines(id,order_id,product_id,quantity,total_net,total_tax,taxes_by_rate)
+ VALUES(8,1,1,2,40,7.60,'[{"rate_id":9,"total":"7.60"}]');
+ INSERT INTO commerce.order_refunds(id,order_id,amount,tax_amount,kind,created_at)
+ VALUES(11,1,23.80,3.80,'manual','2026-01-11T12:00:00Z');
+ INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax,taxes_by_rate)
+ VALUES(1,11,8,1,20,3.80,'{"9":3.80}')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := New(Deps{DB: db, Now: at(t, "2026-01-20T12:00:00Z")}).CommerceReport(ctx, store, ReportInput{Start: "2026-01-10", End: "2026-01-10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := r.Current.Totals
+	if got.Refunds != 2380 || got.Taxes == nil || *got.Taxes != 380 || got.Returns == nil || *got.Returns != 2000 {
+		t.Fatalf("partial refund: %s", dump(got))
+	}
+}
+
 func TestRefundsByPostingDate(t *testing.T) {
 	db := pgtest.Pool(t)
 	ctx := t.Context()

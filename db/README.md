@@ -202,6 +202,14 @@ receipts. Missing receipt evidence for a return that spans a refund, an
 ambiguous event order, a shipment consuming an already cancelled slot or
 disagreement with warehouse credits requires review before continuing.
 
+Migration 87 uses the same unit split for stock reservations and refund
+posting. Before upgrading, reconcile warehouse credits against cancelled
+and shipped units and check for outstanding returns on refunded shipments.
+The offline audit and upgrade preflight also compare each refund's tax with
+its allocations at storage precision. From schema 83 they verify cumulative
+shop-currency tax differences separately for receipts and allocation lines.
+Keep the original ledger and physical counts for any disputed order.
+
 ### Discount identity review
 
 On a stopped copy, reconcile the claimed rows in `commerce.discount_redemptions` flagged for `identity_review` before reopening per-customer promotions. The database owner calls `commerce.review_discount_identity(claim_id, expected_profile, decision)` with the customer ID currently recorded on the order (NULL for an unlinked order). Use `verified_owner` only with independent evidence of the original owner. An email match alone is insufficient. Use `keep_anonymous` for an irrecoverable identity after review. Both decisions are final, preserve global usage and record the operator and decision in the audit log. Leave disputed cases unresolved. Verify that claimed totals still agree with `commerce.discount_usage` and that only the intended rules have resumed.

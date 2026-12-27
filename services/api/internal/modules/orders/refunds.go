@@ -151,6 +151,7 @@ func (o *record) allocateAgainst(in RefundInput, capture refundCapture) (allocat
 	}
 	f := o.facts()
 	d := o.decimals()
+	reserved := o.reservedReturns()
 	quantities := make(map[int64]int64, len(in.Items))
 	for _, item := range in.Items {
 		if in.Restock && f.returned[item.ID] > 0 {
@@ -163,16 +164,8 @@ func (o *record) allocateAgainst(in RefundInput, capture refundCapture) (allocat
 		if item.Quantity < 1 || item.Quantity > int(line.Quantity)-f.refunded[item.ID] {
 			return out, ErrTooManyRefunds
 		}
-		if in.Restock {
-			free := int(line.Quantity) - f.refunded[item.ID]
-			for _, r := range o.returns {
-				if r.LineID == item.ID && (r.Status == "authorized" || r.Status == "partial") {
-					free -= int(r.AuthorizedQty - r.ReceivedQty)
-				}
-			}
-			if item.Quantity > free {
-				return out, refuse(409, "return_unavailable", "These units are reserved by an open return.")
-			}
+		if item.Quantity > int(line.Quantity)-f.refunded[item.ID]-reserved[item.ID] {
+			return out, refuse(409, "return_unavailable", "These units are reserved by an open return.")
 		}
 		quantities[item.ID] = int64(item.Quantity)
 	}
@@ -371,14 +364,16 @@ func (s *Service) recordRefund(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 	}
 	// Validate and lock stock before allocating a refund ID. Both adjustments
 	// still commit together, and money-only refunds bypass inventory policy.
+	restocked := false
 	if in.Restock {
-		if err := s.restockRefund(ctx, tx, q, o, in); err != nil {
+		restocked, err = s.restockRefund(ctx, tx, q, o, in)
+		if err != nil {
 			return err
 		}
 	}
 	now := stamp(s.now())
 	refundID, err := q.AdminInsertOrderRefund(ctx, sqlc.AdminInsertOrderRefundParams{OrderID: o.ID, Kind: "manual", Reason: in.Reason,
-		Amount: decimal(a.amount), TaxAmount: decimal(a.tax), RefundShipping: in.RefundShipping, Allocations: allocations, Restocked: in.Restock, At: now})
+		Amount: decimal(a.amount), TaxAmount: decimal(a.tax), RefundShipping: in.RefundShipping, Allocations: allocations, Restocked: restocked, At: now})
 	if err != nil {
 		return err
 	}
@@ -404,29 +399,29 @@ func (s *Service) recordRefund(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 	return err
 }
 
-func (s *Service) restockRefund(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, in RefundInput) error {
+func (s *Service) restockRefund(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, in RefundInput) (bool, error) {
 	if o.RestockPending != "" {
-		return restockPending()
+		return false, restockPending()
 	}
 	if err := lockInventoryForWrite(ctx, q); err != nil {
-		return err
+		return false, err
 	}
-	var released []shippedItem
+	var requested []shippedItem
 	for _, item := range in.Items {
-		if n := min(item.Quantity, int(o.line(item.ID).DeductedQty)); n > 0 {
-			released = append(released, shippedItem{LineID: item.ID, Quantity: n})
+		if o.line(item.ID).DeductedQty > 0 {
+			requested = append(requested, shippedItem{LineID: item.ID, Quantity: item.Quantity})
 		}
 	}
-	if len(released) == 0 {
-		return nil
+	if len(requested) == 0 {
+		return false, nil
 	}
-	raw, err := json.Marshal(released)
+	raw, err := json.Marshal(requested)
 	if err != nil {
-		return err
+		return false, err
 	}
 	rows, err := q.AdminReserveRefundStock(ctx, sqlc.AdminReserveRefundStockParams{OrderID: o.ID, Lines: raw})
 	if err != nil {
-		return err
+		return false, err
 	}
 	given := map[int64]int{}
 	var credits []units
@@ -434,15 +429,25 @@ func (s *Service) restockRefund(ctx context.Context, tx pgx.Tx, q *sqlc.Queries,
 		given[r.LineID] += int(r.Units)
 		credits = add(credits, r.OwnerID, r.LocationID, int64(r.Units))
 	}
-	for _, item := range released {
-		if given[item.LineID] != item.Quantity {
-			return refuse(409, "stock_unavailable", "Check the original warehouse and outstanding returns before restocking.")
+	// A cancellation may cover only backorders. Release exactly the
+	// deductions reserved for this refund, never the full request quantity.
+	if len(credits) == 0 {
+		return false, nil
+	}
+	released := make([]shippedItem, 0, len(given))
+	for _, item := range in.Items {
+		if n := given[item.ID]; n > 0 {
+			released = append(released, shippedItem{LineID: item.ID, Quantity: n})
 		}
 	}
-	if err := postRestock(ctx, tx, q, o, "order_refunded", credits); err != nil {
-		return err
+	raw, err = json.Marshal(released)
+	if err != nil {
+		return false, err
 	}
-	return q.AdminReleaseDeducted(ctx, sqlc.AdminReleaseDeductedParams{OrderID: o.ID, Lines: raw})
+	if err := postRestock(ctx, tx, q, o, "order_refunded", credits); err != nil {
+		return false, err
+	}
+	return true, q.AdminReleaseDeducted(ctx, sqlc.AdminReleaseDeductedParams{OrderID: o.ID, Lines: raw})
 }
 
 // Refund refunds an order. It is never retried automatically: a repeat with the same idempotency

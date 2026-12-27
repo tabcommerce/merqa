@@ -27,15 +27,28 @@ func (o *record) returnState() string {
 	return state
 }
 
-// Shipment corrections must leave enough shipped units for all active and received returns.
+// Only lines in the original shipment can lose coverage. An inconsistent
+// return on another parcel must not prevent correcting this one.
 func (o *record) checkReturnCoverage(except uuid.UUID, replacement []byte) error {
 	shipped := o.shipped(except)
+	affected := map[int64]bool{}
+	for _, f := range o.fulfillments {
+		if f.ID == except {
+			for _, item := range shippedItems(f.Items) {
+				affected[item.LineID] = true
+			}
+			break
+		}
+	}
 	replaced := map[int64]int{}
 	for _, item := range shippedItems(replacement) {
 		shipped[item.LineID] += item.Quantity
 		replaced[item.LineID] += item.Quantity
 	}
 	for _, r := range o.returns {
+		if !affected[r.LineID] {
+			continue
+		}
 		n := r.ReceivedQty
 		if r.Status == "authorized" || r.Status == "partial" {
 			n = r.AuthorizedQty
@@ -52,33 +65,44 @@ func (o *record) checkReturnCoverage(except uuid.UUID, replacement []byte) error
 		}
 	}
 	for _, l := range o.lines {
-		if l.ShippedRefundQty > 0 && shipped[l.ID] < int(l.ShippedRefundQty) {
+		if affected[l.ID] && l.ShippedRefundQty > 0 && shipped[l.ID] < int(l.ShippedRefundQty) {
 			return refuse(409, "shipment_linked", "This shipment covers already refunded units.")
 		}
 	}
 	return nil
 }
 
-// A refund first settles received units. Outstanding authorizations reserve
-// the rest until they are received or explicitly waived.
-func (o *record) returnable(f facts) map[int64]int {
-	available := map[int64]int{}
-	if o.OrderState != "processing" && o.OrderState != "completed" || o.FundsState == "refunded" {
-		return available
-	}
-	shipped := o.shipped(uuid.Nil)
+// Both new returns and itemized refunds must respect unreceived reservations.
+func (o *record) reservedReturns() map[int64]int {
 	reserved := map[int64]int{}
 	for _, r := range o.returns {
 		if r.Status == "authorized" || r.Status == "partial" {
 			reserved[r.LineID] += int(r.AuthorizedQty - r.ReceivedQty)
 		}
 	}
+	return reserved
+}
+
+// Only the shipped portion of posted and in-flight refunds consumes
+// capacity here. Matched refunds are already counted by receipts.
+func (o *record) receivable(f facts) map[int64]int {
+	shipped := o.shipped(uuid.Nil)
+	available := map[int64]int{}
 	for _, l := range o.lines {
 		if !l.Virtual {
-			// Matched refunds are already counted by receipts. Unsent
-			// cancellations do not consume a shipped unit.
-			available[l.ID] = max(0, shipped[l.ID]-f.returned[l.ID]-int(l.ShippedRefundQty)-reserved[l.ID])
+			available[l.ID] = max(0, shipped[l.ID]-f.returned[l.ID]-int(l.ShippedRefundQty)-int(l.PendingRefundQty))
 		}
+	}
+	return available
+}
+
+func (o *record) returnable(f facts) map[int64]int {
+	if o.OrderState != "processing" && o.OrderState != "completed" || o.FundsState == "refunded" {
+		return map[int64]int{}
+	}
+	available := o.receivable(f)
+	for id, qty := range o.reservedReturns() {
+		available[id] = max(0, available[id]-qty)
 	}
 	return available
 }
@@ -212,10 +236,11 @@ func (s *Service) changeReturn(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 		var damaged []shippedItem
 		restock := map[int64]int{}
 		sources := map[int64]int64{}
+		available := o.receivable(o.facts())
 		for _, l := range in.Lines {
 			r := lines[l.ID]
 			item := o.line(l.ID)
-			if item == nil || l.Restock == nil || l.Quantity > int(r.AuthorizedQty-r.ReceivedQty) {
+			if item == nil || l.Restock == nil || l.Quantity > int(r.AuthorizedQty-r.ReceivedQty) || l.Quantity > available[l.ID] {
 				return invalid
 			}
 			n := min(l.Quantity, int(item.DeductedQty))

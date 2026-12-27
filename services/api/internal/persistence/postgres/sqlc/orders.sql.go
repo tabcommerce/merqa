@@ -819,6 +819,21 @@ SELECT coalesce((SELECT jsonb_agg(entry - 'body' ORDER BY n) FROM jsonb_array_el
        COALESCE(l.total_tax, 0)::text AS total_tax, COALESCE(l.taxes_by_rate, '[]'::jsonb)::jsonb AS taxes_by_rate,
        COALESCE(u.pending_qty,0)::int AS pending_qty,
        COALESCE(u.shipped_refund_qty,0)::int AS shipped_refund_qty,
+       -- Only the part of an unsettled refund that will consume shipped
+       -- units competes with a new return authorization.
+       greatest(0,coalesce((
+           SELECT sum((r.lines->(l.id::text)->>'quantity')::integer)
+           FROM commerce.orders o JOIN commerce.payment_capture_history c
+             ON c.woo_order_id=o.id AND c.checkout_id=o.checkout_id::text
+             AND c.payment_reference=o.provider_reference AND c.currency=o.currency
+             AND c.currency_scale=o.price_decimals
+           JOIN commerce.payment_refund_history r ON r.receipt_id=c.id
+           WHERE o.id=l.order_id AND r.state IN ('pending','confirmed')
+             AND NOT EXISTS (
+                SELECT FROM commerce.order_refunds posted WHERE posted.order_id=o.id
+                  AND encode(sha256(uuid_send((SELECT store_id FROM public.store_identity)) ||
+                                    uuid_send(posted.ledger_refund_id)),'hex')=r.id)
+       ),0)-u.pending_qty-u.received_qty+u.matched_return_qty)::int AS pending_refund_qty,
        COALESCE(l.refunded_qty, 0)::int AS refunded_qty, COALESCE(l.refunded_net, 0)::text AS refunded_net,
        COALESCE(l.refunded_tax, 0)::text AS refunded_tax, COALESCE(l.deducted_qty, 0)::int AS deducted_qty,
        COALESCE((SELECT jsonb_object_agg(r.rate, r.tax::text) FROM (
@@ -851,6 +866,7 @@ type AdminOrderLinesRow struct {
 	TaxesByRate         []byte
 	PendingQty          int32
 	ShippedRefundQty    int32
+	PendingRefundQty    int32
 	RefundedQty         int32
 	RefundedNet         string
 	RefundedTax         string
@@ -886,6 +902,7 @@ func (q *Queries) AdminOrderLines(ctx context.Context, orderIds []int64) ([]Admi
 			&i.TaxesByRate,
 			&i.PendingQty,
 			&i.ShippedRefundQty,
+			&i.PendingRefundQty,
 			&i.RefundedQty,
 			&i.RefundedNet,
 			&i.RefundedTax,

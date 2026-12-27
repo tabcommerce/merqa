@@ -71,11 +71,12 @@ func TestPaidCheckoutDeductsOnlyPhysicalPlanUnits(t *testing.T) {
 }
 
 func TestLockedInventoryDefersConfirmedRefundUntilUnlock(t *testing.T) {
-	t.Run("before shipment", func(t *testing.T) { deferredRefund(t, false) })
-	t.Run("after first shipment", func(t *testing.T) { deferredRefund(t, true) })
+	t.Run("before shipment", func(t *testing.T) { deferredRefund(t, false, false) })
+	t.Run("after first shipment", func(t *testing.T) { deferredRefund(t, true, false) })
+	t.Run("cancel backorder after shipment", func(t *testing.T) { deferredRefund(t, true, true) })
 }
 
-func deferredRefund(t *testing.T, firstShipped bool) {
+func deferredRefund(t *testing.T, firstShipped, backorder bool) {
 	db := pgtest.PristinePool(t)
 	ctx := t.Context()
 	pgtest.Store(t, db)
@@ -95,6 +96,9 @@ func deferredRefund(t *testing.T, firstShipped bool) {
 		f.exec(t, `WITH h AS (INSERT INTO commerce.order_fulfillments(order_id,location_id) VALUES (51,1) RETURNING id)
       INSERT INTO commerce.order_fulfillment_lines(order_id,fulfillment_id,line_id,position,quantity)
       SELECT 51,h.id,83,1,1 FROM h`)
+	}
+	if backorder {
+		f.exec(t, "UPDATE commerce.order_fulfillment_plans SET backorder=true WHERE position=2; UPDATE commerce.order_lines SET deducted_qty=1 WHERE id=83")
 	}
 	f.exec(t, `INSERT INTO commerce.order_operation_receipts(order_id,intent_key,action,status,response)
  VALUES(51,gen_random_uuid(),'order.refund.request','completed',jsonb_build_object('Command',$1::uuid,'Restock',true))`, cmd)
@@ -117,6 +121,15 @@ func deferredRefund(t *testing.T, firstShipped bool) {
 		if err := svc.reconcileRestock(ctx); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if backorder {
+		f.count(t, 1, "SELECT count(*) FROM commerce.order_line_fulfillment WHERE line_id=83 AND pending_qty=0 AND cancelled_qty=1 AND shipped_refund_qty=0")
+		f.count(t, 1, "SELECT count(*) FROM commerce.order_lines WHERE id=83 AND deducted_qty=1")
+		f.count(t, 0, "SELECT count(*) FROM commerce.order_fulfillment_plans WHERE refund_shipped+refund_unshipped<>0")
+		f.count(t, 0, "SELECT count(*) FROM commerce.stock_restock_pending")
+		f.count(t, 0, "SELECT count(*) FROM commerce.stock_movements")
+		f.count(t, 2, "SELECT count(*) FROM commerce.stock_balances WHERE quantity=2")
+		return
 	}
 	// A worker that selected its candidate before the lock also has to stop.
 	if owners, err := q.ReconcileRefundStock(ctx, sqlc.ReconcileRefundStockParams{OrderID: 51, CommandID: cmd}); err != nil || len(owners) != 0 {

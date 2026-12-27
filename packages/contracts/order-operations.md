@@ -69,6 +69,11 @@ previously received returns and how many cancelled open shipment slots. It
 settles unmatched receipts first, then cancels unsent units. Any remainder
 covers units already shipped and consumes their return capacity. These
 decisions are permanent, including when the merchant declines to restock.
+An outstanding return reserves units until receipt or waiver. An itemized
+refund that would consume those units fails with 409 `return_unavailable`,
+even with restocking disabled. Unallocated cash remains independent.
+An in-flight payment refund reserves only its expected shipped portion
+against new returns. Posting the refund replaces that reservation.
 Later receipts cannot undo a cancellation or be matched twice. Shipment
 correction must preserve coverage for refunded shipments and active returns.
 The order, workspace, shipment guards and label previews share the same
@@ -82,8 +87,12 @@ overlapping units more than once. Restocking is a separate warehouse decision.
 
 ## Item and shipping refunds
 
-A refund with restocking reserves units on the original warehouse plan. Unsent
-units are credited first, in plan order. Those units cannot ship or be credited
+Both manual and provider refunds use the same allocation for fulfillment
+and inventory. Cancel outstanding backorders before physical units. A
+backorder never created a deduction, so cancelling it credits nothing.
+Reserve physical cancellations in plan order. The shipped portion can
+only credit deductions at the shipping warehouse, excluding active returns.
+Unused credits never transfer between refunds. Credited units cannot ship or be credited
 again. Units already shipped from a different warehouse remain returnable there.
 A credit against shipped units consumes return capacity at its own warehouse.
 Receiving a return cannot reopen a previously cancelled shipment slot.

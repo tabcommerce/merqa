@@ -149,6 +149,8 @@ WITH work AS MATERIALIZED (
      LEFT JOIN commerce.order_shipping_sales s ON s.id=a.shipping_id AND s.order_id=w.native_order
      WHERE (l.id IS NULL AND s.id IS NULL)
         OR l.refunded_qty+a.quantity>coalesce(l.quantity,0)
+        OR (a.quantity>0 AND NOT EXISTS (
+           SELECT FROM commerce.refund_unit_split(w.native_order,a.line_id,a.quantity)))
         -- The receipt apportions minor units across the entire checkout.
         -- A sum of rounded rates may differ from the rounded raw line tax.
         OR (w.original_lines IS NOT NULL AND (a.charged_net IS NULL
@@ -220,7 +222,10 @@ WITH work AS MATERIALIZED (
  INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,kind,provider_reference,amount,tax_amount,refund_shipping,reason,restocked)
  SELECT c.id,w.command_id,w.kind,w.refund_reference,w.amount_minor/power(10::numeric,w.price_decimals),
         (SELECT sum(a.tax) FROM allocations a),EXISTS(SELECT FROM allocations a WHERE a.shipping_id IS NOT NULL),
-        w.reason,EXISTS(SELECT FROM balances)
+        -- Always materialize reservations before inserting allocations,
+        -- even when locked inventory short-circuits the balance update.
+        w.reason,coalesce((SELECT bool_and(b.owner_id IS NOT NULL)
+                           FROM returned r LEFT JOIN balances b USING(owner_id,location_id)),false)
  FROM work w CROSS JOIN changed c RETURNING order_id,id
 ), posted AS (
  INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,shipping_id,quantity,net,tax,taxes_by_rate)

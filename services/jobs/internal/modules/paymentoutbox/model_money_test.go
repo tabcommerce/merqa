@@ -30,6 +30,30 @@ func TestOneConfirmedRefund(t *testing.T) {
  VALUES($1,$2,'payment.recheck','fact','working',now()+interval '60 seconds',4,sha256('wake')) RETURNING digest,wake_hash`, arg.EventID, "refund:"+cmd.String()).Scan(&arg.Digest, &arg.WakeHash); err != nil {
 		t.Fatal(err)
 	}
+	// Even if the expected order version still matches, a confirmed refund
+	// cannot post against units already reserved by an outstanding return.
+	t.Run("outstanding return without a version change", func(t *testing.T) {
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err = tx.Exec(ctx, `WITH h AS (INSERT INTO commerce.order_fulfillments(order_id,location_id) VALUES(51,1) RETURNING id),
+ items AS (INSERT INTO commerce.order_fulfillment_lines(order_id,fulfillment_id,line_id,position,quantity)
+ SELECT 51,id,83,1,1 FROM h RETURNING fulfillment_id),
+ r AS (INSERT INTO commerce.order_returns(order_id,status) VALUES(51,'authorized') RETURNING id)
+ INSERT INTO commerce.order_return_lines(order_id,return_id,fulfillment_id,line_id,authorized_qty,received_qty)
+ SELECT 51,r.id,items.fulfillment_id,83,1,0 FROM r CROSS JOIN items`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = sqlc.New(tx).ApplyNativeRefund(ctx, arg); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("overlapping refund was not withheld: %v", err)
+		}
+		var unchanged bool
+		if err = tx.QueryRow(ctx, "SELECT version=7 AND refunded_total=0 AND NOT EXISTS(SELECT FROM commerce.order_refunds) FROM commerce.orders WHERE id=51").Scan(&unchanged); err != nil || !unchanged {
+			t.Fatalf("conflict changed order: %v", err)
+		}
+	})
 	// No posting witness exists, so a changed version requires a review.
 	f.exec(t, `UPDATE commerce.orders SET version=8 WHERE id=51`)
 	q := sqlc.New(db)

@@ -360,6 +360,7 @@ GRANT SELECT, INSERT ON commerce.catalog_price_receipts TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.stock_committed(bigint) TO :"role";
 
 GRANT EXECUTE ON FUNCTION commerce.shipment_items(uuid), commerce.online_stock(bigint,bigint) TO :"role";
+GRANT EXECUTE ON FUNCTION commerce.refund_unit_split(bigint,bigint,integer) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.reserve_refund_stock(bigint,bigint,integer) TO :"role";
 
 GRANT SELECT(id,review_state) ON commerce.refund_review TO :"role";

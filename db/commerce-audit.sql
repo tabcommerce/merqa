@@ -74,6 +74,7 @@ $digest$,false,false,'') COLUMNS missing bigint, refs bigint, digest text) m
          AND attname IN ('refund_unshipped','refund_shipped') AND attnotnull
          AND atttypid='integer'::regtype AND NOT attisdropped) AS refund_warehouses,
         to_regprocedure('commerce.reserve_refund_stock(bigint,bigint,integer)') IS NOT NULL AS reserve_refund,
+        to_regprocedure('commerce.refund_unit_split(bigint,bigint,integer)') IS NOT NULL AS refund_split,
         to_regclass('commerce.order_line_fulfillment') IS NOT NULL AS fulfillment,
         (SELECT count(*)=2 FROM pg_attribute WHERE attrelid=to_regclass('commerce.order_refund_allocations')
          AND attname IN ('cancelled_qty','matched_return_qty') AND attnotnull
@@ -108,7 +109,53 @@ WITH allocations AS (
    jsonb_object_agg(key,value::numeric/power(10::numeric,o.price_decimals)) rates
    FROM jsonb_each_text(nullif(v->'taxes','null'))) t
 )
-$legacy$ END || $checks$-- Use the exact receipt, including its currency and original minor units.
+$legacy$ END ||
+ CASE WHEN component_money THEN $frozen$-- Migration 83 freezes differences of cumulative conversions in posting
+-- order. Receipts round per order, allocations per item or shipping line.
+-- Never add the independently rounded shop amounts to check the receipt.
+, frozen_tax AS (
+ SELECT order_id,tax_amount AS tax,shop_tax_minor,
+        sum(tax_amount) OVER (PARTITION BY order_id ORDER BY id) AS cumulative
+ FROM commerce.order_refunds
+ UNION ALL
+ SELECT order_id,tax,shop_tax_minor,
+        sum(tax) OVER (PARTITION BY order_id,line_id,shipping_id ORDER BY id)
+ FROM commerce.order_refund_allocations
+), frozen_invalid AS (
+ SELECT f.order_id FROM frozen_tax f JOIN commerce.orders o ON o.id=f.order_id
+ WHERE f.shop_tax_minor IS DISTINCT FROM
+       commerce.shop_minor(f.cumulative,o.shop_price_decimals,o.exchange_rate)
+       -commerce.shop_minor(f.cumulative-f.tax,o.shop_price_decimals,o.exchange_rate)
+)
+$frozen$ ELSE $unfrozen$, frozen_invalid AS (SELECT NULL::bigint AS order_id WHERE false)
+$unfrozen$ END || CASE WHEN fulfillment AND refund_actions THEN $sources$-- A later stock refund may never use a cancellation from an earlier
+-- money-only refund. Pending ledger credits still reserve their source.
+, source_budget AS (
+ SELECT a.order_id,a.line_id,
+        sum(a.cancelled_qty) FILTER (WHERE r.restocked IS DISTINCT FROM false OR r.ledger_refund_id IS NOT NULL) AS unsent,
+        sum(a.quantity-a.matched_return_qty-a.cancelled_qty)
+          FILTER (WHERE r.restocked IS DISTINCT FROM false OR r.ledger_refund_id IS NOT NULL) AS sent
+ FROM commerce.order_refund_allocations a JOIN commerce.order_refunds r
+   ON (r.order_id,r.id)=(a.order_id,a.refund_id)
+ WHERE a.quantity>0 GROUP BY a.order_id,a.line_id
+), source_invalid AS (
+ SELECT x.order_id FROM source_budget x JOIN commerce.order_line_fulfillment u USING(order_id,line_id)
+ CROSS JOIN LATERAL (
+   SELECT sum(p.refund_unshipped) AS unsent,sum(p.refund_shipped) AS sent
+   FROM commerce.order_fulfillment_plans p WHERE p.order_id=x.order_id AND p.line_id=x.line_id
+ ) credited
+ CROSS JOIN LATERAL (
+   SELECT coalesce(sum(b.authorized_qty-b.received_qty),0) AS outstanding
+   FROM commerce.order_return_lines b JOIN commerce.order_returns r ON (r.order_id,r.id)=(b.order_id,b.return_id)
+   WHERE b.order_id=x.order_id AND b.line_id=x.line_id AND r.status IN ('authorized','partial')
+ ) a
+ WHERE credited.unsent>coalesce(x.unsent,0) OR credited.sent>coalesce(x.sent,0)
+    OR u.cancelled_qty+greatest(u.shipped_qty,u.received_qty)>u.quantity
+    OR u.matched_return_qty>u.received_qty
+    OR u.shipped_refund_qty+u.received_qty+a.outstanding>greatest(u.shipped_qty,u.received_qty)
+)
+$sources$ ELSE $nosources$, source_invalid AS (SELECT NULL::bigint AS order_id WHERE false)
+$nosources$ END || $checks$-- Use the exact receipt, including its currency and original minor units.
 -- A projected command has exactly one order posting and vice versa.
 , projected AS (
  SELECT p.command_id,p.woo_refund_id,p.amount_minor,p.lines,p.refund_reference,
@@ -117,7 +164,7 @@ $legacy$ END || $checks$-- Use the exact receipt, including its currency and ori
  FROM commerce.payment_refunds p LEFT JOIN commerce.payment_captures c ON c.id=p.receipt_id
  WHERE p.state='projected'
 ), receipts AS (
- SELECT r.order_id,r.id,r.amount,r.ledger_refund_id,
+ SELECT r.order_id,r.id,r.amount,r.tax_amount,r.ledger_refund_id,
         coalesce(o.price_decimals,2) AS places,p.original_lines,p.currency_scale
  FROM commerce.order_refunds r JOIN commerce.orders o ON o.id=r.order_id
  LEFT JOIN projected p ON p.command_id=r.ledger_refund_id
@@ -186,6 +233,10 @@ $legacy$ END || $checks$-- Use the exact receipt, including its currency and ori
  FROM lines l CROSS JOIN LATERAL jsonb_each_text(l.rates) t
  GROUP BY l.order_id,l.line_id,l.shipping_id,t.key,l.places
 ), invalid AS (
+ SELECT order_id FROM source_invalid
+ UNION
+ SELECT order_id FROM frozen_invalid
+ UNION
  -- Check both directions. An orphan must not disappear in an inner join.
  SELECT coalesce(r.order_id,p.woo_order_id) FROM projected p
  FULL JOIN (SELECT * FROM commerce.order_refunds WHERE ledger_refund_id IS NOT NULL) r
@@ -222,9 +273,15 @@ $legacy$ END || $checks$-- Use the exact receipt, including its currency and ori
  -- An offline adjustment can leave cash unallocated. It cannot assign
  -- more than the header or borrow the surplus from a different refund.
  SELECT r.order_id FROM receipts r LEFT JOIN allocations a ON a.refund_id=r.id
- GROUP BY r.order_id,r.id,r.amount,r.ledger_refund_id
+ GROUP BY r.order_id,r.id,r.amount,r.tax_amount,r.ledger_refund_id
  HAVING r.amount IS NULL OR r.amount<0 OR coalesce(sum(a.net+a.tax),0)>r.amount
     OR (r.ledger_refund_id IS NOT NULL AND coalesce(sum(a.net+a.tax),0)<>r.amount)
+    -- Cash may be unallocated, tax may not. Keep the full decimal precision.
+    -- Before 76 the payment projector omitted the header tax. Its original
+    -- receipt (checked above) supplies that number during conversion.
+    OR (coalesce(r.tax_amount,0)<>coalesce(sum(a.tax),0)
+        AND NOT (r.tax_amount IS NULL AND r.ledger_refund_id IS NOT NULL
+                 AND (SELECT version FROM public.schema_migrations)<76))
  UNION
  -- The actual captured amounts take precedence over re-rounded order tax.
  SELECT order_id FROM totals
@@ -277,12 +334,12 @@ $checks$,false,false,'') COLUMNS mismatches bigint) x
 SELECT jsonb_build_object(
  'version',j.version,'dirty',j.dirty,
  'recognized',coalesce((SELECT count(*)=1 FROM journal) AND NOT j.dirty AND
-     (j.version IN (59,60) OR j.version BETWEEN 71 AND 86) AND s.gallery=(j.version>=60)
+     (j.version IN (59,60) OR j.version BETWEEN 71 AND 87) AND s.gallery=(j.version>=60)
      AND s.annotations=(j.version>=61) AND s.sales=(j.version>=73)
      AND s.allocations=(j.version>=76) AND s.inventory=(j.version>=82)
      AND s.component_money=(j.version>=83)
      AND s.refund_warehouses=(j.version>=85) AND s.reserve_refund=(j.version>=85)
-     AND s.fulfillment=(j.version>=86) AND s.refund_actions=(j.version>=86),false),
+     AND s.refund_split=(j.version>=87) AND s.fulfillment=(j.version>=86) AND s.refund_actions=(j.version>=86),false),
  'facts',jsonb_build_object(
     'media',(SELECT jsonb_build_object('references',refs,'digest',digest) FROM media),
     'currencies',coalesce((SELECT jsonb_agg(to_jsonb(b) ORDER BY b.currency,b.price_decimals) FROM by_currency b),'[]'),

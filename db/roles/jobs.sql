@@ -357,6 +357,7 @@ GRANT SELECT(started_at), DELETE ON commerce.analytics_pending_sessions, commerc
 GRANT SELECT ON commerce.catalog_price_receipts TO :"role";
 
 GRANT EXECUTE ON FUNCTION commerce.shipment_items(uuid), commerce.online_stock(bigint,bigint) TO :"role";
+GRANT EXECUTE ON FUNCTION commerce.refund_unit_split(bigint,bigint,integer) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.reserve_refund_stock(bigint,bigint,integer) TO :"role";
 
 GRANT SELECT(event_id,version_conflict) ON commerce.refund_review TO :"role";
