@@ -296,6 +296,18 @@ func (s *snapshot) product(r sqlc.NativeProductsRow, text map[string]string, sou
 				return p, false, err
 			}
 		}
+		// Only an authenticated editor detail can return a draft row. A
+		// simple draft may not have a price yet. Keep catalog exclusions,
+		// and let AppendVariant mark it unpriced and unavailable to buy.
+		if r.Draft && v.ID == 0 && v.RegularPrice == "" && v.SalePrice == "" {
+			listed = true
+			if s.market.ID != "" {
+				listed, err = s.market.ListsAny(s.market.ID, r.ID, []int64{0})
+				if err != nil {
+					return p, false, ErrUnavailable
+				}
+			}
+		}
 		if !listed {
 			continue
 		}

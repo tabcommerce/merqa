@@ -2,7 +2,7 @@
 
 -- name: NativeProducts :many
 -- Visible products by id or slug, each with its taxonomy, options, variants and stock in one round trip.
-SELECT p.id, p.title, p.slug, p.product_kind,
+SELECT p.id, p.title, p.slug, p.product_kind, (p.status = 'draft')::boolean AS draft,
        COALESCE(p.metadata->'customization_fields','[]'::jsonb)::jsonb AS customization_fields,
        (SELECT jsonb_agg(jsonb_build_object('variant', coalesce(v.title,''),'file',f.name,'bytes',f.bytes,
          'days',d.lifetime_days,'limit',d.max_downloads,'replace',d.override_files,'multiple',d.multiple) ORDER BY d.variant_id,a.ord)
