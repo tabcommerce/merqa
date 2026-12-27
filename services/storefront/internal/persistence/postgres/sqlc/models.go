@@ -321,7 +321,6 @@ type CommerceCollection struct {
 	Title             pgtype.Text
 	Slug              pgtype.Text
 	Description       pgtype.Text
-	Image             []byte
 	Mode              string
 	StorefrontVisible pgtype.Bool
 	SortOrder         pgtype.Text
@@ -333,6 +332,7 @@ type CommerceCollection struct {
 	Version           int64
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	ImageID           pgtype.Int8
 }
 
 type CommerceCollectionProduct struct {
@@ -366,7 +366,6 @@ type CommerceContentEntry struct {
 	Excerpt        pgtype.Text
 	BodyHtml       pgtype.Text
 	AuthorName     pgtype.Text
-	Image          []byte
 	Tags           []byte
 	SeoTitle       pgtype.Text
 	SeoDescription pgtype.Text
@@ -375,6 +374,7 @@ type CommerceContentEntry struct {
 	PublishedAt    pgtype.Timestamptz
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	ImageID        pgtype.Int8
 }
 
 type CommerceConversionReceipt struct {
@@ -1275,7 +1275,6 @@ type CommerceProduct struct {
 	SeoTitle          pgtype.Text
 	SeoDescription    pgtype.Text
 	TemplateSuffix    pgtype.Text
-	Images            []byte
 	Metadata          []byte
 	Version           int64
 	PublishedAt       pgtype.Timestamptz
@@ -1288,10 +1287,10 @@ type CommerceProductBrand struct {
 	Name        pgtype.Text
 	Slug        pgtype.Text
 	Description pgtype.Text
-	Image       []byte
 	Version     int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	ImageID     pgtype.Int8
 }
 
 type CommerceProductBrandLink struct {
@@ -1306,6 +1305,12 @@ type CommerceProductFeedIDClaim struct {
 	OwnerID   int64
 	Preferred string
 	OfferID   string
+}
+
+type CommerceProductMedium struct {
+	ProductID int64
+	MediaID   int64
+	Position  int32
 }
 
 type CommerceProductOption struct {
@@ -1353,13 +1358,13 @@ type CommerceProductVariant struct {
 	Length       pgtype.Numeric
 	Width        pgtype.Numeric
 	Height       pgtype.Numeric
-	Image        []byte
 	Position     pgtype.Int4
 	Version      int64
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	Status       string
 	Metadata     []byte
+	ImageID      pgtype.Int8
 }
 
 type CommercePublicMetaobject struct {

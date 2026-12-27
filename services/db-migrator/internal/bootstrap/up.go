@@ -18,15 +18,41 @@ type upDriver struct {
 	target int
 }
 
-func openMigrator(dir, dsn string, up bool) (*migrate.Migrate, error) {
-	if !up {
-		return migrate.New("file://"+dir, dsn)
+// An unreleased branch numbered order annotations through business orders
+// 60..71 without shared media. Check under the migration lock, before either
+// direction marks a version dirty. Never infer the missing steps by number.
+type historyDriver struct{ database.Driver }
+
+func (d historyDriver) Version() (int, bool, error) {
+	v, dirty, err := d.Driver.Version()
+	if err != nil || dirty || v < 60 || v > 71 {
+		return v, dirty, err
 	}
+	const check = `DO $$
+	BEGIN
+		IF to_regclass('commerce.product_media') IS NULL
+			OR to_regprocedure('commerce.product_images(bigint)') IS NULL
+			OR EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'commerce.products'::regclass
+				AND attname = 'images' AND NOT attisdropped) THEN
+			RAISE EXCEPTION 'incompatible migration history';
+		END IF;
+	END $$`
+	if err := d.Driver.Run(strings.NewReader(check)); err != nil {
+		return v, dirty, fmt.Errorf("cannot verify shared media migration at version %d; check the source history before migrating: %w", v, err)
+	}
+	return v, dirty, nil
+}
+
+func openMigrator(dir, dsn string, up bool) (*migrate.Migrate, error) {
 	drv, err := database.Open(dsn)
 	if err != nil {
 		return nil, err
 	}
-	m, err := migrate.NewWithDatabaseInstance("file://"+dir, "pgx5", &upDriver{Driver: drv})
+	drv = historyDriver{drv}
+	if up {
+		drv = &upDriver{Driver: drv}
+	}
+	m, err := migrate.NewWithDatabaseInstance("file://"+dir, "pgx5", drv)
 	if err != nil {
 		_ = drv.Close()
 	}

@@ -31,7 +31,7 @@ SELECT coalesce(p.metadata->'customization_fields','[]'::jsonb)::jsonb AS custom
        COALESCE(CASE WHEN v.id IS NULL THEN p.virtual ELSE COALESCE(v.virtual, p.virtual) END, false)::boolean AS virtual,
        COALESCE(COALESCE(v.weight, p.weight)::text, '')::text AS weight,
        COALESCE(p.tax_status, 'taxable')::text AS tax_status, COALESCE(p.tax_class, '')::text AS tax_class,
-       COALESCE(p.images, '[]'::jsonb)::jsonb AS images, v.image AS variant_image,
+       commerce.product_images(p.id)::jsonb AS images, commerce.media_image(v.image_id)::jsonb AS variant_image,
        commerce.variant_selected_options(v.id)::jsonb AS option_values,
        COALESCE((SELECT jsonb_agg(jsonb_build_object('name', o.name, 'values', commerce.option_value_names(o.id)) ORDER BY o.position NULLS LAST, o.id)
                  FROM commerce.product_options o WHERE o.product_id = p.id), '[]'::jsonb)::jsonb AS options,

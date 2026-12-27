@@ -103,3 +103,31 @@ a settled cycle or revive a cancelled contract. The four store controls start
 disabled. Restoring an archive independently quarantines renewal even after
 ordinary outbound delivery reopens. Reconcile the original writer, merchant
 records and cancellations before any future reauthorization.
+
+## Shared images
+
+The library owns the URL, dimensions and default alt text. Product galleries use
+`commerce.product_media` in position order. The first entry is the cover. A variant
+may select only a file in its parent gallery. Removing the association clears that
+selection without deleting the file. Deleting a library file clears its structured
+references, including brand, collection and editorial covers. Historical order lines
+and literal URLs in HTML are independent. Theme image references resolve by file ID.
+
+Migration 60 keeps the first occurrence of each file, appends variant-only images
+and matches URL-only images to unique library images. It registers unmatched URLs
+without fetching them. Entries with neither a valid file nor a URL are skipped.
+Linked files take precedence over embedded data, including custom alt text.
+Downgrading rebuilds snapshots from current files and keeps newly registered files.
+Back up before upgrading to preserve the original snapshots.
+
+### Migration lineage at version 60
+
+The released sequence uses shared media at 60 followed by order annotations
+through business orders at 61–72. A pre-release sequence started with order
+annotations at 60 and ended at 71 without shared media. Never use a numeric
+version alone to upgrade or roll back such a database. The migrator refuses
+that sequence before applying a step. Keep the original backup and binaries.
+Only convert a verified offline copy using the exact missing shared-media
+migration, then compare the resulting schema to the corresponding clean
+installation and reconcile images and order data before adopting it.
+Never force the version to skip a missing migration.

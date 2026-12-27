@@ -63,7 +63,7 @@ For export membership and exclusions see the [migration bundle contract](package
 |---|---|
 | Discounts | `commerce.discounts`, `commerce.discount_codes`, `commerce.discount_code_batches`, `commerce.discount_usage`, `commerce.discount_redemptions`, `commerce.order_discount_allocations` |
 | Store settings and taxes | `commerce.store_settings`, `commerce.tax_rates` |
-| Catalog | `commerce.products`, `commerce.product_options`, `commerce.product_option_values`, `commerce.variant_option_values`, `commerce.product_variants`, `commerce.product_brands`, `commerce.product_brand_links`, `commerce.product_tags`, `commerce.product_tag_links`, `commerce.collections`, `commerce.collection_products` |
+| Catalog | `commerce.products`, `commerce.product_media`, `commerce.product_options`, `commerce.product_option_values`, `commerce.variant_option_values`, `commerce.product_variants`, `commerce.product_brands`, `commerce.product_brand_links`, `commerce.product_tags`, `commerce.product_tag_links`, `commerce.collections`, `commerce.collection_products` |
 | Order attachment history | `commerce.order_attachments` (private objects, customer access through a restricted view) |
 | Private digital delivery | `commerce.digital_files`, `commerce.digital_offers`, `commerce.download_grants`, `commerce.download_events` |
 | Content, media and customers | `commerce.content_entries`, `commerce.menus`, `commerce.media_files`, `media_storage_settings`, `commerce.company_records`, `commerce.customers`, `commerce.customer_addresses` |

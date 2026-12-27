@@ -147,10 +147,9 @@ SELECT (SELECT count(*) FROM eligible) AS total, coalesce(jsonb_agg(
       'preview_url',p.preview_url,'alt_text',p.alt_text,'size',p.size_bytes,'width',p.width,'height',p.height,
       'created_at',p.created_at,'version',p.version::text,'references',(
          SELECT coalesce(jsonb_agg(to_jsonb(ref) ORDER BY ref.kind,ref.id),'[]') FROM (
-            SELECT x.id,'product' AS kind,x.title FROM commerce.products x WHERE (EXISTS(SELECT FROM jsonb_array_elements(x.images) img WHERE img->>'id'=p.id::text)
-                OR EXISTS(SELECT FROM commerce.product_variants v WHERE v.product_id=x.id AND v.image->>'id'=p.id::text))
-            UNION ALL
-            SELECT e.id,e.kind,e.title FROM commerce.content_entries e WHERE e.kind IN ('page','article') AND e.image->>'id'=p.id::text
+            SELECT x.id,'product' AS kind,x.title FROM commerce.product_media pm
+            JOIN commerce.products x ON x.id=pm.product_id WHERE pm.media_id=p.id
+            UNION ALL SELECT e.id,e.kind,e.title FROM commerce.content_entries e WHERE e.image_id=p.id AND e.kind IN ('page','article')
 ) ref
 )) ORDER BY p.pos),'[]'::jsonb)::jsonb AS items FROM page p
 `

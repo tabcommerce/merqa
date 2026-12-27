@@ -83,7 +83,7 @@ GRANT EXECUTE ON FUNCTION commerce.public_metaobject_single_references(text,bigi
 
 -- The store's own commerce master: the catalog, content, navigation and settings a storefront shows are
 -- read only.
-GRANT SELECT ON commerce.store_settings, commerce.products, commerce.product_variants, commerce.product_options, commerce.product_option_values, commerce.variant_option_values,
+GRANT SELECT ON commerce.store_settings, commerce.products, commerce.product_variants, commerce.product_media, commerce.product_options, commerce.product_option_values, commerce.variant_option_values,
   commerce.product_tags, commerce.product_tag_links,
   commerce.product_brands, commerce.product_brand_links, commerce.collections, commerce.collection_products,
   commerce.content_entries, commerce.menus, commerce.media_files, commerce.tax_rates, commerce.discounts, commerce.discount_codes TO :"role";
@@ -149,6 +149,7 @@ GRANT SELECT(quarantined) ON :"schema".store_restore_state TO :"role";
 GRANT SELECT(id,request_key,intent,received_at,order_id), INSERT(request_key,intent,statement,locale,market,order_id,matched,customer_event,merchant_event) ON commerce.withdrawal_receipts TO :"role";
 GRANT USAGE ON SEQUENCE commerce.withdrawal_receipts_id_seq TO :"role";
 
+GRANT EXECUTE ON FUNCTION commerce.media_image(bigint), commerce.product_images(bigint), commerce.product_cover_url(bigint) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.option_value_names(bigint),commerce.variant_selected_options(bigint) TO :"role";
 GRANT SELECT ON commerce.metafield_filter_values TO :"role";
 

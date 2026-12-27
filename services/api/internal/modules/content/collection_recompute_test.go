@@ -193,8 +193,8 @@ func TestRecomputeWrittenProductsMatchesLegacyFullRecompute(t *testing.T) {
 		INSERT INTO commerce.product_brand_links(product_id,brand_id) VALUES (96,2) ON CONFLICT DO NOTHING;
 		UPDATE commerce.native_metafield_documents SET values_json='{"custom":{"material":"Leather","weight":"999","features":["vegan"],"release":"2026-01-01","is_new":"true","ratio":"1.5"}}' WHERE owner_id=100;
 		DELETE FROM commerce.native_metafield_documents WHERE owner_id=101;
-		INSERT INTO commerce.products(id,title,slug,status,online_store,product_kind,regular_price,manage_stock,stock_status,backorders,vendor,product_type,images,metadata)
-		VALUES (900,'Modern Hoodie 3','product-900','active',true,'simple',20,false,'instock','no','Vendor 2','Apparel','[]','{}');
+		INSERT INTO commerce.products(id,title,slug,status,online_store,product_kind,regular_price,manage_stock,stock_status,backorders,vendor,product_type,metadata)
+		VALUES (900,'Modern Hoodie 3','product-900','active',true,'simple',20,false,'instock','no','Vendor 2','Apparel','{}');
 		INSERT INTO commerce.product_tag_links(product_id,tag_id) VALUES (900,3);
 	`); err != nil {
 		t.Fatal(err)
@@ -267,8 +267,8 @@ func TestRecomputeWrittenProductWritesOnlyItsOwnRows(t *testing.T) {
 		`UPDATE commerce.products SET title='zzz moved to the end' WHERE id=12`,
 		`UPDATE commerce.products SET title='Aaa moved to the front',created_at='2020-01-01' WHERE id=12`,
 		`UPDATE commerce.products SET stock_status='outofstock' WHERE id=12`,
-		`INSERT INTO commerce.products(id,title,slug,status,online_store,product_kind,regular_price,manage_stock,stock_status,backorders,vendor,product_type,images,metadata)
-		 VALUES (900,'Modern Hoodie 3','product-900','active',true,'simple',20,false,'instock','no','Vendor 2','Apparel','[]','{}');
+		`INSERT INTO commerce.products(id,title,slug,status,online_store,product_kind,regular_price,manage_stock,stock_status,backorders,vendor,product_type,metadata)
+		 VALUES (900,'Modern Hoodie 3','product-900','active',true,'simple',20,false,'instock','no','Vendor 2','Apparel','{}');
 		 INSERT INTO commerce.product_tag_links(product_id,tag_id) VALUES (900,3)`,
 	} {
 		if _, err := db.Exec(ctx, step); err != nil {

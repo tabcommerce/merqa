@@ -109,8 +109,8 @@ func (s *store) product(title string, unitMinor int64, vendor, taxClass string, 
 	s.t.Helper()
 	var product, variant int64
 	slug := strings.ToLower(strings.ReplaceAll(title, " ", "-"))
-	if err := s.scalar(&product, `INSERT INTO commerce.products(title, slug, status, online_store, product_kind, stock_status, tax_status, tax_class, images, vendor)
-	        VALUES ($1, $2, 'active', true, 'variable', 'instock', 'taxable', $3, '[]', NULLIF($4,'')) RETURNING id`, title, slug, taxClass, vendor); err != nil {
+	if err := s.scalar(&product, `INSERT INTO commerce.products(title, slug, status, online_store, product_kind, stock_status, tax_status, tax_class, vendor)
+	        VALUES ($1, $2, 'active', true, 'variable', 'instock', 'taxable', $3, NULLIF($4,'')) RETURNING id`, title, slug, taxClass, vendor); err != nil {
 		s.t.Fatal(err)
 	}
 	s.exec(`SELECT commerce.replace_product_options($1,'[{"name":"Size","options":["One"]}]')`, product)

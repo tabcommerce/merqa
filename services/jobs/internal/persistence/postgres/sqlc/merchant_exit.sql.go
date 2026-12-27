@@ -56,6 +56,13 @@ UNION ALL
 )
 UNION ALL
 (
+    SELECT jsonb_build_array(t.product_id,t.media_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.product_media t WHERE $1::text='product_media'
+      AND ($2::jsonb IS NULL OR (t.product_id,t.media_id)>(($2::jsonb->>0)::bigint,($2::jsonb->>1)::bigint))
+    ORDER BY t.product_id,t.media_id LIMIT 256
+)
+UNION ALL
+(
     SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
     FROM commerce.product_options t
     WHERE $1::text = 'product_options'
@@ -76,7 +83,7 @@ UNION ALL
         jsonb_build_object('id',t.id,'product_id',t.product_id,'title',t.title,'sku',t.sku,
             'regular_price',t.regular_price,'sale_price',t.sale_price,'manage_stock',t.manage_stock,
             'stock_status',t.stock_status,'backorders',t.backorders,'virtual',t.virtual,'weight',t.weight,
-            'length',t.length,'width',t.width,'height',t.height,'image',t.image,
+            'length',t.length,'width',t.width,'height',t.height,'image_id',t.image_id,
             'position',t.position,'version',t.version,'created_at',t.created_at,'updated_at',t.updated_at,
             'status',t.status,'metadata',t.metadata) AS fact
     FROM commerce.product_variants t

@@ -227,7 +227,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   commerce.tax_rates,
   commerce.products,
   commerce.product_options, commerce.product_option_values, commerce.variant_option_values,
-  commerce.product_variants,
+  commerce.product_variants, commerce.product_media,
   commerce.product_brands,
   commerce.product_brand_links,
   commerce.product_tags,
@@ -309,6 +309,7 @@ GRANT SELECT(version, dirty) ON :"schema".schema_migrations TO :"role";
 GRANT SELECT(quarantined) ON :"schema".store_restore_state TO :"role";
 GRANT SELECT ON commerce.withdrawal_receipts TO :"role";
 
+GRANT EXECUTE ON FUNCTION commerce.media_image(bigint), commerce.product_images(bigint), commerce.product_cover_url(bigint) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.option_value_names(bigint),commerce.variant_selected_options(bigint) TO :"role";
 GRANT SELECT(id,state,token_id,client_id,metadata,purge_at,metafield_namespace,credential_state,scopes) ON :"schema".external_apps TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.purge_app_fields() TO :"role";

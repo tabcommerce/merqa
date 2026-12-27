@@ -330,9 +330,9 @@ func (q *Queries) PurgeExpiredRecoverySessions(ctx context.Context, cutoff time.
 const recoveryLineItems = `-- name: RecoveryLineItems :many
 SELECT w.id::bigint AS id, p.id AS product_id, COALESCE(v.id, 0)::bigint AS variant_id, p.title,
        COALESCE(v.title, '')::text AS variant_title,
-       COALESCE(NULLIF(v.image->>'src', ''),
-                (SELECT i.val->>'src' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p.images) = 'array' THEN p.images ELSE '[]'::jsonb END)
-                     WITH ORDINALITY AS i(val, n) WHERE COALESCE(i.val->>'src', '') <> '' ORDER BY i.n LIMIT 1), '')::text AS image_url
+       COALESCE(NULLIF(commerce.media_image(v.image_id)->>'src', ''),
+                (SELECT f.url FROM commerce.product_media m JOIN commerce.media_files f ON f.id=m.media_id
+                 WHERE m.product_id=p.id AND f.url<>'' ORDER BY m.position LIMIT 1), '')::text AS image_url
 FROM unnest($1::bigint[]) AS w(id)
 LEFT JOIN commerce.product_variants v ON v.id = w.id
 JOIN commerce.products p ON p.id = COALESCE(v.product_id, w.id)

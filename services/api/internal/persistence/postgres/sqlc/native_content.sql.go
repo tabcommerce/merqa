@@ -56,15 +56,15 @@ func (q *Queries) CountExistingNativeProducts(ctx context.Context, ids []int64) 
 }
 
 const createAdminBrand = `-- name: CreateAdminBrand :one
-INSERT INTO commerce.product_brands(name,slug,description,image)
-VALUES($1::text,$2::text,$3::text,$4::jsonb) RETURNING id
+INSERT INTO commerce.product_brands(name,slug,description,image_id)
+VALUES($1::text,$2::text,$3::text,nullif($4::bigint,0)) RETURNING id
 `
 
 type CreateAdminBrandParams struct {
 	Title       string
 	Slug        string
 	Description string
-	Image       []byte
+	ImageID     int64
 }
 
 func (q *Queries) CreateAdminBrand(ctx context.Context, arg CreateAdminBrandParams) (int64, error) {
@@ -72,7 +72,7 @@ func (q *Queries) CreateAdminBrand(ctx context.Context, arg CreateAdminBrandPara
 		arg.Title,
 		arg.Slug,
 		arg.Description,
-		arg.Image,
+		arg.ImageID,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -80,20 +80,20 @@ func (q *Queries) CreateAdminBrand(ctx context.Context, arg CreateAdminBrandPara
 }
 
 const createAdminCollection = `-- name: CreateAdminCollection :one
-INSERT INTO commerce.collections(title,slug,description,image,mode,storefront_visible,sort_order,sources,rules,seo_title,seo_description,template_suffix)
-SELECT e->>'title',e->>'slug',e->>'content',$1::jsonb,c->>'mode',(c->>'storefront_visible')::bool,c->>'sort_order',
+INSERT INTO commerce.collections(title,slug,description,image_id,mode,storefront_visible,sort_order,sources,rules,seo_title,seo_description,template_suffix)
+SELECT e->>'title',e->>'slug',e->>'content',nullif($1::bigint,0),c->>'mode',(c->>'storefront_visible')::bool,c->>'sort_order',
     c->'sources',c->'rules',e->>'seo_title',e->>'seo_description',e->>'template_suffix'
 FROM (SELECT $2::jsonb AS e,$3::jsonb AS c) input RETURNING id
 `
 
 type CreateAdminCollectionParams struct {
-	Image    []byte
+	ImageID  int64
 	Entry    []byte
 	Settings []byte
 }
 
 func (q *Queries) CreateAdminCollection(ctx context.Context, arg CreateAdminCollectionParams) (int64, error) {
-	row := q.db.QueryRow(ctx, createAdminCollection, arg.Image, arg.Entry, arg.Settings)
+	row := q.db.QueryRow(ctx, createAdminCollection, arg.ImageID, arg.Entry, arg.Settings)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -118,20 +118,20 @@ func (q *Queries) CreateAdminTag(ctx context.Context, arg CreateAdminTagParams) 
 }
 
 const createContentEntry = `-- name: CreateContentEntry :one
-INSERT INTO commerce.content_entries(kind,blog_id,title,slug,status,excerpt,body_html,image,seo_title,seo_description,template_suffix,published_at)
+INSERT INTO commerce.content_entries(kind,blog_id,title,slug,status,excerpt,body_html,image_id,seo_title,seo_description,template_suffix,published_at)
 SELECT $1::text,nullif((e->>'blog_id')::bigint,0),e->>'title',e->>'slug',e->>'status',e->>'excerpt',e->>'content',
-       $2::jsonb,e->>'seo_title',e->>'seo_description',e->>'template_suffix',CASE WHEN e->>'status'='publish' THEN now() END
+       nullif($2::bigint,0),e->>'seo_title',e->>'seo_description',e->>'template_suffix',CASE WHEN e->>'status'='publish' THEN now() END
 FROM (SELECT $3::jsonb AS e) input RETURNING id
 `
 
 type CreateContentEntryParams struct {
-	Kind  string
-	Image []byte
-	Entry []byte
+	Kind    string
+	ImageID int64
+	Entry   []byte
 }
 
 func (q *Queries) CreateContentEntry(ctx context.Context, arg CreateContentEntryParams) (int64, error) {
-	row := q.db.QueryRow(ctx, createContentEntry, arg.Kind, arg.Image, arg.Entry)
+	row := q.db.QueryRow(ctx, createContentEntry, arg.Kind, arg.ImageID, arg.Entry)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -329,25 +329,25 @@ func (q *Queries) ReadBlogSettings(ctx context.Context) (ReadBlogSettingsRow, er
 
 const readCatalogContent = `-- name: ReadCatalogContent :one
 WITH items AS (
-    SELECT c.id,c.title,c.slug,c.description,c.image,c.version,c.updated_at,c.seo_title,c.seo_description,c.template_suffix,
+    SELECT c.id,c.title,c.slug,c.description,c.image_id,c.version,c.updated_at,c.seo_title,c.seo_description,c.template_suffix,
         jsonb_strip_nulls(jsonb_build_object('mode',c.mode,'storefront_visible',coalesce(c.storefront_visible,false),
           'sort_order',coalesce(c.sort_order,'title_asc'),'rules',c.rules,'sources',c.sources,'product_ids',
           (SELECT coalesce(jsonb_agg(l.product_id ORDER BY l.position,l.product_id),'[]') FROM commerce.collection_products l WHERE l.collection_id=c.id AND l.manual))) AS collection,
         (SELECT count(*) FROM commerce.collection_products l WHERE l.collection_id=c.id) AS count
     FROM commerce.collections c WHERE $1::text='collections'
-    UNION ALL SELECT b.id,b.name,b.slug,b.description,b.image,b.version,b.updated_at,'','','',NULL,
+    UNION ALL SELECT b.id,b.name,b.slug,b.description,b.image_id,b.version,b.updated_at,'','','',NULL,
        (SELECT count(*) FROM commerce.product_brand_links l WHERE l.brand_id=b.id)
     FROM commerce.product_brands b WHERE $1='brands'
     UNION ALL SELECT t.id,t.name,t.slug,t.description,NULL,t.version,t.updated_at,'','','',NULL,
        (SELECT count(*) FROM commerce.product_tag_links l WHERE l.tag_id=t.id)
     FROM commerce.product_tags t WHERE $1='tags'
 ), filtered AS (
-    SELECT id, title, slug, description, image, version, updated_at, seo_title, seo_description, template_suffix, collection, count FROM items WHERE ($2::bigint=0 OR id = $2) AND strpos(lower(title),lower($3::text))>0
+    SELECT id, title, slug, description, image_id, version, updated_at, seo_title, seo_description, template_suffix, collection, count FROM items WHERE ($2::bigint=0 OR id = $2) AND strpos(lower(title),lower($3::text))>0
 ), page AS (
-    SELECT id, title, slug, description, image, version, updated_at, seo_title, seo_description, template_suffix, collection, count FROM filtered ORDER BY lower(title),id LIMIT $5::int OFFSET $4::bigint
+    SELECT id, title, slug, description, image_id, version, updated_at, seo_title, seo_description, template_suffix, collection, count FROM filtered ORDER BY lower(title),id LIMIT $5::int OFFSET $4::bigint
 )
 SELECT (SELECT count(*) FROM filtered) AS total,coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'slug',slug,'content',description,
-    'image_id',(image->>'id')::bigint,'image_url',image->>'src','version',version::text,'modified',updated_at,
+    'image_id',image_id,'image_url',commerce.media_image(image_id)->>'src','version',version::text,'modified',updated_at,
     'count',count,'status','publish','url',CASE WHEN $1='collections' THEN '/collections/'||slug ELSE '' END,
     'collection',collection,'seo_title',seo_title,'seo_description',seo_description,'template_suffix',template_suffix)
     ORDER BY lower(title),id),'[]'::jsonb)::jsonb AS entries FROM page
@@ -381,7 +381,7 @@ func (q *Queries) ReadCatalogContent(ctx context.Context, arg ReadCatalogContent
 
 const readContentEntries = `-- name: ReadContentEntries :one
 WITH entries AS (
-    SELECT e.id, e.kind, e.blog_id, e.title, e.slug, e.status, e.excerpt, e.body_html, e.author_name, e.image, e.tags, e.seo_title, e.seo_description, e.template_suffix, e.version, e.published_at, e.created_at, e.updated_at, b.title AS blog_title, b.slug AS blog_slug
+    SELECT e.id, e.kind, e.blog_id, e.title, e.slug, e.status, e.excerpt, e.body_html, e.author_name, e.tags, e.seo_title, e.seo_description, e.template_suffix, e.version, e.published_at, e.created_at, e.updated_at, e.image_id, b.title AS blog_title, b.slug AS blog_slug
     FROM commerce.content_entries e
     LEFT JOIN commerce.content_entries b ON b.kind='blog' AND b.id=e.blog_id
     WHERE e.kind=$1
@@ -390,7 +390,7 @@ WITH entries AS (
       AND ($4::text='' OR e.status=$4)
       AND ($5::text='' OR strpos(lower(e.title),lower($5))>0)
 ), page AS (
-    SELECT id, kind, blog_id, title, slug, status, excerpt, body_html, author_name, image, tags, seo_title, seo_description, template_suffix, version, published_at, created_at, updated_at, blog_title, blog_slug FROM entries ORDER BY updated_at DESC,id DESC
+    SELECT id, kind, blog_id, title, slug, status, excerpt, body_html, author_name, tags, seo_title, seo_description, template_suffix, version, published_at, created_at, updated_at, image_id, blog_title, blog_slug FROM entries ORDER BY updated_at DESC,id DESC
     LIMIT $7::int OFFSET $6::bigint
 )
 SELECT (SELECT count(*) FROM entries) AS total,
@@ -401,7 +401,7 @@ SELECT (SELECT count(*) FROM entries) AS total,
             SELECT count(*) FROM commerce.content_entries a WHERE a.kind='article' AND a.blog_id=page.id
         ) ELSE 0 END,
         'template_suffix', template_suffix, 'version', version::text, 'modified', updated_at,
-        'image_id', (image->>'id')::bigint, 'image_url', coalesce(image->>'url', image->>'src'),
+        'image_id', image_id, 'image_url', commerce.media_image(image_id)->>'src',
         'url', CASE kind WHEN 'page' THEN '/pages/'||slug WHEN 'article' THEN '/blogs/'||blog_slug||'/'||slug
                          WHEN 'blog' THEN '/blogs/'||slug END
 ) ORDER BY updated_at DESC,id DESC), '[]'::jsonb)::jsonb AS items FROM page
@@ -498,16 +498,15 @@ func (q *Queries) SaveBlogSettings(ctx context.Context, arg SaveBlogSettingsPara
 
 const updateAdminBrand = `-- name: UpdateAdminBrand :execrows
 UPDATE commerce.product_brands SET name = $1::text,slug = $2::text,description = $3::text,
-    image = CASE WHEN $4::boolean THEN image ELSE $5::jsonb END,
-    version=version+1,updated_at=now() WHERE id = $6 AND version = $7
+    image_id = nullif($4::bigint,0),
+    version=version+1,updated_at=now() WHERE id = $5 AND version = $6
 `
 
 type UpdateAdminBrandParams struct {
 	Title       string
 	Slug        string
 	Description string
-	KeepImage   bool
-	Image       []byte
+	ImageID     int64
 	ID          int64
 	Version     int64
 }
@@ -517,8 +516,7 @@ func (q *Queries) UpdateAdminBrand(ctx context.Context, arg UpdateAdminBrandPara
 		arg.Title,
 		arg.Slug,
 		arg.Description,
-		arg.KeepImage,
-		arg.Image,
+		arg.ImageID,
 		arg.ID,
 		arg.Version,
 	)
@@ -529,7 +527,7 @@ func (q *Queries) UpdateAdminBrand(ctx context.Context, arg UpdateAdminBrandPara
 }
 
 const updateAdminCollection = `-- name: UpdateAdminCollection :execrows
-UPDATE commerce.collections SET title=e->>'title',slug=e->>'slug',description=e->>'content',image = $1::jsonb,mode=c->>'mode',
+UPDATE commerce.collections SET title=e->>'title',slug=e->>'slug',description=e->>'content',image_id = nullif($1::bigint,0),mode=c->>'mode',
     storefront_visible=(c->>'storefront_visible')::bool,sort_order=c->>'sort_order',sources=c->'sources',rules=c->'rules',
     seo_title=coalesce(e->>'seo_title',seo_title),seo_description=coalesce(e->>'seo_description',seo_description),
     template_suffix=coalesce(e->>'template_suffix',template_suffix),version=version+1,updated_at=now()
@@ -537,7 +535,7 @@ FROM (SELECT $4::jsonb AS e,$5::jsonb AS c) input WHERE id = $2 AND version = $3
 `
 
 type UpdateAdminCollectionParams struct {
-	Image    []byte
+	ImageID  int64
 	ID       int64
 	Version  int64
 	Entry    []byte
@@ -546,7 +544,7 @@ type UpdateAdminCollectionParams struct {
 
 func (q *Queries) UpdateAdminCollection(ctx context.Context, arg UpdateAdminCollectionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateAdminCollection,
-		arg.Image,
+		arg.ImageID,
 		arg.ID,
 		arg.Version,
 		arg.Entry,
@@ -587,7 +585,7 @@ func (q *Queries) UpdateAdminTag(ctx context.Context, arg UpdateAdminTagParams) 
 
 const updateContentEntry = `-- name: UpdateContentEntry :execrows
 UPDATE commerce.content_entries c SET blog_id=CASE WHEN e ? 'blog_id' THEN nullif((e->>'blog_id')::bigint,0) ELSE c.blog_id END,
-    title=e->>'title',slug=e->>'slug',status=e->>'status',excerpt=e->>'excerpt',body_html=e->>'content',image = $1::jsonb,
+    title=e->>'title',slug=e->>'slug',status=e->>'status',excerpt=e->>'excerpt',body_html=e->>'content',image_id = nullif($1::bigint,0),
     seo_title=coalesce(e->>'seo_title',c.seo_title),seo_description=coalesce(e->>'seo_description',c.seo_description),
     template_suffix=coalesce(e->>'template_suffix',c.template_suffix),version=c.version+1,updated_at=now(),
     published_at=CASE WHEN e->>'status'='publish' THEN coalesce(c.published_at,now()) ELSE c.published_at END
@@ -596,7 +594,7 @@ WHERE c.kind = $2 AND c.id = $3 AND c.version = $4
 `
 
 type UpdateContentEntryParams struct {
-	Image           []byte
+	ImageID         int64
 	Kind            string
 	EntryID         int64
 	ExpectedVersion int64
@@ -605,7 +603,7 @@ type UpdateContentEntryParams struct {
 
 func (q *Queries) UpdateContentEntry(ctx context.Context, arg UpdateContentEntryParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateContentEntry,
-		arg.Image,
+		arg.ImageID,
 		arg.Kind,
 		arg.EntryID,
 		arg.ExpectedVersion,

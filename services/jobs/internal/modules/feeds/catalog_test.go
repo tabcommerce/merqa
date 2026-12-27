@@ -45,8 +45,9 @@ func publishedFeed(t *testing.T, catalogSettings bool) {
 	exec(`INSERT INTO commerce.store_settings(id,currency,price_decimals) VALUES (1, 'CAD', 2)`)
 	exec(`INSERT INTO commerce.media_files(id,url,mime_type) VALUES (9, 'https://media.example/cup.jpg', 'image/jpeg')`)
 	for n, status := range []string{"draft", "active"} {
-		exec(`INSERT INTO commerce.products(id,title,slug,product_kind,status,online_store,sku,regular_price,sale_price,stock_status,images) VALUES ($1, 'Cup', $2, 'simple', $3, true, 'CUP', 20, 15, 'instock', '[{"id":9,"src":"https://old.example/cup.jpg"}]')`, n+1, status, status)
+		exec(`INSERT INTO commerce.products(id,title,slug,product_kind,status,online_store,sku,regular_price,sale_price,stock_status) VALUES ($1, 'Cup', $2, 'simple', $3, true, 'CUP', 20, 15, 'instock')`, n+1, status, status)
 	}
+	exec(`INSERT INTO commerce.product_media VALUES(1,9,1),(2,9,1)`)
 	exec(`INSERT INTO commerce.product_variants(id,product_id,title,sku,regular_price,status) VALUES (3, 2, 'Private', 'PRIVATE', 12, 'private')`)
 	rows, err := sqlc.New(db).FeedCatalogPage(ctx, 2)
 	if err != nil || len(rows) != 0 {

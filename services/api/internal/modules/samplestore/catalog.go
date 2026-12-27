@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -43,19 +44,22 @@ func (i *importer) catalog(ctx context.Context, s *products.Service, c *customda
 		for _, path := range p.Images {
 			pics = append(pics, i.images[path])
 		}
-		if len(pics) > 0 {
-			p.ImageIDs = &pics
-		}
 		var vars []products.NewVariation
 		for _, v := range p.Variations {
 			if v.Image != "" {
 				id := i.images[v.Image]
 				v.ImageID = &id
+				if !slices.Contains(pics, id) {
+					pics = append(pics, id)
+				}
 			}
 			if err := i.validate(v.NewVariation); err != nil {
 				return fmt.Errorf("variant of %s: %w", slug, err)
 			}
 			vars = append(vars, v.NewVariation)
+		}
+		if len(pics) > 0 {
+			p.ImageIDs = &pics
 		}
 		if err := i.validate(p.ProductInput); err != nil {
 			return fmt.Errorf("product %s: %w", slug, err)

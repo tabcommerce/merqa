@@ -52,7 +52,9 @@ func headTags(t *testing.T, result Result) map[string][]string {
 func TestLocalizedSEOResponses(t *testing.T) {
 	s := newShopPages(t)
 	tee := s.Product("Tee", "tee", "10")
-	s.Exec(`UPDATE commerce.products SET images='[{"src":"/media/tee.jpg","alt":"A tee","width":1200,"height":600}]',description='<p>Soft &amp; warm</p>',seo_title='English Tee' WHERE id=$1`, tee)
+	s.Exec(`WITH f AS (INSERT INTO commerce.media_files(url,alt_text,width,height,mime_type) VALUES('/media/tee.jpg','A tee',1200,600,'image/jpeg') RETURNING id)
+ INSERT INTO commerce.product_media SELECT $1,id,1 FROM f`, tee)
+	s.Exec(`UPDATE commerce.products SET description='<p>Soft &amp; warm</p>',seo_title='English Tee' WHERE id=$1`, tee)
 	collection := s.ID64(`INSERT INTO commerce.collections(title,slug,mode,storefront_visible) VALUES ('Summer','summer','manual',true) RETURNING id`)
 	page := s.ID64(`INSERT INTO commerce.content_entries(kind,title,slug,status) VALUES ('page','About','about','publish') RETURNING id`)
 	blog := s.ID64(`INSERT INTO commerce.content_entries(kind,title,slug,status) VALUES ('blog','News','news','publish') RETURNING id`)

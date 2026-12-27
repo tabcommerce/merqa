@@ -128,9 +128,8 @@ func createConvertedCollection(ctx context.Context, tx pgx.Tx, store uuid.UUID, 
 	if err != nil {
 		return 0, err
 	}
-	var image []byte
 	if c.ImageID > 0 {
-		image, err = q.GetMediaImage(ctx, c.ImageID)
+		_, err = q.LockMediaImage(ctx, c.ImageID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, catalogInvalid("A source category names an image that is not in this store.")
 		}
@@ -146,7 +145,7 @@ func createConvertedCollection(ctx context.Context, tx pgx.Tx, store uuid.UUID, 
 		return 0, err
 	}
 	id, err := q.CreateConvertedCollection(ctx, sqlc.CreateConvertedCollectionParams{Title: strings.TrimSpace(c.Name), Slug: handle,
-		Description: description, Image: image, Sources: sources, SeoTitle: c.SEOTitle, SeoDescription: c.SEODescription})
+		Description: description, ImageID: c.ImageID, Sources: sources, SeoTitle: c.SEOTitle, SeoDescription: c.SEODescription})
 	if err != nil {
 		return 0, err
 	}

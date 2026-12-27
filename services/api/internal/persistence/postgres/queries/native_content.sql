@@ -20,7 +20,7 @@ SELECT (SELECT count(*) FROM entries) AS total,
             SELECT count(*) FROM commerce.content_entries a WHERE a.kind='article' AND a.blog_id=page.id
         ) ELSE 0 END,
         'template_suffix', template_suffix, 'version', version::text, 'modified', updated_at,
-        'image_id', (image->>'id')::bigint, 'image_url', coalesce(image->>'url', image->>'src'),
+        'image_id', image_id, 'image_url', commerce.media_image(image_id)->>'src',
         'url', CASE kind WHEN 'page' THEN '/pages/'||slug WHEN 'article' THEN '/blogs/'||blog_slug||'/'||slug
                          WHEN 'blog' THEN '/blogs/'||slug END
 ) ORDER BY updated_at DESC,id DESC), '[]'::jsonb)::jsonb AS items FROM page;
@@ -53,14 +53,14 @@ WHERE id = @menu_id AND version = @expected_version RETURNING version;
 DELETE FROM commerce.menus WHERE id = @menu_id AND version = @expected_version;
 
 -- name: CreateContentEntry :one
-INSERT INTO commerce.content_entries(kind,blog_id,title,slug,status,excerpt,body_html,image,seo_title,seo_description,template_suffix,published_at)
+INSERT INTO commerce.content_entries(kind,blog_id,title,slug,status,excerpt,body_html,image_id,seo_title,seo_description,template_suffix,published_at)
 SELECT @kind::text,nullif((e->>'blog_id')::bigint,0),e->>'title',e->>'slug',e->>'status',e->>'excerpt',e->>'content',
-       @image::jsonb,e->>'seo_title',e->>'seo_description',e->>'template_suffix',CASE WHEN e->>'status'='publish' THEN now() END
+       nullif(@image_id::bigint,0),e->>'seo_title',e->>'seo_description',e->>'template_suffix',CASE WHEN e->>'status'='publish' THEN now() END
 FROM (SELECT @entry::jsonb AS e) input RETURNING id;
 
 -- name: UpdateContentEntry :execrows
 UPDATE commerce.content_entries c SET blog_id=CASE WHEN e ? 'blog_id' THEN nullif((e->>'blog_id')::bigint,0) ELSE c.blog_id END,
-    title=e->>'title',slug=e->>'slug',status=e->>'status',excerpt=e->>'excerpt',body_html=e->>'content',image = @image::jsonb,
+    title=e->>'title',slug=e->>'slug',status=e->>'status',excerpt=e->>'excerpt',body_html=e->>'content',image_id = nullif(@image_id::bigint,0),
     seo_title=coalesce(e->>'seo_title',c.seo_title),seo_description=coalesce(e->>'seo_description',c.seo_description),
     template_suffix=coalesce(e->>'template_suffix',c.template_suffix),version=c.version+1,updated_at=now(),
     published_at=CASE WHEN e->>'status'='publish' THEN coalesce(c.published_at,now()) ELSE c.published_at END
@@ -81,13 +81,13 @@ DELETE FROM commerce.content_entries WHERE kind = @kind AND id = @entry_id AND v
 
 -- name: ReadCatalogContent :one
 WITH items AS (
-    SELECT c.id,c.title,c.slug,c.description,c.image,c.version,c.updated_at,c.seo_title,c.seo_description,c.template_suffix,
+    SELECT c.id,c.title,c.slug,c.description,c.image_id,c.version,c.updated_at,c.seo_title,c.seo_description,c.template_suffix,
         jsonb_strip_nulls(jsonb_build_object('mode',c.mode,'storefront_visible',coalesce(c.storefront_visible,false),
           'sort_order',coalesce(c.sort_order,'title_asc'),'rules',c.rules,'sources',c.sources,'product_ids',
           (SELECT coalesce(jsonb_agg(l.product_id ORDER BY l.position,l.product_id),'[]') FROM commerce.collection_products l WHERE l.collection_id=c.id AND l.manual))) AS collection,
         (SELECT count(*) FROM commerce.collection_products l WHERE l.collection_id=c.id) AS count
     FROM commerce.collections c WHERE @kind::text='collections'
-    UNION ALL SELECT b.id,b.name,b.slug,b.description,b.image,b.version,b.updated_at,'','','',NULL,
+    UNION ALL SELECT b.id,b.name,b.slug,b.description,b.image_id,b.version,b.updated_at,'','','',NULL,
        (SELECT count(*) FROM commerce.product_brand_links l WHERE l.brand_id=b.id)
     FROM commerce.product_brands b WHERE @kind='brands'
     UNION ALL SELECT t.id,t.name,t.slug,t.description,NULL,t.version,t.updated_at,'','','',NULL,
@@ -99,19 +99,19 @@ WITH items AS (
     SELECT * FROM filtered ORDER BY lower(title),id LIMIT @page_size::int OFFSET @page_offset::bigint
 )
 SELECT (SELECT count(*) FROM filtered) AS total,coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'slug',slug,'content',description,
-    'image_id',(image->>'id')::bigint,'image_url',image->>'src','version',version::text,'modified',updated_at,
+    'image_id',image_id,'image_url',commerce.media_image(image_id)->>'src','version',version::text,'modified',updated_at,
     'count',count,'status','publish','url',CASE WHEN @kind='collections' THEN '/collections/'||slug ELSE '' END,
     'collection',collection,'seo_title',seo_title,'seo_description',seo_description,'template_suffix',template_suffix)
     ORDER BY lower(title),id),'[]'::jsonb)::jsonb AS entries FROM page;
 
 -- name: CreateAdminCollection :one
-INSERT INTO commerce.collections(title,slug,description,image,mode,storefront_visible,sort_order,sources,rules,seo_title,seo_description,template_suffix)
-SELECT e->>'title',e->>'slug',e->>'content',@image::jsonb,c->>'mode',(c->>'storefront_visible')::bool,c->>'sort_order',
+INSERT INTO commerce.collections(title,slug,description,image_id,mode,storefront_visible,sort_order,sources,rules,seo_title,seo_description,template_suffix)
+SELECT e->>'title',e->>'slug',e->>'content',nullif(@image_id::bigint,0),c->>'mode',(c->>'storefront_visible')::bool,c->>'sort_order',
     c->'sources',c->'rules',e->>'seo_title',e->>'seo_description',e->>'template_suffix'
 FROM (SELECT @entry::jsonb AS e,@settings::jsonb AS c) input RETURNING id;
 
 -- name: UpdateAdminCollection :execrows
-UPDATE commerce.collections SET title=e->>'title',slug=e->>'slug',description=e->>'content',image = @image::jsonb,mode=c->>'mode',
+UPDATE commerce.collections SET title=e->>'title',slug=e->>'slug',description=e->>'content',image_id = nullif(@image_id::bigint,0),mode=c->>'mode',
     storefront_visible=(c->>'storefront_visible')::bool,sort_order=c->>'sort_order',sources=c->'sources',rules=c->'rules',
     seo_title=coalesce(e->>'seo_title',seo_title),seo_description=coalesce(e->>'seo_description',seo_description),
     template_suffix=coalesce(e->>'template_suffix',template_suffix),version=version+1,updated_at=now()
@@ -134,12 +134,12 @@ SELECT coalesce(bool_or(lower(trim(name))=lower(@title::text)),false)::boolean A
 FROM terms WHERE id <> @entry_id::bigint;
 
 -- name: CreateAdminBrand :one
-INSERT INTO commerce.product_brands(name,slug,description,image)
-VALUES(@title::text,@slug::text,@description::text,@image::jsonb) RETURNING id;
+INSERT INTO commerce.product_brands(name,slug,description,image_id)
+VALUES(@title::text,@slug::text,@description::text,nullif(@image_id::bigint,0)) RETURNING id;
 
 -- name: UpdateAdminBrand :execrows
 UPDATE commerce.product_brands SET name = @title::text,slug = @slug::text,description = @description::text,
-    image = CASE WHEN @keep_image::boolean THEN image ELSE @image::jsonb END,
+    image_id = nullif(@image_id::bigint,0),
     version=version+1,updated_at=now() WHERE id = @id AND version = @version;
 
 -- name: DeleteAdminBrand :execrows

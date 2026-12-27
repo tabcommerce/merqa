@@ -366,6 +366,7 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.variant_option_values` | `native-commerce.json` | Each variant selection keyed by variant and option. | `native-commerce.json` |
 | `commerce.metafield_filter_values` | derived and rebuildable | Rebuilt from filterable definitions and metafield documents after restore. | derived and rebuildable |
 | `commerce.product_options` | `native-commerce.json` | Store-scoped product options rows with their original keys. | `native-commerce.json` |
+| `commerce.product_media` | `native-commerce.json` | Ordered references to library files. Restore after products and files, before variants. | `native-commerce.json` |
 | `commerce.product_variants` | `native-commerce.json` | Store-scoped product variants rows with their original keys. | `native-commerce.json` |
 | `commerce.product_brands` | `native-commerce.json` | Store-scoped product brands rows with their original keys. | `native-commerce.json` |
 | `commerce.product_brand_links` | `native-commerce.json` | Store-scoped product brand links rows with their original keys. | `native-commerce.json` |

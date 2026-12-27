@@ -316,14 +316,13 @@ func applyProductAt(ctx context.Context, tx pgx.Tx, store uuid.UUID, id int64, i
 			inc = 1
 		}
 		if in.ImageIDs != nil {
-			pics, err := q.ReadProductImages(ctx, *in.ImageIDs)
+			count, err := q.ReplaceProductMedia(ctx, sqlc.ReplaceProductMediaParams{ProductID: id, Ids: *in.ImageIDs})
 			if err != nil {
 				return err
 			}
-			if int(pics.Found) != len(*in.ImageIDs) {
-				return catalogInvalid("Choose images from this store.")
+			if int(count) != len(*in.ImageIDs) {
+				return catalogInvalid("Choose each image from this store only once.")
 			}
-			fields["images"] = json.RawMessage(pics.Images)
 		}
 		patch, err := json.Marshal(fields)
 		if err != nil {
@@ -395,7 +394,7 @@ func applyProductAt(ctx context.Context, tx pgx.Tx, store uuid.UUID, id int64, i
 				return err
 			}
 			if len(created) != len(variants) {
-				return catalogInvalid("Choose existing options and images for every variant.")
+				return catalogInvalid("Choose existing options and images from this product for every variant.")
 			}
 			if err := publishCreatedVariants(ctx, tx, store, id, created); err != nil {
 				return err
