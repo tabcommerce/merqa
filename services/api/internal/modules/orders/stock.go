@@ -121,7 +121,7 @@ func (o *record) deductions(plan []sqlc.AdminOrderPlanRow) warehouseDeductions {
 		}
 	}
 	for _, p := range plan {
-		if p.Backorder || p.OwnerID <= 0 || p.LocationID <= 0 {
+		if p.OwnerID <= 0 || p.LocationID <= 0 {
 			continue
 		}
 		if d.lines[p.LineID] == nil {
@@ -132,7 +132,10 @@ func (o *record) deductions(plan []sqlc.AdminOrderPlanRow) warehouseDeductions {
 			d.unresolved[p.LineID] = true
 		}
 		u.Owner, u.Location = p.OwnerID, p.LocationID
-		u.Quantity += int64(p.Quantity) - int64(p.RefundUnshipped) - int64(p.RefundShipped)
+		// A backorder-only location is a known source with zero deductions.
+		if !p.Backorder {
+			u.Quantity += int64(plannedCapacity(p)) - int64(p.RefundShipped)
+		}
 		d.lines[p.LineID][p.LocationID] = u
 	}
 	for _, r := range o.returns {

@@ -74,6 +74,8 @@ An order's plan is a list of `{item_id, owner_id, location_id, quantity, backord
 
 **Shipment location.** A fulfillment may carry `location_id`. When it is omitted and every remaining unfulfilled item sits at one location, that location is implied. Items must fit the unfulfilled planned quantity at the location; otherwise the request gets 422 `location_mismatch`, or `location_required` when items span locations. An order without a plan needs and stores no location.
 
+Order details, shipment creation and shipment corrections use the same quantities. Subtract unshipped stock credits and existing shipments at their assigned locations. Allocate the line's remaining unfulfilled quantity to physical stock across all locations before allocating any to backorders. A backorder can ship only from its assigned warehouse. It carries no stock deduction to restore on return. A correction can reuse its original quantities only at the original location. Only locations with positive remaining quantities count when inferring the location of a new shipment.
+
 **Order read.** `fulfillment_locations` lists `[{location_id (0 = Unassigned), name, address fields, lines: [{item_id, quantity, unfulfilled, backorder}]}]` in plan order. Shipments include `location_id`.
 
 ## Order edits and the one stock rule

@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"maps"
 	"math"
 	"math/big"
 	"slices"
@@ -302,21 +301,10 @@ func fulfillmentStatus(o *record) string {
 
 // locations groups the order's plan by location, in plan order, with what is still to ship from each.
 func locations(plan []sqlc.AdminOrderPlanRow, fulfillments []sqlc.AdminOrderFulfillmentsRow, pending map[int64]int) []FulfillmentLocation {
-	remaining := maps.Clone(pending)
+	open := shipmentCapacity(plan, fulfillments, pending)
 	out := []FulfillmentLocation{}
-	type at struct{ location, line int64 }
-	located, anywhere := map[at]int{}, map[int64]int{}
-	for _, f := range fulfillments {
-		for _, it := range shippedItems(f.Items) {
-			if f.LocationID.Valid {
-				located[at{f.LocationID.Int64, it.LineID}] += it.Quantity
-			} else {
-				anywhere[it.LineID] += it.Quantity
-			}
-		}
-	}
 	index := map[int64]int{}
-	for _, p := range plan {
+	for pos, p := range plan {
 		i, seen := index[p.LocationID]
 		if !seen {
 			i = len(out)
@@ -327,18 +315,7 @@ func locations(plan []sqlc.AdminOrderPlanRow, fulfillments []sqlc.AdminOrderFulf
 				Lines: []FulfillmentLocationLine{},
 			})
 		}
-		// Units shipped from here first, then units shipped without a recorded location, in plan order.
-		quantity := int(p.Quantity)
-		// A refund credited before shipment already took these slots.
-		capacity := quantity - int(p.RefundUnshipped)
-		here := min(capacity, located[at{p.LocationID, p.LineID}])
-		located[at{p.LocationID, p.LineID}] -= here
-		loose := min(capacity-here, anywhere[p.LineID])
-		anywhere[p.LineID] -= loose
-		// Refunds and returns reduce the open units across all locations of this line.
-		open := min(capacity-here-loose, remaining[p.LineID])
-		remaining[p.LineID] -= open
-		out[i].Lines = append(out[i].Lines, FulfillmentLocationLine{ItemID: p.LineID, Quantity: quantity, Unfulfilled: open, Backorder: p.Backorder})
+		out[i].Lines = append(out[i].Lines, FulfillmentLocationLine{ItemID: p.LineID, Quantity: int(p.Quantity), Unfulfilled: open[pos], Backorder: p.Backorder})
 	}
 	return out
 }

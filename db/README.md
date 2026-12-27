@@ -213,6 +213,13 @@ fulfillment classification commits and before migration 87 starts. If the
 newly available sources conflict, the database stays at clean version 86.
 Keep the original ledger and physical counts for any disputed order.
 
+For a payment refund, match each claimed stock credit to the order, refund
+command and original restock decision. A declined request contributes no
+stock allowance. Pending reservations and saved write-offs must identify
+the reserved order line, stock owner, location and quantity. Keep that
+evidence even after a write-off. Missing or conflicting evidence for a
+claimed credit requires review in both the upgrade and offline audit.
+
 ### Discount identity review
 
 On a stopped copy, reconcile the claimed rows in `commerce.discount_redemptions` flagged for `identity_review` before reopening per-customer promotions. The database owner calls `commerce.review_discount_identity(claim_id, expected_profile, decision)` with the customer ID currently recorded on the order (NULL for an unlinked order). Use `verified_owner` only with independent evidence of the original owner. An email match alone is insufficient. Use `keep_anonymous` for an irrecoverable identity after review. Both decisions are final, preserve global usage and record the operator and decision in the audit log. Leave disputed cases unresolved. Verify that claimed totals still agree with `commerce.discount_usage` and that only the intended rules have resumed.

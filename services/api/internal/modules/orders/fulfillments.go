@@ -133,59 +133,47 @@ func (o *record) plan(ctx context.Context, q *sqlc.Queries, in ShipmentInput, ex
 	if err != nil {
 		return out, err
 	}
-	// Where the shipped lines are planned: a line without a plan (untracked stock) ships from anywhere.
-	at := map[int64][]int64{}
-	for _, p := range rows {
-		if !p.Backorder && p.OwnerID > 0 && p.LocationID > 0 && !slices.Contains(at[p.LineID], p.LocationID) {
-			at[p.LineID] = append(at[p.LineID], p.LocationID)
+	// Use the same open quantities as the location cards. A correction can
+	// reuse its original units only at the warehouse that shipped them.
+	open := shipmentCapacity(rows, o.fulfillments, o.pending(uuid.Nil))
+	at := make(map[int64]map[int64]int)
+	for i, p := range rows {
+		if p.OwnerID <= 0 || p.LocationID <= 0 {
+			continue
+		}
+		if at[p.LineID] == nil {
+			at[p.LineID] = make(map[int64]int)
+		}
+		at[p.LineID][p.LocationID] += open[i]
+	}
+	if except != nil && except.LocationID.Valid {
+		for _, it := range shippedItems(except.Items) {
+			if places := at[it.LineID]; places != nil {
+				places[except.LocationID.Int64] += it.Quantity
+			}
 		}
 	}
 	switch {
 	case in.LocationID != nil:
-		for _, it := range items {
-			if places := at[it.LineID]; len(places) > 0 && !slices.Contains(places, *in.LocationID) {
-				return out, refuse(422, "location_mismatch", "An item of this shipment is not planned at that location.")
-			}
-		}
 		out.location = pgtype.Int8{Int64: *in.LocationID, Valid: true}
-	case except != nil:
+	case except != nil && except.LocationID.Valid:
 		out.location = except.LocationID
 	default:
-		var implied []int64
 		for _, it := range items {
-			for _, place := range at[it.LineID] {
-				if !slices.Contains(implied, place) {
-					implied = append(implied, place)
+			for loc, n := range at[it.LineID] {
+				if n <= 0 {
+					continue
 				}
+				if out.location.Valid && out.location.Int64 != loc {
+					return out, refuse(422, "location_required", "These items are planned at more than one location. Choose the location this shipment leaves from.")
+				}
+				out.location = pgtype.Int8{Int64: loc, Valid: true}
 			}
-		}
-		if len(implied) > 1 {
-			return out, refuse(422, "location_required", "These items are planned at more than one location. Choose the location this shipment leaves from.")
-		}
-		if len(implied) == 1 {
-			out.location = pgtype.Int8{Int64: implied[0], Valid: true}
 		}
 	}
-	// A shipment leaves one location: it cannot take the units another location still has to ship.
-	if out.location.Valid {
-		others := make([]sqlc.AdminOrderFulfillmentsRow, 0, len(o.fulfillments))
-		for _, f := range o.fulfillments {
-			if f.ID != skip {
-				others = append(others, f)
-			}
-		}
-		elsewhere := map[int64]int{}
-		for _, place := range locations(rows, others, pending) {
-			for _, l := range place.Lines {
-				if place.LocationID > 0 && place.LocationID != out.location.Int64 && !l.Backorder {
-					elsewhere[l.ItemID] += l.Unfulfilled
-				}
-			}
-		}
-		for _, it := range items {
-			if it.Quantity > pending[it.LineID]-elsewhere[it.LineID] {
-				return out, refuse(422, "location_mismatch", "This shipment has more of an item than that location has to ship.")
-			}
+	for _, it := range items {
+		if places := at[it.LineID]; places != nil && it.Quantity > places[out.location.Int64] {
+			return out, refuse(422, "location_mismatch", "This shipment has more of an item than that location has to ship.")
 		}
 	}
 	out.items, err = json.Marshal(items)
