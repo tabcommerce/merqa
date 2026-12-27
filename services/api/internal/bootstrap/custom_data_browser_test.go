@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"testing"
 	"time"
 
@@ -27,34 +26,27 @@ import (
 	"tabcommerce.io/platform/sealedbox"
 )
 
-var dataFixtureID = regexp.MustCompile(`^[1-9][0-9]*$`)
-
-// Opt-in browser fixture against only the isolated pwbridge test stack. It
-// restores the Bridge connection and removes its products/account/store on exit.
+// Opt-in browser fixture. The entire native store is discarded on exit.
 func TestCustomDataBrowserFixture(t *testing.T) {
 	if os.Getenv("PW_CUSTOM_DATA_BROWSER_TEST") != "1" {
 		t.Skip("manual local browser fixture")
 	}
 	ctx := context.Background()
 	db := pgtest.IsolatedPool(t)
+	pgtest.Store(t, db)
 	key, _ := sealedbox.GenerateKey()
 	assets := t.TempDir()
 	origin, _ := stores.ParseOrigin("http://{handle}.localhost:8131")
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.DisableKeepAlives = true
-	defer transport.CloseIdleConnections()
 	sc := &svc.ServiceContext{Config: svc.Config{Environment: "development", SetupToken: "custom-data-fixture-setup", PreviewOrigin: "http://{token}.preview.localhost:8131"}, DB: db, Now: time.Now, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Assets: assetstore.Dir{Root: assets}, SealingKey: key, StorefrontPublicKey: key.Public(), StorefrontOrigin: origin}
 	m := NewModules(sc)
 	user, session, err := signUpVerified(ctx, m, db, "Custom Data acceptance", uuid.NewString()+"@example.test", "custom data fixture password", "custom-data-fixture-setup")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Exec(ctx, `DELETE FROM users WHERE id=$1`, user.ID) })
 	store, err := m.Stores.Create(ctx, user.ID, "Custom Data acceptance "+uuid.NewString()[:8])
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Exec(ctx, `DELETE FROM stores WHERE singleton`) })
 	var product string
 	if err := db.QueryRow(ctx, `INSERT INTO commerce.products(title,slug,product_kind,status) VALUES('Linen Studio Shirt','linen-studio-shirt','simple','active') RETURNING id::text`).Scan(&product); err != nil {
 		t.Fatal(err)
