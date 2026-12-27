@@ -12,13 +12,13 @@ import (
 const readPickerResources = `-- name: ReadPickerResources :many
 WITH resources(kind,id,title,subtitle,url,image_url,dated) AS (
     SELECT 'product', p.id,p.title,p.sku,'/products/'||p.slug,commerce.product_cover_url(p.id),NULL::timestamptz
-    FROM commerce.products p WHERE p.status='active' AND p.online_store
+    FROM commerce.products p WHERE p.status='active' AND COALESCE(p.online_store,true)
     UNION ALL
     -- Resolve saved variant selections by ID only. Search still lists parents once.
     SELECT 'product',v.id,concat_ws(' - ',p.title,nullif(v.title,'')),v.sku,
            '/products/'||p.slug||'?variant='||v.id,coalesce(commerce.media_image(v.image_id)->>'src',commerce.product_cover_url(p.id)),NULL
     FROM commerce.product_variants v JOIN commerce.products p ON p.id=v.product_id
-    WHERE $1::text='' AND v.status='publish' AND p.status='active' AND p.online_store
+    WHERE $1::text='' AND v.status='publish' AND p.status='active' AND COALESCE(p.online_store,true)
     UNION ALL
     SELECT 'collection',c.id,c.title,concat(n,CASE WHEN n=1 THEN ' product' ELSE ' products' END),'/collections/'||c.slug,commerce.media_image(c.image_id)->>'src',NULL
     FROM commerce.collections c CROSS JOIN LATERAL (

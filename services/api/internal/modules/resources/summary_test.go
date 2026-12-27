@@ -35,3 +35,25 @@ func TestProductLookupResolvesPublishedVariantsWithoutDuplicatingSearch(t *testi
 		t.Fatalf("search %+v: %v", rows, err)
 	}
 }
+
+func TestPickerFollowsOnlineStorePublication(t *testing.T) {
+	db := pgtest.IsolatedPool(t)
+	store := pgtest.Store(t, db)
+	if _, err := db.Exec(t.Context(), `INSERT INTO commerce.products(id,title,slug,product_kind,status,online_store) VALUES
+ (1,'Default','default','variable','active',null),
+ (2,'Disabled','disabled','simple','active',false),
+ (3,'Draft','draft','simple','draft',true),
+ (4,'Archived','archived','simple','archived',true);
+ INSERT INTO commerce.product_variants(id,product_id,title,status) VALUES(5,1,'Medium','publish')`); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Deps{DB: db})
+	rows, _, err := s.Search(t.Context(), store, "product", "", 1)
+	if err != nil || len(rows) != 1 || rows[0].ID != "1" {
+		t.Errorf("online products: %+v %v", rows, err)
+	}
+	saved, err := s.Lookup(t.Context(), store, []Ref{{"product", "5"}, {"product", "2"}, {"product", "3"}, {"product", "4"}})
+	if err != nil || len(saved) != 1 || saved[0].ID != "5" {
+		t.Errorf("saved references: %+v %v", saved, err)
+	}
+}

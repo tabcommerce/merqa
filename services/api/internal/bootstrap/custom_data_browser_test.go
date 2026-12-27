@@ -47,11 +47,16 @@ func TestCustomDataBrowserFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var product string
-	if err := db.QueryRow(ctx, `INSERT INTO commerce.products(title,slug,product_kind,status) VALUES('Linen Studio Shirt','linen-studio-shirt','simple','active') RETURNING id::text`).Scan(&product); err != nil {
+	complete, country, email := true, "US", "owner@example.test"
+	if _, err := m.Stores.ApplySetup(ctx, store.ID, stores.SetupPatch{WizardSetupPatch: stores.WizardSetupPatch{Complete: &complete, Country: &country, ContactEmail: &email}}, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec(ctx, `UPDATE stores SET edge_paused=false WHERE singleton`); err != nil {
+	var product string
+	if err := db.QueryRow(ctx, `INSERT INTO commerce.products(title,slug,product_kind,status,online_store,regular_price) VALUES('Linen Studio Shirt','linen-studio-shirt','simple','active',true,24) RETURNING id::text`).Scan(&product); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO commerce.products(title,slug,product_kind,status,online_store)
+ VALUES('Draft Linen Shirt','draft-linen-shirt','simple','draft',false)`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -105,7 +110,7 @@ func TestCustomDataBrowserFixture(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/v1/custom-data-fixture/login":
 			http.SetCookie(w, &http.Cookie{Name: identity.CookieName, Value: session.Token, Path: "/api", HttpOnly: true, SameSite: http.SameSiteLaxMode})
-			http.Redirect(w, r, "/store/"+store.ID.String()+"/themes/"+th.ID.String()+"/editor", 303)
+			http.Redirect(w, r, "/admin/themes/"+th.ID.String()+"/editor", 303)
 		case "/api/v1/custom-data-fixture/stop":
 			select {
 			case done <- struct{}{}:
