@@ -98,6 +98,11 @@ func (s *LabelService) Purchase(ctx context.Context, order int64, in BuyInput) (
 	var row sqlc.CommerceShippingLabel
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		queries := s.q.WithTx(tx)
+		// Serialize with shipment reversal before checking the quote's order
+		// version and active fulfillment. Provider I/O follows the commit.
+		if _, e := queries.AdminLockOrder(ctx, order); e != nil {
+			return e
+		}
 		if e := queries.LockLabelProvider(ctx, q.Provider); e != nil {
 			return e
 		}

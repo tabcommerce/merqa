@@ -88,7 +88,7 @@ WHERE c.id = @id::uuid AND EXISTS(SELECT FROM commerce.purchase_settings WHERE e
 
 -- name: PurchaseForecast :many
 WITH demand AS (
- SELECT p.product_id,coalesce(p.variant_id,0)::bigint AS variant_id,coalesce(p.variant_id,p.product_id) AS owner_id,
+ SELECT p.product_id,coalesce(p.variant_id,0)::bigint AS variant_id,
  coalesce(sum(c.quantity) FILTER(WHERE c.next_due_at<=now()+interval '7 days'),0)::bigint AS seven,
  sum(c.quantity)::bigint AS four_weeks
  FROM commerce.purchase_contracts c JOIN commerce.purchase_plans p ON p.id=c.plan_id
@@ -97,9 +97,9 @@ WITH demand AS (
  GROUP BY p.product_id,p.variant_id
 )
 SELECT d.product_id,d.variant_id,d.seven,d.four_weeks,coalesce(v.sku,p.sku,'')::text AS sku,
- greatest(0,coalesce((SELECT sum(b.quantity) FROM commerce.stock_balances b WHERE b.owner_id=d.owner_id),0)
- -coalesce((SELECT sum(h.quantity) FROM commerce.stock_holds h WHERE h.owner_id=d.owner_id AND h.expires_at>now()),0))::bigint AS available
+ commerce.online_stock(si.owner_id)::bigint AS available
 FROM demand d JOIN commerce.products p ON p.id=d.product_id LEFT JOIN commerce.product_variants v ON v.id=d.variant_id
+LEFT JOIN commerce.sale_inventory si ON si.product_id=d.product_id AND coalesce(si.variant_id,0)=d.variant_id
 ORDER BY d.four_weeks DESC,d.product_id,d.variant_id LIMIT 1000;
 
 -- name: PurchaseCohorts :many

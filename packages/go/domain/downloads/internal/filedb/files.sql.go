@@ -29,11 +29,15 @@ func (q *Queries) CanResend(ctx context.Context, arg CanResendParams) (bool, err
 }
 
 const clearOffers = `-- name: ClearOffers :exec
-DELETE FROM commerce.digital_offers WHERE product_id=$1
+WITH removed AS (
+ DELETE FROM commerce.digital_item_offers o USING commerce.sale_items s
+ WHERE o.sale_item_id=s.id AND s.product_id= $1::bigint
+)
+DELETE FROM commerce.digital_product_offers p WHERE p.product_id= $1
 `
 
-func (q *Queries) ClearOffers(ctx context.Context, productID int64) error {
-	_, err := q.db.Exec(ctx, clearOffers, productID)
+func (q *Queries) ClearOffers(ctx context.Context, product int64) error {
+	_, err := q.db.Exec(ctx, clearOffers, product)
 	return err
 }
 
@@ -194,13 +198,13 @@ func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow,
 }
 
 const incomplete = `-- name: Incomplete :one
-SELECT EXISTS(SELECT FROM commerce.digital_offers d WHERE d.product_id=$1 AND cardinality(d.files)=0
- AND (d.override_files OR NOT EXISTS(SELECT FROM commerce.digital_offers base
+SELECT EXISTS(SELECT FROM commerce.digital_assignments d WHERE d.product_id= $1::bigint AND cardinality(d.files)=0
+ AND (d.override_files OR NOT EXISTS(SELECT FROM commerce.digital_assignments base
  WHERE base.product_id=d.product_id AND base.variant_id=0 AND cardinality(base.files)>0)))
 `
 
-func (q *Queries) Incomplete(ctx context.Context, productID int64) (bool, error) {
-	row := q.db.QueryRow(ctx, incomplete, productID)
+func (q *Queries) Incomplete(ctx context.Context, product int64) (bool, error) {
+	row := q.db.QueryRow(ctx, incomplete, product)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -323,18 +327,18 @@ const offers = `-- name: Offers :one
 SELECT coalesce(jsonb_agg(jsonb_build_object('variant_id',d.variant_id,'override_files',d.override_files,'max_downloads',d.max_downloads,'lifetime_days',d.lifetime_days,'multiple',d.multiple,'acknowledgement',d.acknowledgement,
 'files',coalesce((SELECT jsonb_agg(jsonb_build_object('id',f.id,'name',f.name,'bytes',f.bytes) ORDER BY array_position(d.files,f.id))
 FROM commerce.digital_files f WHERE f.id=ANY(d.files)),'[]'::jsonb)) ORDER BY d.variant_id),'[]'::jsonb)::jsonb
-FROM commerce.digital_offers d WHERE d.product_id=$1
+FROM commerce.digital_assignments d WHERE d.product_id= $1::bigint
 `
 
-func (q *Queries) Offers(ctx context.Context, productID int64) ([]byte, error) {
-	row := q.db.QueryRow(ctx, offers, productID)
+func (q *Queries) Offers(ctx context.Context, product int64) ([]byte, error) {
+	row := q.db.QueryRow(ctx, offers, product)
 	var column_1 []byte
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
 const offersDownloads = `-- name: OffersDownloads :one
-SELECT EXISTS(SELECT FROM commerce.digital_offers d JOIN commerce.products p ON p.id=d.product_id
+SELECT EXISTS(SELECT FROM commerce.digital_assignments d JOIN commerce.products p ON p.id=d.product_id
  WHERE p.status='active' AND p.online_store AND cardinality(d.files)>0)
  OR EXISTS(SELECT FROM commerce.download_grants)
 `
@@ -366,7 +370,7 @@ const replaceHistory = `-- name: ReplaceHistory :exec
 WITH moved AS (
  UPDATE commerce.download_grants g SET file_id= $1::uuid,revision=g.revision+1
  FROM commerce.order_lines l WHERE l.id=g.line_id AND l.product_id= $2 AND g.file_id= $3
- AND EXISTS(SELECT FROM commerce.digital_offers d WHERE d.product_id= $2 AND $1=ANY(d.files))
+ AND EXISTS(SELECT FROM commerce.digital_assignments d WHERE d.product_id= $2 AND $1=ANY(d.files))
  RETURNING g.id,g.file_id)
 INSERT INTO commerce.download_events(grant_id,file_id,kind) SELECT id,file_id,'replace' FROM moved
 `
@@ -434,36 +438,61 @@ func (q *Queries) Reserve(ctx context.Context, arg ReserveParams) (ReserveRow, e
 	return i, err
 }
 
-const saveOffers = `-- name: SaveOffers :execrows
-INSERT INTO commerce.digital_offers(product_id,variant_id,files,override_files,max_downloads,lifetime_days,multiple,acknowledgement)
-SELECT $1::bigint, d.variant_id, ids.files, d.override_files,d.max_downloads,d.lifetime_days,d.multiple,d.acknowledgement
-FROM jsonb_to_recordset($2::jsonb) d(variant_id bigint,files jsonb,override_files boolean,max_downloads integer,lifetime_days integer,multiple boolean,acknowledgement text)
-CROSS JOIN LATERAL (SELECT ARRAY(SELECT f.id FROM jsonb_array_elements(d.files) WITH ORDINALITY a(obj,ord)
- JOIN commerce.digital_files f ON f.id=(a.obj->>'id')::uuid AND f.storage_state='ready' ORDER BY a.ord) AS files) ids
-WHERE cardinality(ids.files)=jsonb_array_length(d.files)
-AND (d.variant_id=0 OR EXISTS(SELECT FROM commerce.product_variants v WHERE v.product_id= $1 AND v.id=d.variant_id))
+const saveOffers = `-- name: SaveOffers :one
+WITH incoming AS (
+ SELECT (value->>'variant_id')::bigint AS variant_id,value->'files' AS files,
+ (value->>'override_files')::boolean AS override_files,(value->>'max_downloads')::integer AS max_downloads,
+ (value->>'lifetime_days')::integer AS lifetime_days,(value->>'multiple')::boolean AS multiple,
+ value->>'acknowledgement' AS acknowledgement
+ FROM jsonb_array_elements($1::jsonb)
+), valid AS (
+ SELECT d.variant_id, d.files, d.override_files, d.max_downloads, d.lifetime_days, d.multiple, d.acknowledgement,s.id AS sale_item_id FROM incoming d
+ LEFT JOIN commerce.sale_items s ON s.product_id= $2::bigint AND s.variant_id=d.variant_id
+ WHERE (d.variant_id=0 OR s.id IS NOT NULL) AND NOT EXISTS (
+  SELECT FROM jsonb_array_elements(nullif(d.files,'null'::jsonb)) a(obj)
+  LEFT JOIN commerce.digital_files f ON f.id=(a.obj->>'id')::uuid AND f.storage_state='ready'
+  WHERE f.id IS NULL
+ )
+), defaults AS (
+ INSERT INTO commerce.digital_product_offers(product_id,override_files,max_downloads,lifetime_days,multiple,acknowledgement)
+ SELECT $2,override_files,max_downloads,lifetime_days,multiple,acknowledgement FROM valid WHERE variant_id=0
+ RETURNING product_id
+), overrides AS (
+ INSERT INTO commerce.digital_item_offers(sale_item_id,variant_id,override_files,max_downloads,lifetime_days,multiple,acknowledgement)
+ SELECT sale_item_id,variant_id,override_files,max_downloads,lifetime_days,multiple,acknowledgement FROM valid WHERE variant_id>0
+ RETURNING sale_item_id
+), product_files AS (
+ INSERT INTO commerce.digital_product_files(product_id,position,file_id)
+ SELECT $2,a.ord,(a.obj->>'id')::uuid FROM valid d
+ CROSS JOIN LATERAL jsonb_array_elements(nullif(d.files,'null'::jsonb)) WITH ORDINALITY a(obj,ord)
+ WHERE d.variant_id=0
+), item_files AS (
+ INSERT INTO commerce.digital_item_files(sale_item_id,position,file_id)
+ SELECT d.sale_item_id,a.ord,(a.obj->>'id')::uuid FROM valid d
+ CROSS JOIN LATERAL jsonb_array_elements(nullif(d.files,'null'::jsonb)) WITH ORDINALITY a(obj,ord)
+ WHERE d.variant_id>0
+)
+SELECT ((SELECT count(*) FROM defaults)+(SELECT count(*) FROM overrides))::bigint
 `
 
 type SaveOffersParams struct {
-	Product int64
 	Offers  []byte
+	Product int64
 }
 
 func (q *Queries) SaveOffers(ctx context.Context, arg SaveOffersParams) (int64, error) {
-	result, err := q.db.Exec(ctx, saveOffers, arg.Product, arg.Offers)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	row := q.db.QueryRow(ctx, saveOffers, arg.Offers, arg.Product)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const snapshot = `-- name: Snapshot :exec
 INSERT INTO commerce.download_grants(line_id,file_id,max_downloads,lifetime_days,accepted_text)
-SELECT l.id,f.id,coalesce(v.max_downloads,p.max_downloads),coalesce(v.lifetime_days,p.lifetime_days),$1::text
+SELECT l.id,f.file_id,d.max_downloads,d.lifetime_days,$1::text
 FROM commerce.order_lines l
-LEFT JOIN commerce.digital_offers p ON p.product_id=l.product_id AND p.variant_id=0
-LEFT JOIN commerce.digital_offers v ON v.product_id=l.product_id AND v.variant_id=l.variant_id AND v.variant_id>0
-JOIN commerce.digital_files f ON f.id=ANY(CASE WHEN v.override_files THEN v.files ELSE p.files || v.files END)
+JOIN commerce.digital_delivery d ON d.product_id=l.product_id AND d.variant_id=coalesce(l.variant_id,0)
+CROSS JOIN LATERAL unnest(d.files) f(file_id)
 WHERE l.order_id= $2::bigint
 ON CONFLICT DO NOTHING
 `

@@ -30,6 +30,11 @@ func (r Reader) Page(ctx context.Context, store uuid.UUID, mc data.Context, in d
 	// visibility and preview grants must be resolved on every request.
 	out := &data.PageData{Live: in.DataPlan != nil || in.Route.Kind == "metaobject" || in.PreviewGrant != "" || in.PreviewTheme != ""}
 	err := r.read(ctx, store, mc, func(s *snapshot) error {
+		deadline, err := s.q.NativeAvailabilityDeadline(ctx)
+		if err != nil {
+			return err
+		}
+		out.PriceValidUntil = deadline
 		out.Shop = s.shopData()
 		if err := s.loadPolicies(&out.Shop); err != nil {
 			return err

@@ -146,6 +146,8 @@ func projectFeedItem(row *catalogRow, m GenerationMarket, policy pricing.Publish
 		if err != nil || parentID <= 0 || parentID == row.EntityID || item.Kind != "product_variation" || parent.Kind != "product" {
 			return catalogItem{}, false, errCatalogProjection
 		}
+		// The variant already resolved its own or inherited stock policy.
+		parent.Stock = item.Stock
 		if !parent.published() {
 			return catalogItem{}, false, nil
 		}

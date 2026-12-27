@@ -4,8 +4,8 @@
 
 ```json
 {
-  "version": "2.21.4",
-  "fingerprint": "4d709837e21bcab4cd5944e487ee34585399d0535aa54e64fc2dcd18a831f9bf",
+  "version": "2.22.0",
+  "fingerprint": "1201d3243016f309cccfaa1b8085e7b5d95095d2d000a2f97efb725483730592",
   "bytes": ["assets/consent.js", "snippets/consent.liquid", "assets/price-information.js", "templates/withdrawal.liquid", "assets/shopping-model.js", "assets/video.js"],
   "regions": {"assets/cart.js": {
     "market": ["const query = new URLSearchParams();", " : '';"],
@@ -17,6 +17,9 @@
     "note": ["writeNote('cart/note'", "})"]
   }},
   "contracts": {
+    "assets/forms.js": ["/api/storefront/v1/forms/contact", "body.form_id", "body.revision", "item.key", "idempotency_key"],
+    "sections/contact-form.liquid": ["data-label-refresh", "forms.app_reload"],
+    "snippets/native-form.liquid": ["data-refresh", "forms.app_reload"],
     "assets/cart.js": ["item.is_gift", "gift_shortfall", "item.gift_title", "item.gift_value", "item.tax_shipping_notice", "item.unit_price", "item.lowest_prior_price", "item.delivery_time", "data.tax_included", "data.discount_display", "data.discounts", "data-add-to-cart", "data-line-property", "MerqaCustomization"],
     "assets/ui.js": ["config.assets.consent", "merqa:consent-open", "data-consent-open"],
     "assets/product.js": ["data-purchase-options", "purchase-plans", "purchase_plan"],

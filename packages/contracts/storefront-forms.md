@@ -1,14 +1,14 @@
 # Native storefront submissions
 
-An active built-in form exposes its public fields at `GET /api/storefront/v1/forms/{id}`.
+An active built-in form exposes its public fields and positive integer `revision` at `GET /api/storefront/v1/forms/{id}`.
 Submit same-origin JSON to `POST /api/storefront/v1/forms/{id}/submissions` with
-`values` (an object keyed by field ID), `proof` (a storefront challenge for action
-`form`), optional `website` (honeypot, must be empty), optional `locale`, and an optional `idempotency_key` for retries. Reusing the key with changed values returns 409.
+the displayed `revision`, `values` (an object keyed by field ID), `proof` (a storefront challenge for action
+`form`), optional `website` (honeypot, must be empty), optional `locale`, and an optional `idempotency_key` for retries. After abuse checks, the store first checks for a receipt matching the form, key, revision, locale and values. A matching replay succeeds without another notification, even after the definition changes. Changed intent under an existing key returns 409. A new submission with a stale revision also returns 409 and requires a refresh.
 The maximum request body is 64 KiB. Preview hosts cannot submit. Success returns
 `{data:{state:"received"}}` after the submission, identity-only event and mail
 job commit. Only configured merchant recipients can receive a notification.
 
-The Starter contact section posts name, email, text, labeled custom fields and an idempotency key to `POST /api/storefront/v1/forms/contact`. It uses the active form with handle `contact`, whose field keys must match those three fixed inputs. Custom fields match the merchant’s field labels. The storefront challenge middleware verifies its proof header.
+The Starter contact section fetches the definition at `GET /api/storefront/v1/forms/contact` before submission. It posts `form_id`, `revision`, name, email, text, custom fields by key and an idempotency key to `POST /api/storefront/v1/forms/contact`. It uses the active form with handle `contact`, whose field keys must match those three fixed inputs. Each custom field label must map to exactly one key in the displayed definition. The storefront challenge middleware verifies its proof header.
 
 The Admin collection is `/api/v1/forms` (GET, POST), and the resource is
 `/api/v1/forms/{form_id}` (GET, PUT, DELETE). Definitions have `handle`, `title`,
@@ -22,7 +22,17 @@ answers are arrays of choices. Consent is boolean.
 Both the collection and `/{form_id}/submissions` accept `page`, `per_page`
 (default 25, maximum 100) and `q`. Lists return items, page, pages and total.
 The definition list also accepts status. The submission list accepts submission_id
-and returns current and historical field columns. Download the entire form as CSV
+and returns field columns keyed by revision and field key. Each submission includes
+the original title, fields, options, consent text, locale and revision. For known
+definitions, `definition_digest` is the lowercase SHA-256 of the UTF-8 PostgreSQL
+JSONB representation of the array containing the frozen title and ordered fields.
+The form has one question set. The answer records the shopper's locale. Choice
+strings serve as both labels and submitted values. Revision zero and
+`definition_unknown: true` identify answers collected before version capture.
+These rows omit the digest. Display their raw keys. Never substitute today's
+field labels. CSV includes the digest (blank for unknown definitions), locale and
+revision, and keeps
+columns from different revisions separate. Download the entire form as CSV
 from `/{form_id}/submissions/export`. Deleting a form deletes its submissions.
 Owner-created public API credentials with forms.read can read
 `/api/public/v1/forms/{id}/submissions` with an exclusive before_id cursor.

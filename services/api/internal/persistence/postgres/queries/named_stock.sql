@@ -34,7 +34,9 @@ WHERE h.owner_id = @owner_id::bigint AND (h.expires_at IS NULL OR h.expires_at >
 GROUP BY coalesce(h.location_id,0);
 
 -- name: ReadNamedStockCommand :one
-SELECT digest FROM commerce.stock_commands WHERE command_id=$1;
+SELECT CASE WHEN EXISTS(SELECT FROM commerce.stock_owners o WHERE o.inventory_id=c.inventory_id)
+            THEN c.digest ELSE ''::bytea END::bytea AS digest
+FROM commerce.stock_commands c WHERE c.command_id=$1;
 
 -- name: InsertNamedStockCommand :exec
 -- A command is written with its balances in one transaction, so it is only ever applied.

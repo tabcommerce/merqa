@@ -10,21 +10,13 @@ import (
 )
 
 const retainCatalogMarketAssignments = `-- name: RetainCatalogMarketAssignments :exec
-WITH revised AS (
-    SELECT jsonb_agg(CASE WHEN c.item ? 'market_ids' THEN jsonb_set(c.item,'{market_ids}',(
-        SELECT coalesce(jsonb_agg(m.id ORDER BY m.pos),'[]'::jsonb)
-        FROM jsonb_array_elements_text(c.item->'market_ids') WITH ORDINALITY AS m(id,pos)
-        WHERE m.id=ANY($1::text[])
-)) ELSE c.item END ORDER BY c.pos) AS catalogs
-    FROM commerce.catalog_settings s CROSS JOIN jsonb_array_elements(s.catalogs) WITH ORDINALITY AS c(item,pos)
-
+WITH removed AS (
+ DELETE FROM commerce.catalog_markets m WHERE NOT (m.market_id=ANY(coalesce($1::text[],ARRAY[]::text[])))
+ RETURNING market_id
 )
-UPDATE commerce.catalog_settings s SET catalogs=r.catalogs, version=gen_random_uuid()
-FROM revised r WHERE s.catalogs<>r.catalogs
+UPDATE commerce.catalog_settings SET version=gen_random_uuid() WHERE EXISTS (SELECT FROM removed)
 `
 
-// The market save holds LockNativeCatalogSettings. Preserve catalog and assignment order,
-// unknown definition fields and sparse prices; stale editors conflict only on change.
 func (q *Queries) RetainCatalogMarketAssignments(ctx context.Context, keep []string) error {
 	_, err := q.db.Exec(ctx, retainCatalogMarketAssignments, keep)
 	return err

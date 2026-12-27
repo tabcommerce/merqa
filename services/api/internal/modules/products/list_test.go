@@ -53,8 +53,11 @@ func TestNativeProductUnitsSold(t *testing.T) {
 		`INSERT INTO commerce.orders(id,checkout_id,order_state,funds_state,payment_method) VALUES
  (1,gen_random_uuid(),'processing','captured','stripe'),(2,gen_random_uuid(),'completed','captured',NULL),(3,gen_random_uuid(),'pending','unpaid','stripe'),
  (4,gen_random_uuid(),'cancelled','unpaid','stripe'),(5,gen_random_uuid(),'processing','captured','merqa_test'),(6,gen_random_uuid(),'refunded','refunded','stripe')`,
-		`INSERT INTO commerce.order_lines(order_id,product_id,variant_id,quantity,refunded_qty) VALUES
- (1,7,71,3,1),(1,7,72,2,NULL),(2,7,71,4,0),(3,7,71,10,0),(4,7,71,20,0),(5,7,71,40,0),(6,7,71,5,5),(1,NULL,NULL,9,0)`,
+		`INSERT INTO commerce.order_lines(order_id,product_id,variant_id,quantity) VALUES
+ (1,7,71,3),(1,7,72,2),(2,7,71,4),(3,7,71,10),(4,7,71,20),(5,7,71,40),(6,7,71,5),(1,NULL,NULL,9)`,
+		`INSERT INTO commerce.order_refunds(id,order_id) VALUES(1,1),(6,6)`,
+		`INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax)
+         SELECT order_id,order_id,id,CASE order_id WHEN 1 THEN 1 ELSE 5 END,0,0 FROM commerce.order_lines WHERE order_id IN (1,6) AND variant_id=71`,
 	} {
 		if _, err := db.Exec(ctx, stmt); err != nil {
 			t.Fatal(err)
@@ -104,6 +107,10 @@ func TestVariantListAvailability(t *testing.T) {
 	check("instock", 1)
 	exec("INSERT INTO commerce.stock_locations(location_id,rank,active) VALUES (99,99,false); INSERT INTO commerce.stock_balances VALUES(8,99,15); INSERT INTO commerce.stock_holds(owner_id,location_id,quantity) VALUES(8,99,12)")
 	check("instock", 1)
+	if _, err := db.Exec(ctx, "UPDATE commerce.product_variants SET manage_stock=false WHERE id=8"); err == nil {
+		t.Fatal("stopped tracking a variant that has active reservations")
+	}
+	exec("DELETE FROM commerce.stock_holds WHERE owner_id=8")
 	exec("UPDATE commerce.products SET manage_stock=true WHERE id=7; UPDATE commerce.product_variants SET manage_stock=false WHERE product_id=7")
 	check("instock", 4)
 }

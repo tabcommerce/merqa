@@ -19,7 +19,7 @@ SET tracking_number = $1::text,
     tracking_company = coalesce(nullif(tracking_company,''),$2::text),
     tracking_url = coalesce(nullif(tracking_url,''),$3::text),
     updated_at = $4::timestamptz
-WHERE order_id = $5 AND id = $6 AND coalesce(tracking_number,'') = ''
+WHERE order_id = $5 AND id = $6 AND status IS DISTINCT FROM 'reversed' AND coalesce(tracking_number,'') = ''
 `
 
 type ERPFillTrackingParams struct {
@@ -188,11 +188,13 @@ func (q *Queries) ERPOrderTotal(ctx context.Context, arg ERPOrderTotalParams) (i
 const eRPPostedRefunds = `-- name: ERPPostedRefunds :many
 SELECT coalesce(o.currency,'')::text AS currency, coalesce(o.price_decimals,2)::int AS decimals,
        coalesce(r.id,0)::bigint AS refund_id, coalesce(r.amount,0)::text AS amount,
-       coalesce(r.lines,'[]')::jsonb AS lines, coalesce(r.shipping_lines,'[]')::jsonb AS shipping_lines,
+       coalesce((SELECT jsonb_agg(jsonb_build_object('line_id',coalesce(a.line_id,a.shipping_id),
+          'shipping',a.shipping_id IS NOT NULL,'quantity',a.quantity,'net',a.net::text,'tax',a.tax::text)
+          ORDER BY a.line_id,a.shipping_id) FROM commerce.order_refund_allocations a WHERE a.refund_id=r.id),'[]')::jsonb AS lines,
        coalesce(r.created_at,o.created_at)::timestamptz AS posted
 FROM commerce.orders o
 LEFT JOIN LATERAL (
-    SELECT f.id,f.amount,f.lines,f.shipping_lines,f.created_at
+    SELECT f.id,f.amount,f.created_at
     FROM commerce.order_refunds f WHERE f.order_id = o.id AND f.id > $1::bigint
     ORDER BY f.id LIMIT $2::int
 ) r ON true
@@ -207,13 +209,12 @@ type ERPPostedRefundsParams struct {
 }
 
 type ERPPostedRefundsRow struct {
-	Currency      string
-	Decimals      int32
-	RefundID      int64
-	Amount        string
-	Lines         []byte
-	ShippingLines []byte
-	Posted        pgtype.Timestamptz
+	Currency string
+	Decimals int32
+	RefundID int64
+	Amount   string
+	Lines    []byte
+	Posted   pgtype.Timestamptz
 }
 
 // A null child distinguishes an empty page from a missing order.
@@ -232,7 +233,6 @@ func (q *Queries) ERPPostedRefunds(ctx context.Context, arg ERPPostedRefundsPara
 			&i.RefundID,
 			&i.Amount,
 			&i.Lines,
-			&i.ShippingLines,
 			&i.Posted,
 		); err != nil {
 			return nil, err

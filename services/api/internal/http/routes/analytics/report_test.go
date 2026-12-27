@@ -60,9 +60,9 @@ func TestCommerceReportRoutes(t *testing.T) {
 	stores := map[uuid.UUID]*pgxpool.Pool{store: db, other: peer}
 	order := func(store uuid.UUID, id int64, currency, total string) {
 		t.Helper()
-		if _, err := stores[store].Exec(t.Context(), `INSERT INTO commerce.orders( id, number, order_key, source, order_state, funds_state, currency, price_decimals, exchange_rate,
+		if _, err := stores[store].Exec(t.Context(), `INSERT INTO commerce.orders( id, number, order_key, source, order_state, funds_state, currency, price_decimals, shop_currency, shop_price_decimals, exchange_rate,
     payment_method, billing_address, subtotal_amount, discount_total, shipping_total, shipping_tax, tax_total, total_amount, refunded_total, created_at)
- VALUES ( $1, $1::bigint::text, 'key-' || $1::bigint::text, 'storefront', 'processing', 'captured', $2, 2, '', 'stripe', '{"email":"buyer@example.test"}',
+ VALUES ( $1, $1::bigint::text, 'key-' || $1::bigint::text, 'storefront', 'processing', 'captured', $2, 2, CASE WHEN $2::text='USD' THEN 'USD' END, CASE WHEN $2::text='USD' THEN 2 END, CASE WHEN $2::text='USD' THEN '1' END, 'stripe', '{"email":"buyer@example.test"}',
     $3::numeric, 0, 0, 0, 0, $3::numeric, 0, '2026-10-01T03:00:00Z')`, id, currency, total); err != nil {
 			t.Fatal(err)
 		}
@@ -111,8 +111,51 @@ func TestCommerceReportRoutes(t *testing.T) {
 	}
 	// An order in another currency with no recorded rate cannot be added up.
 	order(store, 2, "EUR", "5")
-	if rec := reportRequest(r, path, "valid", store.String()); rec.Code != 422 || strings.Contains(rec.Body.String(), `"sales"`) {
-		t.Fatalf("a failed report must not become figures: %d %s", rec.Code, rec.Body)
+	rec := reportRequest(r, path, "valid", store.String())
+	var result struct {
+		Data CommerceReport `json:"data"`
+	}
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &result) != nil || result.Data.Current.Totals.Sales != 1200 || len(result.Data.Current.CurrencyGroups) != 1 {
+		t.Fatalf("order without accounting evidence: %d %s", rec.Code, rec.Body)
+	}
+	extra := result.Data.Current.CurrencyGroups[0]
+	if extra.Currency != "EUR" || !extra.Unknown || extra.Sales != 500 || extra.Orders != 1 {
+		t.Fatal(extra)
+	}
+	// A later posting appears in the next period, leaving net sales on Oct 1.
+	if _, err := db.Exec(t.Context(), `UPDATE commerce.orders SET refunded_total=1 WHERE id=1;
+ INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,amount,created_at) VALUES (1,gen_random_uuid(),1,'2026-10-08T00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	rec = reportRequest(r, "/api/v1/analytics/commerce?start=2026-10-08&end=2026-10-14", "valid", store.String())
+	var posted struct{ Data CommerceReport }
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &posted) != nil {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	want := []CommerceRefundDay{{Date: "2026-10-08", Currency: "USD", Decimals: 2, Amount: 100, Count: 1}}
+	if !reflect.DeepEqual(posted.Data.Current.RefundsByDate, want) || posted.Data.Current.Totals.Sales != 0 ||
+		posted.Data.Previous.Totals.Sales != 1100 || len(posted.Data.Previous.RefundsByDate) != 0 {
+		t.Fatal(rec.Body.String())
+	}
+}
+
+func TestReportRefundsByDate(t *testing.T) {
+	in := module.CommercePeriod{RefundsByDate: []module.CommerceRefundDay{
+		{Date: "2026-10-01", Currency: "GBP", Decimals: 3, Unknown: true, Amount: 1250, Count: 2},
+	}}
+	body, err := json.Marshal(periodDTO(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Rows []map[string]any `json:"refunds_by_date"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]any{{"date": "2026-10-01", "currency": "GBP", "decimals": 3.0, "unknown_basis": true, "amount": 1250.0, "count": 2.0}}
+	if !reflect.DeepEqual(out.Rows, want) {
+		t.Fatalf("posted refund groups = %v, want %v", out.Rows, want)
 	}
 }
 
@@ -387,8 +430,8 @@ func TestProductSalesTotalBeforeTopFiftyLimit(t *testing.T) {
 	db := pgtest.Pool(t)
 	store := pgtest.Store(t, db)
 	_, err := db.Exec(t.Context(), `
- INSERT INTO commerce.orders(id,order_state,funds_state,currency,price_decimals,payment_method,subtotal_amount,shipping_total,total_amount,created_at)
- VALUES (1,'processing','captured','USD',2,'stripe',51,5,56,'2026-10-01 12:00Z');
+ INSERT INTO commerce.orders(id,order_state,funds_state,currency,price_decimals,shop_currency,shop_price_decimals,exchange_rate,payment_method,subtotal_amount,shipping_total,total_amount,created_at)
+ VALUES (1,'processing','captured','USD',2,'USD',2,'1','stripe',51,5,56,'2026-10-01 12:00Z');
  INSERT INTO commerce.order_lines(order_id,product_id,title,quantity,total_net)
  SELECT 1,i,'Product '||i,1,1 FROM generate_series(1,51) i`)
 	if err != nil {

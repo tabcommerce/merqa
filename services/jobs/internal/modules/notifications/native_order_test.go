@@ -87,7 +87,8 @@ func TestNativeOrderEventsDeliverOnce(t *testing.T) {
 	} {
 		event := uuid.New()
 		if tc.topic == "shipment.created" {
-			if _, err = db.Exec(ctx, `INSERT INTO commerce.order_fulfillments(id,order_id,tracking_number,notify_customer,items) VALUES($1,9,'TRACK-9',true,'[{"line_id":31,"quantity":1}]')`, event); err != nil {
+			if _, err = db.Exec(ctx, `WITH f AS (INSERT INTO commerce.order_fulfillments(id,order_id,tracking_number,notify_customer) VALUES($1,9,'TRACK-9',true) RETURNING id)
+            INSERT INTO commerce.order_fulfillment_lines(order_id,fulfillment_id,line_id,position,quantity) SELECT 9,id,31,1,1 FROM f`, event); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -104,7 +104,8 @@ func TestStoreSellsFromItsOwnTablesOverHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.Exec("INSERT INTO commerce.digital_offers(product_id,files,max_downloads) VALUES($1,ARRAY[$2::uuid],1)", tee, asset.ID)
+	store.Exec("INSERT INTO commerce.digital_product_offers(product_id,max_downloads) VALUES($1,1)", tee)
+	store.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,$2::uuid)", tee, asset.ID)
 	shirt := store.Variable("Oxford Shirt", "oxford-shirt", "Size", "Compact", "Roomy")
 	published := store.Variant(shirt, "Compact", "12", "publish")
 	hidden := store.Variant(shirt, "Roomy", "12", "private")

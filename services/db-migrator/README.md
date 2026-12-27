@@ -43,3 +43,25 @@ schema version or migration digest differs or the database is dirty.
 An explicit `PROJECTW_TEST_DSN` is managed separately. When invoked as root the
 helper drops privileges. The working directory must be traversable and migration
 files readable by the unprivileged owner.
+
+## Offline conversion of the pre-release order history
+
+An isolated backup at clean version 71 ending in `000071_business_orders`
+lacks shared media. Keep the original database stopped and unchanged. Supply
+the backup's original `migrations.sum` and the matching store UUID. From
+`services/db-migrator`, set `MERQA_OFFLINE_DSN` to the isolated copy using
+the database owner, close all other connections to it, then run
+
+```sh
+go run ./cmd/convert-annotations-71 --database COPY_NAME --store-id STORE_UUID --source-sum /path/to/source/migrations.sum
+```
+
+This separate command ignores `POSTGRES_DSN`. It verifies the source ledger,
+the local SQL files, database identity and schema before applying the missing
+shared media step and recording version 72 in one transaction. Repeating the
+conversion is refused. After an interrupted connection inspect the journal
+and restore the backup if the outcome is unclear. Verify product images,
+orders and customer links, then run the current migrator's `up` against the
+copy with its role configuration. Reconcile the copy against the original
+before using it. Never run this conversion on a live database or use
+`force` to join the histories.

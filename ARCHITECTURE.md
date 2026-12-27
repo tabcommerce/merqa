@@ -65,17 +65,17 @@ For export membership and exclusions see the [migration bundle contract](package
 | Store settings and taxes | `commerce.store_settings`, `commerce.tax_rates` |
 | Catalog | `commerce.products`, `commerce.product_media`, `commerce.product_options`, `commerce.product_option_values`, `commerce.variant_option_values`, `commerce.product_variants`, `commerce.product_brands`, `commerce.product_brand_links`, `commerce.product_tags`, `commerce.product_tag_links`, `commerce.collections`, `commerce.collection_products` |
 | Order attachment history | `commerce.order_attachments` (private objects, customer access through a restricted view) |
-| Private digital delivery | `commerce.digital_files`, `commerce.digital_offers`, `commerce.download_grants`, `commerce.download_events` |
-| Content, media and customers | `commerce.content_entries`, `commerce.menus`, `commerce.media_files`, `media_storage_settings`, `commerce.company_records`, `commerce.customers`, `commerce.customer_addresses` |
+| Private digital delivery | `commerce.digital_files`, `commerce.digital_product_offers`, `commerce.digital_item_offers`, `commerce.digital_product_files`, `commerce.digital_item_files`, `commerce.download_grants`, `commerce.download_events` |
+| Content, media and customers | `commerce.content_entries`, `commerce.menus`, `commerce.media_files`, `commerce.media_cleanup`, `commerce.theme_media`, `commerce.store_brand_media`, `commerce.metafield_media`, `commerce.swatch_media`, `media_storage_settings`, `commerce.company_records`, `commerce.customers`, `commerce.customer_addresses` |
 | Stock holds and movements | `commerce.stock_holds`, `commerce.stock_movements`, `commerce.stock_documents`, `commerce.stock_document_lines`, `commerce.inventory_operation_receipts` |
-| Orders | `commerce.orders`, `commerce.order_lines`, `commerce.order_shipping_lines`, `commerce.order_discounts`, `commerce.order_fulfillment_plans`, `commerce.order_fulfillments`, `commerce.order_returns`, `commerce.order_refunds`, `commerce.order_notes`, `commerce.order_operation_receipts`, `commerce.order_return_lines`, `commerce.withdrawal_receipts` |
+| Orders | `commerce.orders`, `commerce.order_lines`, `commerce.order_shipping_lines`, `commerce.order_discounts`, `commerce.order_fulfillment_plans`, `commerce.order_fulfillments`, `commerce.order_fulfillment_lines`, `commerce.order_returns`, `commerce.order_refunds`, `commerce.order_refund_allocations`, `commerce.order_notes`, `commerce.order_operation_receipts`, `commerce.order_return_lines`, `commerce.withdrawal_receipts` |
 | Captures and refunds | `commerce.payment_captures`, `commerce.payment_refunds` |
 | Cache invalidation | `commerce.cdn_purge_outbox` |
 | Payment reconciliation | `commerce.payment_reconciliation_runs`, `commerce.payment_reconciliation_findings` |
 | Ledger events | `commerce.payment_outbox`, `commerce.payment_outbox_receipts` |
 | Search projections | `commerce.translation_search_texts` |
 | Customer service | `commerce.support_conversations`, `commerce.support_messages`, `commerce.support_files`, `commerce.support_wake`, `commerce.support_settings_receipts`, `commerce.support_duty`, `commerce.support_duty_receipts`, `commerce.support_duty_tokens`, `commerce.support_waiting`, `commerce.support_origins`, `commerce.support_records`, `commerce.support_daily`, `commerce.support_capacity`, `commerce.support_capacity_receipts`, `commerce.support_usage` |
-| Forms | `commerce.forms`, `commerce.form_submissions` |
+| Forms | `commerce.forms`, `commerce.form_versions`, `commerce.form_submissions` |
 | Reviews | `commerce.review_records`, `commerce.review_moderation_receipts`, `commerce.review_media_uploads`, `review_settings`, `review_deliveries`, `oneclick_unsubscribes` |
 | Custom data | `commerce.metaobject_definitions`, `commerce.custom_field_definitions`, `commerce.metaobject_entries`, `commerce.custom_data_commands`, `commerce.custom_reference_targets`, `commerce.custom_reference_edges`, `commerce.custom_text_index`, `commerce.native_field_definitions`, `commerce.native_metafield_documents`, `commerce.metafield_filter_values` |
 | Storefront content | `commerce.conversion_receipts`, `commerce.storefront_redirect_versions`, `commerce.storefront_redirects`, `commerce.storefront_redirect_receipts`, `commerce.translation_fields` |
@@ -93,8 +93,8 @@ For export membership and exclusions see the [migration bundle contract](package
 | Feeds and tracking | `commerce.product_feed_id_claims`, `product_feed_reclaims`, `google_tag_containers`, `feed_id_rules`, `feed_id_reports`, `tracking_import_reports` |
 | Meta conversions | `meta_conversion_settings`, `meta_conversion_deliveries`, `meta_funnel_events`, `meta_funnel_receipts`, `meta_funnel_daily` |
 | Imports | `migrator_runs`, `commerce.migrator_receipts` |
-| Inventory locations and balances | `commerce.stock_locations`, `commerce.stock_owners`, `commerce.stock_balances`, `commerce.stock_commands` |
-| Catalog prices | `commerce.sale_items`, `commerce.catalog_settings`, `commerce.catalog_prices`, `commerce.price_intervals` |
+| Inventory locations and balances | `commerce.stock_locations`, `commerce.stock_identities`, `commerce.stock_owners`, `commerce.stock_balances`, `commerce.stock_commands`, `commerce.stock_restock_pending` |
+| Catalog prices | `commerce.sale_items`, `commerce.catalog_settings`, `commerce.catalogs`, `commerce.catalog_products`, `commerce.catalog_markets`, `commerce.catalog_exclusions`, `commerce.catalog_prices`, `commerce.catalog_price_tiers`, `commerce.catalog_price_receipts`, `commerce.price_intervals` |
 | Collection publication | `commerce.collection_publications` |
 | Checkout | `commerce.checkout_attempts`, `commerce.checkout_commands`, `commerce.checkout_cart_commits`, `commerce.recovery_sessions`, `commerce.recovery_generations` |
 | Physical replenishment | `commerce.purchase_settings`, `commerce.purchase_plans`, `commerce.purchase_plan_versions`, `commerce.purchase_contracts`, `commerce.recurring_authorizations`, `commerce.purchase_cycles`, `commerce.purchase_events` |

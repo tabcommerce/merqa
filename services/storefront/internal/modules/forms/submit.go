@@ -19,6 +19,7 @@ import (
 	"tabcommerce.io/storefront/internal/storeapi"
 )
 
+var ErrStale = errors.New("form revision changed")
 var ErrInvalid = errors.New("invalid submission")
 var ErrRefused = errors.New("submission refused")
 var ErrUnavailable = errors.New("forms unavailable")
@@ -33,17 +34,19 @@ type Field struct {
 	Options     []string `json:"options,omitempty"`
 }
 type Definition struct {
+	Revision       int64   `json:"revision"`
 	ID             int64   `json:"id"`
 	Title          string  `json:"title"`
 	Fields         []Field `json:"fields"`
 	SuccessMessage string  `json:"success_message"`
 }
 type Submission struct {
-	Key     string          `json:"idempotency_key,omitempty" minLength:"8" maxLength:"128"`
-	Values  json.RawMessage `json:"values"`
-	Website string          `json:"website,omitempty"`
-	Locale  string          `json:"locale,omitempty" maxLength:"64"`
-	Proof   string          `json:"proof,omitempty"`
+	Revision int64           `json:"revision" minimum:"1"`
+	Key      string          `json:"idempotency_key,omitempty" minLength:"8" maxLength:"128"`
+	Values   json.RawMessage `json:"values"`
+	Website  string          `json:"website,omitempty"`
+	Locale   string          `json:"locale,omitempty" maxLength:"64"`
+	Proof    string          `json:"proof,omitempty"`
 }
 
 func validate(fields []Field, raw json.RawMessage) (string, error) {
@@ -179,7 +182,7 @@ func (s *Service) Definition(ctx context.Context, host string, id int64) (Defini
 	if err != nil {
 		return Definition{}, err
 	}
-	d := Definition{ID: r.ID, Title: r.Title, SuccessMessage: r.SuccessMessage}
+	d := Definition{Revision: r.Revision, ID: r.ID, Title: r.Title, SuccessMessage: r.SuccessMessage}
 	err = json.Unmarshal(r.Fields, &d.Fields)
 	return d, err
 }
@@ -209,9 +212,18 @@ func (s *Service) Submit(ctx context.Context, host, ip string, id int64, in Subm
 	}
 	return pgx.BeginFunc(ctx, s.deps.DB, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		if in.Key != "" {
+			receipt, err := q.SubmissionReceipt(ctx, sqlc.SubmissionReceiptParams{FormID: id, Revision: in.Revision, ValuesJson: in.Values, Locale: in.Locale, ClientKey: in.Key})
+			if err != nil || receipt < 0 {
+				return err
+			}
+		}
 		r, err := q.ActiveForm(ctx, id)
 		if err != nil {
 			return err
+		}
+		if r.Revision != in.Revision {
+			return ErrStale
 		}
 		var fields []Field
 		if err = json.Unmarshal(r.Fields, &fields); err != nil {
@@ -221,12 +233,12 @@ func (s *Service) Submit(ctx context.Context, host, ip string, id int64, in Subm
 		if err != nil {
 			return err
 		}
-		submission, err := q.SaveSubmission(ctx, sqlc.SaveSubmissionParams{ClientKey: in.Key, FormID: id, ExpectedFields: r.Fields, ValuesJson: in.Values, Email: email, Locale: in.Locale})
+		submission, err := q.SaveSubmission(ctx, sqlc.SaveSubmissionParams{ClientKey: in.Key, FormID: id, Revision: in.Revision, ValuesJson: in.Values, Email: email, Locale: in.Locale})
 		if err != nil {
 			return err
 		}
 		if submission == 0 {
-			return pgx.ErrNoRows
+			return ErrStale
 		}
 		if submission < 0 {
 			return nil
@@ -237,11 +249,13 @@ func (s *Service) Submit(ctx context.Context, host, ip string, id int64, in Subm
 
 // ContactInput is the Starter contact section's same-origin JSON protocol.
 type ContactInput struct {
-	Name   string `json:"name" maxLength:"100"`
-	Email  string `json:"email" maxLength:"254"`
-	Text   string `json:"text" maxLength:"5000"`
-	Fields []struct {
-		Label string `json:"label" maxLength:"100"`
+	FormID   int64  `json:"form_id" minimum:"1"`
+	Revision int64  `json:"revision" minimum:"1"`
+	Name     string `json:"name" maxLength:"100"`
+	Email    string `json:"email" maxLength:"254"`
+	Text     string `json:"text" maxLength:"5000"`
+	Fields   []struct {
+		ID    string `json:"key" maxLength:"40"`
 		Value string `json:"value" maxLength:"2000"`
 	} `json:"fields" maxItems:"20"`
 	Key string `json:"idempotency_key" minLength:"8" maxLength:"128"`
@@ -261,25 +275,30 @@ func (s *Service) Contact(ctx context.Context, host, ip string, in ContactInput)
 	if err != nil {
 		return err
 	}
-	d, err := s.Definition(ctx, host, id)
-	if err != nil {
-		return err
+	if id != in.FormID {
+		return ErrStale
 	}
 	values := map[string]string{"name": in.Name, "email": in.Email, "text": in.Text}
-	labels := make(map[string]string, len(d.Fields))
-	for _, f := range d.Fields {
-		labels[f.Label] = f.ID
-	}
 	for _, extra := range in.Fields {
-		key, ok := labels[extra.Label]
-		if _, exists := values[key]; !ok || exists {
+		if _, exists := values[extra.ID]; exists || extra.ID == "" {
 			return ErrInvalid
 		}
-		values[key] = extra.Value
+		values[extra.ID] = extra.Value
 	}
 	raw, err := json.Marshal(values)
 	if err != nil {
 		return err
 	}
-	return s.Submit(ctx, host, ip, id, Submission{Key: in.Key, Values: raw})
+	return s.Submit(ctx, host, ip, id, Submission{Revision: in.Revision, Key: in.Key, Values: raw})
+}
+
+func (s *Service) ContactDefinition(ctx context.Context, host string) (Definition, error) {
+	if s.deps.DB == nil {
+		return Definition{}, ErrUnavailable
+	}
+	id, err := sqlc.New(s.deps.DB).ActiveContactID(ctx)
+	if err != nil {
+		return Definition{}, err
+	}
+	return s.Definition(ctx, host, id)
 }

@@ -301,7 +301,7 @@ func checkRunningPaymentProcess(t *testing.T, db *pgxpool.Pool, cmd *exec.Cmd, e
 func checkRefundWake(t *testing.T, db *pgxpool.Pool, base string, client *http.Client, admin *ledger.AdminClient) {
 	t.Helper()
 	ctx := t.Context()
-	r := ledger.RefundRequest{Store: pgtest.Store(t, db), Receipt: uuid.New(), Actor: uuid.New(), Command: uuid.New(), Currency: "EUR", ExternalReference: "returned", Lines: map[int64]ledger.Allocation{91: {Net: 240}}}
+	r := ledger.RefundRequest{Store: pgtest.Store(t, db), Receipt: uuid.New(), Actor: uuid.New(), Command: uuid.New(), Currency: "EUR", ExternalReference: "returned", Lines: map[string]ledger.Allocation{"91": {Net: 240}}}
 	if _, err := db.Exec(ctx, `INSERT INTO commerce.payment_captures(id,source,checkout_id,quote_revision,attempt_id,provider,mode,merchant,connection_generation,payment_reference,currency,captured_minor,woo_order_id,original_lines) VALUES($1,'source','purchase',1,1,'cod','test',$2,1,'paid','EUR',240,83,'{"91":{"net":240}}')`, r.Receipt, r.Store.String()); err != nil {
 		t.Fatal(err)
 	}

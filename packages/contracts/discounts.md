@@ -10,6 +10,16 @@ Composition is stored once on the rule row. Among eligible rules in an exclusive
 
 Percent actions floor the aggregate integer product divided by 10000. Distribute line discounts proportionally to eligible balances using the largest remainder method, with original line index ascending for equal remainders. Every line allocation is bounded by the remaining line balance and shipping discounts by the remaining shipping charge.
 
+## Usage limits
+
+A customer profile has one immutable, random discount subject. A signed-in buyer uses that profile even when the order has a different contact email or a company location. A guest quote looks up the trimmed, lowercase billing email without creating a profile. A valid new address can receive a quote. Missing or invalid guest identity makes a per-customer rule unavailable. Eligibility responses never disclose a registration status, profile ID or discount subject.
+
+Placing the order fixes the guest profile association in the order transaction. Only the stored order determines the redemption subject. A claim is unique per rule and order, including when multiple codes name the same rule. Checkout acquires rule counters in ascending rule ID order. Each change checks the active rule revision, total limit and subject count before commit. A failed check rolls back the whole placement. A replay of an active claim with the same code consumes no extra usage.
+
+Cancellation and failure release a claim once. A retry must reclaim the released uses within both limits. If a provider payment is already confirmed and reclaim fails, preserve the payment, leave every affected claim released, record quota review and add the manual review fulfillment hold. A late provider settlement without enough stock retains its provider reference and both the stock shortfall and manual review holds. The order stays on hold, with no stock movement. Clearing the manual review hold rechecks all released uses in one transaction. A conflict keeps the hold in place.
+
+Profile deletion detaches the subject from historical claims and retains global counts. Privacy erasure by customer ID detaches claims for the verified store and customer. Email-only erasure detaches guest claims matching the billing snapshot, leaving signed-in orders untouched. Historical guest claims require a matching order profile and billing snapshot. An uncertain binding is flagged for identity review and remains unlinked. While any claimed use of a rule awaits review, a per-customer limit blocks new quotes, claims and reclaims on that rule. Global-only rules and other promotions remain available. Offline review can confirm the recorded owner or permanently leave a use anonymous. Erasure clears pending identity review and prevents later reassignment. Existing over-limit uses remain counted. Import and restore reject a total that differs from the number of active claims.
+
 ## Quantity actions and delivery quotes
 
 Use minor units. Assign units in priority order, breaking ties by ascending rule ID

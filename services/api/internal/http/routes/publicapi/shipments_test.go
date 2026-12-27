@@ -130,7 +130,7 @@ func (s *orderShop) order(lines ...orders.ManualLine) (int64, []int64) {
 func (s *orderShop) fulfillments(order int64) int {
 	s.t.Helper()
 	var n int
-	if err := s.db.QueryRow(context.Background(), `SELECT count(*) FROM commerce.order_fulfillments WHERE order_id=$1`, order).Scan(&n); err != nil {
+	if err := s.db.QueryRow(context.Background(), `SELECT count(*) FROM commerce.order_fulfillments WHERE order_id=$1 AND status='fulfilled'`, order).Scan(&n); err != nil {
 		s.t.Fatal(err)
 	}
 	return n
@@ -180,9 +180,10 @@ func TestShipmentWritesTheNativeFulfillment(t *testing.T) {
 	}
 	// The fulfilment is a row of the order, from the location its line is planned at.
 	var n int
-	if err := s.db.QueryRow(t.Context(), `SELECT count(*) FROM commerce.order_fulfillments WHERE order_id=$1 AND location_id=3 AND status='fulfilled'
+	if err := s.db.QueryRow(t.Context(), `SELECT count(*) FROM commerce.order_fulfillments f WHERE order_id=$1 AND location_id=3 AND status='fulfilled'
 		AND tracking_company='USPS' AND tracking_number='9400111899223344556677' AND tracking_url LIKE 'https://tools.usps.com/%' AND notify_customer
-		AND jsonb_array_length(items)=1`, id).Scan(&n); err != nil || n != 1 {
+		AND (SELECT count(*) FROM commerce.order_fulfillment_lines l WHERE l.order_id=f.order_id AND l.fulfillment_id=f.id)=1
+        AND EXISTS (SELECT FROM commerce.order_fulfillment_lines l WHERE l.fulfillment_id=f.id AND l.line_id=$2 AND l.quantity=1)`, id, lines[0]).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("fulfilment rows: %d %v", n, err)
 	}
 	// Its receipt names the installation, never the app's own key.
@@ -326,11 +327,15 @@ func TestAppShipmentDeleteOnlyRemovesItsOwnShipment(t *testing.T) {
 		t.Fatalf("delete own: %d %s", w.Code, w.Body.String())
 	}
 	var left string
-	if err := s.db.QueryRow(t.Context(), `SELECT string_agg(tracking_number, ',') FROM commerce.order_fulfillments WHERE order_id=$1`, id).Scan(&left); err != nil || left != "1Z" {
+	if err := s.db.QueryRow(t.Context(), `SELECT string_agg(tracking_number, ',') FROM commerce.order_fulfillments WHERE order_id=$1 AND status='fulfilled'`, id).Scan(&left); err != nil || left != "1Z" {
 		t.Fatalf("fulfilments left: %q %v", left, err)
 	}
-	// Its units are pending again and its key is free: the same request ships them anew.
-	if w := s.call("POST", path, shipmentBody(lines[0], 2), mine); w.Code != 201 || !strings.Contains(w.Body.String(), `"created":true`) {
+	// A delayed retry must never send a reversed shipment again.
+	if w := s.call("POST", path, shipmentBody(lines[0], 1), mine); w.Code != 409 || errorCode(w) != "shipment_reversed" {
+		t.Fatalf("replayed a reversed shipment: %d %s", w.Code, w.Body.String())
+	}
+	fresh := strings.Replace(shipmentBody(lines[0], 2), "0001", "0002", 1)
+	if w := s.call("POST", path, fresh, mine); w.Code != 201 || !strings.Contains(w.Body.String(), `"created":true`) {
 		t.Fatalf("shipping again after the delete: %d %s", w.Code, w.Body.String())
 	}
 }

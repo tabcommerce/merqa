@@ -52,9 +52,13 @@ func TestOrderRefundsListMatchesLedger(t *testing.T) {
 		}
 		url = path + "&cursor=" + p.PageInfo.EndCursor
 	}
-	// The payment projection stores signed IDs and integer minor units, including shipping.
+	// The payment projection links the original product and shipping rows.
 	s.exec(`INSERT INTO commerce.orders(id,currency,price_decimals,refunded_total) VALUES(900,'KWD',3,1.234)`)
-	s.exec(`INSERT INTO commerce.order_refunds(order_id,kind,provider_reference,ledger_refund_id,amount,lines) VALUES(900,'payment','private',gen_random_uuid(),1.234,'{"3":{"quantity":1,"net":1000,"taxes":{"5":20,"8":14}},"-6":{"quantity":0,"net":200,"taxes":{}}}')`)
+	s.exec(`INSERT INTO commerce.order_lines(order_id,id,quantity,total_net,total_tax) VALUES(900,3,1,1,0.034)`)
+	s.exec(`INSERT INTO commerce.order_shipping_lines(order_id,id,amount) VALUES(900,6,0.2)`)
+	s.exec(`INSERT INTO commerce.order_refunds(id,order_id,kind,provider_reference,ledger_refund_id,amount,tax_amount) VALUES(900,900,'payment','private',gen_random_uuid(),1.234,0.034)`)
+	s.exec(`INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,shipping_id,quantity,net,tax)
+    VALUES(900,900,3,NULL,1,1,0.034),(900,900,NULL,6,0,0.2,0)`)
 	p := readPublic[page](t, s.publicHarness, "/orders/900/refunds", key)
 	b, _ := json.Marshal(p.Nodes)
 	if strings.Contains(string(b), "private") || p.Nodes[0]["amount"] != "1.234" || p.Nodes[0]["currency"] != "KWD" {

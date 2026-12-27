@@ -3,6 +3,7 @@ package marketpricing
 import (
 	"context"
 	"errors"
+	"github.com/google/uuid"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -40,7 +41,7 @@ func (h *Handler) registerPriceLists(api huma.API) {
 	tags := []string{"catalogs"}
 	errs := []int{400, 401, 403, 404, 409, 422, 502, 503, 504}
 	huma.Register(api, huma.Operation{OperationID: "exportCatalogPriceList", Method: http.MethodGet, Path: "/api/v1/catalogs/{catalog_id}/prices/export", Summary: "Export a catalog's products, availability and prices as a CSV or Excel workbook", Tags: tags, Errors: errs}, h.exportPriceList)
-	huma.Register(api, huma.Operation{OperationID: "previewCatalogPriceList", Method: http.MethodPost, Path: "/api/v1/catalogs/{catalog_id}/prices/preview", Summary: "Validate a price list (CSV, Excel or bulk edit) and show each row's price and availability change; writes nothing", Tags: tags, Errors: errs, MaxBodyBytes: priceListBodyLimit}, h.previewPriceList)
+	huma.Register(api, huma.Operation{OperationID: "previewCatalogPriceList", Method: http.MethodPost, Path: "/api/v1/catalogs/{catalog_id}/prices/preview", Summary: "Validate a structured price list and show each row's price and availability change; writes nothing", Tags: tags, Errors: errs, MaxBodyBytes: priceListBodyLimit}, h.previewPriceList)
 	huma.Register(api, huma.Operation{OperationID: "applyCatalogPriceList", Method: http.MethodPost, Path: "/api/v1/catalogs/{catalog_id}/prices/apply", Summary: "Apply a previewed price list in batches", Tags: tags, Errors: errs, MaxBodyBytes: priceListBodyLimit}, h.applyPriceList)
 }
 
@@ -53,8 +54,6 @@ func priceListError(err error) error {
 		return platformhttp.NewHumaError(http.StatusConflict, "price_list_stale", "Catalog prices or settings changed since this preview. Preview again before applying.")
 	case errors.Is(err, markets.ErrCatalogMissing):
 		return platformhttp.NewHumaError(http.StatusNotFound, "not_found", "This catalog may have been deleted.")
-	case errors.Is(err, markets.ErrCatalogLegacyRoute):
-		return platformhttp.NewHumaError(http.StatusServiceUnavailable, "catalog_use_editor", "Use the Catalogs editor for this store.")
 	}
 	return wooerr.Map(err)
 }
@@ -76,7 +75,7 @@ func (h *Handler) previewPriceList(ctx context.Context, in *priceListPreviewInpu
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.service.PreviewCatalogPriceList(ctx, store, in.Catalog, priceListInput(in.Body.CSV, in.Body.XLSX, in.Body.List))
+	out, err := h.service.PreviewCatalogPriceList(ctx, store, in.Catalog, priceListInput(in.Body, uuid.Nil))
 	if err != nil {
 		return nil, priceListError(err)
 	}
@@ -88,7 +87,7 @@ func (h *Handler) applyPriceList(ctx context.Context, in *priceListApplyInput) (
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.service.ApplyCatalogPriceList(ctx, actor, in.Catalog, priceListInput(in.Body.CSV, in.Body.XLSX, in.Body.List), in.Body.PreviewToken)
+	out, err := h.service.ApplyCatalogPriceList(ctx, actor, in.Catalog, priceListInput(in.Body.CatalogPriceListSource, in.Body.RequestKey), in.Body.PreviewToken)
 	if err != nil {
 		return nil, priceListError(err)
 	}

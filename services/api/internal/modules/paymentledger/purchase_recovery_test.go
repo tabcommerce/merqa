@@ -333,7 +333,7 @@ func TestPurchaseRefundReplayAfterShutdown(t *testing.T) {
 	}
 	for i, net := range []int64{300, 499} {
 		req.Command = uuid.New()
-		req.Lines = map[int64]Allocation{r.order: {Quantity: int64(i), Net: net}}
+		req.Lines = map[string]Allocation{productKey(r.order): {Quantity: int64(i), Net: net}}
 		for range 2 {
 			if _, err := ClaimRefund(ctx, r.db, req); err != nil {
 				t.Fatal("claim", err)

@@ -66,7 +66,7 @@ SELECT m.id, coalesce(m.location_id,0)::bigint AS location_id, coalesce(m.delta,
        (CASE WHEN m.reference_kind IN ('order','document') AND m.reference_id ~ '^[0-9]{1,18}$' THEN m.reference_id::bigint ELSE 0 END)::bigint AS reference_id,
        (CASE WHEN m.reference_kind = 'request' THEN m.reference_id ELSE '' END)::text AS request_id,
        date_part('epoch', m.created_at)::bigint AS created_at
-FROM commerce.stock_movements m
+FROM commerce.stock_movements m JOIN commerce.stock_owners o ON o.inventory_id=m.inventory_id
 WHERE m.owner_id = $1::bigint
 ORDER BY m.id DESC LIMIT 100
 `
@@ -207,8 +207,10 @@ const lockInventoryReceipt = `-- name: LockInventoryReceipt :one
 SELECT coalesce(action,'')::text AS action, coalesce(target_id,0)::bigint AS target_id, intent_digest,
        coalesce(status,'')::text AS status, coalesce(resource_id,0)::bigint AS resource_id,
        coalesce(date_part('epoch', expires_at),0)::bigint AS deadline,
-       coalesce(expires_at <= now(), false)::boolean AS past_deadline
-FROM commerce.inventory_operation_receipts WHERE request_id=$1
+       coalesce(expires_at <= now(), false)::boolean AS past_deadline,
+       (coalesce(action,'') IN ('stock.count','stock.allocate','stock.set_total') AND NOT EXISTS(
+            SELECT FROM commerce.stock_owners o WHERE o.inventory_id=r.inventory_id))::boolean AS retired
+FROM commerce.inventory_operation_receipts r WHERE request_id=$1
 FOR UPDATE
 `
 
@@ -220,6 +222,7 @@ type LockInventoryReceiptRow struct {
 	ResourceID   int64
 	Deadline     int64
 	PastDeadline bool
+	Retired      bool
 }
 
 // Waits for an apply in flight, so a request being applied is never reported as expired.
@@ -234,6 +237,7 @@ func (q *Queries) LockInventoryReceipt(ctx context.Context, requestID uuid.UUID)
 		&i.ResourceID,
 		&i.Deadline,
 		&i.PastDeadline,
+		&i.Retired,
 	)
 	return i, err
 }
@@ -249,8 +253,10 @@ func (q *Queries) OffsetInventoryRanks(ctx context.Context) error {
 }
 
 const prepareInventoryReceipt = `-- name: PrepareInventoryReceipt :execrows
-INSERT INTO commerce.inventory_operation_receipts(request_id,action,target_id,status,expires_at)
-VALUES( $1, $2::text, $3::bigint, 'prepared', now() + interval '5 minutes')
+INSERT INTO commerce.inventory_operation_receipts(request_id,action,target_id,status,expires_at,inventory_id)
+VALUES( $1, $2::text, $3::bigint, 'prepared', now() + interval '5 minutes',
+    CASE WHEN $2::text IN ('stock.count','stock.allocate','stock.set_total')
+         THEN (SELECT o.inventory_id FROM commerce.stock_owners o WHERE o.owner_id = $3::bigint) END)
 ON CONFLICT (request_id) DO NOTHING
 `
 

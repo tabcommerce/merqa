@@ -73,20 +73,23 @@ func orderKey() (string, error) {
 
 var errDiscountUnavailable = &storeapi.Error{Status: 409, Code: "discount_unavailable", Message: "This discount is no longer available."}
 
-func discountCustomer(id int64, email string) string {
-	if id > 0 {
-		return "customer:" + strconv.FormatInt(id, 10)
-	}
-	return "email:" + strings.ToLower(strings.TrimSpace(email))
-}
-
 // The successful counter update holds the rule's row through commit. The
 // following customer count therefore observes every preceding committed claim.
-func claimDiscount(ctx context.Context, tx pgx.Tx, order, rule int64, revision int32, code int64, customer string) error {
+func claimDiscount(ctx context.Context, tx pgx.Tx, order, rule int64, revision int32, code int64) error {
 	q := sqlc.New(tx)
-	inserted, err := q.InsertDiscountClaim(ctx, sqlc.InsertDiscountClaimParams{OrderID: order, DiscountID: rule, CodeID: code, CustomerKey: customer})
-	if err != nil || inserted == 0 {
+	inserted, err := q.InsertDiscountClaim(ctx, sqlc.InsertDiscountClaimParams{OrderID: order, DiscountID: rule, CodeID: code})
+	if err != nil {
 		return err
+	}
+	if inserted == 0 {
+		same, err := q.DiscountClaimMatches(ctx, sqlc.DiscountClaimMatchesParams{DiscountID: rule, OrderID: order, CodeID: code})
+		if err != nil {
+			return err
+		}
+		if !same {
+			return errDiscountUnavailable
+		}
+		return nil
 	}
 	if err = q.EnsureDiscountUsage(ctx, rule); err != nil {
 		return err
@@ -98,7 +101,7 @@ func claimDiscount(ctx context.Context, tx pgx.Tx, order, rule int64, revision i
 	if n != 1 {
 		return errDiscountUnavailable
 	}
-	over, err := q.DiscountCustomerOverLimit(ctx, sqlc.DiscountCustomerOverLimitParams{DiscountID: rule, CustomerKey: customer})
+	over, err := q.DiscountCustomerOverLimit(ctx, sqlc.DiscountCustomerOverLimitParams{DiscountID: rule, OrderID: order})
 	if err != nil {
 		return err
 	}
@@ -295,7 +298,12 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 			marketingUntil = pgtype.Timestamptz{Time: until, Valid: true}
 		}
 	}
-	out.id, err = q.InsertOrder(ctx, sqlc.InsertOrderParams{BusinessPurchase: qt.purchase.Encode(), CheckoutMarketingUntil: marketingUntil, OrderKey: text(out.key), CheckoutID: checkout, CustomerID: customer, OrderState: text(out.state),
+	pair := pricing.MoneyPair{Currency: qt.market.Money.Currency, Decimals: qt.decimals, ShopCurrency: qt.shop.Currency, ShopDecimals: int(qt.shop.PriceDecimals), Rate: qt.market.Money.Rate}
+	shopTotal, err := pair.RefundMinor(0, qt.total)
+	if err != nil {
+		return placed{}, err
+	}
+	out.id, err = q.InsertOrder(ctx, sqlc.InsertOrderParams{ShopCurrency: pair.ShopCurrency, ShopPriceDecimals: int16(pair.ShopDecimals), ShopTotalMinor: shopTotal, BusinessPurchase: qt.purchase.Encode(), CheckoutMarketingUntil: marketingUntil, OrderKey: text(out.key), CheckoutID: checkout, CustomerID: customer, OrderState: text(out.state),
 		FundsState: text(funds), StockState: text(stockState), MarketID: text(qt.market.ID), Locale: text(v.sel.Locale), Currency: text(qt.market.Money.Currency),
 		PriceDecimals: int16(qt.decimals), ExchangeRate: text(qt.market.Money.Rate), PricesIncludeTax: qt.displayInclusive, PaymentMethod: text(method.ID),
 		PaymentMethodTitle: text(method.Title), BillingAddress: billing, ShippingAddress: shippingJSON, PickupPoint: pickupJSON, SubtotalAmount: numeric(subtotal, microPlaces),
@@ -374,11 +382,10 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 	}
 
 	if len(qt.promos) > 0 {
-		customerKey := discountCustomer(v.customer.ID, address(qt.state.Billing, "email"))
 		claims := slices.Clone(qt.promos)
 		slices.SortFunc(claims, func(a, b granted) int { return cmp.Compare(a.rule.ID, b.rule.ID) })
 		for _, p := range claims {
-			if err := claimDiscount(ctx, tx, out.id, p.rule.ID, p.revision, p.codeID, customerKey); err != nil {
+			if err := claimDiscount(ctx, tx, out.id, p.rule.ID, p.revision, p.codeID); err != nil {
 				return placed{}, err
 			}
 		}

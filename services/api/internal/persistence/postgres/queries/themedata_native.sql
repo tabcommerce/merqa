@@ -22,11 +22,8 @@ SELECT p.id, p.title, p.slug, p.product_kind,
        commerce.product_images(p.id)::jsonb AS images,
        COALESCE(p.low_stock_threshold, 0)::int AS low_stock_threshold,
        COALESCE((SELECT t.manage_stock_enabled FROM commerce.store_settings t), true)::boolean AS stock_tracked,
-       COALESCE((SELECT sum(b.quantity) FROM commerce.stock_balances b
-                 JOIN commerce.stock_locations sl ON sl.location_id = b.location_id
-                 WHERE b.owner_id = p.id AND sl.active AND sl.fulfills_online), 0)::bigint AS stock,
-       COALESCE((SELECT sum(h.quantity) FROM commerce.stock_holds h
-                 WHERE h.owner_id = p.id AND h.expires_at > now()), 0)::bigint AS held,
+       commerce.online_stock(p.id)::bigint AS stock,
+       0::bigint AS held,
        COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'slug', c.slug, 'title', c.title) ORDER BY c.id)
                  FROM commerce.collection_products l JOIN commerce.collections c ON c.id = l.collection_id
                  WHERE l.product_id = p.id AND COALESCE(c.storefront_visible, true)), '[]'::jsonb)::jsonb AS collections,
@@ -42,11 +39,7 @@ SELECT p.id, p.title, p.slug, p.product_kind,
                      'regular_price', COALESCE(v.regular_price::text, ''), 'sale_price', COALESCE(v.sale_price::text, ''),
                      'manage_stock', COALESCE(v.manage_stock, false), 'stock_status', COALESCE(v.stock_status, 'instock'),
                      'backorders', COALESCE(v.backorders, 'no'), 'image', commerce.media_image(v.image_id), 'option_values', commerce.variant_selected_options(v.id),
-                     'stock', COALESCE((SELECT sum(b.quantity) FROM commerce.stock_balances b
-                                        JOIN commerce.stock_locations sl ON sl.location_id = b.location_id
-                                        WHERE b.owner_id = v.id AND sl.active AND sl.fulfills_online), 0),
-                     'held', COALESCE((SELECT sum(h.quantity) FROM commerce.stock_holds h
-                                       WHERE h.owner_id = v.id AND h.expires_at > now()), 0))
+                     'stock', commerce.online_stock(v.id), 'held', 0)
                      ORDER BY v.position NULLS LAST, v.id)
                  FROM commerce.product_variants v WHERE v.product_id = p.id AND v.status = 'publish'), '[]'::jsonb)::jsonb AS variants
 FROM commerce.products p

@@ -6,7 +6,7 @@ func TestCancelReleasesUsageExactlyOnce(t *testing.T) {
 	for _, state := range []string{"cancelled", "failed"} {
 		t.Run(state, func(t *testing.T) {
 			db := discountOrders(t, 2, 1, 1)
-			if err := tryDiscount(t, db, 1, "buyer"); err != nil {
+			if err := tryDiscount(t, db, 1); err != nil {
 				t.Fatal(err)
 			}
 			for range 2 {
@@ -14,7 +14,7 @@ func TestCancelReleasesUsageExactlyOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := tryDiscount(t, db, 2, "buyer"); err != nil {
+			if err := tryDiscount(t, db, 2); err != nil {
 				t.Fatal(err)
 			}
 			var released, used int
@@ -27,7 +27,7 @@ func TestCancelReleasesUsageExactlyOnce(t *testing.T) {
 
 func TestRetryFailedDiscountedOrderReclaimsBeforePayment(t *testing.T) {
 	db := discountOrders(t, 2, 1, 1)
-	if err := tryDiscount(t, db, 1, "buyer"); err != nil {
+	if err := tryDiscount(t, db, 1); err != nil {
 		t.Fatal(err)
 	}
 	set := func(id int, state string) error {
@@ -37,7 +37,7 @@ func TestRetryFailedDiscountedOrderReclaimsBeforePayment(t *testing.T) {
 	if err := set(1, "failed"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tryDiscount(t, db, 2, "buyer"); err != nil {
+	if err := tryDiscount(t, db, 2); err != nil {
 		t.Fatal(err)
 	}
 	if err := set(1, "processing"); err == nil {

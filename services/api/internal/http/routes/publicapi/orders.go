@@ -46,10 +46,11 @@ func (h *Handler) registerOrders(api huma.API) {
 	huma.Register(api, h.operation("integrationGetOrder", "GET", "/orders/{order_id}", "orders.read", "Read a store order with shipping, line prices and weights, remaining quantities and shipments"), h.getOrder)
 	op := h.operation("integrationCreateOrderShipment", "POST", "/orders/{order_id}/shipments", "shipments.write", "Ship order lines with tracking, once per idempotency key")
 	op.DefaultStatus = 201
-	op.Description = "Creates a shipment of the order. For an order with fulfillment_locations, items must be planned at location_id: 422 location_mismatch, or location_required when location_id is omitted and the items span locations. Quantities beyond what a line has pending are refused with 422 quantity_unavailable. A repeat of the same idempotency_key by the same integration or app installation answers the shipment it made (200, created false) and writes nothing. notify_customer records that the customer should hear of the shipment."
+	op.Description = "Creates a shipment of the order. For an order with fulfillment_locations, items must be planned at location_id: 422 location_mismatch, or location_required when location_id is omitted and the items span locations. Quantities beyond what a line has pending are refused with 422 quantity_unavailable. An identical replay by the same writer answers the active shipment (200, created false). A changed request or a replay after reversal returns 409. notify_customer records that the customer should hear of the shipment."
 	huma.Register(api, op, h.createShipment)
-	op = h.operation("integrationDeleteOrderShipment", "DELETE", "/orders/{order_id}/shipments/{shipment_id}", "shipments.write", "Delete a shipment this integration or app installation created; its quantities become pending again, no customer email")
+	op = h.operation("integrationDeleteOrderShipment", "DELETE", "/orders/{order_id}/shipments/{shipment_id}", "shipments.write", "Reverse a shipment this integration or app installation created")
 	op.DefaultStatus = 204
+	op.Description = "Quantities become pending again without sending email. A linked return or active label prevents reversal. The original key stays reserved."
 	huma.Register(api, op, h.deleteShipment)
 }
 
@@ -364,7 +365,7 @@ func (h *Handler) getOrder(ctx context.Context, in *orderPath) (*orderOutput, er
 type createShipmentInput struct {
 	ID   int64 `path:"order_id" minimum:"1"`
 	Body struct {
-		IdempotencyKey string                `json:"idempotency_key" minLength:"16" maxLength:"100" pattern:"^[A-Za-z0-9_-]+$" doc:"Repeating it answers the shipment the first request made"`
+		IdempotencyKey string                `json:"idempotency_key" minLength:"16" maxLength:"100" pattern:"^[A-Za-z0-9_-]+$" doc:"Repeating the same request answers its active shipment"`
 		Items          []orders.ShipmentItem `json:"items" minItems:"1" maxItems:"100"`
 		Carrier        string                `json:"carrier,omitempty" maxLength:"100"`
 		TrackingNumber string                `json:"tracking_number,omitempty" maxLength:"100"`

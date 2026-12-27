@@ -10,7 +10,8 @@ func TestDigitalOrderManagement(t *testing.T) {
 	s := newShop(t)
 	ctx := t.Context()
 	s.exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
-	s.exec("INSERT INTO commerce.digital_offers(product_id,files,max_downloads,lifetime_days) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}',2,1)", s.ebook)
+	s.exec("INSERT INTO commerce.digital_product_offers(product_id,max_downloads,lifetime_days) VALUES($1,2,1)", s.ebook)
+	s.exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", s.ebook)
 	id := s.place(ManualLine{ProductID: s.ebook, Quantity: 1}, ManualLine{ProductID: s.shirt, Quantity: 1})
 	s.paid(id)
 	report, err := s.svc.Downloads(ctx, id, "")
@@ -60,7 +61,8 @@ func TestDigitalOrderManagement(t *testing.T) {
 func TestSingleDigitalManualQuantity(t *testing.T) {
 	s := newShop(t)
 	s.exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
-	s.exec("INSERT INTO commerce.digital_offers(product_id,files) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}')", s.ebook)
+	s.exec("INSERT INTO commerce.digital_product_offers(product_id) VALUES($1)", s.ebook)
+	s.exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", s.ebook)
 	save := func(status string, lines ...ManualLine) ManualOutcome {
 		t.Helper()
 		out, err := s.svc.SaveManual(t.Context(), s.actor, ManualInput{Key: uuid.NewString(), Order: ManualOrder{Status: status, Billing: german, Shipping: german, LineItems: lines}})
@@ -84,7 +86,7 @@ func TestSingleDigitalManualQuantity(t *testing.T) {
 	if out := save("checkout-draft", one); out.Status != "saved" {
 		t.Fatal(out)
 	}
-	s.exec("UPDATE commerce.digital_offers SET multiple=true")
+	s.exec("UPDATE commerce.digital_product_offers SET multiple=true")
 	if out := save("pending", two); out.Status != "saved" {
 		t.Fatal(out)
 	}

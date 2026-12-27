@@ -256,7 +256,6 @@ export const CODE_CLASSES: Record<string, Rule> = {
   invitation_unavailable: 'refused',
   pickup_unavailable: 'refused',
   markets_unavailable: 'blocked',
-  catalog_use_editor: 'blocked',
   functions_unavailable: 'blocked',
   pickup_points_unavailable: 'blocked',
   app_data_unavailable: 'blocked',

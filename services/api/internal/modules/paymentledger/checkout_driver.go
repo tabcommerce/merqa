@@ -64,7 +64,7 @@ type CheckoutObservation struct {
 	PrivateOrderKey string `json:"private_order_key,omitempty"`
 	Refused         bool
 	LineIDs         checkoutwire.CheckoutLineIDs `json:"original_line_ids,omitempty"`
-	OriginalLines   map[int64]Allocation         `json:"original_lines,omitempty"`
+	OriginalLines   map[string]Allocation        `json:"original_lines,omitempty"`
 	Command         string
 	Provider        *provider.Observation
 	Funds           ledger.ProviderOutcome

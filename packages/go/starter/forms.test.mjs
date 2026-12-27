@@ -13,7 +13,7 @@ function browser({ kind = 'subscribe', preview = false, respond }) {
   const fields = { email: { name: 'email', value: 'ann@example.test' }, subscribe_email: { name: 'subscribe_email', value: 'ann@example.test' }, consent: { name: 'consent', type: 'checkbox', checked: true, value: 'true' }, name: { name: 'name', value: 'Ann' }, text: { name: 'text', value: 'Hello' } };
   const extra = [{ dataset: { fieldLabel: 'Order' }, value: '42' }, { dataset: { fieldLabel: 'Empty' }, value: ' ' }];
   const form = {
-    action: 'http://shop.localhost/api/storefront/v1/forms/' + kind, dataset: { nativeForm: kind, articleId: '41', labelSending: 'Sending', labelSuccess: 'Done', labelError: 'Error', labelUnknown: 'Unknown', labelPreview: 'Preview' },
+    action: 'http://shop.localhost/api/storefront/v1/forms/' + kind, dataset: { nativeForm: kind, articleId: '41', labelSending: 'Sending', labelSuccess: 'Done', labelError: 'Error', labelUnknown: 'Unknown', labelPreview: 'Preview', labelRefresh: 'Reload form' },
     elements: { namedItem: (n) => fields[n] || null },
     querySelector: (s) => s === '[data-form-status]' ? status : s === '[type="submit"]' ? button : null,
     querySelectorAll: (s) => s === '[data-field-label]' ? extra : [],
@@ -24,7 +24,9 @@ function browser({ kind = 'subscribe', preview = false, respond }) {
   const document = { querySelectorAll: (s) => s === '[data-native-form]' ? [form] : [] };
   let n = 0;
   runInNewContext(source, { window: { __MERQA_PREVIEW__: preview }, document, CustomEvent: class { constructor(type) { this.type = type; } }, location: { origin: 'http://shop.localhost' }, URL, JSON, crypto: { randomUUID: () => `key-${++n}-aaaaaaaaaaaaaaaa` }, AbortSignal: { timeout: () => undefined },
-    fetch: async (path, options) => { calls.push({ path, body: JSON.parse(options.body), options }); return respond(calls.length); } });
+    fetch: async (path, options) => {
+      if (!options.body) return { ok: true, json: async () => ({ data: { id: 5, revision: 3, fields: [{ key: 'order', label: 'Order' }] } }) };
+      calls.push({ path, body: JSON.parse(options.body), options }); return respond(calls.length); } });
   return { calls, events, status, button, fields, submit: async () => { listeners.submit({ preventDefault() {} }); await settle(); await settle(); } };
 }
 const reply = (status) => ({ ok: status >= 200 && status < 300, status, json: async () => ({}) });
@@ -43,7 +45,9 @@ test('native forms reuse the idempotency key only for an unchanged retry and nev
   assert.equal(b.calls.length, 2);
   assert.equal(b.calls[1].body.idempotency_key, b.calls[0].body.idempotency_key, 'the retry repeats the same intent');
   assert.equal(b.calls[0].path, '/api/storefront/v1/forms/contact');
-  assert.deepEqual(b.calls[0].body.fields, [{ label: 'Order', value: '42' }]);
+  assert.deepEqual(b.calls[0].body.fields, [{ key: 'order', value: '42' }]);
+  assert.equal(b.calls[0].body.revision, 3);
+  assert.equal(b.calls[0].body.form_id, 5);
   assert.equal(b.status.textContent, 'Done');
   assert.deepEqual(b.events, ['merqa:form-success']);
   b.fields.text.value = 'Another message';
@@ -54,6 +58,14 @@ test('native forms reuse the idempotency key only for an unchanged retry and nev
   await s.submit();
   assert.deepEqual(Object.keys(s.calls[0].body).sort(), ['consent', 'email', 'idempotency_key']);
   assert.equal(s.calls[0].body.consent, true);
+});
+
+test('a stale contact form prompts a reload and preserves the message', async () => {
+  const b = browser({ kind: 'contact', respond: () => reply(409) });
+  await b.submit();
+  assert.equal(b.status.textContent, 'Reload form');
+  assert.equal(b.fields.text.value, 'Hello');
+  assert.deepEqual(b.events, []);
 });
 
 test('a comment carries the article id as the integer the API requires', async () => {

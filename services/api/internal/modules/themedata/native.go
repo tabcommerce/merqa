@@ -247,6 +247,9 @@ func (v *view) product(r sqlc.ThemeDataProductsRow) (data.Product, bool, error) 
 			Options: optionValues(row.OptionValues, p.Options), Image: row.Image.public(), QuantityPrices: []data.QuantityPrice{}, PickupLocations: []data.PickupLocation{},
 		}
 		item.CompareAtPrice = offer.CompareAt
+		for _, tier := range offer.Tiers {
+			item.QuantityPrices = append(item.QuantityPrices, data.QuantityPrice{MinimumQuantity: int(tier.MinimumQuantity), Price: tier.Unit})
+		}
 		if row.ID != 0 {
 			item.ID = strconv.FormatInt(row.ID, 10)
 		}

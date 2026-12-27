@@ -73,6 +73,10 @@
     const button = form.querySelector('[type="submit"]');
     const labels = form.dataset;
     const show = (state, text) => { if (status) { status.dataset.state = state; status.textContent = text || ''; } };
+    const contact = form.dataset.nativeForm === 'contact' && !window.__MERQA_PREVIEW__
+      ? fetch('/api/storefront/v1/forms/contact', { cache: 'no-store', credentials: 'same-origin', signal: window.MerqaShopping?.timeoutSignal(15000) || AbortSignal.timeout(15000) })
+        .then((response) => response.ok ? response.json() : null).then((json) => json?.data).catch(() => null)
+      : null;
     let busy = false;
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -80,6 +84,20 @@
       if (window.__MERQA_PREVIEW__) { show('info', labels.labelPreview); return; }
       if (!form.checkValidity()) { form.reportValidity(); return; }
       const body = build(form);
+      if (contact) {
+        busy = true;
+        const definition = await contact;
+        busy = false;
+        if (!definition) { show('error', labels.labelRefresh); return; }
+        body.form_id = definition.id;
+        body.revision = definition.revision;
+        for (const item of body.fields) {
+          const matches = definition.fields.filter((field) => field.label === item.label);
+          if (matches.length !== 1) { show('error', labels.labelError); return; }
+          item.key = matches[0].key;
+          delete item.label;
+        }
+      }
       const content = JSON.stringify(body);
       let intent = intents.get(form);
       if (!intent || intent.content !== content) {
@@ -103,6 +121,8 @@
           show('success', labels.labelSuccess);
           // The newsletter popup stops asking only once a signup went through.
           form.dispatchEvent(new CustomEvent('merqa:form-success', { bubbles: true }));
+        } else if (contact && response.status === 409) {
+          show('error', labels.labelRefresh);
         } else if (response.status >= 500) {
           // The server may or may not have acted: keep the key so a retry is the same intent.
           show(response.status === 503 ? 'error' : 'unknown', response.status === 503 ? labels.labelError : labels.labelUnknown);

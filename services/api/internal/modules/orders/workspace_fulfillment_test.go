@@ -30,10 +30,11 @@ func TestWorkspaceLedgerRefundFulfillment(t *testing.T) {
 			}
 		}
 	}
-	refund := func(lines string) {
+	refund := func() {
 		t.Helper()
-		s.exec(`INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,kind,amount,tax_amount,refund_shipping,lines,shipping_lines,restocked)
-   VALUES($1,gen_random_uuid(),'provider',23.8,3.8,false,$2::jsonb,'[]',false)`, id, lines)
+		s.exec(`WITH r AS (INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,kind,amount,tax_amount,refund_shipping,restocked)
+        VALUES($1,gen_random_uuid(),'provider',23.8,3.8,false,false) RETURNING id)
+        INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax) SELECT $1,id,$2,1,20,3.8 FROM r`, id, line)
 	}
 	ship := func() int64 {
 		t.Helper()
@@ -45,7 +46,7 @@ func TestWorkspaceLedgerRefundFulfillment(t *testing.T) {
 	}
 	shipment := ship()
 	check("partially_fulfilled", 1)
-	refund(`{"` + ref(line) + `":{"quantity":1,"net":2000}}`)
+	refund()
 	check("fulfilled", 0)
 	if _, err := s.svc.DeleteShipment(ctx, s.actor, id, shipment); err != nil {
 		t.Fatal(err)
@@ -53,7 +54,7 @@ func TestWorkspaceLedgerRefundFulfillment(t *testing.T) {
 	check("unfulfilled", 1)
 	ship()
 	check("fulfilled", 0)
-	refund(`[{"line_id":` + ref(line) + `,"quantity":1}]`)
+	refund()
 	check("not_required", 0)
 }
 
@@ -85,6 +86,6 @@ func TestWorkspaceFulfillmentByLine(t *testing.T) {
 	}
 	check("partially_fulfilled")
 	s.exec(`WITH r AS (INSERT INTO commerce.order_returns(order_id,status) VALUES($1,'received') RETURNING id)
- INSERT INTO commerce.order_return_lines(return_id,line_id,authorized_qty,received_qty) SELECT id,$2,1,1 FROM r`, id, lines[1].ID)
+ INSERT INTO commerce.order_return_lines(order_id,return_id,line_id,authorized_qty,received_qty,other_qty) SELECT $1,id,$2,1,1,1 FROM r`, id, lines[1].ID)
 	check("fulfilled")
 }

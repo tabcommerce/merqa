@@ -99,7 +99,7 @@ func TestFinancialDrainAfterDowngrade(t *testing.T) {
 	// Jobs owns the actual transition (TestFinancialDrainFencesUncommittedRefund).
 	// Even after it completes, recording a late external return is still servicing, not admission.
 	exec(`DELETE FROM store_exit`)
-	r.Command, r.ExternalReference, r.Lines = uuid.New(), "external_after_drain", map[int64]Allocation{42: {Net: 100}}
+	r.Command, r.ExternalReference, r.Lines = uuid.New(), "external_after_drain", map[string]Allocation{"42": {Net: 100}}
 	if b, err := ClaimRefund(ctx, db, r); err != nil || b.State != "confirmed" || b.PriorRefunded != 644 {
 		t.Fatalf("late return lost original receipt: %+v %v", b, err)
 	}

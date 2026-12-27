@@ -163,6 +163,7 @@ func TestReceiptReadAfterDowngrade(t *testing.T) {
 	f.get(t, path+"?store_id="+store.String(), foreign, 404)
 
 	type refund struct {
+		Review    string `json:"review_state"`
 		ID        string `json:"id"`
 		Kind      string `json:"kind"`
 		State     string `json:"state"`
@@ -225,8 +226,9 @@ func TestReceiptReadAfterDowngrade(t *testing.T) {
 	exec(`UPDATE commerce.payment_captures SET original_lines='{"42":{"quantity":2,"net":1088,"taxes":{}}}',disputes='{"dp_old":"lost"}',dispute_revision=2 WHERE id=$1`, id)
 	read("captured", "original_lines_recorded", "shipping_blocked", 0, 0, 0)
 	exec(`INSERT INTO commerce.payment_refunds(command_id,receipt_id,actor_id,intent_digest,amount_minor,prior_refunded,lines,kind,state) VALUES($1,$2,$3,sha256('intent'),544,0,'{"42":{"quantity":1,"net":544,"taxes":{}}}','online','pending')`, command, id, f.access.UserID)
+	exec(`INSERT INTO commerce.payment_outbox(event_id,business_key,topic,body,state) VALUES(gen_random_uuid(),$1,'payment.recheck','fact','quarantined')`, "refund:"+command.String())
 	rows := read("captured", "original_lines_recorded", "shipping_blocked", 0, 544, 0)
-	if len(rows) != 1 || len(rows[0].ID) != 64 || rows[0].State != "pending" || rows[0].Amount != 544 {
+	if len(rows) != 1 || len(rows[0].ID) != 64 || rows[0].State != "pending" || rows[0].Review != "review" || rows[0].Amount != 544 {
 		t.Fatalf("pending refund: %+v", rows)
 	}
 	historyID := fmt.Sprintf("%x", sha256.Sum256(append(store[:], command[:]...)))
@@ -235,7 +237,7 @@ func TestReceiptReadAfterDowngrade(t *testing.T) {
 	}
 	exec(`UPDATE commerce.payment_refunds SET state='confirmed',refund_reference='re_paid' WHERE command_id=$1`, command)
 	rows = read("partially_refunded", "original_lines_recorded", "shipping_blocked", 544, 0, 544)
-	if len(rows) != 1 || rows[0].ID != historyID || rows[0].State != "confirmed" || rows[0].WooID != 0 {
+	if len(rows) != 1 || rows[0].ID != historyID || rows[0].State != "confirmed" || rows[0].Review != "confirmed_review" || rows[0].WooID != 0 {
 		t.Fatalf("unprojected refund: %+v", rows)
 	}
 	exec(`UPDATE commerce.payment_refunds SET state='projected',woo_refund_id=61 WHERE command_id=$1`, command)
@@ -246,7 +248,7 @@ func TestReceiptReadAfterDowngrade(t *testing.T) {
 		t.Fatalf("missing refunds: %+v", rows)
 	}
 	for _, r := range rows {
-		if r.ID == historyID && (r.WooID != 61 || r.State != "projected" || r.Reference != "re_paid") || r.ID != historyID && (r.Kind != "external" || r.Reference != "bank-paid") {
+		if r.ID == historyID && (r.WooID != 61 || r.Review != "" || r.State != "projected" || r.Reference != "re_paid") || r.ID != historyID && (r.Kind != "external" || r.Reference != "bank-paid") {
 			t.Fatalf("wrong receipt: %+v", r)
 		}
 	}

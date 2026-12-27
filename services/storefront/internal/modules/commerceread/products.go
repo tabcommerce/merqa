@@ -315,6 +315,9 @@ func (s *snapshot) product(r sqlc.NativeProductsRow, text map[string]string, sou
 		} else {
 			item.FileOnly, item.SingleDownload = p.FileOnly, p.SingleDownload
 		}
+		for _, tier := range price.Tiers {
+			item.QuantityPrices = append(item.QuantityPrices, data.QuantityPrice{MinimumQuantity: int(tier.MinimumQuantity), Price: tier.Unit})
+		}
 		item.Unpriced = !price.Visible
 		p.AppendVariant(item)
 	}

@@ -19,7 +19,7 @@ SET tracking_number = @number::text,
     tracking_company = coalesce(nullif(tracking_company,''),@carrier::text),
     tracking_url = coalesce(nullif(tracking_url,''),@link::text),
     updated_at = @at::timestamptz
-WHERE order_id = @order_id AND id = @id AND coalesce(tracking_number,'') = '';
+WHERE order_id = @order_id AND id = @id AND status IS DISTINCT FROM 'reversed' AND coalesce(tracking_number,'') = '';
 
 -- name: ERPWindowFence :many
 -- statement_timestamp precedes enumeration. Include transactions without an
@@ -72,11 +72,13 @@ LIMIT @page_size::int;
 -- A null child distinguishes an empty page from a missing order.
 SELECT coalesce(o.currency,'')::text AS currency, coalesce(o.price_decimals,2)::int AS decimals,
        coalesce(r.id,0)::bigint AS refund_id, coalesce(r.amount,0)::text AS amount,
-       coalesce(r.lines,'[]')::jsonb AS lines, coalesce(r.shipping_lines,'[]')::jsonb AS shipping_lines,
+       coalesce((SELECT jsonb_agg(jsonb_build_object('line_id',coalesce(a.line_id,a.shipping_id),
+          'shipping',a.shipping_id IS NOT NULL,'quantity',a.quantity,'net',a.net::text,'tax',a.tax::text)
+          ORDER BY a.line_id,a.shipping_id) FROM commerce.order_refund_allocations a WHERE a.refund_id=r.id),'[]')::jsonb AS lines,
        coalesce(r.created_at,o.created_at)::timestamptz AS posted
 FROM commerce.orders o
 LEFT JOIN LATERAL (
-    SELECT f.id,f.amount,f.lines,f.shipping_lines,f.created_at
+    SELECT f.id,f.amount,f.created_at
     FROM commerce.order_refunds f WHERE f.order_id = o.id AND f.id > @last_id::bigint
     ORDER BY f.id LIMIT @page_size::int
 ) r ON true

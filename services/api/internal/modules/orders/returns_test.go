@@ -34,6 +34,9 @@ func TestReturnOnlyShippedPhysicalUnits(t *testing.T) {
 	}
 	_, err = run("return-authorize", "", shirt, 1)
 	refused(t, err, 409, "return_unavailable")
+	if _, err := s.svc.UpdateShipment(ctx, s.actor, id, s.order(id).Shipments[0].ID, ShipmentInput{Items: []ShipmentItem{{LineItemID: shirt, Quantity: 3}}}); err == nil {
+		t.Fatal("correction severed the return's original shipment link")
+	}
 	if _, err := s.svc.DeleteShipment(ctx, s.actor, id, s.order(id).Shipments[0].ID); err == nil {
 		t.Fatal("removed a shipment with an active return")
 	}

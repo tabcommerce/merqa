@@ -31,7 +31,7 @@ SELECT page.id, page.op, page.key, page.fact FROM (
   FROM commerce.metaobject_entries e WHERE $1::text='entry' AND e.id > $2::bigint
   ORDER BY e.id LIMIT 32)
  UNION ALL
- (SELECT c.id,'','',to_jsonb(c) FROM commerce.company_records c WHERE $1::text='company' AND c.id> $2::bigint ORDER BY c.id LIMIT 32)
+ (SELECT c.id,'','',to_jsonb(c)-'purchasing_catalog' FROM commerce.company_records c WHERE $1::text='company' AND c.id> $2::bigint ORDER BY c.id LIMIT 32)
  UNION ALL
  (SELECT n.id, '', '',jsonb_build_object('copy_to_order',n.copy_to_order,'targets',n.targets,'choices',n.choices,'external_app_id',n.external_app_id,'merchant_editable',n.merchant_editable,'id',n.id,'owner',n.owner_type,'namespace',n.namespace,'key',n.key,'name',n.name,'type',n.value_type,'list',n.is_list,'filterable',n.filterable,'position',n.position,
     'created',to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),

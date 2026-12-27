@@ -422,9 +422,10 @@ func TestExistingOrderFieldsUnchanged(t *testing.T) {
 func TestOrderTaxLinesSumToTotal(t *testing.T) {
 	s := shipmentHarness(t)
 	key := s.token("orders.read")
-	id, lines := s.order(orders.ManualLine{ProductID: s.cap, Quantity: 1})
-	s.exec(`UPDATE commerce.order_lines SET variant_title='Blue / L', total_tax=3,taxes_by_rate='[{"rate_id":9,"name":"VAT","total":"2.00"},{"rate_id":4,"name":"City","total":"1.00"}]' WHERE id=$1`, lines[0])
-	s.exec(`INSERT INTO commerce.order_shipping_lines(order_id,tax,taxes_by_rate) VALUES($1,1,'{"9":"1"}')`, id)
+	// Each currency belongs to a separate order. A posted order's
+	// original scale cannot be edited to simulate a different market.
+	var id int64
+	s.exec(`UPDATE commerce.products SET regular_price=8 WHERE id=$1`, s.cap)
 	for _, tc := range []struct {
 		currency  string
 		decimals  int
@@ -434,7 +435,12 @@ func TestOrderTaxLinesSumToTotal(t *testing.T) {
 		{"EUR", 2, true, `[{"name":"City","rate_id":4,"total":"1.00"},{"name":"VAT","rate_id":9,"total":"3.00"}]`},
 		{"JPY", 0, false, `[{"name":"City","rate_id":4,"total":"1"},{"name":"VAT","rate_id":9,"total":"3"}]`},
 	} {
-		s.exec(`UPDATE commerce.orders SET currency=$2,price_decimals=$3,prices_include_tax=$4,tax_total=4,shipping_tax=1 WHERE id=$1`, id, tc.currency, tc.decimals, tc.inclusive)
+		s.exec(`UPDATE commerce.store_settings SET currency=$1,price_decimals=$2`, tc.currency, tc.decimals)
+		var lines []int64
+		id, lines = s.order(orders.ManualLine{ProductID: s.cap, Quantity: 1})
+		s.exec(`UPDATE commerce.order_lines SET variant_title='Blue / L', total_tax=3,taxes_by_rate='[{"rate_id":9,"name":"VAT","total":"2.00"},{"rate_id":4,"name":"City","total":"1.00"}]' WHERE id=$1`, lines[0])
+		s.exec(`INSERT INTO commerce.order_shipping_lines(order_id,tax,taxes_by_rate) VALUES($1,1,'{"9":"1"}')`, id)
+		s.exec(`UPDATE commerce.orders SET prices_include_tax=$2,tax_total=4,shipping_tax=1 WHERE id=$1`, id, tc.inclusive)
 		d := readPublic[map[string]any](t, s.publicHarness, fmt.Sprintf("/orders/%d", id), key)
 		b, _ := json.Marshal(d["tax_lines"])
 		if string(b) != tc.expected || d["prices_include_tax"] != tc.inclusive || d["total_tax"] != fmt.Sprintf("%.*f", tc.decimals, 4.0) || d["line_items"].([]any)[0].(map[string]any)["name"] != "Cap - Blue / L" {
@@ -463,7 +469,7 @@ func TestIncrementalOrdersUseTheIndex(t *testing.T) {
 	explainRead(t, s.publicHarness, "erp_orders", "ERPIncrementalOrders", pgx.NamedArgs{"since": "2020-01-02T00:00:00Z", "last_id": 86400, "ceiling": "2020-01-03T00:00:00Z", "page_size": 101}, "orders_erp_modified", "order_lines_order")
 	s.exec(`INSERT INTO commerce.order_refunds(order_id,amount) SELECT id,1 FROM commerce.orders`)
 	s.exec("ANALYZE commerce.order_refunds")
-	explainRead(t, s.publicHarness, "erp_orders", "ERPPostedRefunds", pgx.NamedArgs{"order_id": 86400, "last_id": 0, "page_size": 101}, "order_refunds_order")
+	explainRead(t, s.publicHarness, "erp_orders", "ERPPostedRefunds", pgx.NamedArgs{"order_id": 86400, "last_id": 0, "page_size": 101}, "refund_header_order")
 }
 
 // Explain the production statement with native named bindings, including the

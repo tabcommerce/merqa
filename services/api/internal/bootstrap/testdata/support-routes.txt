@@ -197,10 +197,10 @@ view GET /api/v1/inventory-operations/stock/{id}
 view GET /api/v1/markets
 edit PUT /api/v1/markets
 view GET /api/v1/markets/readiness
-view GET /api/v1/markets/{market_id}/prices
-edit PUT /api/v1/markets/{market_id}/prices
 edit POST /api/v1/media
 deny GET /api/v1/media-settings
+deny GET /api/v1/media-settings/cleanup
+deny POST /api/v1/media-settings/cleanup/{generation}
 deny POST /api/v1/media-settings/{action}
 view GET /api/v1/menus
 edit POST /api/v1/menus
@@ -272,6 +272,7 @@ deny POST /api/v1/orders/{order_id}/operations/recheck
 deny POST /api/v1/orders/{order_id}/operations/review
 deny POST /api/v1/orders/{order_id}/payment-attention/{attention_id}/handle
 deny POST /api/v1/orders/{order_id}/refunds
+deny POST /api/v1/orders/{order_id}/refund-restocks/resolve
 deny POST /api/v1/orders/{order_id}/returns
 deny POST /api/v1/orders/{order_id}/returns/{return_id}/close
 deny POST /api/v1/orders/{order_id}/returns/{return_id}/exchange

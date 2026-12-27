@@ -43,6 +43,7 @@ type FormDefinition struct {
 	Status         string      `json:"status" enum:"active,archived"`
 }
 type MerchantForm struct {
+	Revision int64 `json:"revision"`
 	FormDefinition
 	FieldCount       int        `json:"field_count"`
 	SubmissionCount  int64      `json:"submission_count"`
@@ -52,14 +53,19 @@ type MerchantForm struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 }
 type FormSubmission struct {
-	ID        int64           `json:"id"`
-	FormID    int64           `json:"form_id"`
-	Values    json.RawMessage `json:"values"`
-	Email     *string         `json:"email"`
-	Locale    string          `json:"locale"`
-	MarketID  *int64          `json:"market_id,omitempty"`
-	CreatedAt time.Time       `json:"created_at"`
-	MailState string          `json:"mail_state"`
+	DefinitionDigest  string          `json:"definition_digest,omitempty" pattern:"^[a-f0-9]{64}$"`
+	Revision          int64           `json:"revision"`
+	Title             string          `json:"title"`
+	Fields            []FormField     `json:"fields"`
+	DefinitionUnknown bool            `json:"definition_unknown"`
+	ID                int64           `json:"id"`
+	FormID            int64           `json:"form_id"`
+	Values            json.RawMessage `json:"values"`
+	Email             *string         `json:"email"`
+	Locale            string          `json:"locale"`
+	MarketID          *int64          `json:"market_id,omitempty"`
+	CreatedAt         time.Time       `json:"created_at"`
+	MailState         string          `json:"mail_state"`
 }
 
 var handle = regexp.MustCompile("^[a-z][a-z0-9_-]{0,39}$")
@@ -110,7 +116,7 @@ func merchant(r sqlc.CommerceForm, err error) (MerchantForm, error) {
 	if err != nil {
 		return MerchantForm{}, err
 	}
-	d := MerchantForm{ID: r.ID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, FormDefinition: FormDefinition{Handle: r.Handle, Title: r.Title, NotifyEmails: r.NotifyEmails, Status: r.Status, SuccessMessage: r.SuccessMessage}}
+	d := MerchantForm{ID: r.ID, Revision: r.Revision, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, FormDefinition: FormDefinition{Handle: r.Handle, Title: r.Title, NotifyEmails: r.NotifyEmails, Status: r.Status, SuccessMessage: r.SuccessMessage}}
 	err = json.Unmarshal(r.Fields, &d.Fields)
 	d.FieldCount = len(d.Fields)
 	return d, err
@@ -193,12 +199,62 @@ func (s *Service) Submissions(ctx context.Context, id, before int64, limit int32
 	if err != nil {
 		return nil, err
 	}
-	return project(rows), nil
+	history, err := submissionHistory(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	return history.project(rows)
 }
-func project(rows []sqlc.CommerceFormSubmission) []FormSubmission {
+
+type historicalForm struct {
+	digest string
+	title  string
+	fields []FormField
+}
+type formHistory struct {
+	versions map[int64]historicalForm
+	columns  []FormColumn
+}
+
+// Only definitions with submissions are read. Never label pre-versioned
+// answers with a field that happens to have the same key today.
+func submissionHistory(ctx context.Context, q *sqlc.Queries, id int64) (formHistory, error) {
+	h := formHistory{versions: map[int64]historicalForm{}, columns: []FormColumn{}}
+	definitions, err := q.SubmissionDefinitions(ctx, id)
+	if err != nil {
+		return h, err
+	}
+	for _, r := range definitions {
+		var fields []FormField
+		if err = json.Unmarshal(r.Fields, &fields); err != nil {
+			return h, err
+		}
+		h.versions[r.Revision] = historicalForm{digest: r.DefinitionDigest, title: r.Title, fields: fields}
+		for _, f := range fields {
+			h.columns = append(h.columns, FormColumn{Revision: r.Revision, Key: f.ID, Label: f.Label})
+		}
+	}
+	keys, err := q.HistoricalFormKeys(ctx, id)
+	if err != nil {
+		return h, err
+	}
+	for _, key := range keys {
+		h.columns = append(h.columns, FormColumn{Key: key, Label: key, DefinitionUnknown: true})
+	}
+	return h, nil
+}
+
+func (h formHistory) project(rows []sqlc.CommerceFormSubmission) ([]FormSubmission, error) {
 	out := make([]FormSubmission, 0, len(rows))
 	for _, r := range rows {
-		v := FormSubmission{ID: r.ID, FormID: r.FormID, Values: r.ValuesJson, Locale: r.Locale, CreatedAt: r.CreatedAt, MailState: r.MailState}
+		d, ok := h.versions[r.Revision]
+		if !ok && r.Revision != 0 {
+			return nil, ErrChanged
+		}
+		if !ok {
+			d.fields = []FormField{}
+		}
+		v := FormSubmission{ID: r.ID, DefinitionDigest: d.digest, Revision: r.Revision, DefinitionUnknown: r.Revision == 0, Title: d.title, Fields: d.fields, FormID: r.FormID, Values: r.ValuesJson, Locale: r.Locale, CreatedAt: r.CreatedAt, MailState: r.MailState}
 		if r.EmailNormalized.Valid {
 			v.Email = &r.EmailNormalized.String
 		}
@@ -207,7 +263,7 @@ func project(rows []sqlc.CommerceFormSubmission) []FormSubmission {
 		}
 		out = append(out, v)
 	}
-	return out
+	return out, nil
 }
 
 type Page[T any] struct {
@@ -233,9 +289,10 @@ func activity(ctx context.Context, q *sqlc.Queries, d MerchantForm) (MerchantFor
 }
 
 type FormColumn struct {
-	Key     string `json:"key"`
-	Label   string `json:"label"`
-	Removed bool   `json:"removed"`
+	Key               string `json:"key"`
+	Label             string `json:"label"`
+	Revision          int64  `json:"revision"`
+	DefinitionUnknown bool   `json:"definition_unknown"`
 }
 type SubmissionPage struct {
 	Page[FormSubmission]
@@ -244,29 +301,21 @@ type SubmissionPage struct {
 
 func (s *Service) AdminSubmissions(ctx context.Context, id, submission int64, page, limit int32, search string) (SubmissionPage, error) {
 	q := sqlc.New(s.db)
-	d, e := merchant(q.GetForm(ctx, id))
-	if e != nil {
-		return SubmissionPage{}, e
-	}
-	keys, e := q.HistoricalFormKeys(ctx, id)
-	if e != nil {
-		return SubmissionPage{}, e
-	}
-	columns := []FormColumn{}
-	seen := map[string]bool{}
-	for _, f := range d.Fields {
-		columns = append(columns, FormColumn{Key: f.ID, Label: f.Label})
-		seen[f.ID] = true
-	}
-	for _, k := range keys {
-		if !seen[k] {
-			columns = append(columns, FormColumn{k, k, true})
-		}
+	if _, err := q.GetForm(ctx, id); err != nil {
+		return SubmissionPage{}, err
 	}
 	total, e := q.CountAdminFormSubmissions(ctx, sqlc.CountAdminFormSubmissionsParams{FormID: id, SubmissionID: submission, Search: search})
 	if e != nil {
 		return SubmissionPage{}, e
 	}
 	rows, e := q.AdminFormSubmissions(ctx, sqlc.AdminFormSubmissionsParams{FormID: id, SubmissionID: submission, Search: search, PageSize: limit, PageOffset: (page - 1) * limit})
-	return SubmissionPage{newPage(project(rows), page, limit, total), columns}, e
+	if e != nil {
+		return SubmissionPage{}, e
+	}
+	history, e := submissionHistory(ctx, q, id)
+	if e != nil {
+		return SubmissionPage{}, e
+	}
+	items, e := history.project(rows)
+	return SubmissionPage{newPage(items, page, limit, total), history.columns}, e
 }

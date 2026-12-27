@@ -19,11 +19,11 @@ import (
 )
 
 type PaymentRefundInput struct {
-	Command           uuid.UUID                   `json:"command_id" format:"uuid"`
-	Kind              string                      `json:"kind" enum:"online,external"`
-	Currency          string                      `json:"currency" pattern:"^[A-Z]{3}$"`
-	Lines             map[int64]ledger.Allocation `json:"lines" minProperties:"1" maxProperties:"256"`
-	ExternalReference string                      `json:"external_reference,omitempty" minLength:"1" maxLength:"255"`
+	Command           uuid.UUID                    `json:"command_id" format:"uuid"`
+	Kind              string                       `json:"kind" enum:"online,external"`
+	Currency          string                       `json:"currency" pattern:"^[A-Z]{3}$"`
+	Lines             map[string]ledger.Allocation `json:"lines" minProperties:"1" maxProperties:"256"`
+	ExternalReference string                       `json:"external_reference,omitempty" minLength:"1" maxLength:"255"`
 }
 
 type refundInput struct {

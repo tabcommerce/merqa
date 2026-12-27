@@ -16,8 +16,7 @@ const discountCustomerHistory = `-- name: DiscountCustomerHistory :one
 WITH history AS (
  SELECT paid_at, coalesce(total_amount,0)-coalesce(refunded_total,0) AS net,
    CASE WHEN currency = $1::text THEN 1::numeric
-        WHEN currency = $2::text THEN ($3::text)::numeric
-        WHEN exchange_rate ~ '^[0-9]{1,20}(\.[0-9]{1,12})?$' THEN ($3::text)::numeric / nullif(exchange_rate::numeric,0)
+        WHEN shop_currency = $2::text THEN ($3::text)::numeric / exchange_rate::numeric
    END AS rate
  FROM commerce.orders WHERE customer_id = $4::bigint
 ), totals AS (
@@ -69,6 +68,19 @@ func (q *Queries) DiscountCustomerTags(ctx context.Context, id int64) ([]byte, e
 	var tags []byte
 	err := row.Scan(&tags)
 	return tags, err
+}
+
+const nativeAvailabilityDeadline = `-- name: NativeAvailabilityDeadline :one
+SELECT coalesce(floor(extract(epoch FROM min(expires_at))),0)::bigint AS deadline
+FROM commerce.stock_holds WHERE expires_at>now()
+`
+
+// Round down to ensure a cached page never outlives the earliest expiring reservation.
+func (q *Queries) NativeAvailabilityDeadline(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, nativeAvailabilityDeadline)
+	var deadline int64
+	err := row.Scan(&deadline)
+	return deadline, err
 }
 
 const nativeBlogArticles = `-- name: NativeBlogArticles :many
@@ -308,8 +320,18 @@ func (q *Queries) NativeContent(ctx context.Context, arg NativeContentParams) ([
 }
 
 const nativeDiscountRules = `-- name: NativeDiscountRules :many
+WITH buyer AS (
+ SELECT $5::bigint AS profile, lower(btrim($6::text)) AS email
+), identity_match AS (
+ SELECT c.discount_subject_id AS subject_id,
+        CASE WHEN buyer.profile>0 THEN c.id IS NOT NULL
+             ELSE buyer.email ~ '^[^@[:space:]]+@[^@[:space:]]+$' END AS identified
+ FROM buyer LEFT JOIN commerce.customers c ON
+ (buyer.profile>0 AND c.id=buyer.profile)
+ OR (buyer.profile=0 AND c.email<>'' AND lower(c.email)=buyer.email)
+)
 SELECT d.id, d.title, d.method, d.status, d.starts_at, d.ends_at, d.priority, d.market_ids, d.exclusive_group, d.combinable, d.cap_minor, d.currency, d.definition, d.expression, d.usage_limit, d.per_customer_limit, d.revision, d.created_at, d.updated_at,coalesce(matched.first_id,0)::bigint AS code_id, matched.codes AS codes
-FROM commerce.discounts d
+FROM commerce.discounts d CROSS JOIN identity_match b
 CROSS JOIN LATERAL (
  SELECT coalesce(array_agg(c.code ORDER BY array_position($1::text[],c.normalized_code),c.id),'{}')::text[] AS codes,
         (array_agg(c.id ORDER BY array_position($1::text[],c.normalized_code),c.id))[1] AS first_id
@@ -319,17 +341,20 @@ WHERE d.status='active' AND d.starts_at <= $2::timestamptz AND (d.ends_at IS NUL
  AND (d.currency IS NULL OR d.currency = $3::text) AND (cardinality(d.market_ids)=0 OR d.market_ids && $4::text[])
  AND (d.method='automatic' OR matched.first_id IS NOT NULL)
  AND (d.usage_limit IS NULL OR coalesce((SELECT u.used FROM commerce.discount_usage u WHERE u.discount_id=d.id),0)<d.usage_limit)
- AND (d.per_customer_limit IS NULL OR (SELECT count(*) FROM commerce.discount_redemptions r
- WHERE r.discount_id=d.id AND r.customer_key = $5::text AND r.status='claimed')<d.per_customer_limit)
+ AND (d.per_customer_limit IS NULL OR (b.identified AND NOT EXISTS (
+ SELECT FROM commerce.discount_redemptions pending WHERE pending.discount_id=d.id AND pending.status='claimed' AND pending.identity_review)
+ AND (SELECT count(*) FROM commerce.discount_redemptions r
+ WHERE r.discount_id=d.id AND r.subject_id=b.subject_id AND r.status='claimed')<d.per_customer_limit))
 ORDER BY d.id LIMIT 1001
 `
 
 type NativeDiscountRulesParams struct {
-	Codes       []string
-	At          pgtype.Timestamptz
-	Currency    string
-	MarketPath  []string
-	CustomerKey string
+	Codes        []string
+	At           pgtype.Timestamptz
+	Currency     string
+	MarketPath   []string
+	BuyerID      int64
+	BillingEmail string
 }
 
 type NativeDiscountRulesRow struct {
@@ -338,13 +363,16 @@ type NativeDiscountRulesRow struct {
 	Codes            []string
 }
 
+// This lookup is read-only. A first-time guest with a valid address can
+// quote a discount without creating a profile. Only the order binds a claim.
 func (q *Queries) NativeDiscountRules(ctx context.Context, arg NativeDiscountRulesParams) ([]NativeDiscountRulesRow, error) {
 	rows, err := q.db.Query(ctx, nativeDiscountRules,
 		arg.Codes,
 		arg.At,
 		arg.Currency,
 		arg.MarketPath,
-		arg.CustomerKey,
+		arg.BuyerID,
+		arg.BillingEmail,
 	)
 	if err != nil {
 		return nil, err
@@ -563,7 +591,7 @@ SELECT p.id, p.title, p.slug, p.product_kind,
        COALESCE(p.metadata->'customization_fields','[]'::jsonb)::jsonb AS customization_fields,
        (SELECT jsonb_agg(jsonb_build_object('variant', coalesce(v.title,''),'file',f.name,'bytes',f.bytes,
          'days',d.lifetime_days,'limit',d.max_downloads,'replace',d.override_files,'multiple',d.multiple) ORDER BY d.variant_id,a.ord)
-        FROM commerce.digital_offers d CROSS JOIN LATERAL unnest(d.files) WITH ORDINALITY a(file_id,ord)
+        FROM commerce.digital_assignments d CROSS JOIN LATERAL unnest(d.files) WITH ORDINALITY a(file_id,ord)
         JOIN commerce.digital_files f ON f.id=a.file_id
         LEFT JOIN commerce.product_variants v ON v.id=d.variant_id AND v.product_id=d.product_id AND v.status='publish'
         WHERE d.product_id=p.id AND (d.variant_id=0 OR v.id IS NOT NULL))::jsonb AS digital_files,
@@ -588,11 +616,8 @@ SELECT p.id, p.title, p.slug, p.product_kind,
        COALESCE(p.featured, false)::boolean AS featured,
        COALESCE(p.low_stock_threshold, 0)::int AS low_stock_threshold,
        COALESCE(p.published_at, p.created_at)::timestamptz AS published_at,
-       COALESCE((SELECT sum(b.quantity) FROM commerce.stock_balances b
-                 JOIN commerce.stock_locations sl ON sl.location_id = b.location_id
-                 WHERE b.owner_id = p.id AND sl.active AND sl.fulfills_online), 0)::bigint AS stock,
-       COALESCE((SELECT sum(h.quantity) FROM commerce.stock_holds h
-                 WHERE h.owner_id = p.id AND h.expires_at > now()), 0)::bigint AS held,
+       commerce.online_stock(p.id)::bigint AS stock,
+       0::bigint AS held,
        COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'slug', COALESCE(c.slug, ''), 'title', COALESCE(c.title, '')) ORDER BY c.id)
                  FROM commerce.collection_products cp JOIN commerce.collections c ON c.id = cp.collection_id
                  WHERE cp.product_id = p.id AND COALESCE(c.storefront_visible, true)), '[]'::jsonb)::jsonb AS visible_collections,
@@ -611,19 +636,14 @@ SELECT p.id, p.title, p.slug, p.product_kind,
                      'regular_price', COALESCE(v.regular_price::text, ''), 'sale_price', COALESCE(v.sale_price::text, ''),
                      'manage_stock', COALESCE(v.manage_stock, false), 'stock_status', COALESCE(v.stock_status, 'instock'),
                      'backorders', COALESCE(v.backorders, 'no'), 'virtual', COALESCE(v.virtual, p.virtual, false),
-                     'digital', coalesce(cardinality(CASE WHEN dv.override_files THEN dv.files ELSE dp.files || dv.files END)>0,false),
-                     'multiple', coalesce(dv.multiple,dp.multiple,false),
+                     'digital', coalesce(cardinality(delivery.files)>0,false),
+                     'multiple', coalesce(delivery.multiple,false),
                      'weight', COALESCE(v.weight::text, ''), 'image', commerce.media_image(v.image_id), 'option_values', commerce.variant_selected_options(v.id),
                      'length', COALESCE(v.length::text, ''), 'width', COALESCE(v.width::text, ''), 'height', COALESCE(v.height::text, ''),
-                     'stock', COALESCE((SELECT sum(b.quantity) FROM commerce.stock_balances b
-                                        JOIN commerce.stock_locations sl ON sl.location_id = b.location_id
-                                        WHERE b.owner_id = v.id AND sl.active AND sl.fulfills_online), 0),
-                     'held', COALESCE((SELECT sum(h.quantity) FROM commerce.stock_holds h
-                                       WHERE h.owner_id = v.id AND h.expires_at > now()), 0))
+                     'stock', commerce.online_stock(v.id), 'held', 0)
                      ORDER BY v.position NULLS LAST, v.id)
                  FROM commerce.product_variants v
-                 LEFT JOIN commerce.digital_offers dp ON dp.product_id=v.product_id AND dp.variant_id=0
-                 LEFT JOIN commerce.digital_offers dv ON dv.product_id=v.product_id AND dv.variant_id=v.id
+                 LEFT JOIN commerce.digital_delivery delivery ON delivery.product_id=v.product_id AND delivery.variant_id=v.id
                  WHERE v.product_id = p.id AND v.status = 'publish'), '[]'::jsonb)::jsonb AS variants
 FROM commerce.products p
 WHERE ((p.status = 'active' AND COALESCE(p.online_store, true))

@@ -39,6 +39,8 @@ type CatalogQuantityPrice struct {
 	Price           string `json:"price" pattern:"^[0-9]{1,12}(\\.[0-9]{1,4})?$"`
 }
 type CatalogPrice struct {
+	SaleItemID        uuid.UUID               `json:"sale_item_id"`
+	PriceVersion      string                  `json:"price_version"`
 	QuantityPrices    *[]CatalogQuantityPrice `json:"quantity_prices,omitempty" maxItems:"20"`
 	ProductID         int64                   `json:"product_id" minimum:"1"`
 	Price             *string                 `json:"price" nullable:"true" pattern:"^[0-9]{1,12}(\\.[0-9]{1,4})?$"`
@@ -61,10 +63,10 @@ func (s *Service) SaveCatalogs(ctx context.Context, a audit.Actor, in SaveCatalo
 func (s *Service) CatalogPrices(ctx context.Context, store uuid.UUID, catalog string, ids []int64) (CatalogPrices, error) {
 	return s.pgCatalogPrices(ctx, store, catalog, ids)
 }
-func (s *Service) SaveCatalogPrices(ctx context.Context, a audit.Actor, catalog, version string, prices []CatalogPrice) (CatalogPrices, error) {
+func (s *Service) SaveCatalogPrices(ctx context.Context, a audit.Actor, catalog, version string, key uuid.UUID, prices []CatalogPrice) (CatalogPrices, error) {
 	var out CatalogPrices
 	var err error
-	out, err = s.savePGCatalogPrices(ctx, a.StoreID, catalog, version, prices)
+	out, err = s.savePGCatalogPrices(ctx, a, catalog, version, key, prices)
 	s.deps.Audit.Record(ctx, a, audit.Write{Action: "catalog_prices.update", ResourceType: "catalog", ResourceID: catalog, Request: prices, After: out.Prices}, err)
 	return out, err
 }

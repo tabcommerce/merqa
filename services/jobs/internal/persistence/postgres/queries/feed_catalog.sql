@@ -3,10 +3,10 @@
 -- read or wrote catalogs has no settings row yet: that is no catalogs, as for every other reader.
 SELECT m.version AS market_version, m.markets,
        coalesce(s.version,'00000000-0000-0000-0000-000000000000'::uuid)::uuid AS catalog_version,
-       coalesce(s.catalogs,'[]'::jsonb)::jsonb AS catalogs,
+       coalesce(commerce.catalog_document(),'[]'::jsonb)::jsonb AS catalogs,
        coalesce((SELECT jsonb_object_agg(items.catalog_id,items.prices) FROM (
                  SELECT p.catalog_id,jsonb_object_agg(coalesce(si.variant_id,si.product_id),jsonb_build_object('price',p.price,'compare_at_price',p.compare_at_price,'tiers',p.quantity_prices)) AS prices
-                 FROM commerce.catalog_prices p JOIN commerce.sale_items si ON si.id=p.sale_item_id WHERE coalesce(si.variant_id,si.product_id)=ANY(sqlc.arg(concrete_ids)::bigint[]) GROUP BY p.catalog_id) items),'{}')::jsonb AS item_prices
+                 FROM commerce.catalog_price_values p JOIN commerce.sale_items si ON si.id=p.sale_item_id WHERE (p.price IS NOT NULL OR p.compare_at_price IS NOT NULL OR p.quantity_prices<>'[]') AND coalesce(si.variant_id,si.product_id)=ANY(sqlc.arg(concrete_ids)::bigint[]) GROUP BY p.catalog_id) items),'{}')::jsonb AS item_prices
 FROM store_markets m LEFT JOIN commerce.catalog_settings s ON true
 ;
 
@@ -29,7 +29,10 @@ WITH owners AS (
  'sale_price_dates_from',p.metadata->>'sale_price_dates_from','sale_price_dates_to',p.metadata->>'sale_price_dates_to',
  'kind','product','status',CASE WHEN p.status='active' AND p.online_store THEN 'publish' ELSE 'hidden' END,
  'title',p.title,'slug',p.slug,'description',p.description,'excerpt',p.short_description,
- 'sku',p.sku,'stock_status',coalesce(p.stock_status,'instock'),'price',trim_scale(coalesce(p.sale_price,p.regular_price))::text,
+ 'sku',p.sku,'stock_status',CASE WHEN coalesce(ss.manage_stock_enabled,true) AND (p.manage_stock)
+ THEN CASE WHEN commerce.online_stock(p.id)>0 THEN 'instock'
+ WHEN (p.backorders) IN ('yes','notify') THEN 'onbackorder' ELSE 'outofstock' END
+ ELSE coalesce(p.stock_status,'instock') END,'price',trim_scale(coalesce(p.sale_price,p.regular_price))::text,
  'regular_price',trim_scale(p.regular_price)::text,'sale_price',trim_scale(p.sale_price)::text,
  'shortcodes','[]'::jsonb,'media',coalesce(images.parent_images,'[]'::jsonb),'terms',jsonb_build_array(jsonb_build_object('taxonomy','product_type','slug',p.product_kind)) || coalesce(terms.list,'[]'),
  'shop',jsonb_build_object('currency',coalesce(ss.currency,'USD'),'currency_decimals',coalesce(ss.price_decimals,2))) AS parent,
@@ -38,11 +41,15 @@ WITH owners AS (
  'options',coalesce(variant_opts.options,'[]'::jsonb),'metafields',coalesce(attr_meta.variant_meta,'[]'::jsonb),
  'kind','product_variation','parent',p.id::text,'title',v.title,'sku',v.sku,
  'regular_price',trim_scale(v.regular_price)::text,'sale_price',trim_scale(v.sale_price)::text,
- 'price',trim_scale(coalesce(v.sale_price,v.regular_price))::text,'stock_status',coalesce(v.stock_status,'instock'),
+ 'price',trim_scale(coalesce(v.sale_price,v.regular_price))::text,'stock_status',CASE WHEN coalesce(ss.manage_stock_enabled,true) AND si.owner_id IS NOT NULL
+ THEN CASE WHEN commerce.online_stock(si.owner_id)>0 THEN 'instock'
+ WHEN si.backorders IN ('yes','notify') THEN 'onbackorder' ELSE 'outofstock' END
+ ELSE coalesce(v.stock_status,p.stock_status,'instock') END,
  'media',coalesce(images.variant_images,'[]'::jsonb)) AS variation
  FROM owners o JOIN commerce.products p ON p.id=o.product_id
  JOIN commerce.store_settings ss ON ss.id=1
  LEFT JOIN commerce.product_variants v ON o.variant AND v.id=o.id
+ LEFT JOIN commerce.sale_inventory si ON si.product_id=p.id AND si.concrete_id=o.id
  LEFT JOIN LATERAL (
  SELECT jsonb_agg(jsonb_build_object('option_id',o2.id,'value_id',x.id,'name',o2.name,'value',x.name)
                   ORDER BY o2.position,o2.id) AS options

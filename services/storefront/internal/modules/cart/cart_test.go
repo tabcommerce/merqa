@@ -602,7 +602,8 @@ func TestSingleFileCart(t *testing.T) {
 	id := s.Product("Book", "book", "19")
 	s.Exec("UPDATE commerce.products SET virtual=true WHERE id=$1", id)
 	s.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
-	s.Exec("INSERT INTO commerce.digital_offers(product_id,files) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}')", id)
+	s.Exec("INSERT INTO commerce.digital_product_offers(product_id) VALUES($1)", id)
+	s.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", id)
 	reject := func(token string, c Change) {
 		t.Helper()
 		if _, _, err := s.svc.Cart(t.Context(), s.visit(token), c); refused(err) != "invalid_quantity" {
@@ -617,14 +618,14 @@ func TestSingleFileCart(t *testing.T) {
 	reject(token, Change{Add: id, Quantity: 1})
 	reject(token, Change{Add: id, Quantity: 1, Properties: map[string]string{"name": "extra"}})
 	reject(token, Change{Update: c.Items[0].Key, Quantity: 2})
-	s.Exec("UPDATE commerce.digital_offers SET multiple=true")
+	s.Exec("UPDATE commerce.digital_product_offers SET multiple=true")
 	c, _ = s.add(t, token, id, 1)
 	if c.Items[0].Quantity != 2 {
 		t.Fatal(c)
 	}
 	// A merchant may change the policy while a shopper has checkout open.
 	total := s.addressed(t, token).Cart.Total
-	s.Exec("UPDATE commerce.digital_offers SET multiple=false")
+	s.Exec("UPDATE commerce.digital_product_offers SET multiple=false")
 	if _, err := s.submit(t, s.visit(token), total, "cod"); refused(err) != "cart_changed" {
 		t.Fatalf("stale checkout must request a cart review, got %v", err)
 	}

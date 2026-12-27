@@ -44,7 +44,8 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := src.Exec(t.Context(), `INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES('ffffffff-ffff-4fff-8fff-ffffffffffff','a.pdf',4,encode(sha256(decode('00ff205c','hex')),'hex'));
- INSERT INTO commerce.digital_offers(product_id,files) SELECT 81,ARRAY[id] FROM commerce.digital_files;
+ INSERT INTO commerce.digital_product_offers(product_id) VALUES(81);
+ INSERT INTO commerce.digital_product_files(product_id,position,file_id) SELECT 81,1,id FROM commerce.digital_files;
  INSERT INTO commerce.orders(id,order_state,funds_state,paid_at) VALUES(901,'completed','paid',now());
  INSERT INTO commerce.order_lines(id,product_id,order_id,quantity) VALUES(902,81,901,1);
  INSERT INTO commerce.download_grants(line_id,file_id,used) SELECT 902,id,1 FROM commerce.digital_files;
@@ -100,7 +101,7 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var binary string
-	if err := dst.QueryRow(t.Context(), `SELECT c.digest FROM commerce.digital_files c JOIN commerce.download_access a ON c.id=a.file_id JOIN commerce.digital_offers d ON a.file_id=ANY(d.files) JOIN commerce.download_events e ON e.grant_id=a.id WHERE a.available AND a.used=1 AND e.transferred=4`).Scan(&binary); err != nil || binary != sum {
+	if err := dst.QueryRow(t.Context(), `SELECT c.digest FROM commerce.digital_files c JOIN commerce.download_access a ON c.id=a.file_id JOIN commerce.digital_product_files d ON a.file_id=d.file_id JOIN commerce.download_events e ON e.grant_id=a.id WHERE a.available AND a.used=1 AND e.transferred=4`).Scan(&binary); err != nil || binary != sum {
 		t.Fatalf("private file round trip: %q %v", binary, err)
 	}
 	var title string
@@ -271,7 +272,7 @@ func TestRestoreOpenWithSealedConnectionsAndReceipts(t *testing.T) {
 	}
 	err = json.NewDecoder(fileManifest).Decode(&manifest)
 	fileManifest.Close()
-	if err != nil || manifest.Format != "merqa/store-export" || manifest.Version != 1 || manifest.Shop != "demo" || manifest.Job != "job-42" || len(manifest.SHA) == 0 {
+	if err != nil || manifest.Format != "merqa/store-export" || manifest.Version != 2 || manifest.Shop != "demo" || manifest.Job != "job-42" || len(manifest.SHA) == 0 {
 		t.Fatal("wrong manifest", err)
 	}
 	t.Setenv("SEALING_KEY", next.Encode())

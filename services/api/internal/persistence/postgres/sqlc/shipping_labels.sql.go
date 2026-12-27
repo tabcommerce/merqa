@@ -18,7 +18,7 @@ INSERT INTO commerce.shipping_labels(order_id,fulfillment_id,provider,idempotenc
 SELECT o.id,$1::uuid,$2,$3,$4,'requested',$5,$6,
 $7::bigint,$8::text,$9::jsonb
 FROM commerce.orders o JOIN shipping_provider_connections c ON c.provider=$2
-WHERE o.id=$10 AND ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM commerce.order_fulfillments f WHERE f.order_id=o.id AND f.id=$1)) AND o.version=$11 AND c.verified_at=$12
+WHERE o.id=$10 AND ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM commerce.order_fulfillments f WHERE f.order_id=o.id AND f.id=$1 AND f.status IS DISTINCT FROM 'reversed')) AND o.version=$11 AND c.verified_at=$12
  AND cardinality(coalesce(o.fulfillment_holds,'{}'))=0 AND NOT EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
 ON CONFLICT DO NOTHING RETURNING id, order_id, fulfillment_id, provider, idempotency_key, attempt, provider_shipment_id, status, carrier, service, tracking_number, amount_minor, currency, failure, receipt, created_at, updated_at
 `
@@ -165,8 +165,18 @@ func (q *Queries) GetLabelCredential(ctx context.Context, provider string) (GetL
 
 const labelCustomsLines = `-- name: LabelCustomsLines :one
 SELECT CASE WHEN $1::uuid IS NULL THEN
- (SELECT coalesce(jsonb_agg(jsonb_build_object('line_id',id,'quantity',quantity-coalesce(refunded_qty,0))), '[]') FROM commerce.order_lines ol WHERE ol.order_id=$2 AND NOT coalesce(virtual,false))
- ELSE (SELECT items FROM commerce.order_fulfillments f WHERE f.order_id=$2 AND id=$1) END::jsonb AS items
+ (SELECT coalesce(jsonb_agg(jsonb_build_object('line_id',u.id,'quantity',u.pending) ORDER BY u.id),'[]')
+  FROM (
+    SELECT l.id, l.quantity - greatest(sent.qty,received.qty) - greatest(0,l.refunded_qty-received.qty) AS pending
+    FROM commerce.order_line_sales l
+    CROSS JOIN LATERAL (SELECT coalesce(sum(f.quantity),0) AS qty FROM commerce.order_fulfillment_lines f
+                       JOIN commerce.order_fulfillments h ON (h.order_id,h.id)=(f.order_id,f.fulfillment_id)
+                       WHERE f.order_id=l.order_id AND f.line_id=l.id AND h.status IS DISTINCT FROM 'reversed') sent
+    CROSS JOIN LATERAL (SELECT coalesce(sum(r.received_qty),0) AS qty FROM commerce.order_return_lines r
+                       WHERE r.order_id=l.order_id AND r.line_id=l.id) received
+    WHERE l.order_id=$2 AND NOT coalesce(l.virtual,false)
+  ) u WHERE u.pending>0)
+ ELSE (SELECT commerce.shipment_items(f.id) FROM commerce.order_fulfillments f WHERE f.order_id=$2 AND id=$1 AND f.status IS DISTINCT FROM 'reversed') END::jsonb AS items
 `
 
 type LabelCustomsLinesParams struct {
@@ -182,7 +192,7 @@ func (q *Queries) LabelCustomsLines(ctx context.Context, arg LabelCustomsLinesPa
 }
 
 const labelFulfillments = `-- name: LabelFulfillments :many
-SELECT id FROM commerce.order_fulfillments WHERE order_id=$1
+SELECT id FROM commerce.order_fulfillments WHERE order_id=$1 AND status IS DISTINCT FROM 'reversed'
 `
 
 func (q *Queries) LabelFulfillments(ctx context.Context, orderID int64) ([]uuid.UUID, error) {

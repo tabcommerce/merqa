@@ -18,7 +18,7 @@ SELECT o.id,coalesce(o.customer_id=$1::bigint,false)::boolean AS owned, COALESCE
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
        COALESCE(o.total_amount, 0)::text AS total_amount, o.created_at,
        (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l WHERE l.order_id = o.id)::int AS item_count,
-       EXISTS (SELECT FROM commerce.order_fulfillments f WHERE f.order_id = o.id)::boolean AS shipped,
+       EXISTS (SELECT FROM commerce.order_fulfillments f WHERE f.order_id = o.id AND f.status IS DISTINCT FROM 'reversed')::boolean AS shipped,
        count(*) OVER () AS total
 FROM commerce.orders o
 WHERE o.customer_id = $1::bigint OR EXISTS(
@@ -204,16 +204,16 @@ func (q *Queries) CustomerHasOrder(ctx context.Context, arg CustomerHasOrderPara
 
 const insertOrder = `-- name: InsertOrder :one
 INSERT INTO commerce.orders(business_purchase,order_key, checkout_marketing_until, checkout_id, customer_id, source, order_state, funds_state, stock_state,
-    fulfillment_holds, market_id, locale, currency, price_decimals, exchange_rate, prices_include_tax, payment_method, payment_method_title,
+    fulfillment_holds, market_id, locale, currency, price_decimals, shop_currency, shop_price_decimals, shop_total_minor, exchange_rate, prices_include_tax, payment_method, payment_method_title,
     provider_reference, billing_address, shipping_address, pickup_point, subtotal_amount, discount_total, discount_tax, shipping_total,
     shipping_tax, tax_total, total_amount, refunded_total, location_needed, customer_note, paid_at)
 VALUES ($1::jsonb,$2, $3::timestamptz, $4::uuid, $5::bigint, 'storefront',
     $6, $7, $8, '{}', $9, $10, $11,
-    $12::smallint, $13, $14::boolean, $15, $16,
-    '', $17::jsonb, $18::jsonb, $19::jsonb,
-    $20::numeric, $21::numeric, $22::numeric, $23::numeric,
-    $24::numeric, $25::numeric, $26::numeric, 0, $27::boolean,
-    $28, $29::timestamptz)
+    $12::smallint, $13::text, $14::smallint, $15::bigint, $16, $17::boolean, $18, $19,
+    '', $20::jsonb, $21::jsonb, $22::jsonb,
+    $23::numeric, $24::numeric, $25::numeric, $26::numeric,
+    $27::numeric, $28::numeric, $29::numeric, 0, $30::boolean,
+    $31, $32::timestamptz)
 RETURNING id
 `
 
@@ -230,6 +230,9 @@ type InsertOrderParams struct {
 	Locale                 pgtype.Text
 	Currency               pgtype.Text
 	PriceDecimals          int16
+	ShopCurrency           string
+	ShopPriceDecimals      int16
+	ShopTotalMinor         int64
 	ExchangeRate           pgtype.Text
 	PricesIncludeTax       bool
 	PaymentMethod          pgtype.Text
@@ -263,6 +266,9 @@ func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (int64
 		arg.Locale,
 		arg.Currency,
 		arg.PriceDecimals,
+		arg.ShopCurrency,
+		arg.ShopPriceDecimals,
+		arg.ShopTotalMinor,
 		arg.ExchangeRate,
 		arg.PricesIncludeTax,
 		arg.PaymentMethod,
@@ -373,9 +379,9 @@ func (q *Queries) InsertOrderFulfillmentPlan(ctx context.Context, arg InsertOrde
 
 const insertOrderLines = `-- name: InsertOrderLines :many
 INSERT INTO commerce.order_lines(order_id, product_id, variant_id, owner_id, title, variant_title, sku, image_url, quantity, virtual,
-    backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax, taxes_by_rate, refunded_qty, refunded_net, refunded_tax, deducted_qty, customization)
+    backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax, taxes_by_rate, deducted_qty, customization)
 SELECT $1, l.product_id, NULLIF(l.variant_id, 0), NULLIF(l.owner_id, 0), l.title, l.variant_title, l.sku, l.image_url,
-       l.quantity, l.virtual, l.backorders, l.unit_price, l.subtotal_net, l.total_net, l.subtotal_tax, l.total_tax, l.taxes_by_rate, 0, 0, 0, l.deducted_qty, l.customization
+       l.quantity, l.virtual, l.backorders, l.unit_price, l.subtotal_net, l.total_net, l.subtotal_tax, l.total_tax, l.taxes_by_rate, l.deducted_qty, l.customization
 FROM jsonb_to_recordset($2::jsonb) AS l(position int, product_id bigint, variant_id bigint, owner_id bigint, title text, variant_title text,
     sku text, image_url text, quantity int, virtual boolean, backorders text, unit_price numeric, subtotal_net numeric, total_net numeric,
     subtotal_tax numeric, total_tax numeric, taxes_by_rate jsonb, deducted_qty int, customization jsonb)
@@ -410,8 +416,8 @@ func (q *Queries) InsertOrderLines(ctx context.Context, arg InsertOrderLinesPara
 }
 
 const insertOrderShippingLines = `-- name: InsertOrderShippingLines :exec
-INSERT INTO commerce.order_shipping_lines(order_id, rate_id, method_title, amount, tax, taxes_by_rate, shipments, refunded_total, refunded_tax)
-SELECT $1, l.rate_id, l.method_title, l.amount, l.tax, l.taxes_by_rate, l.shipments, 0, 0
+INSERT INTO commerce.order_shipping_lines(order_id, rate_id, method_title, amount, tax, taxes_by_rate, shipments)
+SELECT $1, l.rate_id, l.method_title, l.amount, l.tax, l.taxes_by_rate, l.shipments
 FROM jsonb_to_recordset($2::jsonb) AS l(rate_id text, method_title text, amount numeric, tax numeric, taxes_by_rate jsonb, shipments jsonb)
 `
 
@@ -648,9 +654,9 @@ func (q *Queries) NativeOrderEvents(ctx context.Context, orderID int64) ([]Nativ
 const nativeOrderFulfillments = `-- name: NativeOrderFulfillments :many
 SELECT f.id, COALESCE(f.status, '')::text AS status, COALESCE(f.tracking_company, '')::text AS tracking_company,
        COALESCE(f.tracking_number, '')::text AS tracking_number, COALESCE(f.tracking_url, '')::text AS tracking_url,
-       COALESCE(f.items, '[]'::jsonb)::jsonb AS items, f.created_at
+       commerce.shipment_items(f.id)::jsonb AS items, f.created_at
 FROM commerce.order_fulfillments f
-WHERE f.order_id = $1
+WHERE f.order_id = $1 AND f.status IS DISTINCT FROM 'reversed'
 ORDER BY f.created_at, f.id LIMIT 100
 `
 
@@ -701,7 +707,7 @@ SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object('key', field->>'key', 'labe
        COALESCE(l.subtotal_net, 0)::text AS subtotal_net, COALESCE(l.total_net, 0)::text AS total_net,
        COALESCE(l.subtotal_tax, 0)::text AS subtotal_tax, COALESCE(l.total_tax, 0)::text AS total_tax,
        COALESCE(l.refunded_qty, 0)::int AS refunded_qty, COALESCE(l.deducted_qty, 0)::int AS deducted_qty
-FROM commerce.order_lines l
+FROM commerce.order_line_sales l
 WHERE l.order_id = ANY($1::bigint[])
 ORDER BY l.order_id, l.id
 `
@@ -770,7 +776,8 @@ func (q *Queries) NativeOrderLines(ctx context.Context, orderIds []int64) ([]Nat
 }
 
 const nativeOrderRefunds = `-- name: NativeOrderRefunds :many
-SELECT r.id, COALESCE(r.amount, 0)::text AS amount, COALESCE(r.reason, '')::text AS reason, COALESCE(r.lines, '[]'::jsonb)::jsonb AS lines, r.created_at
+SELECT r.id, COALESCE(r.amount, 0)::text AS amount, COALESCE(r.reason, '')::text AS reason, coalesce((SELECT jsonb_agg(jsonb_build_object('line_id',a.line_id,'quantity',a.quantity) ORDER BY a.line_id)
+ FROM commerce.order_refund_allocations a WHERE a.refund_id=r.id AND a.line_id IS NOT NULL AND a.quantity>0),'[]')::jsonb AS lines, r.created_at
 FROM commerce.order_refunds r
 WHERE r.order_id = $1
 ORDER BY r.created_at, r.id LIMIT 100

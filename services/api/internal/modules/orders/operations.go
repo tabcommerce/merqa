@@ -22,6 +22,7 @@ var ErrOperationInvalid = errors.New("reload the order and provide a valid opera
 var operationVersion = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 type OperationLine struct {
+	ShipmentID  int64 `json:"shipment_id,omitempty" minimum:"1"`
 	ID          int64 `json:"id" minimum:"0"`
 	ProductID   int64 `json:"product_id" minimum:"0"`
 	VariationID int64 `json:"variation_id" minimum:"0"`
@@ -74,7 +75,21 @@ type ReturnLine struct {
 	Received  int   `json:"received"`
 	Restocked int   `json:"restocked"`
 }
+
+// ReturnDisposition records the actual result of a single receipt line.
+// Restock on the request expresses intent only.
+type ReturnDisposition struct {
+	ID         int64 `json:"id"`
+	ShipmentID int64 `json:"shipment_id,omitempty"`
+	LocationID int64 `json:"location_id,omitempty"`
+	Received   int   `json:"received"`
+	Restocked  int   `json:"restocked"`
+	Damaged    int   `json:"damaged"`
+	Other      int   `json:"other"`
+}
 type ReturnReceipt struct {
+	Dispositions []ReturnDisposition `json:"dispositions,omitempty"`
+
 	Key   string          `json:"key"`
 	At    string          `json:"at"`
 	Lines []OperationLine `json:"lines"`
@@ -89,9 +104,10 @@ type ItemReturn struct {
 	ReplacementID int64           `json:"replacement_id"`
 }
 type PendingOperation struct {
-	Key    string `json:"key"`
-	Action string `json:"action"`
-	Status string `json:"status"`
+	Lines  []PendingRestockLine `json:"lines,omitempty"`
+	Key    string               `json:"key"`
+	Action string               `json:"action"`
+	Status string               `json:"status"`
 }
 
 // ExchangeSource points to the received return that created this replacement.
@@ -145,6 +161,15 @@ func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Op
 	out := Operations{ID: o.ID, Version: o.token(), EditReason: "Changing the items of a placed order is not available.", Currency: o.Currency,
 		Total: amount(o.TotalAmount, o.decimals()), CanMarkPaid: o.payable(), GatewayRefundAvailable: !o.offline() && o.holdsFunds() && s.deps.Ledger != nil,
 		InvoiceEmail: address(o.BillingAddress).Email, Lines: []OperationOrderLine{}, Returns: []ItemReturn{}}
+	if o.RestockPending != "" {
+		lines, err := pendingRestockLines(ctx, q, o.ID, uuid.MustParse(o.RestockPending))
+		if err != nil {
+			return Operations{}, err
+		}
+		if len(lines) > 0 {
+			out.PendingOperation = &PendingOperation{Key: o.RestockPending, Action: "refund.restock", Status: "review", Lines: lines}
+		}
+	}
 	out.CanRefund = o.holdsFunds() && rat(o.TotalAmount).Cmp(rat(o.RefundedTotal)) > 0
 	out.CanCancel = allowed(o.OrderState, "cancelled") && len(o.fulfillments) == 0 && (!o.holdsFunds() || o.offline())
 	for _, state := range transitions[o.OrderState] {
@@ -264,10 +289,12 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 		if found {
 			_ = json.Unmarshal(row.Response, &first)
 		}
+		var received ReturnReceipt
 		answer := func(o OperationOutcome) error {
 			payload := map[string]any{"action": action, "outcome": o}
 			if action == "return-receive" {
-				payload["receipt"] = ReturnReceipt{Key: in.Key, At: s.now().UTC().Format(time.RFC3339), Lines: in.Lines}
+				received.Key, received.At, received.Lines = in.Key, s.now().UTC().Format(time.RFC3339), in.Lines
+				payload["receipt"] = received
 			}
 			return receipt(ctx, q, actor.StoreID, id, key, operation, want, o.Status, payload)
 		}
@@ -308,7 +335,7 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 		case "cancel":
 			err = s.cancelOperation(ctx, tx, q, o, in)
 		default:
-			err = s.changeReturn(ctx, tx, q, o, action, returnID, in, &out)
+			err = s.changeReturn(ctx, tx, q, o, action, returnID, in, &out, &received)
 		}
 		if err != nil {
 			return err

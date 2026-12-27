@@ -317,10 +317,10 @@ func (q *Queries) NativeNotificationRefund(ctx context.Context, arg NativeNotifi
 const nativeNotificationShipment = `-- name: NativeNotificationShipment :one
 SELECT jsonb_build_object('carrier',f.tracking_company,'tracking_number',f.tracking_number,'tracking_url',f.tracking_url,
  'items',(SELECT jsonb_agg(jsonb_build_object('product_id',l.product_id,'variant_id',l.variant_id,'name',l.title,'quantity',i.quantity,'variant',l.variant_title,'image_url',l.image_url) ORDER BY l.id)
- FROM jsonb_to_recordset(f.items) AS i(line_id bigint,quantity integer) JOIN commerce.order_lines l ON l.order_id=f.order_id AND l.id=i.line_id),
- 'partial', coalesce((SELECT sum((i->>'quantity')::int) FROM jsonb_array_elements(f.items) i),0)
- < (SELECT sum(greatest(quantity-coalesce(refunded_qty,0),0)) FROM commerce.order_lines WHERE order_id=f.order_id AND NOT coalesce(virtual,false)))::jsonb AS shipment
-FROM commerce.order_fulfillments f WHERE f.order_id = $1 AND f.id = $2
+ FROM commerce.order_fulfillment_lines i JOIN commerce.order_lines l ON l.order_id=f.order_id AND l.id=i.line_id WHERE i.fulfillment_id=f.id),
+ 'partial', coalesce((SELECT sum(i.quantity) FROM commerce.order_fulfillment_lines i WHERE i.fulfillment_id=f.id),0)
+ < (SELECT sum(greatest(quantity-coalesce(refunded_qty,0),0)) FROM commerce.order_line_sales WHERE order_id=f.order_id AND NOT coalesce(virtual,false)))::jsonb AS shipment
+FROM commerce.order_fulfillments f WHERE f.order_id = $1 AND f.id = $2 AND f.status IS DISTINCT FROM 'reversed'
 `
 
 type NativeNotificationShipmentParams struct {

@@ -18,7 +18,7 @@ const MaxFileBytes = 20 << 20
 
 type FileReference struct {
 	ID    int64  `json:"id"`
-	Kind  string `json:"kind" enum:"product,page,article"`
+	Kind  string `json:"kind" enum:"product,page,article,blog,collection,brand,brand_settings,theme,private"`
 	Title string `json:"title"`
 }
 

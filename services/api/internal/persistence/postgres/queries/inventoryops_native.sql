@@ -27,14 +27,16 @@ SELECT m.id, coalesce(m.location_id,0)::bigint AS location_id, coalesce(m.delta,
        (CASE WHEN m.reference_kind IN ('order','document') AND m.reference_id ~ '^[0-9]{1,18}$' THEN m.reference_id::bigint ELSE 0 END)::bigint AS reference_id,
        (CASE WHEN m.reference_kind = 'request' THEN m.reference_id ELSE '' END)::text AS request_id,
        date_part('epoch', m.created_at)::bigint AS created_at
-FROM commerce.stock_movements m
+FROM commerce.stock_movements m JOIN commerce.stock_owners o ON o.inventory_id=m.inventory_id
 WHERE m.owner_id = @owner_id::bigint
 ORDER BY m.id DESC LIMIT 100;
 
 -- name: PrepareInventoryReceipt :execrows
 -- A request id is prepared once, for one action and target, and may be applied for five minutes.
-INSERT INTO commerce.inventory_operation_receipts(request_id,action,target_id,status,expires_at)
-VALUES( @request_id, @action::text, @target_id::bigint, 'prepared', now() + interval '5 minutes')
+INSERT INTO commerce.inventory_operation_receipts(request_id,action,target_id,status,expires_at,inventory_id)
+VALUES( @request_id, @action::text, @target_id::bigint, 'prepared', now() + interval '5 minutes',
+    CASE WHEN @action::text IN ('stock.count','stock.allocate','stock.set_total')
+         THEN (SELECT o.inventory_id FROM commerce.stock_owners o WHERE o.owner_id = @target_id::bigint) END)
 ON CONFLICT (request_id) DO NOTHING;
 
 -- name: LockInventoryReceipt :one
@@ -42,8 +44,10 @@ ON CONFLICT (request_id) DO NOTHING;
 SELECT coalesce(action,'')::text AS action, coalesce(target_id,0)::bigint AS target_id, intent_digest,
        coalesce(status,'')::text AS status, coalesce(resource_id,0)::bigint AS resource_id,
        coalesce(date_part('epoch', expires_at),0)::bigint AS deadline,
-       coalesce(expires_at <= now(), false)::boolean AS past_deadline
-FROM commerce.inventory_operation_receipts WHERE request_id=$1
+       coalesce(expires_at <= now(), false)::boolean AS past_deadline,
+       (coalesce(action,'') IN ('stock.count','stock.allocate','stock.set_total') AND NOT EXISTS(
+            SELECT FROM commerce.stock_owners o WHERE o.inventory_id=r.inventory_id))::boolean AS retired
+FROM commerce.inventory_operation_receipts r WHERE request_id=$1
 FOR UPDATE;
 
 -- name: ApplyInventoryReceipt :exec

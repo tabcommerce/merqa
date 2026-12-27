@@ -2,19 +2,10 @@ package marketpricing
 
 import (
 	"encoding/json"
+	"github.com/google/uuid"
 
 	module "tabcommerce.io/api/internal/modules/marketpricing"
 )
-
-type MarketPrice struct {
-	ProductID int64   `json:"product_id" minimum:"1"`
-	Price     *string `json:"price" pattern:"^[0-9]{1,12}(\\.[0-9]{1,4})?$" doc:"Fixed price in the market currency; null converts the shop price"`
-}
-
-type MarketPrices struct {
-	Market string        `json:"market"`
-	Prices []MarketPrice `json:"prices"`
-}
 
 type Catalog struct {
 	ID                     string                           `json:"id" pattern:"^[a-z][a-z0-9-]{0,47}$"`
@@ -46,20 +37,25 @@ type CatalogPrice struct {
 	ProductID      int64                   `json:"product_id" minimum:"1"`
 	Price          *string                 `json:"price" nullable:"true" pattern:"^[0-9]{1,12}(\\.[0-9]{1,4})?$"`
 	CompareAtPrice *string                 `json:"compare_at_price" nullable:"true" pattern:"^[0-9]{1,12}(\\.[0-9]{1,4})?$"`
+	SaleItemID     uuid.UUID               `json:"sale_item_id"`
+	PriceVersion   string                  `json:"price_version"`
 }
 
 type CatalogPricePatch struct {
-	CatalogPrice
-	CompareAtPrice    *string `json:"compare_at_price" required:"false" nullable:"true" pattern:"^[0-9]{1,12}(\\.[0-9]{1,4})?$"`
-	preserveCompareAt bool
+	SaleItemID           uuid.UUID               `json:"sale_item_id"`
+	ExpectedPriceVersion string                  `json:"expected_price_version" minLength:"1" maxLength:"36"`
+	QuantityPrices       *[]CatalogQuantityPrice `json:"quantity_prices,omitempty" maxItems:"20"`
+	Price                *string                 `json:"price" nullable:"true" pattern:"^[0-9]{1,12}(\\.[0-9]{1,4})?$"`
+	CompareAtPrice       *string                 `json:"compare_at_price" required:"false" nullable:"true" pattern:"^[0-9]{1,12}(\\.[0-9]{1,4})?$"`
+	preserveCompareAt    bool
 }
 
 func (v *CatalogPricePatch) UnmarshalJSON(raw []byte) error {
-	var fields struct {
-		*CatalogPrice
+	type patch CatalogPricePatch
+	fields := struct {
+		*patch
 		CompareAt json.RawMessage `json:"compare_at_price"`
-	}
-	fields.CatalogPrice = &v.CatalogPrice
+	}{patch: (*patch)(v)}
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return err
 	}
@@ -85,9 +81,6 @@ func mapDTO[A, B any](values []A, convert func(A) B) []B {
 	}
 	return out
 }
-func pricesDTO(v module.MarketPrices) MarketPrices {
-	return MarketPrices{Market: v.Market, Prices: mapDTO(v.Prices, func(x module.MarketPrice) MarketPrice { return MarketPrice(x) })}
-}
 func catalogsDTO(v module.CatalogSettings) CatalogSettings {
 	return CatalogSettings{Version: v.Version, Catalogs: mapDTO(v.Catalogs, func(x module.Catalog) Catalog { return Catalog(x) })}
 }
@@ -96,7 +89,7 @@ func catalogPricesDTO(v module.CatalogPrices) CatalogPrices {
 }
 
 func catalogPriceDTO(v module.CatalogPrice) CatalogPrice {
-	out := CatalogPrice{ProductID: v.ProductID, Price: v.Price, CompareAtPrice: v.CompareAtPrice}
+	out := CatalogPrice{SaleItemID: v.SaleItemID, PriceVersion: v.PriceVersion, ProductID: v.ProductID, Price: v.Price, CompareAtPrice: v.CompareAtPrice}
 	if v.QuantityPrices != nil {
 		values := mapDTO(*v.QuantityPrices, func(x module.CatalogQuantityPrice) CatalogQuantityPrice { return CatalogQuantityPrice(x) })
 		out.QuantityPrices = &values
@@ -104,7 +97,7 @@ func catalogPriceDTO(v module.CatalogPrice) CatalogPrice {
 	return out
 }
 func catalogPriceInput(v CatalogPricePatch) module.CatalogPrice {
-	out := module.CatalogPrice{ProductID: v.ProductID, Price: v.Price, CompareAtPrice: v.CompareAtPrice, PreserveCompareAt: v.preserveCompareAt}
+	out := module.CatalogPrice{SaleItemID: v.SaleItemID, PriceVersion: v.ExpectedPriceVersion, Price: v.Price, CompareAtPrice: v.CompareAtPrice, PreserveCompareAt: v.preserveCompareAt}
 	if v.QuantityPrices != nil {
 		values := mapDTO(*v.QuantityPrices, func(x CatalogQuantityPrice) module.CatalogQuantityPrice { return module.CatalogQuantityPrice(x) })
 		out.QuantityPrices = &values
@@ -120,27 +113,24 @@ type CatalogPriceBreak struct {
 	Price           string `json:"price" maxLength:"32"`
 }
 type CatalogPriceListRow struct {
-	ProductID      int64               `json:"product_id,omitempty" minimum:"0" doc:"Simple product or variation ID; wins over sku"`
-	SKU            string              `json:"sku,omitempty" maxLength:"100"`
-	Price          *string             `json:"price,omitempty" nullable:"true" maxLength:"32" doc:"Null or absent clears the fixed price when price is in fields"`
-	CompareAtPrice *string             `json:"compare_at_price,omitempty" nullable:"true" maxLength:"32"`
-	QuantityPrices []CatalogPriceBreak `json:"quantity_prices,omitempty" maxItems:"100"`
-	Published      *bool               `json:"published,omitempty" doc:"With published in fields: true includes the item, false excludes it (a variant only itself); absent keeps it"`
+	SaleItemID           uuid.UUID           `json:"sale_item_id"`
+	ExpectedPriceVersion string              `json:"expected_price_version" minLength:"1" maxLength:"36"`
+	Price                *string             `json:"price,omitempty" nullable:"true" maxLength:"32" doc:"Null or absent clears the fixed price when price is in fields"`
+	CompareAtPrice       *string             `json:"compare_at_price,omitempty" nullable:"true" maxLength:"32"`
+	QuantityPrices       []CatalogPriceBreak `json:"quantity_prices,omitempty" maxItems:"100"`
 }
 type CatalogPriceList struct {
-	Fields []string              `json:"fields" minItems:"1" maxItems:"4" uniqueItems:"true" enum:"price,compare_at_price,quantity_prices,published" doc:"What the list changes; unlisted values are kept"`
+	Fields []string              `json:"fields" minItems:"1" maxItems:"3" uniqueItems:"true" enum:"price,compare_at_price,quantity_prices" doc:"What the list changes; unlisted values are kept"`
 	Rows   []CatalogPriceListRow `json:"rows" minItems:"1" maxItems:"5000"`
 }
 type CatalogPriceListSource struct {
-	CSV  string            `json:"csv,omitempty" maxLength:"2097152" doc:"A catalog price list CSV file"`
-	XLSX []byte            `json:"xlsx,omitempty" maxLength:"2796204" doc:"A catalog price list Excel workbook (.xlsx, base64, at most 2 MiB); the first sheet is read"`
-	List *CatalogPriceList `json:"list,omitempty" doc:"A structured price list (bulk edit); send exactly one of csv, xlsx or list"`
+	ExpectedVersion string           `json:"expected_version" minLength:"1" maxLength:"64"`
+	List            CatalogPriceList `json:"list"`
 }
 type CatalogPriceListApply struct {
-	CSV          string            `json:"csv,omitempty" maxLength:"2097152"`
-	XLSX         []byte            `json:"xlsx,omitempty" maxLength:"2796204"`
-	List         *CatalogPriceList `json:"list,omitempty"`
-	PreviewToken string            `json:"preview_token" minLength:"64" maxLength:"64" doc:"Token of the preview being confirmed"`
+	CatalogPriceListSource
+	RequestKey   uuid.UUID `json:"request_key"`
+	PreviewToken string    `json:"preview_token" minLength:"64" maxLength:"64" doc:"Token of the preview being confirmed"`
 }
 type CatalogPriceListSummary struct {
 	Rows      int `json:"rows"`
@@ -185,19 +175,17 @@ type CatalogPriceListExport struct {
 	Filename string `json:"filename"`
 }
 
-func priceListInput(csv string, xlsx []byte, list *CatalogPriceList) module.PriceListInput {
-	if list == nil {
-		return module.PriceListInput{CSV: csv, XLSX: xlsx}
-	}
+func priceListInput(in CatalogPriceListSource, key uuid.UUID) module.PriceListInput {
+	list := in.List
 	rows := make([]module.PriceListRow, len(list.Rows))
 	for i, r := range list.Rows {
 		tiers := make([]module.CatalogQuantityPrice, len(r.QuantityPrices))
 		for j, t := range r.QuantityPrices {
 			tiers[j] = module.CatalogQuantityPrice{MinimumQuantity: t.MinimumQuantity, Price: t.Price}
 		}
-		rows[i] = module.PriceListRow{Line: i + 1, ProductID: r.ProductID, SKU: r.SKU, Price: r.Price, CompareAtPrice: r.CompareAtPrice, QuantityPrices: tiers, Published: r.Published}
+		rows[i] = module.PriceListRow{Line: i + 1, SaleItemID: r.SaleItemID, ExpectedPriceVersion: r.ExpectedPriceVersion, Price: r.Price, CompareAtPrice: r.CompareAtPrice, QuantityPrices: tiers}
 	}
-	return module.PriceListInput{CSV: csv, XLSX: xlsx, List: &module.PriceList{Fields: list.Fields, Rows: rows}}
+	return module.PriceListInput{ExpectedVersion: in.ExpectedVersion, RequestKey: key, List: &module.PriceList{Fields: list.Fields, Rows: rows}}
 }
 
 func priceListDTO(v module.PriceListResult) CatalogPriceListResult {

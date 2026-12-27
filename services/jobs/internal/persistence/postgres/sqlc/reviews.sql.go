@@ -123,7 +123,7 @@ SELECT c.id,c.number::text AS number,c.customer,c.email::text AS email,c.name::t
  'published',p.status='active' AND p.online_store,'reviews_allowed',true,'review',(SELECT jsonb_build_object('id',r.id)
  FROM commerce.review_records r WHERE r.source_id=(SELECT store_id FROM public.store_identity) AND r.product_id=p.id AND r.parent_id IS NULL
  AND r.purchase_binding IN (c.binding,'order:' || c.id::text) AND r.draft_expires_at IS NULL LIMIT 1)) ORDER BY l.id)
- FROM commerce.order_lines l JOIN commerce.products p ON p.id=l.product_id
+ FROM commerce.order_line_sales l JOIN commerce.products p ON p.id=l.product_id
  WHERE l.order_id=c.id),'[]')::jsonb AS items
 FROM candidates c ORDER BY c.completed,c.id
 `

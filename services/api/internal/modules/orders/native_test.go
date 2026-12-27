@@ -155,13 +155,17 @@ func TestOrderLifecycleOnNativeTables(t *testing.T) {
 	_, err = s.svc.CreateShipment(ctx, s.actor, a, ShipmentInput{Items: []ShipmentItem{{LineItemID: shirtLine, Quantity: 1}}, LocationID: &elsewhere})
 	refused(t, err, 422, "location_mismatch")
 	if o, err = s.svc.UpdateShipment(ctx, s.actor, a, first, ShipmentInput{Items: []ShipmentItem{{LineItemID: shirtLine, Quantity: 2}}, Carrier: "UPS"}); err != nil ||
-		o.FulfillmentStatus != "fulfilled" || o.Shipments[0].Carrier != "UPS" || o.Shipments[0].TrackingNumber != "" || o.Shipments[0].ID != first {
+		o.FulfillmentStatus != "fulfilled" || o.Shipments[0].Carrier != "UPS" || o.Shipments[0].TrackingNumber != "" || o.Shipments[0].ID == first {
 		t.Fatalf("replace shipment: %+v %v", o.Shipments, err)
 	}
 	if _, err = s.svc.UpdateShipment(ctx, s.actor, a, first+2, ShipmentInput{Items: []ShipmentItem{{LineItemID: shirtLine, Quantity: 1}}}); !errors.Is(err, ErrShipmentNotFound) {
 		t.Fatalf("missing shipment: %v", err)
 	}
-	if o, err = s.svc.DeleteShipment(ctx, s.actor, a, first); err != nil || len(o.Shipments) != 0 || o.LineItems[0].PendingQuantity != 2 {
+	if s.count(`SELECT count(*) FROM commerce.order_fulfillments f JOIN commerce.order_fulfillment_lines l ON f.id=l.fulfillment_id
+ WHERE f.order_id=$1 AND f.status='reversed' AND f.tracking_number='JD01' AND l.quantity=1`, a) != 1 {
+		t.Fatal("correction overwrote original shipment")
+	}
+	if o, err = s.svc.DeleteShipment(ctx, s.actor, a, o.Shipments[0].ID); err != nil || len(o.Shipments) != 0 || o.LineItems[0].PendingQuantity != 2 {
 		t.Fatalf("delete shipment: %v", err)
 	}
 	if o, err = ship(2, true); err != nil || o.Status != "completed" || o.FulfillmentStatus != "fulfilled" {

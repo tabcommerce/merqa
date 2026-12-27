@@ -146,19 +146,67 @@ type CommerceAnalyticsSessionBucket struct {
 	ConvertedSessions pgtype.Int8
 }
 
-type CommerceCatalogPrice struct {
-	Singleton      bool
+type CommerceCatalog struct {
+	CatalogID        string
+	Currency         string
+	CurrencyDecimals int32
+	Position         int32
+	Properties       []byte
+}
+
+type CommerceCatalogExclusion struct {
 	CatalogID      string
-	Price          pgtype.Text
-	CompareAtPrice pgtype.Text
-	QuantityPrices []byte
 	SaleItemID     uuid.UUID
+	VariantID      int64
+	ParentPosition int32
+	Position       int32
+}
+
+type CommerceCatalogMarket struct {
+	CatalogID string
+	MarketID  string
+	Position  int32
+}
+
+type CommerceCatalogPrice struct {
+	CatalogID      string
+	SaleItemID     uuid.UUID
+	PriceVersion   uuid.UUID
+	PriceMinor     pgtype.Int8
+	CompareAtMinor pgtype.Int8
+}
+
+type CommerceCatalogPriceReceipt struct {
+	RequestKey uuid.UUID
+	Intent     []byte
+	Response   []byte
+}
+
+type CommerceCatalogPriceTier struct {
+	CatalogID       string
+	SaleItemID      uuid.UUID
+	MinimumQuantity int32
+	PriceMinor      int64
+}
+
+type CommerceCatalogPriceValue struct {
+	CatalogID      string
+	SaleItemID     uuid.UUID
+	PriceVersion   uuid.UUID
+	Price          string
+	CompareAtPrice string
+	QuantityPrices interface{}
+}
+
+type CommerceCatalogProduct struct {
+	CatalogID string
+	ProductID int64
+	Position  int32
 }
 
 type CommerceCatalogSetting struct {
 	Singleton bool
 	Version   uuid.UUID
-	Catalogs  []byte
 }
 
 type CommerceCdnPurgeOutbox struct {
@@ -349,11 +397,12 @@ type CommerceCollectionPublication struct {
 }
 
 type CommerceCompanyRecord struct {
-	ID         int64
-	ParentID   pgtype.Int8
-	Name       string
-	Revision   int64
-	Purchasing []byte
+	ID                int64
+	ParentID          pgtype.Int8
+	Name              string
+	Revision          int64
+	Purchasing        []byte
+	PurchasingCatalog pgtype.Text
 }
 
 type CommerceContentEntry struct {
@@ -445,6 +494,7 @@ type CommerceCustomer struct {
 	Version                  int64
 	CreatedAt                time.Time
 	UpdatedAt                time.Time
+	DiscountSubjectID        uuid.UUID
 }
 
 type CommerceCustomerAddress struct {
@@ -465,6 +515,28 @@ type CommerceCustomerAddress struct {
 	UpdatedAt   time.Time
 }
 
+type CommerceDigitalAssignment struct {
+	ProductID       int64
+	VariantID       int64
+	OverrideFiles   bool
+	MaxDownloads    int32
+	LifetimeDays    int32
+	Multiple        bool
+	Acknowledgement string
+	Files           interface{}
+}
+
+type CommerceDigitalDelivery struct {
+	SaleItemID      uuid.UUID
+	ProductID       int64
+	VariantID       pgtype.Int8
+	MaxDownloads    int32
+	LifetimeDays    int32
+	Multiple        bool
+	Acknowledgement string
+	Files           interface{}
+}
+
 type CommerceDigitalFile struct {
 	ID           uuid.UUID
 	Name         string
@@ -474,10 +546,32 @@ type CommerceDigitalFile struct {
 	CreatedAt    time.Time
 }
 
-type CommerceDigitalOffer struct {
-	ProductID       int64
+type CommerceDigitalItemFile struct {
+	SaleItemID   uuid.UUID
+	Position     int32
+	FileID       uuid.UUID
+	StorageState pgtype.Text
+}
+
+type CommerceDigitalItemOffer struct {
+	SaleItemID      uuid.UUID
 	VariantID       int64
-	Files           []uuid.UUID
+	OverrideFiles   bool
+	MaxDownloads    int32
+	LifetimeDays    int32
+	Multiple        bool
+	Acknowledgement string
+}
+
+type CommerceDigitalProductFile struct {
+	ProductID    int64
+	Position     int32
+	FileID       uuid.UUID
+	StorageState pgtype.Text
+}
+
+type CommerceDigitalProductOffer struct {
+	ProductID       int64
 	OverrideFiles   bool
 	MaxDownloads    int32
 	LifetimeDays    int32
@@ -531,14 +625,16 @@ type CommerceDiscountCodeBatch struct {
 }
 
 type CommerceDiscountRedemption struct {
-	ID          int64
-	DiscountID  int64
-	CodeID      pgtype.Int8
-	OrderID     int64
-	CustomerKey string
-	Status      string
-	ClaimedAt   time.Time
-	ReleasedAt  pgtype.Timestamptz
+	ID             int64
+	DiscountID     int64
+	CodeID         pgtype.Int8
+	OrderID        int64
+	Status         string
+	ClaimedAt      time.Time
+	ReleasedAt     pgtype.Timestamptz
+	SubjectID      pgtype.UUID
+	IdentityReview bool
+	QuotaReview    bool
 }
 
 type CommerceDiscountUsage struct {
@@ -642,6 +738,7 @@ type CommerceForm struct {
 	CreateDigest   []byte
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Revision       int64
 }
 
 type CommerceFormSubmission struct {
@@ -654,6 +751,15 @@ type CommerceFormSubmission struct {
 	MarketID        pgtype.Int8
 	CreatedAt       time.Time
 	MailState       string
+	Revision        int64
+}
+
+type CommerceFormVersion struct {
+	FormID           int64
+	Revision         int64
+	Title            string
+	Fields           []byte
+	DefinitionDigest string
 }
 
 type CommerceInventoryOperationReceipt struct {
@@ -667,6 +773,7 @@ type CommerceInventoryOperationReceipt struct {
 	ExpiresAt    pgtype.Timestamptz
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	InventoryID  pgtype.UUID
 }
 
 type CommerceJobsPaymentRefundHistory struct {
@@ -683,6 +790,19 @@ type CommerceJobsPaymentRefundHistory struct {
 	CreatedAt       time.Time
 	CommandID       uuid.UUID
 	ExpectedVersion pgtype.Int8
+}
+
+type CommerceMediaCleanup struct {
+	StorageKey      string
+	StorageRevision uuid.UUID
+	Backend         string
+	Generation      uuid.UUID
+	Operation       string
+	Lease           uuid.UUID
+	LeaseUntil      time.Time
+	RetryAt         time.Time
+	Attempts        int32
+	ReviewReason    string
 }
 
 type CommerceMediaFile struct {
@@ -720,6 +840,12 @@ type CommerceMetafieldFilterValue struct {
 	VariantID    int64
 	ValueText    string
 	ValueNum     pgtype.Numeric
+}
+
+type CommerceMetafieldMedium struct {
+	DocumentID   int64
+	DefinitionID int64
+	MediaID      int64
 }
 
 type CommerceMetaobjectDefinition struct {
@@ -839,6 +965,16 @@ type CommerceOrder struct {
 	Tags                   []string
 	GuestCheckout          bool
 	BusinessPurchase       []byte
+	ShopCurrency           pgtype.Text
+	ShopPriceDecimals      pgtype.Int2
+	ShopTotalMinor         pgtype.Int8
+	ShopSubtotalMinor      pgtype.Int8
+	ShopDiscountMinor      pgtype.Int8
+	ShopDiscountTaxMinor   pgtype.Int8
+	ShopShippingMinor      pgtype.Int8
+	ShopShippingTaxMinor   pgtype.Int8
+	ShopTaxMinor           pgtype.Int8
+	ShopRefundedMinor      pgtype.Int8
 }
 
 type CommerceOrderAttachment struct {
@@ -863,22 +999,26 @@ type CommerceOrderAttachment struct {
 }
 
 type CommerceOrderDiscount struct {
-	OrderID        int64
-	ID             int64
-	RuleID         pgtype.UUID
-	Code           pgtype.Text
-	Title          pgtype.Text
-	DiscountAmount pgtype.Numeric
-	DiscountTax    pgtype.Numeric
+	OrderID              int64
+	ID                   int64
+	RuleID               pgtype.UUID
+	Code                 pgtype.Text
+	Title                pgtype.Text
+	DiscountAmount       pgtype.Numeric
+	DiscountTax          pgtype.Numeric
+	ShopDiscountMinor    pgtype.Int8
+	ShopDiscountTaxMinor pgtype.Int8
 }
 
 type CommerceOrderDiscountAllocation struct {
-	OrderLineID      int64
-	DiscountID       int64
-	AmountMinor      int64
-	RefundedMinor    int64
-	OccupiedQuantity int64
-	IsGift           bool
+	OrderLineID       int64
+	DiscountID        int64
+	AmountMinor       int64
+	RefundedMinor     int64
+	OccupiedQuantity  int64
+	IsGift            bool
+	ShopAmountMinor   pgtype.Int8
+	ShopRefundedMinor pgtype.Int8
 }
 
 type CommerceOrderFulfillment struct {
@@ -889,10 +1029,17 @@ type CommerceOrderFulfillment struct {
 	TrackingCompany pgtype.Text
 	TrackingNumber  pgtype.Text
 	TrackingUrl     pgtype.Text
-	Items           []byte
 	NotifyCustomer  pgtype.Bool
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type CommerceOrderFulfillmentLine struct {
+	OrderID       int64
+	FulfillmentID uuid.UUID
+	LineID        int64
+	Position      int32
+	Quantity      int32
 }
 
 type CommerceOrderFulfillmentPlan struct {
@@ -901,11 +1048,39 @@ type CommerceOrderFulfillmentPlan struct {
 	LineID     int64
 	OwnerID    pgtype.Int8
 	LocationID pgtype.Int8
-	Quantity   pgtype.Int4
+	Quantity   int32
 	Backorder  pgtype.Bool
 }
 
 type CommerceOrderLine struct {
+	OrderID              int64
+	ID                   int64
+	ProductID            pgtype.Int8
+	VariantID            pgtype.Int8
+	OwnerID              pgtype.Int8
+	Title                pgtype.Text
+	VariantTitle         pgtype.Text
+	Sku                  pgtype.Text
+	ImageUrl             pgtype.Text
+	Quantity             pgtype.Int4
+	Virtual              pgtype.Bool
+	Backorders           pgtype.Text
+	UnitPrice            pgtype.Numeric
+	SubtotalNet          pgtype.Numeric
+	TotalNet             pgtype.Numeric
+	SubtotalTax          pgtype.Numeric
+	TotalTax             pgtype.Numeric
+	TaxesByRate          []byte
+	DeductedQty          pgtype.Int4
+	Customization        []byte
+	ShopUnitPriceMinor   pgtype.Int8
+	ShopSubtotalNetMinor pgtype.Int8
+	ShopTotalNetMinor    pgtype.Int8
+	ShopSubtotalTaxMinor pgtype.Int8
+	ShopTotalTaxMinor    pgtype.Int8
+}
+
+type CommerceOrderLineSale struct {
 	OrderID       int64
 	ID            int64
 	ProductID     pgtype.Int8
@@ -924,11 +1099,11 @@ type CommerceOrderLine struct {
 	SubtotalTax   pgtype.Numeric
 	TotalTax      pgtype.Numeric
 	TaxesByRate   []byte
-	RefundedQty   pgtype.Int4
-	RefundedNet   pgtype.Numeric
-	RefundedTax   pgtype.Numeric
 	DeductedQty   pgtype.Int4
 	Customization []byte
+	RefundedQty   int32
+	RefundedNet   int64
+	RefundedTax   int64
 }
 
 type CommerceOrderNote struct {
@@ -968,10 +1143,24 @@ type CommerceOrderRefund struct {
 	Amount            pgtype.Numeric
 	TaxAmount         pgtype.Numeric
 	RefundShipping    pgtype.Bool
-	Lines             []byte
-	ShippingLines     []byte
 	Restocked         pgtype.Bool
 	CreatedAt         time.Time
+	ShopAmountMinor   pgtype.Int8
+	ShopTaxMinor      pgtype.Int8
+}
+
+type CommerceOrderRefundAllocation struct {
+	ID           int64
+	OrderID      int64
+	RefundID     int64
+	LineID       pgtype.Int8
+	ShippingID   pgtype.Int8
+	Quantity     int32
+	Net          pgtype.Numeric
+	Tax          pgtype.Numeric
+	TaxesByRate  []byte
+	ShopNetMinor pgtype.Int8
+	ShopTaxMinor pgtype.Int8
 }
 
 type CommerceOrderReturn struct {
@@ -987,13 +1176,29 @@ type CommerceOrderReturn struct {
 type CommerceOrderReturnLine struct {
 	ReturnID      uuid.UUID
 	LineID        int64
-	AuthorizedQty pgtype.Int4
-	ReceivedQty   pgtype.Int4
-	RestockedQty  pgtype.Int4
-	DamagedQty    pgtype.Int4
+	AuthorizedQty int32
+	ReceivedQty   int32
+	RestockedQty  int32
+	DamagedQty    int32
+	OrderID       int64
+	FulfillmentID pgtype.UUID
+	OtherQty      int32
 }
 
 type CommerceOrderShippingLine struct {
+	OrderID         int64
+	ID              int64
+	RateID          pgtype.Text
+	MethodTitle     pgtype.Text
+	Amount          pgtype.Numeric
+	Tax             pgtype.Numeric
+	TaxesByRate     []byte
+	Shipments       []byte
+	ShopAmountMinor pgtype.Int8
+	ShopTaxMinor    pgtype.Int8
+}
+
+type CommerceOrderShippingSale struct {
 	OrderID       int64
 	ID            int64
 	RateID        pgtype.Text
@@ -1002,8 +1207,8 @@ type CommerceOrderShippingLine struct {
 	Tax           pgtype.Numeric
 	TaxesByRate   []byte
 	Shipments     []byte
-	RefundedTotal pgtype.Numeric
-	RefundedTax   pgtype.Numeric
+	RefundedTotal int64
+	RefundedTax   int64
 }
 
 type CommercePaymentCapture struct {
@@ -1180,6 +1385,7 @@ type CommercePaymentRefund struct {
 	DispatchStarted bool
 	ExpectedVersion pgtype.Int8
 	ResendAfter     pgtype.Timestamptz
+	RefundAccount   []string
 }
 
 type CommercePaymentRefundHistory struct {
@@ -1546,6 +1752,13 @@ type CommerceRecurringBinding struct {
 	UpdatedAt            time.Time
 }
 
+type CommerceRefundReview struct {
+	ID              string
+	EventID         uuid.UUID
+	ReviewState     string
+	VersionConflict pgtype.Bool
+}
+
 type CommerceReviewMediaUpload struct {
 	SourceID        uuid.UUID
 	ReviewID        int64
@@ -1622,6 +1835,16 @@ type CommerceReviewRecord struct {
 	DraftExpiresAt  pgtype.Timestamptz
 }
 
+type CommerceSaleInventory struct {
+	SaleItemID  uuid.UUID
+	ProductID   int64
+	VariantID   pgtype.Int8
+	ConcreteID  int64
+	OwnerID     int64
+	InventoryID pgtype.UUID
+	Backorders  interface{}
+}
+
 type CommerceSaleItem struct {
 	ID          uuid.UUID
 	ProductID   int64
@@ -1677,6 +1900,7 @@ type CommerceStockCommand struct {
 	Delta           int64
 	Digest          []byte
 	State           string
+	InventoryID     uuid.UUID
 }
 
 type CommerceStockDocument struct {
@@ -1715,6 +1939,12 @@ type CommerceStockHold struct {
 	CreatedAt  time.Time
 }
 
+type CommerceStockIdentity struct {
+	InventoryID uuid.UUID
+	OwnerID     int64
+	RetiredAt   pgtype.Timestamptz
+}
+
 type CommerceStockLocation struct {
 	LocationID     int64
 	Rank           int32
@@ -1738,12 +1968,31 @@ type CommerceStockMovement struct {
 	ReferenceKind pgtype.Text
 	ReferenceID   pgtype.Text
 	CreatedAt     time.Time
+	InventoryID   pgtype.UUID
+	OwnerTitle    pgtype.Text
 }
 
 type CommerceStockOwner struct {
 	OwnerID            int64
 	Version            uuid.UUID
 	LocationUnverified bool
+	InventoryID        uuid.UUID
+}
+
+type CommerceStockRestockPending struct {
+	ID         uuid.UUID
+	OrderID    int64
+	CommandID  uuid.UUID
+	LineID     int64
+	OwnerID    int64
+	LocationID int64
+	Quantity   int32
+}
+
+type CommerceStoreBrandMedium struct {
+	Singleton bool
+	Field     string
+	MediaID   int64
 }
 
 type CommerceStoreSetting struct {
@@ -1946,6 +2195,11 @@ type CommerceSupportWake struct {
 	Lease      pgtype.UUID
 }
 
+type CommerceSwatchMedium struct {
+	EntryID int64
+	MediaID int64
+}
+
 type CommerceTaxRate struct {
 	ID              int64
 	CountryCode     pgtype.Text
@@ -1962,6 +2216,12 @@ type CommerceTaxRate struct {
 	Version         int64
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type CommerceThemeMedium struct {
+	ThemeID uuid.UUID
+	Path    string
+	MediaID pgtype.Int8
 }
 
 type CommerceTranslationField struct {

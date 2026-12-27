@@ -29,6 +29,8 @@ import (
 	"tabcommerce.io/platform/storeidentity"
 )
 
+const FormatVersion = storeexit.FormatVersion
+
 var ErrCorrupt = errors.New("invalid archive or sealing key")
 var ErrNonempty = storeexit.ErrNonempty
 
@@ -41,7 +43,7 @@ func memberPath(part string) string {
 
 func signature(key, raw []byte) []byte {
 	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte("merqa/store-export/v1\x00"))
+	fmt.Fprintf(mac, "merqa/store-export/v%d\x00", FormatVersion)
 	mac.Write(raw)
 	return mac.Sum(nil)
 }

@@ -109,9 +109,23 @@ records and cancellations before any future reauthorization.
 The library owns the URL, dimensions and default alt text. Product galleries use
 `commerce.product_media` in position order. The first entry is the cover. A variant
 may select only a file in its parent gallery. Removing the association clears that
-selection without deleting the file. Deleting a library file clears its structured
-references, including brand, collection and editorial covers. Historical order lines
-and literal URLs in HTML are independent. Theme image references resolve by file ID.
+selection without deleting the file. The database refuses deletion of an image
+used by a gallery, a brand, a collection, an editorial cover, a store image setting,
+a swatch, a typed file metafield or a current theme document. Unlink the resource
+first. Historical order lines, theme revision history and literal URLs in HTML are
+independent. Theme assets have their own lifecycle. A theme document stored only
+in object storage blocks deletion until its bytes match the active manifest and its
+image references have been indexed.
+
+Migration 78 captures the current form definition. Existing answers use revision
+zero, preserving the original keys without guessing historical labels. Downgrading
+loses those version links and requires the upload and cleanup queue to be empty.
+
+Migration 81 derives SHA-256 digests from frozen question sets. Revision zero
+has an empty digest. Restore checks both current and historical definitions.
+A change in storage identity or ten failed attempts pauses media cleanup for
+[operator review](../packages/contracts/merchant-media.md#cleanup-review).
+Resolve all paused operations before downgrading migration 81.
 
 Migration 60 keeps the first occurrence of each file, appends variant-only images
 and matches URL-only images to unique library images. It registers unmatched URLs
@@ -131,3 +145,28 @@ Only convert a verified offline copy using the exact missing shared-media
 migration, then compare the resulting schema to the corresponding clean
 installation and reconcile images and order data before adopting it.
 Never force the version to skip a missing migration.
+
+### Offline commerce reconciliation
+
+On an isolated, stopped copy, compare the source migration manifest with its
+release and keep the backup intact. Run the following against the copy before
+and after the upgrade. The report contains aggregate counts, exact decimal
+totals grouped by transaction currency and precision, and inventory by
+location. No connection defaults are used in this example.
+
+```sh
+psql "${MERQA_OFFLINE_DSN:?set the isolated copy DSN}" -X -v ON_ERROR_STOP=1 \
+  -c 'BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY' \
+  -f db/commerce-audit.sql -c 'ROLLBACK'
+```
+
+Expect one row, a recognized journal and an unchanged `facts` object. Stop
+on missing or extra rows, a dirty or unrecognized history, or unexplained
+differences. Reconcile each `review` count against the underlying receipts
+and unfinished commands before resuming writes. The structural checks cover
+the listed cutover milestones. They supplement release file verification
+and a restore rehearsal. The report never authorizes a migration.
+
+### Discount identity review
+
+On a stopped copy, reconcile the claimed rows in `commerce.discount_redemptions` flagged for `identity_review` before reopening per-customer promotions. The database owner calls `commerce.review_discount_identity(claim_id, expected_profile, decision)` with the customer ID currently recorded on the order (NULL for an unlinked order). Use `verified_owner` only with independent evidence of the original owner. An email match alone is insufficient. Use `keep_anonymous` for an irrecoverable identity after review. Both decisions are final, preserve global usage and record the operator and decision in the audit log. Leave disputed cases unresolved. Verify that claimed totals still agree with `commerce.discount_usage` and that only the intended rules have resumed.

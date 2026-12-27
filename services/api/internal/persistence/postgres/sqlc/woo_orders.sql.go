@@ -110,8 +110,8 @@ func (q *Queries) ImportHistoricalOrder(ctx context.Context, arg ImportHistorica
 }
 
 const importHistoricalRefunds = `-- name: ImportHistoricalRefunds :exec
-INSERT INTO commerce.order_refunds(order_id,kind,amount,created_at,restocked,lines,shipping_lines)
-SELECT $1,$2::text,amount,created_at,false,'[]','[]' FROM jsonb_to_recordset($3::jsonb) AS r(amount numeric,created_at timestamptz)
+INSERT INTO commerce.order_refunds(order_id,kind,amount,created_at,restocked)
+SELECT $1,$2::text,amount,created_at,false FROM jsonb_to_recordset($3::jsonb) AS r(amount numeric,created_at timestamptz)
 `
 
 type ImportHistoricalRefundsParams struct {

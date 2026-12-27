@@ -221,6 +221,18 @@ UNION ALL
 )
 UNION ALL
 (
+    -- Keep original absolute deadlines, including reservations that expired
+    -- between capture and re-export. Checkout links are IDs, never sessions.
+    SELECT jsonb_build_array(t.id) AS row_key, jsonb_build_object(
+      'id',t.id,'order_id',t.order_id,'checkout_id',t.checkout_id,'owner_id',t.owner_id,
+      'location_id',t.location_id,'quantity',t.quantity,'expires_at',t.expires_at,'created_at',t.created_at) AS fact
+    FROM commerce.stock_holds t
+    WHERE $1::text='stock_holds' AND (t.expires_at IS NULL OR t.expires_at>$3::timestamptz)
+      AND ($2::jsonb IS NULL OR t.id>($2::jsonb->>0)::uuid)
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
     SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
     FROM commerce.order_lines t
     WHERE $1::text = 'order_lines'
@@ -261,6 +273,22 @@ UNION ALL
 )
 UNION ALL
 (
+    SELECT jsonb_build_array(t.fulfillment_id,t.line_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_fulfillment_lines t
+    WHERE $1::text = 'order_fulfillment_lines'
+      AND ($2::jsonb IS NULL OR (t.fulfillment_id,t.line_id) > (($2::jsonb->>0)::uuid,($2::jsonb->>1)::bigint))
+    ORDER BY t.fulfillment_id,t.line_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.stock_restock_pending t
+    WHERE $1::text = 'stock_restock_pending'
+      AND ($2::jsonb IS NULL OR t.id > ($2::jsonb->>0)::uuid)
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
     SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
     FROM commerce.order_returns t
     WHERE $1::text = 'order_returns'
@@ -272,6 +300,14 @@ UNION ALL
     SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
     FROM commerce.order_refunds t
     WHERE $1::text = 'order_refunds'
+      AND ($2::jsonb IS NULL OR (t.id) > (($2::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_refund_allocations t
+    WHERE $1::text = 'order_refund_allocations'
       AND ($2::jsonb IS NULL OR (t.id) > (($2::jsonb->>0)::bigint))
     ORDER BY t.id LIMIT 256
 )
@@ -355,10 +391,31 @@ UNION ALL
 )
 UNION ALL
 (
-    SELECT jsonb_build_array(t.product_id, t.variant_id) AS row_key, to_jsonb(t) AS fact
-    FROM commerce.digital_offers t WHERE $1::text = 'digital_offers'
-      AND ($2::jsonb IS NULL OR (t.product_id, t.variant_id) > (($2::jsonb->>0)::bigint, ($2::jsonb->>1)::bigint))
-    ORDER BY t.product_id, t.variant_id LIMIT 256
+    SELECT jsonb_build_array(t.product_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.digital_product_offers t WHERE $1::text = 'digital_product_offers'
+      AND ($2::jsonb IS NULL OR (t.product_id) > (($2::jsonb->>0)::bigint))
+    ORDER BY t.product_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.sale_item_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.digital_item_offers t WHERE $1::text = 'digital_item_offers'
+      AND ($2::jsonb IS NULL OR (t.sale_item_id) > (($2::jsonb->>0)::uuid))
+    ORDER BY t.sale_item_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.product_id, t.position) AS row_key, to_jsonb(t) - 'storage_state' AS fact
+    FROM commerce.digital_product_files t WHERE $1::text = 'digital_product_files'
+      AND ($2::jsonb IS NULL OR (t.product_id, t.position) > (($2::jsonb->>0)::bigint, ($2::jsonb->>1)::integer))
+    ORDER BY t.product_id, t.position LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.sale_item_id, t.position) AS row_key, to_jsonb(t) - 'storage_state' AS fact
+    FROM commerce.digital_item_files t WHERE $1::text = 'digital_item_files'
+      AND ($2::jsonb IS NULL OR (t.sale_item_id, t.position) > (($2::jsonb->>0)::uuid, ($2::jsonb->>1)::integer))
+    ORDER BY t.sale_item_id, t.position LIMIT 256
 )
 UNION ALL
 (

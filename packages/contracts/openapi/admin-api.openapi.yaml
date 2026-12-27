@@ -3630,6 +3630,8 @@ components:
           type:
             - string
             - "null"
+        price_version:
+          type: string
         product_id:
           format: int64
           minimum: 1
@@ -3639,10 +3641,14 @@ components:
             $ref: "#/components/schemas/CatalogQuantityPrice"
           maxItems: 20
           type: array
+        sale_item_id:
+          type: string
       required:
         - product_id
         - price
         - compare_at_price
+        - sale_item_id
+        - price_version
       type: object
     CatalogPriceBreak:
       additionalProperties: false
@@ -3667,9 +3673,8 @@ components:
               - price
               - compare_at_price
               - quantity_prices
-              - published
             type: string
-          maxItems: 4
+          maxItems: 3
           minItems: 1
           type: array
           uniqueItems: true
@@ -3686,8 +3691,9 @@ components:
     CatalogPriceListApply:
       additionalProperties: false
       properties:
-        csv:
-          maxLength: 2097152
+        expected_version:
+          maxLength: 64
+          minLength: 1
           type: string
         list:
           $ref: "#/components/schemas/CatalogPriceList"
@@ -3696,12 +3702,13 @@ components:
           maxLength: 64
           minLength: 64
           type: string
-        xlsx:
-          contentEncoding: base64
-          maxLength: 2796204
+        request_key:
           type: string
       required:
+        - request_key
         - preview_token
+        - expected_version
+        - list
       type: object
     CatalogPriceListExport:
       additionalProperties: false
@@ -3824,44 +3831,39 @@ components:
           type:
             - string
             - "null"
+        expected_price_version:
+          maxLength: 36
+          minLength: 1
+          type: string
         price:
           description: Null or absent clears the fixed price when price is in fields
           maxLength: 32
           type:
             - string
             - "null"
-        product_id:
-          description: Simple product or variation ID; wins over sku
-          format: int64
-          minimum: 0
-          type: integer
-        published:
-          description: "With published in fields: true includes the item, false excludes it (a variant only itself); absent keeps it"
-          type: boolean
         quantity_prices:
           items:
             $ref: "#/components/schemas/CatalogPriceBreak"
           maxItems: 100
           type: array
-        sku:
-          maxLength: 100
+        sale_item_id:
           type: string
+      required:
+        - sale_item_id
+        - expected_price_version
       type: object
     CatalogPriceListSource:
       additionalProperties: false
       properties:
-        csv:
-          description: A catalog price list CSV file
-          maxLength: 2097152
+        expected_version:
+          maxLength: 64
+          minLength: 1
           type: string
         list:
           $ref: "#/components/schemas/CatalogPriceList"
-          description: A structured price list (bulk edit); send exactly one of csv, xlsx or list
-        xlsx:
-          contentEncoding: base64
-          description: A catalog price list Excel workbook (.xlsx, base64, at most 2 MiB); the first sheet is read
-          maxLength: 2796204
-          type: string
+      required:
+        - expected_version
+        - list
       type: object
     CatalogPriceListSummary:
       additionalProperties: false
@@ -3908,22 +3910,25 @@ components:
           type:
             - string
             - "null"
+        expected_price_version:
+          maxLength: 36
+          minLength: 1
+          type: string
         price:
           pattern: ^[0-9]{1,12}(\.[0-9]{1,4})?$
           type:
             - string
             - "null"
-        product_id:
-          format: int64
-          minimum: 1
-          type: integer
         quantity_prices:
           items:
             $ref: "#/components/schemas/CatalogQuantityPrice"
           maxItems: 20
           type: array
+        sale_item_id:
+          type: string
       required:
-        - product_id
+        - sale_item_id
+        - expected_price_version
         - price
       type: object
     CatalogPrices:
@@ -4591,6 +4596,33 @@ components:
         - value
         - label
       type: object
+    CommerceCurrencyGroup:
+      additionalProperties: false
+      properties:
+        currency:
+          type: string
+        decimals:
+          format: int64
+          type: integer
+        orders:
+          format: int64
+          type: integer
+        refunds:
+          format: int64
+          type: integer
+        sales:
+          format: int64
+          type: integer
+        unknown_basis:
+          type: boolean
+      required:
+        - currency
+        - decimals
+        - unknown_basis
+        - orders
+        - sales
+        - refunds
+      type: object
     CommerceCustomers:
       additionalProperties: false
       properties:
@@ -4758,6 +4790,11 @@ components:
       properties:
         attribution:
           $ref: "#/components/schemas/AttributionReport"
+        currency_groups:
+          description: Other frozen accounting units and unknown-basis original tender subtotals, excluded from main sales.
+          items:
+            $ref: "#/components/schemas/CommerceCurrencyGroup"
+          type: array
         customers:
           $ref: "#/components/schemas/CommerceCustomers"
         daily:
@@ -4770,6 +4807,11 @@ components:
           description: "Single-day reports only: 24 shop-local hours; hours after now are null"
           items:
             $ref: "#/components/schemas/CommerceHour"
+          type: array
+        refunds_by_date:
+          description: Refunds by posting date and frozen accounting unit, separate from order-date sales.
+          items:
+            $ref: "#/components/schemas/CommerceRefundDay"
           type: array
         sessions:
           $ref: "#/components/schemas/SessionPeriod"
@@ -4808,6 +4850,36 @@ components:
         - name
         - quantity
         - sales
+      type: object
+    CommerceRefundDay:
+      additionalProperties: false
+      properties:
+        amount:
+          description: Refunded amount in this group's minor units
+          format: int64
+          type: integer
+        count:
+          description: Number of posted refund receipts
+          format: int64
+          type: integer
+        currency:
+          type: string
+        date:
+          description: Shop-local posting date
+          type: string
+        decimals:
+          format: int64
+          type: integer
+        unknown_basis:
+          description: Original tender reported because the accounting currency is unknown
+          type: boolean
+      required:
+        - date
+        - currency
+        - decimals
+        - unknown_basis
+        - amount
+        - count
       type: object
     CommerceReport:
       additionalProperties: false
@@ -10219,6 +10291,16 @@ components:
       required:
         - data
       type: object
+    EnvelopeListMediaCleanupReview:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/MediaCleanupReview"
+          type: array
+      required:
+        - data
+      type: object
     EnvelopeListNativeRule:
       additionalProperties: false
       properties:
@@ -10458,14 +10540,6 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/ManualShippingTax"
-      required:
-        - data
-      type: object
-    EnvelopeMarketPrices:
-      additionalProperties: false
-      properties:
-        data:
-          $ref: "#/components/schemas/MarketPrices"
       required:
         - data
       type: object
@@ -12232,6 +12306,12 @@ components:
             - product
             - page
             - article
+            - blog
+            - collection
+            - brand
+            - brand_settings
+            - theme
+            - private
           type: string
         title:
           type: string
@@ -12382,16 +12462,20 @@ components:
     FormColumn:
       additionalProperties: false
       properties:
+        definition_unknown:
+          type: boolean
         key:
           type: string
         label:
           type: string
-        removed:
-          type: boolean
+        revision:
+          format: int64
+          type: integer
       required:
         - key
         - label
-        - removed
+        - revision
+        - definition_unknown
       type: object
     FormField:
       additionalProperties: false
@@ -12439,10 +12523,19 @@ components:
         created_at:
           format: date-time
           type: string
+        definition_digest:
+          pattern: ^[a-f0-9]{64}$
+          type: string
+        definition_unknown:
+          type: boolean
         email:
           type:
             - string
             - "null"
+        fields:
+          items:
+            $ref: "#/components/schemas/FormField"
+          type: array
         form_id:
           format: int64
           type: integer
@@ -12456,8 +12549,17 @@ components:
         market_id:
           format: int64
           type: integer
+        revision:
+          format: int64
+          type: integer
+        title:
+          type: string
         values: {}
       required:
+        - revision
+        - title
+        - fields
+        - definition_unknown
         - id
         - form_id
         - values
@@ -14818,36 +14920,6 @@ components:
         - currencies
         - languages
       type: object
-    MarketPrice:
-      additionalProperties: false
-      properties:
-        price:
-          description: Fixed price in the market currency; null converts the shop price
-          pattern: ^[0-9]{1,12}(\.[0-9]{1,4})?$
-          type:
-            - string
-            - "null"
-        product_id:
-          format: int64
-          minimum: 1
-          type: integer
-      required:
-        - product_id
-        - price
-      type: object
-    MarketPrices:
-      additionalProperties: false
-      properties:
-        market:
-          type: string
-        prices:
-          items:
-            $ref: "#/components/schemas/MarketPrice"
-          type: array
-      required:
-        - market
-        - prices
-      type: object
     MarketPriorPrice:
       additionalProperties: false
       properties:
@@ -15065,6 +15137,65 @@ components:
         - state
         - scanned
         - queued
+      type: object
+    MediaCleanupDecision:
+      additionalProperties: false
+      properties:
+        decision:
+          enum:
+            - retry_verified
+            - retain_obsolete_backend
+            - retain_manually_managed
+          type: string
+        review_token:
+          type: string
+      required:
+        - review_token
+        - decision
+      type: object
+    MediaCleanupReview:
+      additionalProperties: false
+      properties:
+        attempts:
+          format: int32
+          type: integer
+        backend:
+          enum:
+            - local
+            - r2
+            - s3
+          type: string
+        blocked_at:
+          format: date-time
+          type: string
+        generation:
+          type: string
+        key_digest:
+          type: string
+        operation:
+          enum:
+            - delete
+            - upload
+          type: string
+        reason:
+          enum:
+            - storage_changed
+            - retry_exhausted
+          type: string
+        review_token:
+          type: string
+        storage_revision:
+          type: string
+      required:
+        - generation
+        - review_token
+        - operation
+        - reason
+        - backend
+        - storage_revision
+        - key_digest
+        - attempts
+        - blocked_at
       type: object
     MediaSettings:
       additionalProperties: false
@@ -15432,6 +15563,9 @@ components:
             type: string
           maxItems: 5
           type: array
+        revision:
+          format: int64
+          type: integer
         status:
           enum:
             - active
@@ -15451,6 +15585,7 @@ components:
           format: date-time
           type: string
       required:
+        - revision
         - field_count
         - submission_count
         - last_submission_at
@@ -15904,6 +16039,10 @@ components:
           type: integer
         restock:
           type: boolean
+        shipment_id:
+          format: int64
+          minimum: 1
+          type: integer
         variation_id:
           format: int64
           minimum: 0
@@ -16477,6 +16616,7 @@ components:
             - merchant_created
             - payment_recorded
             - shipment_deleted
+            - shipment_reversed
             - status_changed
             - cancelled
             - shipment_created
@@ -17440,6 +17580,12 @@ components:
           type: object
         refund_reference:
           type: string
+        review_state:
+          description: Blocked recheck or blocked posting of a confirmed refund. Resume the same command after verification.
+          enum:
+            - review
+            - confirmed_review
+          type: string
         state:
           enum:
             - pending
@@ -17506,12 +17652,40 @@ components:
           type: string
         key:
           type: string
+        lines:
+          items:
+            $ref: "#/components/schemas/PendingRestockLine"
+          type: array
         status:
           type: string
       required:
         - key
         - action
         - status
+      type: object
+    PendingRestockLine:
+      additionalProperties: false
+      properties:
+        balance_exists:
+          type: boolean
+        line_id:
+          format: int64
+          type: integer
+        location_id:
+          format: int64
+          type: integer
+        owner_id:
+          format: int64
+          type: integer
+        quantity:
+          format: int32
+          type: integer
+      required:
+        - line_id
+        - owner_id
+        - location_id
+        - quantity
+        - balance_exists
       type: object
     PerformanceCheck:
       additionalProperties: false
@@ -20187,6 +20361,36 @@ components:
       required:
         - state
       type: object
+    RestockResolution:
+      additionalProperties: false
+      properties:
+        command_id:
+          description: The pending refund.restock command key
+          format: uuid
+          type: string
+        decision:
+          enum:
+            - post
+            - write_off
+          type: string
+        expected_version:
+          pattern: ^[a-f0-9]{64}$
+          type: string
+        key:
+          description: A new idempotency key for this decision
+          format: uuid
+          type: string
+        reason:
+          maxLength: 1000
+          minLength: 1
+          type: string
+      required:
+        - key
+        - command_id
+        - expected_version
+        - decision
+        - reason
+      type: object
     RestoreInputBody:
       additionalProperties: false
       properties:
@@ -20215,6 +20419,37 @@ components:
         - prefix
         - target
       type: object
+    ReturnDisposition:
+      additionalProperties: false
+      properties:
+        damaged:
+          format: int64
+          type: integer
+        id:
+          format: int64
+          type: integer
+        location_id:
+          format: int64
+          type: integer
+        other:
+          format: int64
+          type: integer
+        received:
+          format: int64
+          type: integer
+        restocked:
+          format: int64
+          type: integer
+        shipment_id:
+          format: int64
+          type: integer
+      required:
+        - id
+        - received
+        - restocked
+        - damaged
+        - other
+      type: object
     ReturnLine:
       additionalProperties: false
       properties:
@@ -20241,6 +20476,10 @@ components:
       properties:
         at:
           type: string
+        dispositions:
+          items:
+            $ref: "#/components/schemas/ReturnDisposition"
+          type: array
         key:
           type: string
         lines:
@@ -21007,7 +21246,10 @@ components:
           maxItems: 100
           minItems: 1
           type: array
+        request_key:
+          type: string
       required:
+        - request_key
         - expected_version
         - prices
       type: object
@@ -21086,18 +21328,6 @@ components:
       required:
         - expected_version
         - markets
-      type: object
-    SavePricesInputBody:
-      additionalProperties: false
-      properties:
-        prices:
-          items:
-            $ref: "#/components/schemas/MarketPrice"
-          maxItems: 100
-          minItems: 1
-          type: array
-      required:
-        - prices
       type: object
     SaveSettingsInputBody:
       additionalProperties: false
@@ -27172,7 +27402,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Gateway Timeout
-      summary: Validate a price list (CSV, Excel or bulk edit) and show each row's price and availability change; writes nothing
+      summary: Validate a structured price list and show each row's price and availability change; writes nothing
       tags:
         - catalogs
   /api/v1/checkout-fields:
@@ -39641,184 +39871,6 @@ paths:
       summary: Buying prerequisites for every storefront market
       tags:
         - markets
-  /api/v1/markets/{market_id}/prices:
-    get:
-      operationId: getMarketPrices
-      parameters:
-        - in: path
-          name: market_id
-          required: true
-          schema:
-            pattern: ^[a-z][a-z0-9-]{0,31}$
-            type: string
-        - description: Products or variations, comma separated
-          explode: false
-          in: query
-          name: product_ids
-          required: true
-          schema:
-            description: Products or variations, comma separated
-            items:
-              format: int64
-              type: integer
-            maxItems: 100
-            minItems: 1
-            type: array
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EnvelopeMarketPrices"
-          description: OK
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Bad Request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Unauthorized
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Forbidden
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Not Found
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Conflict
-        "422":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Unprocessable Entity
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Internal Server Error
-        "502":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Bad Gateway
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Service Unavailable
-        "504":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Gateway Timeout
-      summary: Fixed prices of products in a market
-      tags:
-        - markets
-    put:
-      operationId: saveMarketPrices
-      parameters:
-        - in: path
-          name: market_id
-          required: true
-          schema:
-            pattern: ^[a-z][a-z0-9-]{0,31}$
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SavePricesInputBody"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EnvelopeMarketPrices"
-          description: OK
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Bad Request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Unauthorized
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Forbidden
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Not Found
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Conflict
-        "422":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Unprocessable Entity
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Internal Server Error
-        "502":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Bad Gateway
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Service Unavailable
-        "504":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HumaErrorEnvelope"
-          description: Gateway Timeout
-      summary: Set or clear fixed prices in a non-primary market
-      tags:
-        - markets
   /api/v1/media:
     post:
       description: Forwarded to WordPress through Bridge; the platform keeps no copy (architecture §2.1). PNG, JPEG, WebP or GIF up to 20 MB.
@@ -39954,6 +40006,108 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Gateway Timeout
       summary: Read merchant-owned media settings without credentials
+      tags:
+        - settings
+  /api/v1/media-settings/cleanup:
+    get:
+      operationId: listMediaCleanupReviews
+      parameters:
+        - description: Last generation returned on the previous page
+          explode: false
+          in: query
+          name: after
+          schema:
+            description: Last generation returned on the previous page
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeListMediaCleanupReview"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: List up to 100 blocked media cleanup operations
+      tags:
+        - settings
+  /api/v1/media-settings/cleanup/{generation}:
+    post:
+      operationId: resolveMediaCleanupReview
+      parameters:
+        - in: path
+          name: generation
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MediaCleanupDecision"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+      summary: Retry cleanup on verified storage or record why the object will be retained
       tags:
         - settings
   /api/v1/media-settings/{action}:
@@ -44933,6 +45087,82 @@ paths:
       summary: Mark one payment situation on the order as handled
       tags:
         - orders
+  /api/v1/orders/{order_id}/refund-restocks/resolve:
+    post:
+      description: Requires orders.write and products.write. Post the original quantities after warehouse repair or write them off with a reason. No payment is submitted.
+      operationId: resolveOrderRefundRestock
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestockResolution"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeOrderOperationOutcome"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      summary: Resolve a confirmed refund’s pending stock adjustment
+      tags:
+        - orders
   /api/v1/orders/{order_id}/refunds:
     post:
       description: "Runs once per idempotency_key: repeating the request returns the first result. A payment the store took itself is refunded in one transaction; a payment a provider captured is handed to the payment ledger, and 503 refund_unconfirmed means the ledger did not confirm it: repeat the same request."
@@ -45463,7 +45693,7 @@ paths:
         - orders
   /api/v1/orders/{order_id}/shipments/{shipment_id}:
     delete:
-      description: Its quantities become pending again; no customer email.
+      description: The original facts are preserved. Quantities become pending again without sending email. Linked returns and active labels block reversal.
       operationId: deleteOrderShipment
       parameters:
         - in: path
@@ -45493,6 +45723,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
         "422":
           content:
             application/json:
@@ -45517,11 +45753,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Gateway Timeout
-      summary: Delete a shipment
+      summary: Reverse a shipment
       tags:
         - orders
     put:
-      description: Shipments are the order's fulfilments. Quantities beyond what is pending on a line are refused with 422 quantity_unavailable. notify_customer records that the customer should hear of it. Empty tracking fields clear them.
+      description: Shipments are the order's fulfilments. Quantities beyond what is pending on a line are refused with 422 quantity_unavailable. notify_customer records that the customer should hear of it. Empty tracking fields clear them. Changing lines, quantities or location reverses the original and creates a new shipment. Linked returns and active labels block reversal.
       operationId: updateOrderShipment
       parameters:
         - in: path
@@ -45557,6 +45793,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
         "422":
           content:
             application/json:
@@ -45581,7 +45823,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Gateway Timeout
-      summary: Replace a shipment's lines and tracking
+      summary: Update tracking or correct a shipment
       tags:
         - orders
   /api/v1/orders/{order_id}/shipping-labels:

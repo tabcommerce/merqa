@@ -46,7 +46,14 @@ func (q *Queries) ReadStock(ctx context.Context, owners []int64, policy shipping
 		if location > 0 {
 			s.Named[location] = quantity
 		}
-		s.Quantity += quantity
+		// Unassigned debt consumes capacity without making the location
+		// attribution of every physical unit unknown.
+		if location == 0 && quantity < 0 {
+			s.Held[0] -= quantity
+			s.Reserved -= quantity
+		} else {
+			s.Quantity += quantity
+		}
 		stocks[owner] = s
 	}
 	if lock {
@@ -75,8 +82,13 @@ func (q *Queries) ReadStock(ctx context.Context, owners []int64, policy shipping
 		if !ok {
 			continue
 		}
-		s.Held[h.LocationID] += h.Quantity
-		s.Reserved += h.Quantity
+		held := h.Quantity
+		if h.LocationID > 0 {
+			// Excess holds in one warehouse cannot consume another's units.
+			held = min(held, s.Named[h.LocationID])
+		}
+		s.Held[h.LocationID] += held
+		s.Reserved += held
 		stocks[h.OwnerID.Int64] = s
 	}
 	return stocks, candidates, len(locations), nil

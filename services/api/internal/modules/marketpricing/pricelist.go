@@ -3,6 +3,7 @@ package marketpricing
 import (
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"regexp"
 	"slices"
 	"strconv"
@@ -44,13 +45,15 @@ func lookupSKU(sku string) bool {
 // variation. ProductID wins over SKU. Fields not listed in the price list are
 // ignored; a listed nil (or empty tiers) clears the value.
 type PriceListRow struct {
-	Line           int
-	ProductID      int64
-	SKU            string
-	Catalog        string
-	Price          *string
-	CompareAtPrice *string
-	QuantityPrices []CatalogQuantityPrice
+	SaleItemID           uuid.UUID
+	ExpectedPriceVersion string
+	Line                 int
+	ProductID            int64
+	SKU                  string
+	Catalog              string
+	Price                *string
+	CompareAtPrice       *string
+	QuantityPrices       []CatalogQuantityPrice
 	// Published includes or excludes the item (a variant row only that variant); nil keeps it as it is.
 	Published *bool
 	// Issues are problems found while reading the row's cells.
@@ -66,9 +69,11 @@ type PriceList struct {
 // PriceListInput is exactly one of a CSV file, an Excel workbook (.xlsx) or
 // an already structured list (bulk edit).
 type PriceListInput struct {
-	CSV  string
-	XLSX []byte
-	List *PriceList
+	ExpectedVersion string
+	RequestKey      uuid.UUID
+	CSV             string
+	XLSX            []byte
+	List            *PriceList
 }
 
 func (in PriceListInput) source() string {

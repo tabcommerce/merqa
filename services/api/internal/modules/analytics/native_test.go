@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"tabcommerce.io/api/internal/adminerr"
 	"tabcommerce.io/platform/pgtest"
 )
 
@@ -42,11 +41,11 @@ func insertNativeOrder(t *testing.T, db *pgxpool.Pool, o nativeOrder) {
 		o.subtotal = o.total
 	}
 	_, err := db.Exec(t.Context(), `INSERT INTO commerce.orders( id, number, order_key, checkout_id, source, order_state, funds_state, stock_state,
-    fulfillment_holds, market_id, locale, currency, price_decimals, exchange_rate, prices_include_tax, payment_method, payment_method_title,
+    fulfillment_holds, market_id, locale, currency, price_decimals, shop_currency, shop_price_decimals, exchange_rate, prices_include_tax, payment_method, payment_method_title,
     provider_reference, billing_address, shipping_address, subtotal_amount, discount_total, discount_tax, shipping_total,
     shipping_tax, tax_total, total_amount, refunded_total, location_needed, customer_note, created_at)
  VALUES ( $1, $1::bigint::text, 'key-' || $1::bigint::text, gen_random_uuid(), 'storefront', $2, $3, 'reduced',
-    '{}', 'us', 'en_US', $4, 2, $5, false, $6, $6,
+    '{}', 'us', 'en_US', $4, 2, 'USD', 2, $5, false, $6, $6,
     '', jsonb_build_object('email', $7::text), '{}', $8::numeric, $9::numeric, 0, $10::numeric,
     $11::numeric, $12::numeric, $13::numeric, $14::numeric, false, '', $15::timestamptz)`, o.id, o.state, o.funds, o.currency, o.rate, o.method, o.email, o.subtotal, o.discount, o.shipping,
 		o.shippingTax, o.tax, o.total, o.refunded, o.made)
@@ -55,26 +54,23 @@ func insertNativeOrder(t *testing.T, db *pgxpool.Pool, o nativeOrder) {
 	}
 }
 
-// nativeLine is an order line as InsertOrderLines writes it; refunds later raise the refunded_* columns.
+// nativeLine is an order line as InsertOrderLines writes it.
 type nativeLine struct {
-	store                    uuid.UUID
-	order, product, variant  int64
-	title, variantTitle      string
-	quantity, refundedQty    int
-	net, tax                 string
-	refundedNet, refundedTax string
+	store                   uuid.UUID
+	order, product, variant int64
+	title, variantTitle     string
+	quantity                int
+	net, tax                string
 }
 
 func insertNativeLine(t *testing.T, db *pgxpool.Pool, l nativeLine) {
 	t.Helper()
-	for _, v := range []*string{&l.tax, &l.refundedNet, &l.refundedTax} {
-		if *v == "" {
-			*v = "0"
-		}
+	if l.tax == "" {
+		l.tax = "0"
 	}
 	_, err := db.Exec(t.Context(), `INSERT INTO commerce.order_lines( order_id, product_id, variant_id, title, variant_title, sku, image_url, quantity, virtual,
-    backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax, taxes_by_rate, refunded_qty, refunded_net, refunded_tax, deducted_qty)
- VALUES ( $1, $2, NULLIF($3::bigint, 0), $4, $5, '', '', $6, false, 'no', 0, $7::numeric, $7::numeric, $8::numeric, $8::numeric, '[]', $9, $10::numeric, $11::numeric, $6)`, l.order, l.product, l.variant, l.title, l.variantTitle, l.quantity, l.net, l.tax, l.refundedQty, l.refundedNet, l.refundedTax)
+    backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax, taxes_by_rate, deducted_qty)
+ VALUES ( $1, $2, NULLIF($3::bigint, 0), $4, $5, '', '', $6, false, 'no', 0, $7::numeric, $7::numeric, $8::numeric, $8::numeric, '[]', $6)`, l.order, l.product, l.variant, l.title, l.variantTitle, l.quantity, l.net, l.tax)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +136,7 @@ func TestAnalyticsReadsNativeOrders(t *testing.T) {
 	for _, l := range []nativeLine{
 		{store: store, order: 1, product: 11, title: "Mug", quantity: 2, net: "60", tax: "6"},
 		{store: store, order: 1, product: 12, variant: 121, title: "Shirt", variantTitle: "Blue", quantity: 1, net: "30", tax: "3"},
-		{store: store, order: 2, product: 11, title: "Mug", quantity: 2, net: "40", tax: "4", refundedQty: 1, refundedNet: "10", refundedTax: "1"},
+		{store: store, order: 2, product: 11, title: "Mug", quantity: 2, net: "40", tax: "4"},
 		{store: store, order: 3, product: 11, title: "Mug", quantity: 20, net: "500"},
 		{store: store, order: 7, product: 11, title: "Mug", quantity: 3, net: "77"},
 		{store: store, order: 8, product: 11, title: "Mug", quantity: 1, net: "20"},
@@ -149,8 +145,10 @@ func TestAnalyticsReadsNativeOrders(t *testing.T) {
 	} {
 		insertNativeLine(t, map[uuid.UUID]*pgxpool.Pool{store: db, other: peer}[l.store], l)
 	}
-	if _, err := db.Exec(ctx, `INSERT INTO commerce.order_refunds( order_id, ledger_refund_id, kind, provider_reference, amount, tax_amount, lines)
- VALUES ( 2, gen_random_uuid(), 'online', 're_1', 11, 1, '{}')`); err != nil {
+	if _, err := db.Exec(ctx, `WITH r AS (INSERT INTO commerce.order_refunds( order_id, ledger_refund_id, kind, provider_reference, amount, tax_amount)
+ VALUES ( 2, gen_random_uuid(), 'online', 're_1', 11, 1) RETURNING id)
+ INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax)
+ SELECT 2,r.id,l.id,1,10,1 FROM r,commerce.order_lines l WHERE l.order_id=2`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -332,9 +330,7 @@ func TestAnalyticsReportsHoursAndLowStock(t *testing.T) {
 	}
 }
 
-// Unlike currencies are never added: an order in another currency without a recorded rate fails the
-// report. The same currency checks apply to every gateway.
-func TestAnalyticsRefusesAnOrderWithoutARate(t *testing.T) {
+func TestAnalyticsSeparatesOrdersWithoutABasis(t *testing.T) {
 	db := pgtest.Pool(t)
 	ctx := t.Context()
 	store := pgtest.Store(t, db)
@@ -347,10 +343,13 @@ func TestAnalyticsRefusesAnOrderWithoutARate(t *testing.T) {
 		t.Fatalf("test order only: %s, %v", dump(got), err)
 	}
 	for _, rate := range []string{"", "0", "abc", "-2"} {
-		insertNativeOrder(t, db, nativeOrder{store: store, id: 2, state: "processing", funds: "captured", currency: "GBP", rate: rate, email: "b@example.test", total: "5", made: "2026-01-10T11:00:00Z"})
-		var refusal *adminerr.Error
-		if _, err := svc.CommerceReport(ctx, store, in); !errors.As(err, &refusal) || refusal.Status != 422 || refusal.Code != "merqa_report_currency" {
-			t.Errorf("rate %q: %v", rate, err)
+		if _, err := db.Exec(ctx, `INSERT INTO commerce.orders(id,order_state,currency,price_decimals,total_amount,exchange_rate,created_at)
+        VALUES(2,'processing','GBP',2,5,$1,'2026-01-10T11:00:00Z')`, rate); err != nil {
+			t.Fatal(err)
+		}
+		got, err := svc.CommerceReport(ctx, store, in)
+		if err != nil || got.Current.Totals.Sales != 500 || len(got.Current.CurrencyGroups) != 1 || !got.Current.CurrencyGroups[0].Unknown || got.Current.CurrencyGroups[0].Sales != 500 {
+			t.Errorf("rate %q: %+v %v", rate, got.Current, err)
 		}
 		if _, err := db.Exec(ctx, `DELETE FROM commerce.orders WHERE id = 2`); err != nil {
 			t.Fatal(err)

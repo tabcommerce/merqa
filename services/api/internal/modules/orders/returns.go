@@ -30,8 +30,10 @@ func (o *record) returnState() string {
 // Shipment corrections must leave enough shipped units for all active and received returns.
 func (o *record) checkReturnCoverage(except uuid.UUID, replacement []byte) error {
 	shipped := o.shipped(except)
+	replaced := map[int64]int{}
 	for _, item := range shippedItems(replacement) {
 		shipped[item.LineID] += item.Quantity
+		replaced[item.LineID] += item.Quantity
 	}
 	for _, r := range o.returns {
 		n := r.ReceivedQty
@@ -39,6 +41,12 @@ func (o *record) checkReturnCoverage(except uuid.UUID, replacement []byte) error
 			n = r.AuthorizedQty
 		}
 		shipped[r.LineID] -= int(n)
+		if r.FulfillmentID.Valid && r.FulfillmentID.Bytes == except {
+			replaced[r.LineID] -= int(n)
+			if replaced[r.LineID] < 0 || replacement == nil {
+				return refuse(409, "return_unavailable", "This shipment is linked to a return.")
+			}
+		}
 		if shipped[r.LineID] < 0 {
 			return refuse(409, "return_unavailable", "This shipment contains items included in a return.")
 		}
@@ -68,7 +76,42 @@ func (o *record) returnable(f facts) map[int64]int {
 	return available
 }
 
-func (s *Service) changeReturn(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, action, rid string, in OperationInput, out *OperationOutcome) error {
+// A return cannot silently pick a warehouse when the order line was split.
+// The order lock serializes authorization, receipts and shipment corrections.
+func (o *record) returnSource(line OperationLine) uuid.UUID {
+	var source uuid.UUID
+	for _, f := range o.fulfillments {
+		if line.ShipmentID != 0 && shipmentID(f.ID) != line.ShipmentID {
+			continue
+		}
+		for _, item := range shippedItems(f.Items) {
+			if item.LineID != line.ID {
+				continue
+			}
+			left := item.Quantity
+			for _, r := range o.returns {
+				if r.LineID != line.ID || !r.FulfillmentID.Valid || r.FulfillmentID.Bytes != f.ID {
+					continue
+				}
+				if r.Status == "authorized" || r.Status == "partial" {
+					left -= int(r.AuthorizedQty)
+				} else {
+					left -= int(r.ReceivedQty)
+				}
+			}
+			if left < line.Quantity {
+				continue
+			}
+			if source != uuid.Nil {
+				return uuid.Nil
+			}
+			source = f.ID
+		}
+	}
+	return source
+}
+
+func (s *Service) changeReturn(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, action, rid string, in OperationInput, out *OperationOutcome, batch *ReturnReceipt) error {
 	invalid := refuse(409, "return_unavailable", "Check the return status and the quantities available for this order.")
 	target, _ := uuid.Parse(rid)
 	lines := map[int64]sqlc.AdminOrderReturnLinesRow{}
@@ -104,16 +147,24 @@ func (s *Service) changeReturn(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 			return invalid
 		}
 		available := o.returnable(o.facts())
+		type authorization struct {
+			ID       int64     `json:"id"`
+			Quantity int       `json:"quantity"`
+			Shipment uuid.UUID `json:"fulfillment_id"`
+		}
+		var authorizations []authorization
 		for _, l := range in.Lines {
-			if l.Quantity > available[l.ID] {
+			source := o.returnSource(l)
+			if source == uuid.Nil || l.Quantity > available[l.ID] {
 				return invalid
 			}
+			authorizations = append(authorizations, authorization{l.ID, l.Quantity, source})
 		}
 		target = uuid.New()
 		if err := q.AdminStartReturn(ctx, sqlc.AdminStartReturnParams{ID: target, OrderID: o.ID, Reason: strings.TrimSpace(in.Reason)}); err != nil {
 			return err
 		}
-		raw, err := json.Marshal(in.Lines)
+		raw, err := json.Marshal(authorizations)
 		if err != nil {
 			return err
 		}
@@ -122,6 +173,9 @@ func (s *Service) changeReturn(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 		}
 		state = "authorized"
 	case "return-receive":
+		if o.RestockPending != "" {
+			return restockPending()
+		}
 		if !active {
 			return invalid
 		}
@@ -129,10 +183,12 @@ func (s *Service) changeReturn(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 			ID        int64 `json:"id"`
 			Quantity  int   `json:"quantity"`
 			Restocked int   `json:"restocked"`
+			Damaged   int   `json:"damaged"`
 		}
 		var updates []disposition
 		var damaged []shippedItem
 		restock := map[int64]int{}
+		sources := map[int64]int64{}
 		for _, l := range in.Lines {
 			r := lines[l.ID]
 			item := o.line(l.ID)
@@ -140,16 +196,41 @@ func (s *Service) changeReturn(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 				return invalid
 			}
 			n := min(l.Quantity, int(item.DeductedQty))
-			if *l.Restock {
+			damagedUnits := 0
+			if *l.Restock && n > 0 {
+				if !r.FulfillmentID.Valid {
+					return invalid
+				}
+				for _, f := range o.fulfillments {
+					if f.ID == r.FulfillmentID.Bytes && f.LocationID.Valid {
+						sources[l.ID] = f.LocationID.Int64
+					}
+				}
+				if sources[l.ID] <= 0 {
+					return invalid
+				}
 				restock[l.ID] = n
 			} else if n > 0 {
+				damagedUnits = n
 				damaged = append(damaged, shippedItem{LineID: l.ID, Quantity: n})
 			}
-			updates = append(updates, disposition{l.ID, l.Quantity, restock[l.ID]})
+			result := ReturnDisposition{ID: l.ID, Received: l.Quantity, Restocked: restock[l.ID], Damaged: damagedUnits,
+				Other: l.Quantity - restock[l.ID] - damagedUnits, LocationID: sources[l.ID]}
+			if r.FulfillmentID.Valid {
+				result.ShipmentID = shipmentID(r.FulfillmentID.Bytes)
+			}
+			batch.Dispositions = append(batch.Dispositions, result)
+			updates = append(updates, disposition{l.ID, l.Quantity, restock[l.ID], damagedUnits})
 			left -= l.Quantity
 		}
+		// A damaged unit also consumes a deduction, even without a balance credit.
+		if len(restock) > 0 || len(damaged) > 0 {
+			if err := lockInventoryForWrite(ctx, q); err != nil {
+				return err
+			}
+		}
 		if len(restock) > 0 {
-			if err := s.restock(ctx, tx, q, o, restock, "return"); err != nil {
+			if err := s.restockAt(ctx, tx, q, o, restock, "return", sources); err != nil {
 				return err
 			}
 		}

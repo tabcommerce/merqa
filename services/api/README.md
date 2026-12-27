@@ -22,6 +22,8 @@ to check drift. Development API documentation is available at `/api/docs`.
   credentials and business handlers.
 - [Catalog edits](../../packages/contracts/product-editing.md), [collections](../../packages/contracts/catalog-collections.md)
   and [custom data](../../packages/contracts/custom-data-admin.md) use native records.
+  [Digital delivery](../../packages/contracts/digital-products.md) resolves each
+  variant against the product before storing its sale item and ordered files.
   Custom data audit entries contain identity, version and outcome only.
 - [Order operations](../../packages/contracts/order-operations.md) require durable
   intents. Recheck unknown outcomes before retrying. Order permissions govern

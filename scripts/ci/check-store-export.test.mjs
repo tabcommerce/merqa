@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { compare, checkCodecs, checkInstance } from './check-store-export.mjs'
+import { compare, checkCodecs, checkInstance, checkNativeColumns } from './check-store-export.mjs'
 
 const sql = `CREATE TABLE public.settings (store_id uuid);
 CREATE TABLE public.users (id uuid);
@@ -104,8 +104,25 @@ test('instance credentials require their registered restore members', () => {
   const inventory = readFileSync(new URL('../../packages/contracts/merchant-admin.md', import.meta.url), 'utf8')
   const instance = readFileSync(new URL('../../services/jobs/internal/modules/storeexit/instance.go', import.meta.url), 'utf8')
   assert.deepEqual(checkInstance(inventory, instance), [])
-  for (const table of ['commerce.payment_grants', 'public.notification_settings', 'public.users']) {
+  for (const table of ['commerce.payment_grants', 'public.notification_settings', 'public.users', 'commerce.order_operation_receipts', 'commerce.inventory_operation_receipts']) {
     assert.match(checkInstance(inventory, instance.replace('"' + table + '",', '')).join('\n'), /registered instance member/)
   }
   assert.match(checkInstance(inventory.replace('instance-commerce-payment_grants.json', 'payments.json'), instance).join('\n'), /instance member/)
+})
+
+test('native facts need both a snapshot and a restore mapping for each column', () => {
+  const schema = 'CREATE TABLE commerce.orders (\n    id bigint NOT NULL,\n    tags text[]\n);'
+  const tables = ['commerce.orders']
+  const snapshot = 'SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact FROM commerce.orders t'
+  const restore = 'INSERT INTO commerce.orders(id, tags) SELECT v.id, v.tags FROM records r'
+  assert.deepEqual(checkNativeColumns(tables, schema, snapshot, restore), [])
+  for (const [structure, read, write, missing] of [
+    [schema.replace('    tags', '    archived boolean,\n    tags'), snapshot, restore, 'archived'],
+    [schema, snapshot, restore.replace(', tags', ''), 'tags'],
+    [schema, snapshot, restore.replace('v.tags', 'NULL'), 'tags'],
+    [schema, snapshot.replace('to_jsonb(t)', "to_jsonb(t) - 'tags'"), restore, 'tags'],
+    [schema, snapshot.replace('to_jsonb(t)', "jsonb_build_object('id',t.id)"), restore, 'tags'],
+  ]) {
+    assert.match(checkNativeColumns(tables, structure, read, write).join(' '), new RegExp('commerce.orders.' + missing))
+  }
 })

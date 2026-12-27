@@ -9,20 +9,43 @@ import (
 	"context"
 )
 
+const discountClaimMatches = `-- name: DiscountClaimMatches :one
+SELECT EXISTS(SELECT FROM commerce.discount_redemptions r
+ WHERE r.discount_id=$1::bigint AND r.order_id=$2::bigint
+ AND r.status='claimed' AND r.code_id IS NOT DISTINCT FROM NULLIF($3::bigint,0))::boolean
+`
+
+type DiscountClaimMatchesParams struct {
+	DiscountID int64
+	OrderID    int64
+	CodeID     int64
+}
+
+func (q *Queries) DiscountClaimMatches(ctx context.Context, arg DiscountClaimMatchesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, discountClaimMatches, arg.DiscountID, arg.OrderID, arg.CodeID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const discountCustomerOverLimit = `-- name: DiscountCustomerOverLimit :one
-SELECT EXISTS(SELECT 1 FROM commerce.discounts d WHERE d.id=$1
- AND d.per_customer_limit IS NOT NULL AND d.per_customer_limit < (
- SELECT COUNT(*) FROM commerce.discount_redemptions r WHERE r.discount_id=d.id AND r.customer_key=$2
- AND r.status='claimed'))::boolean
+SELECT EXISTS(SELECT FROM commerce.discounts d JOIN commerce.discount_redemptions own
+ ON own.discount_id=d.id AND own.order_id=$1::bigint
+ WHERE d.id=$2::bigint AND d.per_customer_limit IS NOT NULL AND
+ (own.subject_id IS NULL OR EXISTS (
+   SELECT FROM commerce.discount_redemptions pending WHERE pending.discount_id=d.id AND pending.status='claimed' AND pending.identity_review)
+ OR d.per_customer_limit < (
+   SELECT count(*) FROM commerce.discount_redemptions r
+   WHERE r.discount_id=d.id AND r.subject_id=own.subject_id AND r.status='claimed')))::boolean
 `
 
 type DiscountCustomerOverLimitParams struct {
-	DiscountID  int64
-	CustomerKey string
+	OrderID    int64
+	DiscountID int64
 }
 
 func (q *Queries) DiscountCustomerOverLimit(ctx context.Context, arg DiscountCustomerOverLimitParams) (bool, error) {
-	row := q.db.QueryRow(ctx, discountCustomerOverLimit, arg.DiscountID, arg.CustomerKey)
+	row := q.db.QueryRow(ctx, discountCustomerOverLimit, arg.OrderID, arg.DiscountID)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -68,25 +91,22 @@ func (q *Queries) InsertDiscountAllocations(ctx context.Context, entries []byte)
 }
 
 const insertDiscountClaim = `-- name: InsertDiscountClaim :execrows
-INSERT INTO commerce.discount_redemptions(discount_id,order_id,code_id,customer_key)
-VALUES($1,$2,NULLIF($3::bigint,0),$4)
+INSERT INTO commerce.discount_redemptions(discount_id,order_id,code_id,subject_id)
+SELECT $1::bigint,o.id,NULLIF($2::bigint,0),c.discount_subject_id
+FROM commerce.orders o LEFT JOIN commerce.customers c ON c.id=o.customer_id
+WHERE o.id=$3::bigint AND o.order_state NOT IN ('failed','cancelled')
 ON CONFLICT(discount_id,order_id) DO NOTHING
 `
 
 type InsertDiscountClaimParams struct {
-	DiscountID  int64
-	OrderID     int64
-	CodeID      int64
-	CustomerKey string
+	DiscountID int64
+	CodeID     int64
+	OrderID    int64
 }
 
+// The order trigger links guest checkouts to profiles before this statement.
 func (q *Queries) InsertDiscountClaim(ctx context.Context, arg InsertDiscountClaimParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertDiscountClaim,
-		arg.DiscountID,
-		arg.OrderID,
-		arg.CodeID,
-		arg.CustomerKey,
-	)
+	result, err := q.db.Exec(ctx, insertDiscountClaim, arg.DiscountID, arg.CodeID, arg.OrderID)
 	if err != nil {
 		return 0, err
 	}

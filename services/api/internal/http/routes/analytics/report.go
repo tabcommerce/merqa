@@ -43,6 +43,12 @@ func totalsDTO(in module.CommerceTotals) CommerceTotals {
 }
 func periodDTO(in module.CommercePeriod) CommercePeriod {
 	out := CommercePeriod{Start: in.Start, End: in.End, Totals: totalsDTO(in.Totals), Customers: CommerceCustomers(in.Customers), Daily: make([]CommerceDay, 0, len(in.Daily)), Sessions: sessionsDTO(in.Sessions)}
+	for _, g := range in.CurrencyGroups {
+		out.CurrencyGroups = append(out.CurrencyGroups, CommerceCurrencyGroup(g))
+	}
+	for _, r := range in.RefundsByDate {
+		out.RefundsByDate = append(out.RefundsByDate, CommerceRefundDay(r))
+	}
 	if in.Attribution != nil {
 		a := in.Attribution
 		rows := func(in []module.AttributionRow) []AttributionRow {

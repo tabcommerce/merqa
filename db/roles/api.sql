@@ -153,9 +153,9 @@ GRANT USAGE ON SCHEMA commerce TO :"role";
 GRANT SELECT ON commerce.payment_capture_history, commerce.payment_refund_history, commerce.payment_receipt_pairings, commerce.checkout_review_context, commerce.checkout_recovery_suppressions, commerce.checkout_recovery_entries, commerce.payment_grant_status TO :"role";
 GRANT SELECT ON commerce.translation_search_texts TO :"role";
 
-GRANT SELECT, INSERT(singleton), UPDATE(version,catalogs) ON commerce.catalog_settings TO :"role";
-GRANT SELECT ON commerce.sale_items TO :"role";
-GRANT SELECT, INSERT, UPDATE(price,compare_at_price,quantity_prices), DELETE ON commerce.catalog_prices TO :"role";
+GRANT SELECT, INSERT(singleton), UPDATE(version) ON commerce.catalog_settings TO :"role";
+GRANT SELECT ON commerce.sale_items, commerce.sale_inventory TO :"role";
+GRANT SELECT, INSERT, UPDATE(price_minor,compare_at_minor,price_version), DELETE ON commerce.catalog_prices TO :"role";
 GRANT SELECT, INSERT, UPDATE(revision,published) ON commerce.collection_publications TO :"role";
 
 GRANT SELECT, INSERT(location_id,rank,active,pickup_enabled,name,address_fields,country_code,fulfills_online), UPDATE(name,address_fields,rank,active,pickup_enabled,country_code,fulfills_online) ON commerce.stock_locations TO :"role";
@@ -163,9 +163,12 @@ GRANT SELECT, INSERT ON commerce.discount_code_batches TO :"role";
 GRANT USAGE ON SEQUENCE commerce.discount_code_batches_id_seq TO :"role";
 GRANT USAGE ON SEQUENCE commerce.discounts_id_seq, commerce.discount_codes_id_seq TO :"role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.discounts, commerce.discount_codes TO :"role";
-GRANT SELECT, INSERT(owner_id), UPDATE(version,location_unverified), DELETE ON commerce.stock_owners TO :"role";
+GRANT SELECT, INSERT(owner_id), UPDATE(version,location_unverified) ON commerce.stock_owners TO :"role";
 GRANT SELECT, INSERT(owner_id,location_id,quantity), UPDATE(quantity) ON commerce.stock_balances TO :"role";
-GRANT SELECT, INSERT, UPDATE(state) ON commerce.stock_commands TO :"role";
+GRANT SELECT, INSERT(request_id,action,target_id,status,expires_at,inventory_id), UPDATE(status,intent_digest,resource_id,updated_at) ON commerce.inventory_operation_receipts TO :"role";
+GRANT SELECT, INSERT(owner_id,location_id,before_balance,after_balance,owner_total,delta,reason,reference_kind,reference_id,inventory_id,owner_title) ON commerce.stock_movements TO :"role";
+GRANT SELECT, DELETE ON commerce.stock_restock_pending TO :"role";
+GRANT SELECT, INSERT(command_id,owner_id,location_id,expected_version,expected_stock,delta,digest,state), UPDATE(state) ON commerce.stock_commands TO :"role";
 GRANT SELECT, INSERT, UPDATE(body,title,rating,status,version,purchase_binding,draft_expires_at,author,author_email,verified,created_at) ON commerce.review_records TO :"role";
 -- Developer theme data (themedata_native.sql) reads approved reviews through the public projection, which
 -- shortens a verified buyer's name; it never reads the private columns of review_records for it.
@@ -224,21 +227,26 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   commerce.customers,
   commerce.customer_addresses,
   commerce.stock_holds,
-  commerce.stock_movements,
   commerce.stock_documents,
   commerce.stock_document_lines,
-  commerce.inventory_operation_receipts,
   commerce.orders,
   commerce.order_lines,
   commerce.order_shipping_lines,
   commerce.order_discounts,
   commerce.order_fulfillment_plans,
-  commerce.order_fulfillments,
   commerce.order_returns,
   commerce.order_refunds,
+  commerce.order_refund_allocations,
   commerce.order_notes,
   commerce.order_operation_receipts,
   commerce.order_return_lines TO :"role";
+
+-- Fulfillment facts are append-only. Only the header's tracking and
+-- reversal state may change during normal operation.
+GRANT SELECT, INSERT ON commerce.order_fulfillment_lines TO :"role";
+GRANT SELECT, INSERT, UPDATE(status,tracking_company,tracking_number,tracking_url,notify_customer,updated_at)
+    ON commerce.order_fulfillments TO :"role";
+
 
 GRANT USAGE ON SEQUENCE
   commerce.store_settings_id_seq,
@@ -261,13 +269,18 @@ GRANT USAGE ON SEQUENCE
   commerce.order_shipping_lines_id_seq,
   commerce.order_discounts_id_seq,
   commerce.order_refunds_id_seq,
+  commerce.order_refund_allocations_id_seq,
   commerce.order_notes_id_seq TO :"role";
 
 GRANT SELECT(store_id) ON :"schema".store_identity TO :"role";
 
 GRANT SELECT, INSERT, UPDATE ON :"schema".media_storage_settings TO :"role";
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.forms, commerce.form_submissions TO :"role";
+GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.forms TO :"role";
+GRANT SELECT ON commerce.theme_media TO :"role";
+GRANT EXECUTE ON FUNCTION commerce.resolve_theme_media(bytea) TO :"role";
+GRANT SELECT ON commerce.form_submissions, commerce.form_versions, commerce.swatch_media, commerce.metafield_media, commerce.store_brand_media TO :"role";
+GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.media_cleanup TO :"role";
 GRANT USAGE ON SEQUENCE commerce.forms_id_seq TO :"role";
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.shipping_labels, :"schema".shipping_provider_connections TO :"role";
@@ -323,7 +336,8 @@ GRANT DELETE ON :"schema".external_app_releases TO :"role";
 GRANT SELECT, INSERT, DELETE ON :"schema".external_app_online_access TO :"role";
 GRANT UPDATE(expires_at) ON :"schema".external_app_online_access TO :"role";
 GRANT SELECT, INSERT ON commerce.digital_files, commerce.download_events TO :"role";
-GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.digital_offers TO :"role";
+GRANT SELECT, INSERT, DELETE ON commerce.digital_product_offers, commerce.digital_item_offers, commerce.digital_product_files, commerce.digital_item_files TO :"role";
+GRANT SELECT ON commerce.digital_assignments, commerce.digital_delivery TO :"role";
 GRANT SELECT, INSERT, UPDATE ON commerce.download_grants TO :"role";
 GRANT SELECT ON commerce.download_access TO :"role";
 GRANT UPDATE(storage_state) ON commerce.digital_files TO :"role";
@@ -341,3 +355,16 @@ GRANT EXECUTE ON FUNCTION commerce.support_cutoff(timestamptz), commerce.support
 
 GRANT SELECT, INSERT, UPDATE(name,purchasing,revision) ON commerce.company_records TO :"role";
 GRANT USAGE ON SEQUENCE commerce.company_records_id_seq TO :"role";
+
+GRANT SELECT, INSERT ON commerce.catalog_price_receipts TO :"role";
+
+GRANT EXECUTE ON FUNCTION commerce.stock_committed(bigint) TO :"role";
+
+GRANT EXECUTE ON FUNCTION commerce.shipment_items(uuid), commerce.online_stock(bigint,bigint) TO :"role";
+
+GRANT SELECT(id,review_state) ON commerce.refund_review TO :"role";
+GRANT SELECT ON commerce.order_line_sales, commerce.order_shipping_sales TO :"role";
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.catalogs, commerce.catalog_markets, commerce.catalog_products, commerce.catalog_exclusions, commerce.catalog_price_tiers TO :"role";
+GRANT SELECT ON commerce.catalog_price_values TO :"role";
+GRANT EXECUTE ON FUNCTION commerce.replace_catalogs(jsonb) TO :"role";

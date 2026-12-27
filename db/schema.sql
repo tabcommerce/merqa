@@ -132,6 +132,71 @@ BEGIN
     RETURN NEW;
 END $_$;
 
+CREATE FUNCTION commerce.bind_refund_account() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+ SELECT ARRAY[c.provider,c.mode,c.merchant] INTO STRICT NEW.refund_account
+ FROM commerce.payment_captures c WHERE c.id=NEW.receipt_id;
+ RETURN NEW;
+END $$;
+
+CREATE FUNCTION commerce.bind_stock_identity() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.owner_id IS NULL OR NEW.inventory_id IS NOT NULL THEN RETURN NEW; END IF;
+    SELECT o.inventory_id INTO STRICT NEW.inventory_id FROM commerce.stock_owners o WHERE o.owner_id=NEW.owner_id;
+    IF TG_TABLE_NAME='stock_movements' THEN
+        SELECT n.title INTO NEW.owner_title FROM (
+            SELECT p.title FROM commerce.products p WHERE p.id=NEW.owner_id
+            UNION ALL SELECT concat_ws(' - ',p.title,nullif(v.title,'')) FROM commerce.product_variants v
+            JOIN commerce.products p ON p.id=v.product_id WHERE v.id=NEW.owner_id
+        ) n LIMIT 1;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION commerce.capture_form_version() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF TG_WHEN='BEFORE' THEN
+        NEW.revision:=OLD.revision+1;
+    ELSE
+        INSERT INTO commerce.form_versions VALUES(NEW.id,NEW.revision,NEW.title,NEW.fields);
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION commerce.catalog_document() RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+ SELECT coalesce(jsonb_agg(c.properties || jsonb_build_object(
+ 'id',c.catalog_id,'currency',c.currency,'currency_decimals',c.currency_decimals,
+ 'product_ids',coalesce((SELECT jsonb_agg(p.product_id ORDER BY p.position) FROM commerce.catalog_products p WHERE p.catalog_id=c.catalog_id),'[]'),
+ 'market_ids',coalesce((SELECT jsonb_agg(m.market_id ORDER BY m.position) FROM commerce.catalog_markets m WHERE m.catalog_id=c.catalog_id),'[]'))
+ || coalesce((SELECT jsonb_build_object('excluded_variants',jsonb_agg(jsonb_build_object('product_id',x.product_id,'variant_ids',x.ids) ORDER BY x.parent_position))
+ FROM (SELECT i.product_id,e.parent_position,jsonb_agg(i.variant_id ORDER BY e.position) AS ids
+ FROM commerce.catalog_exclusions e JOIN commerce.sale_items i ON i.id=e.sale_item_id
+ WHERE e.catalog_id=c.catalog_id GROUP BY i.product_id,e.parent_position) x HAVING count(*)>0),'{}')
+ ORDER BY c.position),'[]') FROM commerce.catalogs c
+$$;
+
+CREATE FUNCTION commerce.catalog_minor(amount text, decimals integer) RETURNS bigint
+    LANGUAGE plpgsql IMMUTABLE STRICT
+    AS $_$
+BEGIN
+ IF amount !~ '^[0-9]{1,12}(\.[0-9]{1,4})?$' OR scale(amount::numeric)>decimals THEN
+   RAISE EXCEPTION 'invalid catalog precision' USING ERRCODE='23514';
+ END IF;
+ RETURN (amount::numeric*power(10::numeric,decimals))::bigint;
+END $_$;
+
 CREATE FUNCTION commerce.check_capture_window_evidence() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -151,6 +216,22 @@ BEGIN
     RETURN NEW;
 END;
 $_$;
+
+CREATE FUNCTION commerce.check_catalog_tiers() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+ IF EXISTS (
+ SELECT FROM (
+  SELECT t.price_minor,lag(t.price_minor,1,p.price_minor) OVER (ORDER BY minimum_quantity) AS prior,
+    row_number() OVER (ORDER BY minimum_quantity) AS n
+  FROM commerce.catalog_price_tiers t JOIN commerce.catalog_prices p USING(catalog_id,sale_item_id)
+  WHERE t.catalog_id=NEW.catalog_id AND t.sale_item_id=NEW.sale_item_id
+ ) seq WHERE seq.price_minor>seq.prior OR seq.n>20
+ ) THEN RAISE EXCEPTION 'invalid quantity break' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END $$;
 
 CREATE FUNCTION commerce.check_committed_checkout() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -196,6 +277,17 @@ BEGIN
  END IF;
  RETURN NEW;
 END $_$;
+
+CREATE FUNCTION commerce.check_discount_review() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF EXISTS (SELECT FROM commerce.discount_redemptions WHERE order_id=NEW.id AND quota_review) THEN
+        PERFORM commerce.reclaim_order_discount_usage(NEW.id);
+    END IF;
+    RETURN NEW;
+END $$;
 
 CREATE FUNCTION commerce.check_public_metaobject_page_limit(p_limit integer) RETURNS integer
     LANGUAGE plpgsql IMMUTABLE STRICT
@@ -417,6 +509,7 @@ CREATE TABLE commerce.payment_refunds (
     dispatch_started boolean DEFAULT false NOT NULL,
     expected_version bigint,
     resend_after timestamp with time zone,
+    refund_account text[] NOT NULL,
     CONSTRAINT deferred_refund_was_sent CHECK (((resend_after IS NULL) OR ((kind = 'online'::text) AND dispatch_started))),
     CONSTRAINT payment_refunds_amount_minor_check CHECK ((amount_minor > 0)),
     CONSTRAINT payment_refunds_check CHECK (((kind <> 'external'::text) OR (state = ANY (ARRAY['confirmed'::text, 'projected'::text])))),
@@ -677,6 +770,15 @@ BEGIN
  RETURN NULL;
 END;
 $$;
+
+CREATE FUNCTION commerce.clear_digital_default() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    DELETE FROM commerce.digital_product_offers WHERE product_id=OLD.id;
+    RETURN NEW;
+END $$;
 
 CREATE FUNCTION commerce.close_linked_support() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1135,6 +1237,22 @@ BEGIN
  FROM freed f WHERE f.rows>0;
 END $$;
 
+CREATE FUNCTION commerce.erase_discount_identity() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    UPDATE commerce.discount_redemptions r SET subject_id=NULL, identity_review=false
+    FROM commerce.orders o
+    WHERE r.order_id=o.id AND (r.subject_id IS NOT NULL OR r.identity_review) AND (
+        (NEW.customer_source_id=(SELECT store_id FROM public.store_identity)
+         AND o.customer_id=NEW.customer_id)
+        OR (NEW.email<>'' AND o.guest_checkout
+            AND lower(btrim(o.billing_address->>'email'))=NEW.email)
+    );
+    RETURN NEW;
+END $$;
+
 CREATE FUNCTION commerce.erase_guest_order_fields(request_id uuid, token uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1196,6 +1314,103 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION commerce.fixed_catalog_currency() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF (NEW.currency,NEW.currency_decimals) IS DISTINCT FROM (OLD.currency,OLD.currency_decimals) THEN
+   RAISE EXCEPTION 'catalog currency is immutable' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $$;
+
+CREATE FUNCTION commerce.form_digest(title text, fields jsonb) RETURNS text
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT encode(sha256(convert_to(jsonb_build_array(title,fields)::text,'UTF8')),'hex')
+$$;
+
+CREATE FUNCTION commerce.form_receipt(p_form bigint, p_revision bigint, p_values jsonb, p_locale text, p_key text) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE prior commerce.form_submissions%ROWTYPE;
+BEGIN
+    IF p_key='' THEN RETURN NULL; END IF;
+    SELECT * INTO prior FROM commerce.form_submissions WHERE form_id=p_form AND client_key=p_key;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    IF prior.revision<>p_revision OR prior.values_json<>p_values OR prior.locale<>p_locale THEN
+        RAISE EXCEPTION 'intent conflict' USING ERRCODE='23505';
+    END IF;
+    RETURN -prior.id;
+END $$;
+
+CREATE FUNCTION commerce.freeze_component_money() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+ d integer;
+ rate text;
+BEGIN
+ IF TG_TABLE_NAME='order_discount_allocations' THEN
+    SELECT o.shop_price_decimals-o.price_decimals,o.exchange_rate INTO STRICT d,rate
+    FROM commerce.order_lines l JOIN commerce.orders o ON o.id=l.order_id WHERE l.id=NEW.order_line_id;
+    NEW.shop_amount_minor := commerce.shop_minor(NEW.amount_minor,d,rate);
+    NEW.shop_refunded_minor := commerce.shop_minor(NEW.refunded_minor,d,rate);
+    RETURN NEW;
+ END IF;
+
+ SELECT o.shop_price_decimals,o.exchange_rate INTO STRICT d,rate FROM commerce.orders o WHERE o.id=NEW.order_id;
+ CASE TG_TABLE_NAME
+ WHEN 'order_lines' THEN
+    NEW.shop_unit_price_minor := commerce.shop_minor(NEW.unit_price,d,rate);
+    NEW.shop_subtotal_net_minor := commerce.shop_minor(NEW.subtotal_net,d,rate);
+    NEW.shop_total_net_minor := commerce.shop_minor(NEW.total_net,d,rate);
+    NEW.shop_subtotal_tax_minor := commerce.shop_minor(NEW.subtotal_tax,d,rate);
+    NEW.shop_total_tax_minor := commerce.shop_minor(NEW.total_tax,d,rate);
+ WHEN 'order_shipping_lines' THEN
+    NEW.shop_amount_minor := commerce.shop_minor(NEW.amount,d,rate);
+    NEW.shop_tax_minor := commerce.shop_minor(NEW.tax,d,rate);
+ WHEN 'order_discounts' THEN
+    NEW.shop_discount_minor := commerce.shop_minor(NEW.discount_amount,d,rate);
+    NEW.shop_discount_tax_minor := commerce.shop_minor(NEW.discount_tax,d,rate);
+ END CASE;
+ RETURN NEW;
+END $$;
+
+CREATE FUNCTION commerce.freeze_order_money() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+ d integer := NEW.shop_price_decimals;
+ rate text := NEW.exchange_rate;
+ total bigint;
+BEGIN
+ IF TG_OP='UPDATE' AND OLD.order_state IS DISTINCT FROM 'checkout-draft'
+    AND (OLD.shop_currency IS NOT NULL OR NEW.shop_currency IS NOT NULL)
+    AND (OLD.currency,OLD.price_decimals,OLD.shop_currency,OLD.shop_price_decimals,OLD.exchange_rate)
+        IS DISTINCT FROM (NEW.currency,NEW.price_decimals,NEW.shop_currency,NEW.shop_price_decimals,NEW.exchange_rate) THEN
+    RAISE EXCEPTION 'order conversion is frozen' USING ERRCODE='23514';
+ END IF;
+ total := commerce.shop_minor(NEW.total_amount,d,rate);
+ IF (TG_OP='INSERT' OR NEW.shop_total_minor IS DISTINCT FROM OLD.shop_total_minor)
+    AND NEW.shop_total_minor IS NOT NULL AND NEW.shop_total_minor IS DISTINCT FROM total THEN
+    RAISE EXCEPTION 'inconsistent frozen order total' USING ERRCODE='23514';
+ END IF;
+ NEW.shop_total_minor := total;
+ NEW.shop_subtotal_minor := commerce.shop_minor(NEW.subtotal_amount,d,rate);
+ NEW.shop_discount_minor := commerce.shop_minor(NEW.discount_total,d,rate);
+ NEW.shop_discount_tax_minor := commerce.shop_minor(NEW.discount_tax,d,rate);
+ NEW.shop_shipping_minor := commerce.shop_minor(NEW.shipping_total,d,rate);
+ NEW.shop_shipping_tax_minor := commerce.shop_minor(NEW.shipping_tax,d,rate);
+ NEW.shop_tax_minor := commerce.shop_minor(NEW.tax_total,d,rate);
+ NEW.shop_refunded_minor := commerce.shop_minor(NEW.refunded_total,d,rate);
+ RETURN NEW;
+END $$;
+
 CREATE FUNCTION commerce.guard_checkout_location_balance() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1209,6 +1424,17 @@ BEGIN
     IF held>0 AND held>available THEN RAISE EXCEPTION 'named stock belongs to an active checkout'; END IF;
     RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
 END $_$;
+
+CREATE FUNCTION commerce.guard_pending_theme_images() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF EXISTS (SELECT FROM commerce.theme_media WHERE media_id IS NULL) THEN
+        RAISE EXCEPTION 'theme file references pending verification' USING ERRCODE='23001';
+    END IF;
+    RETURN OLD;
+END $$;
 
 CREATE FUNCTION commerce.guard_purchase_history() RETURNS trigger
     LANGUAGE plpgsql
@@ -1242,6 +1468,80 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION commerce.guard_stock_retirement() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE target bigint;
+BEGIN
+    IF TG_TABLE_NAME='stock_owners' THEN
+        target:=OLD.owner_id;
+    ELSE
+        IF TG_OP='UPDATE' AND (NOT coalesce(OLD.manage_stock,false) OR coalesce(NEW.manage_stock,false)) THEN
+            RETURN NEW;
+        END IF;
+        target:=OLD.id;
+        PERFORM FROM commerce.stock_owners WHERE owner_id=target FOR UPDATE;
+    END IF;
+    IF commerce.stock_committed(target) THEN
+        RAISE EXCEPTION 'stock has outstanding commitments' USING ERRCODE='23503';
+    END IF;
+    IF TG_OP='UPDATE' THEN RETURN NEW; END IF;
+    RETURN OLD;
+END $$;
+
+CREATE FUNCTION commerce.index_theme_images(t uuid, p text, body bytea) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE doc jsonb;
+BEGIN
+    IF p<>'config/settings_data.json' AND p !~ '^(sections|templates)/.+[.]json$' THEN RETURN; END IF;
+    IF body IS NULL THEN
+        INSERT INTO commerce.theme_media VALUES(t,p,NULL);
+        RETURN;
+    END IF;
+    BEGIN
+        doc:=convert_from(body,'UTF8')::jsonb;
+    EXCEPTION WHEN invalid_text_representation OR character_not_in_repertoire THEN
+        -- Invalid legacy documents cannot be confidently interpreted.
+        INSERT INTO commerce.theme_media VALUES(t,p,NULL);
+        RETURN;
+    END;
+    IF p='config/settings_data.json' THEN doc:=doc->'current'; END IF;
+    INSERT INTO commerce.theme_media
+    SELECT DISTINCT t,p,(ref->>'id')::bigint
+    FROM jsonb_path_query(doc,'strict $.** ? (@.kind == "image")') ref
+    WHERE ref->>'id' ~ '^[1-9][0-9]{0,18}$';
+END $_$;
+
+CREATE FUNCTION commerce.keep_discount_subject() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.discount_subject_id IS DISTINCT FROM OLD.discount_subject_id THEN
+        RAISE EXCEPTION 'discount subject is immutable' USING ERRCODE='check_violation';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION commerce.keep_sale_item() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+ IF ((OLD.variant_id IS NULL AND EXISTS (SELECT FROM commerce.products
+       WHERE id=OLD.product_id AND product_kind='simple'))
+     OR (OLD.variant_id IS NOT NULL AND EXISTS (SELECT FROM commerce.product_variants
+       WHERE id=OLD.variant_id AND product_id=OLD.product_id)))
+    AND NOT EXISTS (SELECT FROM commerce.sale_items WHERE product_id=OLD.product_id
+                    AND variant_id IS NOT DISTINCT FROM OLD.variant_id) THEN
+   RAISE EXCEPTION 'sale item is required by its owner' USING ERRCODE='23503';
+ END IF;
+ RETURN NULL;
+END $$;
+
 CREATE FUNCTION commerce.link_contact_profile() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1274,6 +1574,20 @@ CREATE FUNCTION commerce.media_image(file_id bigint) RETURNS jsonb
     FROM commerce.media_files WHERE id=file_id
 $$;
 
+CREATE FUNCTION commerce.metafield_files(doc commerce.native_metafield_documents) RETURNS TABLE(definition_id bigint, media_id bigint)
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT d.id,(x.item->>'id')::bigint
+    FROM commerce.native_field_definitions d
+    CROSS JOIN LATERAL jsonb_array_elements(CASE
+      WHEN d.owner_type<>doc.owner_type OR d.value_type NOT IN ('file_reference','image_reference','video_reference') THEN '[]'::jsonb
+      WHEN d.is_list THEN doc.values_json->d.namespace->d.key
+      ELSE jsonb_build_array(doc.values_json->d.namespace->d.key) END) x(item)
+    WHERE d.owner_type=doc.owner_type AND d.value_type IN ('file_reference','image_reference','video_reference')
+      AND (doc.values_json->d.namespace) ? d.key
+$$;
+
 CREATE FUNCTION commerce.notify_support_availability() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -1282,6 +1596,21 @@ BEGIN
  PERFORM pg_notify('merqa_support','availability');
  RETURN NULL;
 END;
+$$;
+
+CREATE FUNCTION commerce.online_stock(owner bigint, except_order bigint DEFAULT NULL::bigint) RETURNS bigint
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT greatest(0,coalesce(sum(CASE WHEN b.location_id=0 THEN least(0,b.quantity)
+        ELSE greatest(0,b.quantity-coalesce((SELECT sum(h.quantity) FROM commerce.stock_holds h
+        WHERE h.owner_id=owner AND (except_order IS NULL OR h.order_id IS DISTINCT FROM except_order)
+        AND h.location_id=b.location_id AND (h.expires_at IS NULL OR h.expires_at>now())),0)) END),0)
+        -coalesce((SELECT sum(h.quantity) FROM commerce.stock_holds h WHERE h.owner_id=owner
+            AND (except_order IS NULL OR h.order_id IS DISTINCT FROM except_order)
+            AND coalesce(h.location_id,0)=0 AND (h.expires_at IS NULL OR h.expires_at>now())),0))::bigint
+    FROM commerce.stock_balances b JOIN commerce.stock_locations l USING(location_id)
+    WHERE b.owner_id=owner AND (b.location_id=0 OR (l.active AND l.fulfills_online))
 $$;
 
 CREATE FUNCTION commerce.option_value_names(option_key bigint) RETURNS jsonb
@@ -1319,6 +1648,36 @@ BEGIN
         END IF;
     END LOOP;
     RETURN rtrim(left(snippet, lo));
+END $$;
+
+CREATE FUNCTION commerce.post_refund_money() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+ d integer;
+ rate text;
+ prior numeric;
+ prior_tax numeric;
+BEGIN
+ IF TG_OP='UPDATE' THEN
+    RAISE EXCEPTION 'posted refund money is immutable' USING ERRCODE='23514';
+ END IF;
+ SELECT o.shop_price_decimals,o.exchange_rate INTO STRICT d,rate
+ FROM commerce.orders o WHERE o.id=NEW.order_id FOR NO KEY UPDATE;
+ IF TG_TABLE_NAME='order_refunds' THEN
+    SELECT coalesce(sum(r.amount),0),coalesce(sum(r.tax_amount),0) INTO prior,prior_tax
+    FROM commerce.order_refunds r WHERE r.order_id=NEW.order_id;
+    NEW.shop_amount_minor := commerce.shop_minor(prior+NEW.amount,d,rate)-commerce.shop_minor(prior,d,rate);
+    NEW.shop_tax_minor := commerce.shop_minor(prior_tax+NEW.tax_amount,d,rate)-commerce.shop_minor(prior_tax,d,rate);
+ ELSE
+    SELECT coalesce(sum(a.net),0),coalesce(sum(a.tax),0) INTO prior,prior_tax
+    FROM commerce.order_refund_allocations a
+    WHERE a.order_id=NEW.order_id AND (a.line_id=NEW.line_id OR a.shipping_id=NEW.shipping_id);
+    NEW.shop_net_minor := commerce.shop_minor(prior+NEW.net,d,rate)-commerce.shop_minor(prior,d,rate);
+    NEW.shop_tax_minor := commerce.shop_minor(prior_tax+NEW.tax,d,rate)-commerce.shop_minor(prior_tax,d,rate);
+ END IF;
+ RETURN NEW;
 END $$;
 
 CREATE FUNCTION commerce.product_cover_url(owner_id bigint) RETURNS text
@@ -2041,23 +2400,25 @@ DECLARE
     claim record;
     customer_limit integer;
 BEGIN
-    FOR claim IN SELECT discount_id, customer_key FROM commerce.discount_redemptions
+    FOR claim IN SELECT discount_id, subject_id FROM commerce.discount_redemptions
         WHERE order_id=target AND status='released' ORDER BY discount_id FOR UPDATE
     LOOP
         UPDATE commerce.discount_usage u SET used=u.used+1 FROM commerce.discounts d
         WHERE u.discount_id=claim.discount_id AND d.id=u.discount_id
           AND (d.usage_limit IS NULL OR u.used<d.usage_limit)
         RETURNING d.per_customer_limit INTO customer_limit;
-        IF NOT FOUND OR (customer_limit IS NOT NULL AND customer_limit <=
+        IF NOT FOUND OR (customer_limit IS NOT NULL AND (claim.subject_id IS NULL OR EXISTS (
+          SELECT FROM commerce.discount_redemptions pending WHERE pending.discount_id=claim.discount_id
+             AND pending.status='claimed' AND pending.identity_review)
+          OR customer_limit <=
           (SELECT count(*) FROM commerce.discount_redemptions r WHERE r.discount_id=claim.discount_id
-             AND r.customer_key=claim.customer_key AND r.status='claimed')) THEN
-            RAISE EXCEPTION 'discount usage exhausted' USING ERRCODE='check_violation';
+             AND r.subject_id=claim.subject_id AND r.status='claimed'))) THEN
+            RAISE EXCEPTION 'discount usage exhausted' USING ERRCODE='PUD01';
         END IF;
-        UPDATE commerce.discount_redemptions SET status='claimed', released_at=NULL
+        UPDATE commerce.discount_redemptions SET status='claimed', released_at=NULL, quota_review=false
         WHERE order_id=target AND discount_id=claim.discount_id;
     END LOOP;
-END;
-$$;
+END $$;
 
 CREATE FUNCTION commerce.recompute_collection_members(target_collections bigint[], target_products bigint[], native_source uuid) RETURNS TABLE(collection_id bigint, product_id bigint)
     LANGUAGE plpgsql
@@ -2215,6 +2576,21 @@ CREATE TABLE commerce.orders (
     tags text[] DEFAULT '{}'::text[] NOT NULL,
     guest_checkout boolean DEFAULT false NOT NULL,
     business_purchase jsonb DEFAULT '{}'::jsonb NOT NULL,
+    shop_currency text,
+    shop_price_decimals smallint,
+    shop_total_minor bigint,
+    shop_subtotal_minor bigint,
+    shop_discount_minor bigint,
+    shop_discount_tax_minor bigint,
+    shop_shipping_minor bigint,
+    shop_shipping_tax_minor bigint,
+    shop_tax_minor bigint,
+    shop_refunded_minor bigint,
+    CONSTRAINT order_currency_snapshot CHECK ((((shop_currency IS NULL) AND (shop_price_decimals IS NULL) AND (shop_total_minor IS NULL)) OR ((shop_currency IS NOT NULL) AND (shop_currency ~ '^[A-Z]{3}$'::text) AND (shop_price_decimals IS NOT NULL) AND ((shop_price_decimals >= 0) AND (shop_price_decimals <= 6)) AND (exchange_rate IS NOT NULL) AND
+CASE
+    WHEN (exchange_rate ~ '^[0-9]{1,20}(\.[0-9]{1,12})?$'::text) THEN (((exchange_rate)::numeric > (0)::numeric) AND ((currency <> shop_currency) OR ((exchange_rate)::numeric = (1)::numeric)))
+    ELSE false
+END))),
     CONSTRAINT orders_business_purchase_check CHECK ((jsonb_typeof(business_purchase) = 'object'::text)),
     CONSTRAINT orders_version_check CHECK ((version > 0))
 );
@@ -2298,6 +2674,40 @@ CREATE FUNCTION commerce.recovery_resource_id(uuid) RETURNS bigint
  SELECT (1 + ((('x'::text || substr(replace(($1)::text, '-'::text, ''::text), 1, 15)))::bit(60))::bigint);
 END;
 
+CREATE FUNCTION commerce.refresh_brand_files() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF TG_OP='UPDATE' AND NEW.checkout_settings->'brand' IS NOT DISTINCT FROM OLD.checkout_settings->'brand' THEN
+        RETURN NEW;
+    END IF;
+    DELETE FROM commerce.store_brand_media WHERE singleton=NEW.singleton;
+    INSERT INTO commerce.store_brand_media(field,media_id)
+    SELECT field,(NEW.checkout_settings->'brand'->>field)::bigint
+    FROM unnest(ARRAY['logo','square_logo','cover_image']) field
+    WHERE nullif(NEW.checkout_settings->'brand'->>field,'') IS NOT NULL;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION commerce.refresh_document_files() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF TG_TABLE_NAME='native_metafield_documents' THEN
+        DELETE FROM commerce.metafield_media WHERE document_id=NEW.id;
+        INSERT INTO commerce.metafield_media SELECT NEW.id,f.* FROM commerce.metafield_files(NEW) f;
+    ELSE
+        DELETE FROM commerce.swatch_media WHERE entry_id=NEW.id;
+        INSERT INTO commerce.swatch_media
+        SELECT NEW.id,nullif(NEW.values_json->>'image_id','')::bigint
+        FROM commerce.metaobject_definitions d
+        WHERE d.id=NEW.definition_id AND d.type='merqa_color' AND nullif(NEW.values_json->>'image_id','') IS NOT NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+
 CREATE FUNCTION commerce.refresh_metafield_filter_values() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
@@ -2318,6 +2728,35 @@ BEGIN
  RETURN NULL;
 END $$;
 
+CREATE FUNCTION commerce.refresh_theme_images() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+BEGIN
+    IF NEW.path='config/settings_data.json' OR NEW.path ~ '^(sections|templates)/.+[.]json$' THEN
+        DELETE FROM commerce.theme_media WHERE theme_id=NEW.theme_id AND path=NEW.path;
+        PERFORM commerce.index_theme_images(NEW.theme_id,NEW.path,
+            (SELECT b.body FROM public.theme_blobs b WHERE b.sha256=NEW.sha256));
+    END IF;
+    RETURN NEW;
+END $_$;
+
+CREATE FUNCTION commerce.register_stock_identity() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF TG_OP='UPDATE' THEN
+        RAISE EXCEPTION 'inventory identity is immutable' USING ERRCODE='23514';
+    ELSIF TG_OP='INSERT' THEN
+        INSERT INTO commerce.stock_identities(inventory_id,owner_id) VALUES(NEW.inventory_id,NEW.owner_id);
+    ELSE
+        UPDATE commerce.stock_identities SET retired_at=transaction_timestamp()
+        WHERE inventory_id=OLD.inventory_id AND retired_at IS NULL;
+    END IF;
+    RETURN NULL;
+END $$;
+
 CREATE FUNCTION commerce.register_storefront_customer(address text) RETURNS bigint
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -2334,20 +2773,21 @@ $$;
 
 CREATE FUNCTION commerce.release_order_discount_usage() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     claimed_rule bigint;
 BEGIN
-    FOR claimed_rule IN
-        UPDATE commerce.discount_redemptions SET status = 'released', released_at = now()
-        WHERE order_id = NEW.id AND status = 'claimed' RETURNING discount_id
+    FOR claimed_rule IN SELECT discount_id FROM commerce.discount_redemptions
+        WHERE order_id=NEW.id AND status='claimed' ORDER BY discount_id FOR UPDATE
     LOOP
-        UPDATE commerce.discount_usage SET used = used - 1 WHERE discount_id = claimed_rule;
+        UPDATE commerce.discount_usage SET used=used-1 WHERE discount_id=claimed_rule;
+        IF NOT FOUND THEN RAISE EXCEPTION 'missing discount usage'; END IF;
+        UPDATE commerce.discount_redemptions SET status='released',released_at=now()
+        WHERE order_id=NEW.id AND discount_id=claimed_rule;
     END LOOP;
     RETURN NEW;
-END;
-$$;
+END $$;
 
 CREATE FUNCTION commerce.remove_customer_order_fields() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2356,6 +2796,35 @@ CREATE FUNCTION commerce.remove_customer_order_fields() RETURNS trigger
 BEGIN
  PERFORM commerce.erase_customer_order_fields((SELECT store_id FROM public.store_identity), OLD.id);
  RETURN OLD;
+END $$;
+
+CREATE FUNCTION commerce.replace_catalogs(defs jsonb) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+ IF defs IS NULL OR jsonb_typeof(defs)<>'array' THEN RAISE EXCEPTION 'expected catalogs'; END IF;
+ DELETE FROM commerce.catalogs c WHERE NOT EXISTS(SELECT FROM jsonb_array_elements(defs) d WHERE d->>'id'=c.catalog_id);
+ INSERT INTO commerce.catalogs(catalog_id,currency,currency_decimals,position,properties)
+ SELECT d->>'id',d->>'currency',(d->>'currency_decimals')::int,n,
+        d-ARRAY['id','currency','currency_decimals','product_ids','market_ids','excluded_variants']
+ FROM jsonb_array_elements(defs) WITH ORDINALITY a(d,n)
+ ON CONFLICT(catalog_id) DO UPDATE SET currency=excluded.currency,currency_decimals=excluded.currency_decimals,
+ position=excluded.position,properties=excluded.properties;
+ DELETE FROM commerce.catalog_products;
+ INSERT INTO commerce.catalog_products(catalog_id,product_id,position)
+ SELECT d->>'id',v::bigint,n FROM jsonb_array_elements(defs) d
+ CROSS JOIN LATERAL jsonb_array_elements_text(d->'product_ids') WITH ORDINALITY a(v,n);
+ DELETE FROM commerce.catalog_markets;
+ INSERT INTO commerce.catalog_markets(catalog_id,market_id,position)
+ SELECT d->>'id',v,n FROM jsonb_array_elements(defs) d
+ CROSS JOIN LATERAL jsonb_array_elements_text(d->'market_ids') WITH ORDINALITY a(v,n);
+ DELETE FROM commerce.catalog_exclusions;
+ INSERT INTO commerce.catalog_exclusions(catalog_id,sale_item_id,variant_id,parent_position,position)
+ SELECT d->>'id',i.id,i.variant_id,p,n FROM jsonb_array_elements(defs) d
+ CROSS JOIN LATERAL jsonb_array_elements(d->'excluded_variants') WITH ORDINALITY x(e,p)
+ CROSS JOIN LATERAL jsonb_array_elements_text(e->'variant_ids') WITH ORDINALITY a(v,n)
+ LEFT JOIN commerce.sale_items i ON i.product_id=(e->>'product_id')::bigint AND i.variant_id=v::bigint;
 END $$;
 
 CREATE FUNCTION commerce.replace_product_options(product bigint, attrs jsonb) RETURNS void
@@ -2404,20 +2873,89 @@ FROM commerce.payment_grants WHERE provider IN ('stripe','paypal') AND ended IS 
 ON CONFLICT(provider,mode,merchant) WHERE status='running' DO NOTHING;
 $$;
 
+CREATE FUNCTION commerce.resolve_theme_media(doc bytea) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE item record;
+BEGIN
+    FOR item IN SELECT f.theme_id,f.path FROM public.theme_files f JOIN commerce.theme_media m USING(theme_id,path)
+      WHERE f.sha256=sha256(doc) AND m.media_id IS NULL ORDER BY f.theme_id,f.path FOR UPDATE OF f
+    LOOP
+        DELETE FROM commerce.theme_media WHERE theme_id=item.theme_id AND path=item.path AND media_id IS NULL;
+        IF FOUND THEN PERFORM commerce.index_theme_images(item.theme_id,item.path,doc); END IF;
+    END LOOP;
+END $$;
+
+CREATE FUNCTION commerce.retire_catalog_stock() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    DELETE FROM commerce.stock_owners WHERE owner_id=OLD.id;
+    RETURN NULL;
+END $$;
+
 CREATE FUNCTION commerce.retry_discounted_order() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     IF TG_TABLE_NAME='orders' THEN
-        PERFORM commerce.reclaim_order_discount_usage(NEW.id);
+        BEGIN
+            PERFORM commerce.reclaim_order_discount_usage(NEW.id);
+        EXCEPTION WHEN SQLSTATE 'PUD01' THEN
+            -- A paid projection with insufficient stock keeps the native
+            -- paid marker unset and records the provider reference on hold.
+            -- Neither case may discard a settlement or a partially claimed quota.
+            IF coalesce(NEW.provider_reference,'')='' OR OLD.funds_state='paid' OR
+               NOT coalesce(NEW.funds_state='paid' OR (
+                   NEW.order_state='on-hold' AND NEW.stock_state='stock_shortfall'
+                   AND 'stock_shortfall'=ANY(NEW.fulfillment_holds)
+               ),false) THEN RAISE; END IF;
+            IF NOT ('manual_review'=ANY(coalesce(NEW.fulfillment_holds,'{}'))) THEN
+                NEW.fulfillment_holds := array_append(NEW.fulfillment_holds,'manual_review');
+            END IF;
+            UPDATE commerce.discount_redemptions SET quota_review=true
+            WHERE order_id=NEW.id AND status='released';
+        END;
     ELSIF NOT EXISTS (SELECT FROM commerce.checkout_attempts a WHERE
         (a.checkout_id,a.quote_revision,a.attempt_id)=(NEW.checkout_id,NEW.quote_revision,NEW.attempt_id)) THEN
         PERFORM commerce.reclaim_order_discount_usage(NEW.woo_order_id);
     END IF;
     RETURN NEW;
-END;
-$$;
+END $$;
+
+CREATE FUNCTION commerce.review_discount_identity(claim_id bigint, expected_profile bigint, decision text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    profile bigint;
+    rule_id bigint;
+    verified uuid;
+BEGIN
+    SELECT o.customer_id INTO STRICT profile FROM commerce.orders o
+    JOIN commerce.discount_redemptions r ON o.id=r.order_id WHERE r.id=claim_id FOR UPDATE OF o;
+    SELECT discount_id INTO STRICT rule_id FROM commerce.discount_redemptions
+    WHERE id=claim_id AND identity_review FOR UPDATE;
+    IF profile IS DISTINCT FROM expected_profile THEN
+        RAISE EXCEPTION 'order profile changed' USING ERRCODE='check_violation';
+    END IF;
+    PERFORM FROM commerce.discount_usage WHERE discount_id=rule_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'missing discount usage'; END IF;
+    CASE decision
+        WHEN 'verified_owner' THEN
+            SELECT discount_subject_id INTO STRICT verified FROM commerce.customers
+            WHERE id=profile AND nullif(btrim(email),'') IS NOT NULL FOR SHARE;
+        WHEN 'keep_anonymous' THEN verified := NULL;
+        ELSE RAISE EXCEPTION 'invalid identity decision' USING ERRCODE='check_violation';
+    END CASE;
+    UPDATE commerce.discount_redemptions SET subject_id=verified,identity_review=false WHERE id=claim_id;
+    INSERT INTO public.audit_events(action,resource_type,resource_id,changes,outcome)
+    VALUES ('discount.review_identity','discount_redemption',claim_id::text,
+            jsonb_build_object('decision',decision,'operator',session_user),'succeeded');
+END $$;
 
 CREATE FUNCTION commerce.revoke_buyer() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2443,6 +2981,28 @@ CREATE FUNCTION commerce.search_text(value text) RETURNS text
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'pg_catalog', 'pg_temp'
     RETURN lower(commerce.plain_snippet(value, 1024));
+
+CREATE FUNCTION commerce.shipment_items(shipment uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT coalesce(jsonb_agg(jsonb_build_object('line_id',line_id,'quantity',quantity) ORDER BY position),'[]'::jsonb)
+    FROM commerce.order_fulfillment_lines WHERE fulfillment_id=shipment
+$$;
+
+CREATE FUNCTION commerce.shop_minor(amount numeric, places integer, rate text) RETURNS bigint
+    LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+    denominator numeric := rate::numeric;
+BEGIN
+    IF denominator <= 0 OR places NOT BETWEEN -6 AND 6 THEN
+        RAISE EXCEPTION 'invalid frozen conversion' USING ERRCODE='23514';
+    END IF;
+    -- Integer division avoids rounding twice just below a half-unit tie.
+    RETURN sign(amount) * div(2*abs(amount)*power(10::numeric,places)+denominator,2*denominator);
+END $$;
 
 CREATE FUNCTION commerce.signal_support_wake() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2484,25 +3044,34 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION commerce.submit_form(p_form bigint, p_fields jsonb, p_values jsonb, p_email text, p_locale text, p_key text) RETURNS bigint
+CREATE FUNCTION commerce.stock_committed(owner bigint) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT EXISTS(SELECT FROM commerce.stock_holds WHERE owner_id=owner AND (expires_at IS NULL OR expires_at>now()))
+        OR EXISTS(SELECT FROM commerce.order_lines WHERE owner_id=owner AND deducted_qty>0)
+        OR EXISTS(SELECT FROM commerce.stock_restock_pending WHERE owner_id=owner)
+        OR EXISTS(SELECT FROM commerce.stock_commands WHERE owner_id=owner AND state IN ('partial_or_unknown','recount'))
+        OR EXISTS(SELECT FROM commerce.stock_document_lines l JOIN commerce.stock_documents d ON d.id=l.document_id
+                  WHERE l.owner_id=owner AND d.status IN ('draft','ordered','partially_received','in_transit')
+                  AND coalesce(l.ordered_qty,0)>coalesce(l.received_qty,0)+coalesce(l.returned_qty,0))
+$$;
+
+CREATE FUNCTION commerce.submit_form(p_form bigint, p_revision bigint, p_values jsonb, p_email text, p_locale text, p_key text) RETURNS bigint
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE receipt bigint; state text;
 BEGIN
- INSERT INTO commerce.form_submissions(form_id,values_json,email_normalized,locale,client_key,mail_state)
- SELECT id,p_values,NULLIF(p_email,''),p_locale,NULLIF(p_key,''),CASE WHEN cardinality(notify_emails)>0 THEN 'pending' ELSE 'skipped' END
- FROM commerce.forms WHERE id=p_form AND status='active' AND fields=p_fields
+ receipt:=commerce.form_receipt(p_form,p_revision,p_values,p_locale,p_key);
+ IF receipt IS NOT NULL THEN RETURN receipt; END IF;
+ INSERT INTO commerce.form_submissions(form_id,revision,values_json,email_normalized,locale,client_key,mail_state)
+ SELECT id,revision,p_values,NULLIF(p_email,''),p_locale,NULLIF(p_key,''),CASE WHEN cardinality(notify_emails)>0 THEN 'pending' ELSE 'skipped' END
+ FROM commerce.forms WHERE id=p_form AND status='active' AND revision=p_revision
  FOR SHARE
  ON CONFLICT(form_id,client_key) DO NOTHING
  RETURNING id,mail_state INTO receipt,state;
- IF receipt IS NULL AND p_key<>'' THEN
-   SELECT -s.id INTO receipt FROM commerce.form_submissions s JOIN commerce.forms f ON f.id=s.form_id
-   WHERE s.form_id=p_form AND s.client_key=p_key AND s.values_json=p_values AND f.status='active';
-   IF receipt IS NULL AND EXISTS (SELECT FROM commerce.form_submissions WHERE form_id=p_form AND client_key=p_key) THEN
-     RAISE EXCEPTION 'intent conflict' USING ERRCODE='23505';
-   END IF;
- END IF;
+ IF receipt IS NULL THEN RETURN commerce.form_receipt(p_form,p_revision,p_values,p_locale,p_key); END IF;
  IF state='pending' THEN
    INSERT INTO public.river_job(kind,queue,args,max_attempts)
    VALUES ('formmail','notifications',jsonb_build_object('submission_id',receipt),25);
@@ -3386,26 +3955,86 @@ CREATE TABLE commerce.analytics_session_buckets (
     CONSTRAINT analytics_session_buckets_source_check CHECK ((length(source) <= 255))
 );
 
-CREATE TABLE commerce.catalog_prices (
-    singleton boolean DEFAULT true NOT NULL,
+CREATE TABLE commerce.catalog_exclusions (
     catalog_id text NOT NULL,
-    price text,
-    compare_at_price text,
-    quantity_prices jsonb DEFAULT '[]'::jsonb NOT NULL,
     sale_item_id uuid NOT NULL,
+    variant_id bigint NOT NULL,
+    parent_position integer NOT NULL,
+    "position" integer NOT NULL,
+    CONSTRAINT catalog_exclusions_parent_position_check CHECK ((parent_position > 0)),
+    CONSTRAINT catalog_exclusions_position_check CHECK (("position" > 0))
+);
+
+CREATE TABLE commerce.catalog_markets (
+    catalog_id text NOT NULL,
+    market_id text NOT NULL,
+    "position" integer NOT NULL,
+    CONSTRAINT catalog_markets_position_check CHECK (("position" > 0))
+);
+
+CREATE TABLE commerce.catalog_price_receipts (
+    request_key uuid NOT NULL,
+    intent bytea NOT NULL,
+    response jsonb NOT NULL,
+    CONSTRAINT catalog_price_receipts_intent_check CHECK ((octet_length(intent) = 32)),
+    CONSTRAINT catalog_price_receipts_response_check CHECK ((jsonb_typeof(response) = 'object'::text))
+);
+
+CREATE TABLE commerce.catalog_price_tiers (
+    catalog_id text NOT NULL,
+    sale_item_id uuid NOT NULL,
+    minimum_quantity integer NOT NULL,
+    price_minor bigint NOT NULL,
+    CONSTRAINT catalog_price_tiers_minimum_quantity_check CHECK (((minimum_quantity >= 2) AND (minimum_quantity <= 999))),
+    CONSTRAINT catalog_price_tiers_price_minor_check CHECK ((price_minor >= 0))
+);
+
+CREATE TABLE commerce.catalog_prices (
+    catalog_id text NOT NULL,
+    sale_item_id uuid NOT NULL,
+    price_version uuid DEFAULT gen_random_uuid() NOT NULL,
+    price_minor bigint,
+    compare_at_minor bigint,
     CONSTRAINT catalog_prices_catalog_id_check CHECK ((catalog_id ~ '^[a-z][a-z0-9-]{0,47}$'::text)),
-    CONSTRAINT catalog_prices_check CHECK (((price IS NOT NULL) OR (compare_at_price IS NOT NULL) OR (quantity_prices <> '[]'::jsonb))),
-    CONSTRAINT catalog_prices_compare_at_price_check CHECK ((compare_at_price ~ '^[0-9]{1,12}(\.[0-9]{1,4})?$'::text)),
-    CONSTRAINT catalog_prices_price_check CHECK ((price ~ '^[0-9]{1,12}(\.[0-9]{1,4})?$'::text)),
-    CONSTRAINT catalog_prices_quantity_prices_check CHECK (((jsonb_typeof(quantity_prices) = 'array'::text) AND (jsonb_array_length(quantity_prices) <= 20))),
-    CONSTRAINT catalog_prices_singleton_check CHECK (singleton)
+    CONSTRAINT catalog_prices_compare_at_minor_check CHECK ((compare_at_minor >= 0)),
+    CONSTRAINT catalog_prices_price_minor_check CHECK ((price_minor >= 0))
+);
+
+CREATE TABLE commerce.catalogs (
+    catalog_id text NOT NULL,
+    currency text NOT NULL,
+    currency_decimals integer NOT NULL,
+    "position" integer NOT NULL,
+    properties jsonb NOT NULL,
+    CONSTRAINT catalogs_catalog_id_check CHECK ((catalog_id ~ '^[a-z][a-z0-9-]{0,47}$'::text)),
+    CONSTRAINT catalogs_currency_check CHECK ((currency ~ '^[A-Z]{3}$'::text)),
+    CONSTRAINT catalogs_currency_decimals_check CHECK (((currency_decimals >= 0) AND (currency_decimals <= 4))),
+    CONSTRAINT catalogs_position_check CHECK ((("position" >= 1) AND ("position" <= 100))),
+    CONSTRAINT catalogs_properties_check CHECK (((jsonb_typeof(properties) = 'object'::text) AND (NOT (properties ?| ARRAY['id'::text, 'currency'::text, 'currency_decimals'::text, 'product_ids'::text, 'market_ids'::text, 'excluded_variants'::text]))))
+);
+
+CREATE VIEW commerce.catalog_price_values AS
+ SELECT p.catalog_id,
+    p.sale_item_id,
+    p.price_version,
+    (round(((p.price_minor)::numeric / power((10)::numeric, (c.currency_decimals)::numeric)), c.currency_decimals))::text AS price,
+    (round(((p.compare_at_minor)::numeric / power((10)::numeric, (c.currency_decimals)::numeric)), c.currency_decimals))::text AS compare_at_price,
+    COALESCE(( SELECT jsonb_agg(jsonb_build_object('minimum_quantity', t.minimum_quantity, 'price', (round(((t.price_minor)::numeric / power((10)::numeric, (c.currency_decimals)::numeric)), c.currency_decimals))::text) ORDER BY t.minimum_quantity) AS jsonb_agg
+           FROM commerce.catalog_price_tiers t
+          WHERE ((t.catalog_id = p.catalog_id) AND (t.sale_item_id = p.sale_item_id))), '[]'::jsonb) AS quantity_prices
+   FROM (commerce.catalog_prices p
+     JOIN commerce.catalogs c USING (catalog_id));
+
+CREATE TABLE commerce.catalog_products (
+    catalog_id text NOT NULL,
+    product_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    CONSTRAINT catalog_products_position_check CHECK (("position" > 0))
 );
 
 CREATE TABLE commerce.catalog_settings (
     singleton boolean DEFAULT true NOT NULL,
     version uuid DEFAULT gen_random_uuid() NOT NULL,
-    catalogs jsonb DEFAULT '[]'::jsonb NOT NULL,
-    CONSTRAINT catalog_settings_catalogs_check CHECK (((jsonb_typeof(catalogs) = 'array'::text) AND (jsonb_array_length(catalogs) <= 100))),
     CONSTRAINT catalog_settings_singleton_check CHECK (singleton)
 );
 
@@ -3646,6 +4275,7 @@ CREATE TABLE commerce.company_records (
     name text NOT NULL,
     revision bigint DEFAULT 1 NOT NULL,
     purchasing jsonb DEFAULT '{}'::jsonb NOT NULL,
+    purchasing_catalog text GENERATED ALWAYS AS (NULLIF((purchasing ->> 'catalog'::text), ''::text)) STORED,
     CONSTRAINT company_records_check CHECK (((jsonb_typeof(purchasing) = 'object'::text) AND ((parent_id IS NOT NULL) OR (purchasing = '{}'::jsonb)))),
     CONSTRAINT company_records_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 160))),
     CONSTRAINT company_records_revision_check CHECK ((revision > 0))
@@ -3764,6 +4394,7 @@ CREATE TABLE commerce.customers (
     version bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    discount_subject_id uuid DEFAULT gen_random_uuid() NOT NULL,
     CONSTRAINT customers_tags_check CHECK (((tags IS NULL) OR
 CASE
     WHEN (jsonb_typeof(tags) = 'array'::text) THEN ((jsonb_array_length(tags) <= 50) AND (NOT jsonb_path_exists(tags, '$[*]?(((@.type() != "string" || @ == "") || @ like_regex "^.{41,}$" flag "s") || @ like_regex "^\\s|\\s$")'::jsonpath)) AND (tags = (lower((tags)::text))::jsonb))
@@ -3781,6 +4412,107 @@ ALTER TABLE commerce.customers ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENT
     CACHE 1
 );
 
+CREATE TABLE commerce.digital_item_files (
+    sale_item_id uuid NOT NULL,
+    "position" integer NOT NULL,
+    file_id uuid NOT NULL,
+    storage_state text GENERATED ALWAYS AS ('ready'::text) STORED,
+    CONSTRAINT digital_item_files_position_check CHECK ((("position" >= 1) AND ("position" <= 20)))
+);
+
+CREATE TABLE commerce.digital_item_offers (
+    sale_item_id uuid NOT NULL,
+    variant_id bigint NOT NULL,
+    override_files boolean DEFAULT false NOT NULL,
+    max_downloads integer DEFAULT 0 NOT NULL,
+    lifetime_days integer DEFAULT 0 NOT NULL,
+    multiple boolean DEFAULT false NOT NULL,
+    acknowledgement text DEFAULT ''::text NOT NULL,
+    CONSTRAINT digital_item_offers_acknowledgement_check CHECK ((length(acknowledgement) <= 500)),
+    CONSTRAINT digital_item_offers_lifetime_days_check CHECK (((lifetime_days >= 0) AND (lifetime_days <= 36500))),
+    CONSTRAINT digital_item_offers_max_downloads_check CHECK ((max_downloads >= 0)),
+    CONSTRAINT digital_item_offers_variant_id_check CHECK ((variant_id > 0))
+);
+
+CREATE TABLE commerce.digital_product_files (
+    product_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    file_id uuid NOT NULL,
+    storage_state text GENERATED ALWAYS AS ('ready'::text) STORED,
+    CONSTRAINT digital_product_files_position_check CHECK ((("position" >= 1) AND ("position" <= 20)))
+);
+
+CREATE TABLE commerce.digital_product_offers (
+    product_id bigint NOT NULL,
+    override_files boolean DEFAULT false NOT NULL,
+    max_downloads integer DEFAULT 0 NOT NULL,
+    lifetime_days integer DEFAULT 0 NOT NULL,
+    multiple boolean DEFAULT false NOT NULL,
+    acknowledgement text DEFAULT ''::text NOT NULL,
+    CONSTRAINT digital_product_offers_acknowledgement_check CHECK ((length(acknowledgement) <= 500)),
+    CONSTRAINT digital_product_offers_lifetime_days_check CHECK (((lifetime_days >= 0) AND (lifetime_days <= 36500))),
+    CONSTRAINT digital_product_offers_max_downloads_check CHECK ((max_downloads >= 0))
+);
+
+CREATE TABLE commerce.sale_items (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    product_id bigint NOT NULL,
+    variant_id bigint,
+    product_kind text GENERATED ALWAYS AS (
+CASE
+    WHEN (variant_id IS NULL) THEN 'simple'::text
+    ELSE 'variable'::text
+END) STORED
+);
+
+CREATE VIEW commerce.digital_assignments AS
+ SELECT p.product_id,
+    (0)::bigint AS variant_id,
+    p.override_files,
+    p.max_downloads,
+    p.lifetime_days,
+    p.multiple,
+    p.acknowledgement,
+    ARRAY( SELECT f.file_id
+           FROM commerce.digital_product_files f
+          WHERE (f.product_id = p.product_id)
+          ORDER BY f."position") AS files
+   FROM commerce.digital_product_offers p
+UNION ALL
+ SELECT s.product_id,
+    v.variant_id,
+    v.override_files,
+    v.max_downloads,
+    v.lifetime_days,
+    v.multiple,
+    v.acknowledgement,
+    ARRAY( SELECT f.file_id
+           FROM commerce.digital_item_files f
+          WHERE (f.sale_item_id = v.sale_item_id)
+          ORDER BY f."position") AS files
+   FROM (commerce.digital_item_offers v
+     JOIN commerce.sale_items s ON ((s.id = v.sale_item_id)));
+
+CREATE VIEW commerce.digital_delivery AS
+ SELECT s.id AS sale_item_id,
+    s.product_id,
+    COALESCE(s.variant_id, (0)::bigint) AS variant_id,
+    COALESCE(v.max_downloads, p.max_downloads) AS max_downloads,
+    COALESCE(v.lifetime_days, p.lifetime_days) AS lifetime_days,
+    COALESCE(v.multiple, p.multiple) AS multiple,
+    COALESCE(v.acknowledgement, p.acknowledgement) AS acknowledgement,
+    ARRAY( SELECT f.file_id
+           FROM commerce.digital_product_files f
+          WHERE ((f.product_id = s.product_id) AND (v.override_files IS NOT TRUE))
+        UNION
+         SELECT f.file_id
+           FROM commerce.digital_item_files f
+          WHERE (f.sale_item_id = s.id)) AS files
+   FROM ((commerce.sale_items s
+     LEFT JOIN commerce.digital_product_offers p ON ((p.product_id = s.product_id)))
+     LEFT JOIN commerce.digital_item_offers v ON ((v.sale_item_id = s.id)))
+  WHERE ((p.product_id IS NOT NULL) OR (v.sale_item_id IS NOT NULL));
+
 CREATE TABLE commerce.digital_files (
     id uuid NOT NULL,
     name text NOT NULL,
@@ -3792,22 +4524,6 @@ CREATE TABLE commerce.digital_files (
     CONSTRAINT digital_files_digest_check CHECK ((digest ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT digital_files_name_check CHECK (((length(name) >= 1) AND (length(name) <= 180))),
     CONSTRAINT digital_files_storage_state_check CHECK ((storage_state = ANY (ARRAY['staging'::text, 'ready'::text, 'deleting'::text])))
-);
-
-CREATE TABLE commerce.digital_offers (
-    product_id bigint NOT NULL,
-    variant_id bigint DEFAULT 0 NOT NULL,
-    files uuid[] NOT NULL,
-    override_files boolean DEFAULT false NOT NULL,
-    max_downloads integer DEFAULT 0 NOT NULL,
-    lifetime_days integer DEFAULT 0 NOT NULL,
-    multiple boolean DEFAULT false NOT NULL,
-    acknowledgement text DEFAULT ''::text NOT NULL,
-    CONSTRAINT digital_offers_acknowledgement_check CHECK ((length(acknowledgement) <= 500)),
-    CONSTRAINT digital_offers_files_check CHECK (((cardinality(files) >= 0) AND (cardinality(files) <= 20))),
-    CONSTRAINT digital_offers_lifetime_days_check CHECK (((lifetime_days >= 0) AND (lifetime_days <= 36500))),
-    CONSTRAINT digital_offers_max_downloads_check CHECK ((max_downloads >= 0)),
-    CONSTRAINT digital_offers_variant_id_check CHECK ((variant_id >= 0))
 );
 
 CREATE TABLE commerce.discount_code_batches (
@@ -3868,11 +4584,15 @@ CREATE TABLE commerce.discount_redemptions (
     discount_id bigint NOT NULL,
     code_id bigint,
     order_id bigint NOT NULL,
-    customer_key text NOT NULL,
     status text DEFAULT 'claimed'::text NOT NULL,
     claimed_at timestamp with time zone DEFAULT now() NOT NULL,
     released_at timestamp with time zone,
+    subject_id uuid,
+    identity_review boolean DEFAULT false NOT NULL,
+    quota_review boolean DEFAULT false NOT NULL,
     CONSTRAINT discount_redemptions_check CHECK (((status = 'released'::text) = (released_at IS NOT NULL))),
+    CONSTRAINT discount_redemptions_check1 CHECK (((NOT identity_review) OR (subject_id IS NULL))),
+    CONSTRAINT discount_redemptions_check2 CHECK (((NOT quota_review) OR (status = 'released'::text))),
     CONSTRAINT discount_redemptions_status_check CHECK ((status = ANY (ARRAY['claimed'::text, 'released'::text])))
 );
 
@@ -3970,12 +4690,33 @@ CREATE TABLE commerce.order_lines (
     subtotal_tax numeric(20,6),
     total_tax numeric(20,6),
     taxes_by_rate jsonb,
-    refunded_qty integer,
-    refunded_net numeric(20,6),
-    refunded_tax numeric(20,6),
     deducted_qty integer,
     customization jsonb,
+    shop_unit_price_minor bigint,
+    shop_subtotal_net_minor bigint,
+    shop_total_net_minor bigint,
+    shop_subtotal_tax_minor bigint,
+    shop_total_tax_minor bigint,
     CONSTRAINT order_lines_customization_check CHECK (((customization IS NULL) OR (jsonb_typeof(customization) = 'array'::text)))
+);
+
+CREATE TABLE commerce.order_refund_allocations (
+    id bigint NOT NULL,
+    order_id bigint NOT NULL,
+    refund_id bigint NOT NULL,
+    line_id bigint,
+    shipping_id bigint,
+    quantity integer DEFAULT 0 NOT NULL,
+    net numeric(20,6) NOT NULL,
+    tax numeric(20,6) NOT NULL,
+    taxes_by_rate jsonb DEFAULT '{}'::jsonb NOT NULL,
+    shop_net_minor bigint,
+    shop_tax_minor bigint,
+    CONSTRAINT order_refund_allocations_check CHECK (((num_nonnulls(line_id, shipping_id) = 1) AND ((line_id IS NOT NULL) OR (quantity = 0)))),
+    CONSTRAINT order_refund_allocations_net_check CHECK ((net >= (0)::numeric)),
+    CONSTRAINT order_refund_allocations_quantity_check CHECK ((quantity >= 0)),
+    CONSTRAINT order_refund_allocations_tax_check CHECK ((tax >= (0)::numeric)),
+    CONSTRAINT order_refund_allocations_taxes_by_rate_check CHECK ((jsonb_typeof(taxes_by_rate) = 'object'::text))
 );
 
 CREATE TABLE public.stores (
@@ -4043,11 +4784,19 @@ CREATE VIEW commerce.download_access AS
             GREATEST(g.extended_until, (o.paid_at + ((NULLIF(g.lifetime_days, 0))::double precision * '1 day'::interval))) AS expires,
             COALESCE(((o.funds_state = ANY (ARRAY['paid'::text, 'captured'::text, 'partially_refunded'::text])) AND (o.paid_at IS NOT NULL) AND (o.order_state <> ALL (ARRAY['cancelled'::text, 'failed'::text, 'draft'::text, 'checkout-draft'::text])) AND (o.cancelled_at IS NULL) AND (g.revoked_at IS NULL) AND ((o.payment_method IS DISTINCT FROM 'merqa_test'::text) OR (EXISTS ( SELECT
                    FROM public.stores
-                  WHERE (stores.samples_installed AND stores.password_enabled AND stores.sample_payment)))) AND (NOT ('dispute'::text = ANY (COALESCE(o.fulfillment_holds, '{}'::text[])))) AND (COALESCE(l.refunded_qty, 0) < l.quantity)), false) AS eligible
-           FROM (((commerce.download_grants g
+                  WHERE (stores.samples_installed AND stores.password_enabled AND stores.sample_payment)))) AND (NOT ('dispute'::text = ANY (COALESCE(o.fulfillment_holds, '{}'::text[])))) AND (NOT (EXISTS ( SELECT
+                   FROM commerce.disputed_orders d
+                  WHERE (d.order_id = o.id)))) AND ((COALESCE(o.total_amount, (0)::numeric) <= (0)::numeric) OR (COALESCE(o.refunded_total, (0)::numeric) < o.total_amount)) AND ( SELECT ((COALESCE(sum(a.quantity), (0)::bigint) < l.quantity) AND ((basis.gross <= (0)::numeric) OR (COALESCE(sum((a.net + a.tax)), (0)::numeric) < basis.gross)))
+                   FROM commerce.order_refund_allocations a
+                  WHERE (a.line_id = l.id))), false) AS eligible
+           FROM ((((commerce.download_grants g
              JOIN commerce.order_lines l ON ((l.id = g.line_id)))
              JOIN commerce.orders o ON ((o.id = l.order_id)))
-             JOIN commerce.digital_files f ON ((f.id = g.file_id)))) x;
+             JOIN commerce.digital_files f ON ((f.id = g.file_id)))
+             CROSS JOIN LATERAL ( SELECT COALESCE(( SELECT (((((c.original_lines -> (l.id)::text) ->> 'net'::text))::numeric + COALESCE(( SELECT sum((t.value)::numeric) AS sum
+                                   FROM jsonb_each_text(NULLIF(((c.original_lines -> (l.id)::text) -> 'taxes'::text), 'null'::jsonb)) t(key, value)), (0)::numeric)) / power((10)::numeric, (c.currency_scale)::numeric))
+                           FROM commerce.payment_captures c
+                          WHERE ((c.woo_order_id = o.id) AND (c.checkout_id = (o.checkout_id)::text) AND (c.payment_reference = o.provider_reference) AND (c.currency = o.currency) AND (c.currency_scale = o.price_decimals) AND (c.original_lines IS NOT NULL))), (round(COALESCE(l.total_net, (0)::numeric), COALESCE((o.price_decimals)::integer, 6)) + round(COALESCE(l.total_tax, (0)::numeric), COALESCE((o.price_decimals)::integer, 6)))) AS gross) basis)) x;
 
 CREATE TABLE commerce.download_events (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -4123,6 +4872,7 @@ CREATE TABLE commerce.form_submissions (
     market_id bigint,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     mail_state text NOT NULL,
+    revision bigint NOT NULL,
     CONSTRAINT form_submissions_mail_state_check CHECK ((mail_state = ANY (ARRAY['pending'::text, 'sent'::text, 'skipped'::text]))),
     CONSTRAINT form_submissions_values_json_check CHECK ((jsonb_typeof(values_json) = 'object'::text))
 );
@@ -4134,6 +4884,21 @@ ALTER TABLE commerce.form_submissions ALTER COLUMN id ADD GENERATED BY DEFAULT A
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
+);
+
+CREATE TABLE commerce.form_versions (
+    form_id bigint NOT NULL,
+    revision bigint NOT NULL,
+    title text NOT NULL,
+    fields jsonb NOT NULL,
+    definition_digest text GENERATED ALWAYS AS (
+CASE
+    WHEN (revision = 0) THEN ''::text
+    ELSE commerce.form_digest(title, fields)
+END) STORED NOT NULL,
+    CONSTRAINT form_versions_check CHECK (((revision > 0) OR ((title = ''::text) AND (fields = '[]'::jsonb)))),
+    CONSTRAINT form_versions_fields_check CHECK ((jsonb_typeof(fields) = 'array'::text)),
+    CONSTRAINT form_versions_revision_check CHECK ((revision >= 0))
 );
 
 CREATE TABLE commerce.forms (
@@ -4148,8 +4913,10 @@ CREATE TABLE commerce.forms (
     create_digest bytea NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    revision bigint DEFAULT 1 NOT NULL,
     CONSTRAINT forms_fields_check CHECK ((jsonb_typeof(fields) = 'array'::text)),
     CONSTRAINT forms_handle_check CHECK ((handle ~ '^[a-z][a-z0-9_-]{0,39}$'::text)),
+    CONSTRAINT forms_revision_check CHECK ((revision > 0)),
     CONSTRAINT forms_status_check CHECK ((status = ANY (ARRAY['active'::text, 'archived'::text]))),
     CONSTRAINT forms_title_check CHECK (((length(title) >= 1) AND (length(title) <= 120)))
 );
@@ -4173,7 +4940,8 @@ CREATE TABLE commerce.inventory_operation_receipts (
     response jsonb,
     expires_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    inventory_id uuid
 );
 
 CREATE VIEW commerce.payment_refund_history WITH (security_barrier='true') AS
@@ -4208,6 +4976,23 @@ CREATE VIEW commerce.jobs_payment_refund_history WITH (security_barrier='true') 
    FROM (commerce.payment_refund_history h
      JOIN commerce.payment_refunds r ON ((h.id = encode(sha256((uuid_send(( SELECT store_identity.store_id
            FROM public.store_identity)) || uuid_send(r.command_id))), 'hex'::text))));
+
+CREATE TABLE commerce.media_cleanup (
+    storage_key text NOT NULL,
+    storage_revision uuid NOT NULL,
+    backend text NOT NULL,
+    generation uuid NOT NULL,
+    operation text NOT NULL,
+    lease uuid NOT NULL,
+    lease_until timestamp with time zone NOT NULL,
+    retry_at timestamp with time zone DEFAULT now() NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    review_reason text DEFAULT ''::text NOT NULL,
+    CONSTRAINT media_cleanup_attempts_check CHECK ((attempts >= 0)),
+    CONSTRAINT media_cleanup_operation_check CHECK ((operation = ANY (ARRAY['upload'::text, 'delete'::text]))),
+    CONSTRAINT media_cleanup_review_reason_check CHECK ((review_reason = ANY (ARRAY[''::text, 'storage_changed'::text, 'retry_exhausted'::text]))),
+    CONSTRAINT media_cleanup_storage_key_check CHECK ((storage_key <> ''::text))
+);
 
 CREATE TABLE commerce.media_files (
     id bigint NOT NULL,
@@ -4264,6 +5049,12 @@ CREATE TABLE commerce.metafield_filter_values (
     variant_id bigint DEFAULT 0 NOT NULL,
     value_text text NOT NULL,
     value_num numeric
+);
+
+CREATE TABLE commerce.metafield_media (
+    document_id bigint NOT NULL,
+    definition_id bigint NOT NULL,
+    media_id bigint NOT NULL
 );
 
 ALTER TABLE commerce.metaobject_definitions ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
@@ -4406,6 +5197,8 @@ CREATE TABLE commerce.order_discount_allocations (
     refunded_minor bigint DEFAULT 0 NOT NULL,
     occupied_quantity bigint DEFAULT 0 NOT NULL,
     is_gift boolean DEFAULT false NOT NULL,
+    shop_amount_minor bigint,
+    shop_refunded_minor bigint,
     CONSTRAINT order_discount_allocations_amount_minor_check CHECK ((amount_minor >= 0)),
     CONSTRAINT order_discount_allocations_check CHECK (((refunded_minor >= 0) AND (refunded_minor <= amount_minor))),
     CONSTRAINT order_discount_allocations_occupied_quantity_check CHECK ((occupied_quantity >= 0))
@@ -4418,7 +5211,9 @@ CREATE TABLE commerce.order_discounts (
     code text,
     title text,
     discount_amount numeric(20,6),
-    discount_tax numeric(20,6)
+    discount_tax numeric(20,6),
+    shop_discount_minor bigint,
+    shop_discount_tax_minor bigint
 );
 
 ALTER TABLE commerce.order_discounts ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
@@ -4430,14 +5225,25 @@ ALTER TABLE commerce.order_discounts ALTER COLUMN id ADD GENERATED BY DEFAULT AS
     CACHE 1
 );
 
+CREATE TABLE commerce.order_fulfillment_lines (
+    order_id bigint NOT NULL,
+    fulfillment_id uuid NOT NULL,
+    line_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    quantity integer NOT NULL,
+    CONSTRAINT order_fulfillment_lines_position_check CHECK (("position" > 0)),
+    CONSTRAINT order_fulfillment_lines_quantity_check CHECK ((quantity > 0))
+);
+
 CREATE TABLE commerce.order_fulfillment_plans (
     order_id bigint NOT NULL,
     "position" integer NOT NULL,
     line_id bigint NOT NULL,
     owner_id bigint,
     location_id bigint,
-    quantity integer,
-    backorder boolean
+    quantity integer NOT NULL,
+    backorder boolean,
+    CONSTRAINT plan_quantity_positive CHECK ((quantity > 0))
 );
 
 CREATE TABLE commerce.order_fulfillments (
@@ -4448,11 +5254,41 @@ CREATE TABLE commerce.order_fulfillments (
     tracking_company text,
     tracking_number text,
     tracking_url text,
-    items jsonb,
     notify_customer boolean,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
+CREATE VIEW commerce.order_line_sales AS
+ SELECT l.order_id,
+    l.id,
+    l.product_id,
+    l.variant_id,
+    l.owner_id,
+    l.title,
+    l.variant_title,
+    l.sku,
+    l.image_url,
+    l.quantity,
+    l.virtual,
+    l.backorders,
+    l.unit_price,
+    l.subtotal_net,
+    l.total_net,
+    l.subtotal_tax,
+    l.total_tax,
+    l.taxes_by_rate,
+    l.deducted_qty,
+    l.customization,
+    (COALESCE(a.qty, (0)::bigint))::integer AS refunded_qty,
+    COALESCE(a.net, (0)::numeric) AS refunded_net,
+    COALESCE(a.tax, (0)::numeric) AS refunded_tax
+   FROM (commerce.order_lines l
+     LEFT JOIN LATERAL ( SELECT sum(r.quantity) AS qty,
+            sum(r.net) AS net,
+            sum(r.tax) AS tax
+           FROM commerce.order_refund_allocations r
+          WHERE (r.line_id = l.id)) a ON (true));
 
 ALTER TABLE commerce.order_lines ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
     SEQUENCE NAME commerce.order_lines_id_seq
@@ -4499,6 +5335,15 @@ CREATE TABLE commerce.order_operation_receipts (
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
+ALTER TABLE commerce.order_refund_allocations ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME commerce.order_refund_allocations_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
 CREATE TABLE commerce.order_refunds (
     order_id bigint NOT NULL,
     id bigint NOT NULL,
@@ -4509,10 +5354,10 @@ CREATE TABLE commerce.order_refunds (
     amount numeric(20,6),
     tax_amount numeric(20,6),
     refund_shipping boolean,
-    lines jsonb,
-    shipping_lines jsonb,
     restocked boolean,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    shop_amount_minor bigint,
+    shop_tax_minor bigint
 );
 
 ALTER TABLE commerce.order_refunds ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
@@ -4527,10 +5372,14 @@ ALTER TABLE commerce.order_refunds ALTER COLUMN id ADD GENERATED BY DEFAULT AS I
 CREATE TABLE commerce.order_return_lines (
     return_id uuid NOT NULL,
     line_id bigint NOT NULL,
-    authorized_qty integer,
-    received_qty integer,
-    restocked_qty integer,
-    damaged_qty integer
+    authorized_qty integer NOT NULL,
+    received_qty integer DEFAULT 0 NOT NULL,
+    restocked_qty integer DEFAULT 0 NOT NULL,
+    damaged_qty integer DEFAULT 0 NOT NULL,
+    order_id bigint NOT NULL,
+    fulfillment_id uuid,
+    other_qty integer DEFAULT 0 NOT NULL,
+    CONSTRAINT return_units CHECK (((authorized_qty > 0) AND ((received_qty >= 0) AND (received_qty <= authorized_qty)) AND (restocked_qty >= 0) AND (damaged_qty >= 0) AND (other_qty >= 0) AND (received_qty = (((restocked_qty)::bigint + damaged_qty) + other_qty))))
 );
 
 CREATE TABLE commerce.order_returns (
@@ -4552,8 +5401,8 @@ CREATE TABLE commerce.order_shipping_lines (
     tax numeric(20,6),
     taxes_by_rate jsonb,
     shipments jsonb,
-    refunded_total numeric(20,6),
-    refunded_tax numeric(20,6)
+    shop_amount_minor bigint,
+    shop_tax_minor bigint
 );
 
 ALTER TABLE commerce.order_shipping_lines ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
@@ -4564,6 +5413,23 @@ ALTER TABLE commerce.order_shipping_lines ALTER COLUMN id ADD GENERATED BY DEFAU
     NO MAXVALUE
     CACHE 1
 );
+
+CREATE VIEW commerce.order_shipping_sales AS
+ SELECT s.order_id,
+    s.id,
+    s.rate_id,
+    s.method_title,
+    s.amount,
+    s.tax,
+    s.taxes_by_rate,
+    s.shipments,
+    COALESCE(a.net, (0)::numeric) AS refunded_total,
+    COALESCE(a.tax, (0)::numeric) AS refunded_tax
+   FROM (commerce.order_shipping_lines s
+     LEFT JOIN LATERAL ( SELECT sum(r.net) AS net,
+            sum(r.tax) AS tax
+           FROM commerce.order_refund_allocations r
+          WHERE (r.shipping_id = s.id)) a ON (true));
 
 ALTER TABLE commerce.orders ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
     SEQUENCE NAME commerce.orders_id_seq
@@ -5148,6 +6014,27 @@ CREATE TABLE commerce.recurring_bindings (
     CONSTRAINT recurring_bindings_source_check CHECK ((source <> ''::text))
 );
 
+CREATE VIEW commerce.refund_review WITH (security_barrier='true') AS
+ SELECT encode(sha256((uuid_send(( SELECT store_identity.store_id
+           FROM public.store_identity)) || uuid_send(r.command_id))), 'hex'::text) AS id,
+    f.event_id,
+        CASE
+            WHEN (f.state = 'quarantined'::text) THEN
+            CASE
+                WHEN (r.state = 'confirmed'::text) THEN 'confirmed_review'::text
+                ELSE 'review'::text
+            END
+            ELSE NULL::text
+        END AS review_state,
+    ((r.state = 'confirmed'::text) AND (r.expected_version IS NOT NULL) AND (o.version <> r.expected_version) AND (NOT (EXISTS ( SELECT
+           FROM commerce.order_operation_receipts w
+          WHERE ((w.order_id = o.id) AND (w.intent_key = r.command_id) AND (w.action = 'payment.refund'::text) AND (w.status = 'completed'::text)))))) AS version_conflict
+   FROM (((commerce.payment_outbox f
+     JOIN commerce.payment_refunds r ON ((f.business_key = ('refund:'::text || (r.command_id)::text))))
+     JOIN commerce.payment_captures c ON ((c.id = r.receipt_id)))
+     LEFT JOIN commerce.orders o ON ((o.id = c.woo_order_id)))
+  WHERE ((f.topic = 'payment.recheck'::text) AND (NOT f.recheck_resolved) AND (r.state = ANY (ARRAY['pending'::text, 'confirmed'::text])));
+
 CREATE TABLE commerce.review_media_uploads (
     source_id uuid NOT NULL,
     review_id bigint NOT NULL,
@@ -5296,16 +6183,37 @@ ALTER TABLE commerce.review_records ALTER COLUMN id ADD GENERATED BY DEFAULT AS 
     CACHE 1
 );
 
-CREATE TABLE commerce.sale_items (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    product_id bigint NOT NULL,
-    variant_id bigint,
-    product_kind text GENERATED ALWAYS AS (
-CASE
-    WHEN (variant_id IS NULL) THEN 'simple'::text
-    ELSE 'variable'::text
-END) STORED
+CREATE TABLE commerce.stock_owners (
+    owner_id bigint NOT NULL,
+    version uuid DEFAULT gen_random_uuid() NOT NULL,
+    location_unverified boolean DEFAULT false NOT NULL,
+    inventory_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    CONSTRAINT stock_owners_owner_id_check CHECK ((owner_id > 0))
 );
+
+CREATE VIEW commerce.sale_inventory AS
+ SELECT s.id AS sale_item_id,
+    s.product_id,
+    s.variant_id,
+    COALESCE(s.variant_id, s.product_id) AS concrete_id,
+    choice.owner_id,
+    o.inventory_id,
+    choice.backorders
+   FROM ((((commerce.sale_items s
+     JOIN commerce.products p ON ((p.id = s.product_id)))
+     LEFT JOIN commerce.product_variants v ON (((v.product_id = s.product_id) AND (v.id = s.variant_id))))
+     CROSS JOIN LATERAL ( SELECT
+                CASE
+                    WHEN v.manage_stock THEN v.id
+                    WHEN p.manage_stock THEN p.id
+                    ELSE NULL::bigint
+                END AS owner_id,
+            COALESCE(
+                CASE
+                    WHEN v.manage_stock THEN v.backorders
+                    ELSE p.backorders
+                END, 'no'::text) AS backorders) choice)
+     LEFT JOIN commerce.stock_owners o ON ((o.owner_id = choice.owner_id)));
 
 CREATE VIEW commerce.shared_attachments WITH (security_barrier='true') AS
  SELECT id,
@@ -5389,6 +6297,7 @@ CREATE TABLE commerce.stock_commands (
     delta bigint NOT NULL,
     digest bytea NOT NULL,
     state text NOT NULL,
+    inventory_id uuid NOT NULL,
     CONSTRAINT stock_commands_delta_check CHECK ((delta <> 0)),
     CONSTRAINT stock_commands_digest_check CHECK ((octet_length(digest) = 32)),
     CONSTRAINT stock_commands_state_check CHECK ((state = ANY (ARRAY['partial_or_unknown'::text, 'applied'::text, 'recount'::text, 'resolved_without_replay'::text])))
@@ -5442,6 +6351,12 @@ CREATE TABLE commerce.stock_holds (
     CONSTRAINT stock_holds_quantity_check CHECK ((quantity > 0))
 );
 
+CREATE TABLE commerce.stock_identities (
+    inventory_id uuid NOT NULL,
+    owner_id bigint NOT NULL,
+    retired_at timestamp with time zone
+);
+
 CREATE TABLE commerce.stock_locations (
     location_id bigint NOT NULL,
     rank integer NOT NULL,
@@ -5467,7 +6382,10 @@ CREATE TABLE commerce.stock_movements (
     reason text,
     reference_kind text,
     reference_id text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    inventory_id uuid,
+    owner_title text,
+    CONSTRAINT movement_owner_pair CHECK (((owner_id IS NULL) = (inventory_id IS NULL)))
 );
 
 ALTER TABLE commerce.stock_movements ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
@@ -5479,11 +6397,22 @@ ALTER TABLE commerce.stock_movements ALTER COLUMN id ADD GENERATED BY DEFAULT AS
     CACHE 1
 );
 
-CREATE TABLE commerce.stock_owners (
+CREATE TABLE commerce.stock_restock_pending (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    order_id bigint NOT NULL,
+    command_id uuid NOT NULL,
+    line_id bigint NOT NULL,
     owner_id bigint NOT NULL,
-    version uuid DEFAULT gen_random_uuid() NOT NULL,
-    location_unverified boolean DEFAULT false NOT NULL,
-    CONSTRAINT stock_owners_owner_id_check CHECK ((owner_id > 0))
+    location_id bigint NOT NULL,
+    quantity integer NOT NULL,
+    CONSTRAINT stock_restock_pending_quantity_check CHECK ((quantity > 0))
+);
+
+CREATE TABLE commerce.store_brand_media (
+    singleton boolean DEFAULT true NOT NULL,
+    field text NOT NULL,
+    media_id bigint NOT NULL,
+    CONSTRAINT store_brand_media_field_check CHECK ((field = ANY (ARRAY['logo'::text, 'square_logo'::text, 'cover_image'::text])))
 );
 
 CREATE TABLE commerce.store_settings (
@@ -5744,6 +6673,11 @@ CREATE TABLE commerce.support_wake (
     CONSTRAINT support_wake_target_check CHECK (((octet_length(target) >= 1) AND (octet_length(target) <= 16384)))
 );
 
+CREATE TABLE commerce.swatch_media (
+    entry_id bigint NOT NULL,
+    media_id bigint NOT NULL
+);
+
 CREATE TABLE commerce.tax_rates (
     id bigint NOT NULL,
     country_code text,
@@ -5770,6 +6704,12 @@ ALTER TABLE commerce.tax_rates ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENT
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
+);
+
+CREATE TABLE commerce.theme_media (
+    theme_id uuid NOT NULL,
+    path text NOT NULL,
+    media_id bigint
 );
 
 CREATE TABLE commerce.translation_search_texts (
@@ -7541,11 +8481,41 @@ ALTER TABLE ONLY commerce.analytics_pending_sessions
 ALTER TABLE ONLY commerce.analytics_session_buckets
     ADD CONSTRAINT analytics_session_buckets_pkey PRIMARY KEY (bucket_start, channel, source, landing, device, country);
 
+ALTER TABLE ONLY commerce.catalog_exclusions
+    ADD CONSTRAINT catalog_exclusions_catalog_id_parent_position_position_key UNIQUE (catalog_id, parent_position, "position");
+
+ALTER TABLE ONLY commerce.catalog_exclusions
+    ADD CONSTRAINT catalog_exclusions_pkey PRIMARY KEY (catalog_id, sale_item_id);
+
+ALTER TABLE ONLY commerce.catalog_markets
+    ADD CONSTRAINT catalog_markets_catalog_id_position_key UNIQUE (catalog_id, "position");
+
+ALTER TABLE ONLY commerce.catalog_markets
+    ADD CONSTRAINT catalog_markets_pkey PRIMARY KEY (market_id);
+
+ALTER TABLE ONLY commerce.catalog_price_receipts
+    ADD CONSTRAINT catalog_price_receipts_pkey PRIMARY KEY (request_key);
+
+ALTER TABLE ONLY commerce.catalog_price_tiers
+    ADD CONSTRAINT catalog_price_tiers_pkey PRIMARY KEY (catalog_id, sale_item_id, minimum_quantity);
+
 ALTER TABLE ONLY commerce.catalog_prices
     ADD CONSTRAINT catalog_prices_pkey PRIMARY KEY (catalog_id, sale_item_id);
 
+ALTER TABLE ONLY commerce.catalog_products
+    ADD CONSTRAINT catalog_products_catalog_id_position_key UNIQUE (catalog_id, "position");
+
+ALTER TABLE ONLY commerce.catalog_products
+    ADD CONSTRAINT catalog_products_pkey PRIMARY KEY (catalog_id, product_id);
+
 ALTER TABLE ONLY commerce.catalog_settings
     ADD CONSTRAINT catalog_settings_pkey PRIMARY KEY (singleton);
+
+ALTER TABLE ONLY commerce.catalogs
+    ADD CONSTRAINT catalogs_pkey PRIMARY KEY (catalog_id);
+
+ALTER TABLE ONLY commerce.catalogs
+    ADD CONSTRAINT catalogs_position_key UNIQUE ("position") DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.cdn_purge_outbox
     ADD CONSTRAINT cdn_purge_outbox_pkey PRIMARY KEY (event_id);
@@ -7626,13 +8596,34 @@ ALTER TABLE ONLY commerce.customer_addresses
     ADD CONSTRAINT customer_addresses_store_id_customer_id_id_key UNIQUE (customer_id, id);
 
 ALTER TABLE ONLY commerce.customers
+    ADD CONSTRAINT customers_discount_subject_id_key UNIQUE (discount_subject_id);
+
+ALTER TABLE ONLY commerce.customers
     ADD CONSTRAINT customers_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY commerce.digital_files
+    ADD CONSTRAINT digital_files_id_state UNIQUE (id, storage_state);
 
 ALTER TABLE ONLY commerce.digital_files
     ADD CONSTRAINT digital_files_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY commerce.digital_offers
-    ADD CONSTRAINT digital_offers_pkey PRIMARY KEY (product_id, variant_id);
+ALTER TABLE ONLY commerce.digital_item_files
+    ADD CONSTRAINT digital_item_files_pkey PRIMARY KEY (sale_item_id, "position");
+
+ALTER TABLE ONLY commerce.digital_item_files
+    ADD CONSTRAINT digital_item_files_sale_item_id_file_id_key UNIQUE (sale_item_id, file_id);
+
+ALTER TABLE ONLY commerce.digital_item_offers
+    ADD CONSTRAINT digital_item_offers_pkey PRIMARY KEY (sale_item_id);
+
+ALTER TABLE ONLY commerce.digital_product_files
+    ADD CONSTRAINT digital_product_files_pkey PRIMARY KEY (product_id, "position");
+
+ALTER TABLE ONLY commerce.digital_product_files
+    ADD CONSTRAINT digital_product_files_product_id_file_id_key UNIQUE (product_id, file_id);
+
+ALTER TABLE ONLY commerce.digital_product_offers
+    ADD CONSTRAINT digital_product_offers_pkey PRIMARY KEY (product_id);
 
 ALTER TABLE ONLY commerce.discount_code_batches
     ADD CONSTRAINT discount_code_batches_pkey PRIMARY KEY (id);
@@ -7679,6 +8670,9 @@ ALTER TABLE ONLY commerce.form_submissions
 ALTER TABLE ONLY commerce.form_submissions
     ADD CONSTRAINT form_submissions_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY commerce.form_versions
+    ADD CONSTRAINT form_versions_pkey PRIMARY KEY (form_id, revision);
+
 ALTER TABLE ONLY commerce.forms
     ADD CONSTRAINT forms_create_key_key UNIQUE (create_key);
 
@@ -7690,6 +8684,12 @@ ALTER TABLE ONLY commerce.forms
 
 ALTER TABLE ONLY commerce.inventory_operation_receipts
     ADD CONSTRAINT inventory_operation_receipts_pkey PRIMARY KEY (request_id);
+
+ALTER TABLE ONLY commerce.media_cleanup
+    ADD CONSTRAINT media_cleanup_generation_key UNIQUE (generation);
+
+ALTER TABLE ONLY commerce.media_cleanup
+    ADD CONSTRAINT media_cleanup_pkey PRIMARY KEY (storage_key);
 
 ALTER TABLE ONLY commerce.media_files
     ADD CONSTRAINT media_files_pkey PRIMARY KEY (id);
@@ -7705,6 +8705,9 @@ ALTER TABLE ONLY commerce.menus
 
 ALTER TABLE ONLY commerce.metafield_filter_values
     ADD CONSTRAINT metafield_filter_values_pkey PRIMARY KEY (definition_id, product_id, variant_id, value_text);
+
+ALTER TABLE ONLY commerce.metafield_media
+    ADD CONSTRAINT metafield_media_pkey PRIMARY KEY (document_id, definition_id, media_id);
 
 ALTER TABLE ONLY commerce.metaobject_definitions
     ADD CONSTRAINT metaobject_definitions_pkey PRIMARY KEY (id);
@@ -7748,11 +8751,23 @@ ALTER TABLE ONLY commerce.order_discount_allocations
 ALTER TABLE ONLY commerce.order_discounts
     ADD CONSTRAINT order_discounts_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY commerce.order_fulfillment_lines
+    ADD CONSTRAINT order_fulfillment_lines_fulfillment_id_position_key UNIQUE (fulfillment_id, "position") DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.order_fulfillment_lines
+    ADD CONSTRAINT order_fulfillment_lines_order_id_fulfillment_id_line_id_key UNIQUE (order_id, fulfillment_id, line_id);
+
+ALTER TABLE ONLY commerce.order_fulfillment_lines
+    ADD CONSTRAINT order_fulfillment_lines_pkey PRIMARY KEY (fulfillment_id, line_id);
+
 ALTER TABLE ONLY commerce.order_fulfillment_plans
     ADD CONSTRAINT order_fulfillment_plans_pkey PRIMARY KEY (order_id, "position");
 
 ALTER TABLE ONLY commerce.order_fulfillments
     ADD CONSTRAINT order_fulfillments_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY commerce.order_lines
+    ADD CONSTRAINT order_lines_order_id_id UNIQUE (order_id, id);
 
 ALTER TABLE ONLY commerce.order_lines
     ADD CONSTRAINT order_lines_pkey PRIMARY KEY (id);
@@ -7762,6 +8777,15 @@ ALTER TABLE ONLY commerce.order_notes
 
 ALTER TABLE ONLY commerce.order_operation_receipts
     ADD CONSTRAINT order_operation_receipts_pkey PRIMARY KEY (intent_key);
+
+ALTER TABLE ONLY commerce.order_refund_allocations
+    ADD CONSTRAINT order_refund_allocations_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY commerce.order_refund_allocations
+    ADD CONSTRAINT order_refund_allocations_refund_id_line_id_key UNIQUE (refund_id, line_id);
+
+ALTER TABLE ONLY commerce.order_refund_allocations
+    ADD CONSTRAINT order_refund_allocations_refund_id_shipping_id_key UNIQUE (refund_id, shipping_id);
 
 ALTER TABLE ONLY commerce.order_refunds
     ADD CONSTRAINT order_refunds_pkey PRIMARY KEY (id);
@@ -7919,6 +8943,21 @@ ALTER TABLE ONLY commerce.recurring_authorizations
 ALTER TABLE ONLY commerce.recurring_bindings
     ADD CONSTRAINT recurring_bindings_pkey PRIMARY KEY (contract_id, authorization_version);
 
+ALTER TABLE ONLY commerce.payment_refunds
+    ADD CONSTRAINT refund_account_reference UNIQUE (refund_account, refund_reference);
+
+ALTER TABLE ONLY commerce.order_refunds
+    ADD CONSTRAINT refund_header_order UNIQUE (order_id, id);
+
+ALTER TABLE ONLY commerce.order_refunds
+    ADD CONSTRAINT refund_ledger_command UNIQUE (ledger_refund_id);
+
+ALTER TABLE ONLY commerce.order_shipping_lines
+    ADD CONSTRAINT refund_shipping_order UNIQUE (order_id, id);
+
+ALTER TABLE ONLY commerce.order_returns
+    ADD CONSTRAINT returns_order_id_id UNIQUE (order_id, id);
+
 ALTER TABLE ONLY commerce.review_media_uploads
     ADD CONSTRAINT review_media_uploads_pkey PRIMARY KEY (id);
 
@@ -7944,10 +8983,16 @@ ALTER TABLE ONLY commerce.review_records
     ADD CONSTRAINT review_records_store_id_source_id_product_id_purchase_bindi_key UNIQUE (source_id, product_id, purchase_binding);
 
 ALTER TABLE ONLY commerce.sale_items
+    ADD CONSTRAINT sale_items_id_variant UNIQUE (id, variant_id);
+
+ALTER TABLE ONLY commerce.sale_items
     ADD CONSTRAINT sale_items_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY commerce.sale_items
     ADD CONSTRAINT sale_items_product_id_variant_id_key UNIQUE NULLS NOT DISTINCT (product_id, variant_id);
+
+ALTER TABLE ONLY commerce.order_fulfillments
+    ADD CONSTRAINT shipments_order_id_id UNIQUE (order_id, id);
 
 ALTER TABLE ONLY commerce.shipping_labels
     ADD CONSTRAINT shipping_labels_idempotency_key_key UNIQUE (idempotency_key);
@@ -7973,6 +9018,12 @@ ALTER TABLE ONLY commerce.stock_documents
 ALTER TABLE ONLY commerce.stock_holds
     ADD CONSTRAINT stock_holds_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY commerce.stock_identities
+    ADD CONSTRAINT stock_identities_owner_id_inventory_id_key UNIQUE (owner_id, inventory_id);
+
+ALTER TABLE ONLY commerce.stock_identities
+    ADD CONSTRAINT stock_identities_pkey PRIMARY KEY (inventory_id);
+
 ALTER TABLE ONLY commerce.stock_locations
     ADD CONSTRAINT stock_locations_pkey PRIMARY KEY (location_id);
 
@@ -7980,7 +9031,19 @@ ALTER TABLE ONLY commerce.stock_movements
     ADD CONSTRAINT stock_movements_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY commerce.stock_owners
+    ADD CONSTRAINT stock_owner_identity UNIQUE (inventory_id);
+
+ALTER TABLE ONLY commerce.stock_owners
     ADD CONSTRAINT stock_owners_pkey PRIMARY KEY (owner_id);
+
+ALTER TABLE ONLY commerce.stock_restock_pending
+    ADD CONSTRAINT stock_restock_pending_command_id_line_id_owner_id_location__key UNIQUE (command_id, line_id, owner_id, location_id);
+
+ALTER TABLE ONLY commerce.stock_restock_pending
+    ADD CONSTRAINT stock_restock_pending_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY commerce.store_brand_media
+    ADD CONSTRAINT store_brand_media_pkey PRIMARY KEY (field);
 
 ALTER TABLE ONLY commerce.store_settings
     ADD CONSTRAINT store_settings_id_key UNIQUE (id);
@@ -8054,8 +9117,14 @@ ALTER TABLE ONLY commerce.support_wake
 ALTER TABLE ONLY commerce.support_wake
     ADD CONSTRAINT support_wake_pkey PRIMARY KEY (token_id, kind);
 
+ALTER TABLE ONLY commerce.swatch_media
+    ADD CONSTRAINT swatch_media_pkey PRIMARY KEY (entry_id);
+
 ALTER TABLE ONLY commerce.tax_rates
     ADD CONSTRAINT tax_rates_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY commerce.theme_media
+    ADD CONSTRAINT theme_media_theme_id_path_media_id_key UNIQUE NULLS NOT DISTINCT (theme_id, path, media_id);
 
 ALTER TABLE ONLY commerce.translation_fields
     ADD CONSTRAINT translation_fields_pkey PRIMARY KEY (source_id, object_type, object_id, market_id, locale, field);
@@ -8573,7 +9642,11 @@ CREATE INDEX analytics_pending_expiry ON commerce.analytics_pending_sessions USI
 
 CREATE INDEX brand_media ON commerce.product_brands USING btree (image_id) WHERE (image_id IS NOT NULL);
 
+CREATE INDEX catalog_exclusions_by_item ON commerce.catalog_exclusions USING btree (sale_item_id);
+
 CREATE INDEX catalog_prices_item ON commerce.catalog_prices USING btree (sale_item_id);
+
+CREATE INDEX catalog_products_by_product ON commerce.catalog_products USING btree (product_id);
 
 CREATE INDEX cdn_purge_outbox_backlog_idx ON commerce.cdn_purge_outbox USING btree (status, created_at) WHERE (status <> 'delivered'::text);
 
@@ -8615,6 +9688,8 @@ CREATE INDEX collection_products_position ON commerce.collection_products USING 
 
 CREATE INDEX collection_products_product ON commerce.collection_products USING btree (product_id, collection_id);
 
+CREATE INDEX company_catalog ON commerce.company_records USING btree (purchasing_catalog) WHERE (purchasing_catalog IS NOT NULL);
+
 CREATE INDEX company_record_parent ON commerce.company_records USING btree (parent_id, id);
 
 CREATE UNIQUE INDEX content_entries_slug_key ON commerce.content_entries USING btree (kind, COALESCE(blog_id, (0)::bigint), slug) WHERE (slug <> ''::text);
@@ -8635,9 +9710,15 @@ CREATE UNIQUE INDEX customers_email_key ON commerce.customers USING btree (lower
 
 CREATE INDEX customers_tags_idx ON commerce.customers USING gin (tags jsonb_path_ops);
 
+CREATE INDEX digital_item_files_file ON commerce.digital_item_files USING btree (file_id);
+
+CREATE INDEX digital_product_files_file ON commerce.digital_product_files USING btree (file_id);
+
 CREATE INDEX discount_codes_discount_idx ON commerce.discount_codes USING btree (discount_id);
 
-CREATE INDEX discount_redemptions_customer_idx ON commerce.discount_redemptions USING btree (discount_id, customer_key) WHERE (status = 'claimed'::text);
+CREATE INDEX discount_pending_identity_idx ON commerce.discount_redemptions USING btree (discount_id) WHERE ((status = 'claimed'::text) AND identity_review);
+
+CREATE INDEX discount_redemptions_subject_idx ON commerce.discount_redemptions USING btree (discount_id, subject_id) WHERE (status = 'claimed'::text);
 
 CREATE INDEX discounts_active_window_idx ON commerce.discounts USING btree (status, starts_at, ends_at) WHERE (status = 'active'::text);
 
@@ -8655,6 +9736,12 @@ CREATE INDEX form_submissions_form_created_idx ON commerce.form_submissions USIN
 
 CREATE INDEX grant_file ON commerce.download_grants USING btree (file_id);
 
+CREATE INDEX live_hold_owner ON commerce.stock_holds USING btree (owner_id, location_id, expires_at);
+
+CREATE INDEX media_cleanup_due ON commerce.media_cleanup USING btree (retry_at, lease_until);
+
+CREATE INDEX media_cleanup_review ON commerce.media_cleanup USING btree (generation) WHERE (review_reason <> ''::text);
+
 CREATE INDEX media_files_copy_key_idx ON commerce.media_files USING btree (storage_key COLLATE "C", id) WHERE (storage_key IS NOT NULL);
 
 CREATE INDEX metafield_filter_values_lookup ON commerce.metafield_filter_values USING btree (definition_id, value_text, product_id);
@@ -8665,7 +9752,13 @@ CREATE INDEX metafield_filter_values_range ON commerce.metafield_filter_values U
 
 CREATE INDEX metafield_filter_values_variant ON commerce.metafield_filter_values USING btree (variant_id) WHERE (variant_id <> 0);
 
+CREATE INDEX metafield_media_definition ON commerce.metafield_media USING btree (definition_id);
+
+CREATE INDEX metafield_media_file ON commerce.metafield_media USING btree (media_id);
+
 CREATE INDEX metaobject_entries_public_prefix_idx ON commerce.metaobject_entries USING btree (definition_id, handle COLLATE "C", id) WHERE (status = 'active'::text);
+
+CREATE INDEX movements_per_identity ON commerce.stock_movements USING btree (inventory_id, id DESC);
 
 CREATE INDEX native_doc_namespaces ON commerce.native_metafield_documents USING gin (values_json);
 
@@ -8677,8 +9770,6 @@ CREATE UNIQUE INDEX order_checkout_publication ON commerce.order_operation_recei
 
 CREATE INDEX order_discounts_order ON commerce.order_discounts USING btree (order_id);
 
-CREATE INDEX order_fulfillments_order ON commerce.order_fulfillments USING btree (order_id);
-
 CREATE INDEX order_lines_order ON commerce.order_lines USING btree (order_id);
 
 CREATE INDEX order_lines_product ON commerce.order_lines USING btree (product_id);
@@ -8687,13 +9778,7 @@ CREATE INDEX order_notes_order ON commerce.order_notes USING btree (order_id);
 
 CREATE INDEX order_operation_receipts_order ON commerce.order_operation_receipts USING btree (order_id, action);
 
-CREATE INDEX order_refunds_order ON commerce.order_refunds USING btree (order_id);
-
-CREATE INDEX order_returns_order ON commerce.order_returns USING btree (order_id);
-
 CREATE UNIQUE INDEX order_returns_replacement ON commerce.order_returns USING btree (replacement_order_id) WHERE (replacement_order_id IS NOT NULL);
-
-CREATE INDEX order_shipping_lines_order ON commerce.order_shipping_lines USING btree (order_id);
 
 CREATE INDEX orders_checkout ON commerce.orders USING btree (checkout_id) WHERE (checkout_id IS NOT NULL);
 
@@ -8722,6 +9807,8 @@ CREATE INDEX payment_outbox_due ON commerce.payment_outbox USING btree (created_
 CREATE INDEX payment_outbox_last_turn ON commerce.payment_outbox USING btree (last_turn DESC NULLS LAST);
 
 CREATE UNIQUE INDEX payment_refunds_unresolved ON commerce.payment_refunds USING btree (receipt_id) WHERE (state = ANY (ARRAY['pending'::text, 'confirmed'::text]));
+
+CREATE INDEX pending_stock_order ON commerce.stock_restock_pending USING btree (order_id);
 
 CREATE INDEX privacy_erasures_due ON commerce.privacy_erasures USING btree (retry_at, id) WHERE (state <> 'completed'::text);
 
@@ -8789,6 +9876,10 @@ CREATE INDEX recovery_retention ON commerce.recovery_generations USING btree (ex
 
 CREATE INDEX recovery_session_retention ON commerce.recovery_sessions USING btree (mutated_at);
 
+CREATE INDEX refund_product_totals ON commerce.order_refund_allocations USING btree (line_id) WHERE (line_id IS NOT NULL);
+
+CREATE INDEX refund_shipping_totals ON commerce.order_refund_allocations USING btree (shipping_id) WHERE (shipping_id IS NOT NULL);
+
 CREATE INDEX review_buyer_draft_due ON commerce.review_records USING btree (draft_expires_at, id) WHERE (draft_expires_at IS NOT NULL);
 
 CREATE INDEX review_media_by_root ON commerce.review_media_uploads USING btree (source_id, review_id, id);
@@ -8807,6 +9898,8 @@ CREATE INDEX review_records_public_page ON commerce.review_records USING btree (
 
 CREATE UNIQUE INDEX sale_items_resource ON commerce.sale_items USING btree (COALESCE(variant_id, product_id));
 
+CREATE INDEX shipped_source ON commerce.order_fulfillment_lines USING btree (order_id, line_id);
+
 CREATE UNIQUE INDEX shipping_labels_active_idx ON commerce.shipping_labels USING btree (order_id, fulfillment_id) NULLS NOT DISTINCT WHERE (status = ANY (ARRAY['requested'::text, 'purchased'::text, 'void_requested'::text]));
 
 CREATE UNIQUE INDEX shipping_labels_client_key_idx ON commerce.shipping_labels USING btree (order_id, ((receipt ->> 'client_key'::text))) WHERE (receipt ? 'client_key'::text);
@@ -8815,15 +9908,23 @@ CREATE INDEX shipping_labels_pending_idx ON commerce.shipping_labels USING btree
 
 CREATE UNIQUE INDEX stock_command_in_flight ON commerce.stock_commands USING btree (owner_id) WHERE (state = ANY (ARRAY['partial_or_unknown'::text, 'recount'::text]));
 
+CREATE INDEX stock_hold_deadline ON commerce.stock_holds USING btree (expires_at) WHERE (expires_at IS NOT NULL);
+
 CREATE INDEX stock_holds_order ON commerce.stock_holds USING btree (order_id);
 
-CREATE INDEX stock_holds_owner ON commerce.stock_holds USING btree (owner_id);
+CREATE UNIQUE INDEX stock_identity_active ON commerce.stock_identities USING btree (owner_id) WHERE (retired_at IS NULL);
 
 CREATE UNIQUE INDEX stock_locations_rank ON commerce.stock_locations USING btree (rank) WHERE active;
+
+CREATE INDEX stock_pending_documents ON commerce.stock_document_lines USING btree (owner_id, document_id);
+
+CREATE INDEX stock_pending_lines ON commerce.order_lines USING btree (owner_id) WHERE (deducted_qty > 0);
 
 CREATE INDEX storefront_redirect_receipts_expiry ON commerce.storefront_redirect_receipts USING btree (source_id, expires_at);
 
 CREATE INDEX storefront_redirects_incoming ON commerce.storefront_redirects USING btree (source_id, split_part(target, '?'::text, 1)) WHERE (kind = 'manual'::text);
+
+CREATE INDEX submissions_by_version ON commerce.form_submissions USING btree (form_id, revision);
 
 CREATE INDEX support_customer ON commerce.support_messages USING btree (customer_id) WHERE (customer_id IS NOT NULL);
 
@@ -8852,6 +9953,10 @@ CREATE INDEX support_waiting_due ON commerce.support_waiting USING btree (since)
 CREATE INDEX support_waiting_order ON commerce.support_waiting USING btree (since, conversation_id);
 
 CREATE INDEX support_wake_due ON commerce.support_wake USING btree (due_at) WHERE (due_at IS NOT NULL);
+
+CREATE INDEX swatch_media_file ON commerce.swatch_media USING btree (media_id);
+
+CREATE INDEX theme_media_file ON commerce.theme_media USING btree (media_id);
 
 CREATE UNIQUE INDEX translation_fields_object_locale_field_key ON commerce.translation_fields USING btree (object_type, object_id, market_id, locale, field);
 
@@ -9105,6 +10210,8 @@ CREATE INDEX themes_store_created ON public.themes USING btree (created_at);
 
 CREATE INDEX users_unverified_signup_age ON public.users USING btree (created_at, id) WHERE (email_verified_at IS NULL);
 
+CREATE TRIGGER advance_form_revision BEFORE UPDATE OF title, fields, handle, status, notify_emails, success_message, revision ON commerce.forms FOR EACH ROW EXECUTE FUNCTION commerce.capture_form_version();
+
 CREATE TRIGGER analytics_deferred_placement AFTER UPDATE OF order_state ON commerce.orders FOR EACH ROW WHEN (((new.order_state = ANY (ARRAY['processing'::text, 'on-hold'::text, 'completed'::text])) AND (old.order_state IS DISTINCT FROM new.order_state))) EXECUTE FUNCTION commerce.count_session_conversion();
 
 CREATE TRIGGER analytics_immediate_placement AFTER INSERT ON commerce.analytics_pending_sessions FOR EACH ROW EXECUTE FUNCTION commerce.count_session_conversion();
@@ -9113,7 +10220,17 @@ CREATE TRIGGER announce_native_paid_conversion AFTER UPDATE OF paid_at ON commer
 
 CREATE TRIGGER anonymize_order_metafields AFTER UPDATE OF customer_id, billing_address ON commerce.orders FOR EACH ROW WHEN ((((old.customer_id > 0) AND (COALESCE(new.customer_id, (0)::bigint) = 0)) OR ((COALESCE(btrim((old.billing_address ->> 'email'::text)), ''::text) <> ''::text) AND (COALESCE(btrim((new.billing_address ->> 'email'::text)), ''::text) = ''::text)))) EXECUTE FUNCTION commerce.delete_owner_metafields('order');
 
+CREATE TRIGGER bind_refund_account BEFORE INSERT OR UPDATE OF receipt_id, refund_account ON commerce.payment_refunds FOR EACH ROW EXECUTE FUNCTION commerce.bind_refund_account();
+
+CREATE TRIGGER bind_stock_identity BEFORE INSERT ON commerce.stock_commands FOR EACH ROW EXECUTE FUNCTION commerce.bind_stock_identity();
+
+CREATE TRIGGER bind_stock_identity BEFORE INSERT ON commerce.stock_movements FOR EACH ROW EXECUTE FUNCTION commerce.bind_stock_identity();
+
+CREATE TRIGGER capture_form_version AFTER INSERT OR UPDATE OF title, fields, handle, status, notify_emails, success_message, revision ON commerce.forms FOR EACH ROW EXECUTE FUNCTION commerce.capture_form_version();
+
 CREATE TRIGGER cart_recovery_projection AFTER INSERT OR UPDATE OF change_id ON commerce.checkout_cart_commits FOR EACH ROW EXECUTE FUNCTION commerce.project_cart_recovery();
+
+CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.catalog_price_tiers FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
 
 CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.catalog_prices FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
 
@@ -9149,6 +10266,14 @@ CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.product_va
 
 CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.products FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
 
+CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.stock_balances FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
+
+CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.stock_holds FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
+
+CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.stock_locations FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
+
+CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.stock_owners FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
+
 CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.store_settings FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
 
 CREATE TRIGGER cdn_purge AFTER INSERT OR DELETE OR UPDATE ON commerce.translation_fields FOR EACH ROW EXECUTE FUNCTION commerce.enqueue_cdn_purge();
@@ -9160,6 +10285,12 @@ CREATE TRIGGER cdn_purge_catalog_delete AFTER DELETE ON commerce.native_metafiel
 CREATE TRIGGER cdn_purge_catalog_upsert AFTER INSERT OR UPDATE ON commerce.native_field_definitions FOR EACH ROW WHEN ((new.owner_type = ANY (ARRAY['product'::text, 'variant'::text]))) EXECUTE FUNCTION commerce.enqueue_cdn_purge();
 
 CREATE TRIGGER cdn_purge_catalog_upsert AFTER INSERT OR UPDATE ON commerce.native_metafield_documents FOR EACH ROW WHEN ((new.owner_type = ANY (ARRAY['product'::text, 'variant'::text]))) EXECUTE FUNCTION commerce.enqueue_cdn_purge();
+
+CREATE CONSTRAINT TRIGGER check_catalog_price AFTER INSERT OR UPDATE ON commerce.catalog_prices DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commerce.check_catalog_tiers();
+
+CREATE CONSTRAINT TRIGGER check_catalog_tiers AFTER INSERT OR UPDATE ON commerce.catalog_price_tiers DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commerce.check_catalog_tiers();
+
+CREATE TRIGGER check_discount_review BEFORE UPDATE OF fulfillment_holds ON commerce.orders FOR EACH ROW WHEN ((('manual_review'::text = ANY (old.fulfillment_holds)) AND (NOT ('manual_review'::text = ANY (COALESCE(new.fulfillment_holds, '{}'::text[])))) AND (new.order_state <> ALL (ARRAY['failed'::text, 'cancelled'::text])))) EXECUTE FUNCTION commerce.check_discount_review();
 
 CREATE TRIGGER checkout_abandon_event AFTER UPDATE OF announced_change ON commerce.checkout_cart_commits FOR EACH ROW WHEN ((new.announced_change IS DISTINCT FROM old.announced_change)) EXECUTE FUNCTION commerce.announce_cart_recovery();
 
@@ -9175,6 +10306,8 @@ CREATE TRIGGER checkout_location_transition BEFORE UPDATE OF location_phase, sto
 
 CREATE TRIGGER checkout_native_order BEFORE INSERT ON commerce.checkout_attempts FOR EACH ROW WHEN ((new.woo_site IS NULL)) EXECUTE FUNCTION commerce.bind_native_checkout();
 
+CREATE TRIGGER clear_digital_default AFTER UPDATE OF product_kind ON commerce.products FOR EACH ROW WHEN ((old.product_kind IS DISTINCT FROM new.product_kind)) EXECUTE FUNCTION commerce.clear_digital_default();
+
 CREATE TRIGGER close_sample_on_selection AFTER INSERT OR UPDATE OF checkout_selection ON commerce.payment_grants FOR EACH ROW WHEN ((new.checkout_selection = 'selected'::text)) EXECUTE FUNCTION public.close_sample_payment();
 
 CREATE TRIGGER convert_draft_fields AFTER UPDATE OF order_state ON commerce.orders FOR EACH ROW WHEN (((old.order_state = 'checkout-draft'::text) AND (new.order_state = ANY (ARRAY['pending'::text, 'processing'::text, 'on-hold'::text, 'completed'::text])))) EXECUTE FUNCTION commerce.convert_draft_fields();
@@ -9182,6 +10315,8 @@ CREATE TRIGGER convert_draft_fields AFTER UPDATE OF order_state ON commerce.orde
 CREATE TRIGGER create_sale_item AFTER INSERT ON commerce.product_variants FOR EACH ROW EXECUTE FUNCTION commerce.create_sale_item();
 
 CREATE TRIGGER create_sale_item AFTER INSERT OR UPDATE OF product_kind ON commerce.products FOR EACH ROW EXECUTE FUNCTION commerce.create_sale_item();
+
+CREATE TRIGGER erase_discount_identity AFTER UPDATE OF state ON commerce.privacy_erasures FOR EACH ROW WHEN (((old.state = 'accounts'::text) AND (new.state = 'purging'::text))) EXECUTE FUNCTION commerce.erase_discount_identity();
 
 CREATE TRIGGER fence_payment_drain BEFORE INSERT OR DELETE OR UPDATE ON commerce.payment_captures FOR EACH ROW EXECUTE FUNCTION commerce.fence_payment_drain_write();
 
@@ -9191,6 +10326,20 @@ CREATE TRIGGER fence_payment_drain BEFORE INSERT OR DELETE OR UPDATE ON commerce
 
 CREATE TRIGGER fence_payment_drain BEFORE INSERT OR DELETE OR UPDATE ON commerce.payment_refunds FOR EACH ROW EXECUTE FUNCTION commerce.fence_payment_drain_write();
 
+CREATE TRIGGER fixed_catalog_currency BEFORE UPDATE ON commerce.catalogs FOR EACH ROW EXECUTE FUNCTION commerce.fixed_catalog_currency();
+
+CREATE TRIGGER freeze_component_money BEFORE INSERT OR UPDATE OF order_line_id, amount_minor, refunded_minor, shop_amount_minor, shop_refunded_minor ON commerce.order_discount_allocations FOR EACH ROW EXECUTE FUNCTION commerce.freeze_component_money();
+
+CREATE TRIGGER freeze_component_money BEFORE INSERT OR UPDATE OF order_id, discount_amount, discount_tax, shop_discount_minor, shop_discount_tax_minor ON commerce.order_discounts FOR EACH ROW EXECUTE FUNCTION commerce.freeze_component_money();
+
+CREATE TRIGGER freeze_component_money BEFORE INSERT OR UPDATE OF order_id, unit_price, subtotal_net, total_net, subtotal_tax, total_tax, shop_unit_price_minor, shop_subtotal_net_minor, shop_total_net_minor, shop_subtotal_tax_minor, shop_total_tax_minor ON commerce.order_lines FOR EACH ROW EXECUTE FUNCTION commerce.freeze_component_money();
+
+CREATE TRIGGER freeze_component_money BEFORE INSERT OR UPDATE OF order_id, amount, tax, shop_amount_minor, shop_tax_minor ON commerce.order_shipping_lines FOR EACH ROW EXECUTE FUNCTION commerce.freeze_component_money();
+
+CREATE TRIGGER freeze_order_money BEFORE INSERT OR UPDATE OF currency, price_decimals, shop_currency, shop_price_decimals, exchange_rate, total_amount, subtotal_amount, discount_total, discount_tax, shipping_total, shipping_tax, tax_total, refunded_total, shop_total_minor, shop_subtotal_minor, shop_discount_minor, shop_discount_tax_minor, shop_shipping_minor, shop_shipping_tax_minor, shop_tax_minor, shop_refunded_minor ON commerce.orders FOR EACH ROW EXECUTE FUNCTION commerce.freeze_order_money();
+
+CREATE TRIGGER guard_pending_theme_images BEFORE DELETE ON commerce.media_files FOR EACH ROW EXECUTE FUNCTION commerce.guard_pending_theme_images();
+
 CREATE TRIGGER guard_purchase_history BEFORE UPDATE ON commerce.purchase_attempts FOR EACH ROW EXECUTE FUNCTION commerce.guard_purchase_history();
 
 CREATE TRIGGER guard_purchase_history BEFORE UPDATE ON commerce.purchase_contracts FOR EACH ROW EXECUTE FUNCTION commerce.guard_purchase_history();
@@ -9198,6 +10347,16 @@ CREATE TRIGGER guard_purchase_history BEFORE UPDATE ON commerce.purchase_contrac
 CREATE TRIGGER guard_purchase_history BEFORE UPDATE ON commerce.purchase_cycles FOR EACH ROW EXECUTE FUNCTION commerce.guard_purchase_history();
 
 CREATE TRIGGER guard_purchase_history BEFORE UPDATE ON commerce.recurring_authorizations FOR EACH ROW EXECUTE FUNCTION commerce.guard_purchase_history();
+
+CREATE TRIGGER guard_stock_retirement BEFORE DELETE OR UPDATE OF manage_stock ON commerce.product_variants FOR EACH ROW EXECUTE FUNCTION commerce.guard_stock_retirement();
+
+CREATE TRIGGER guard_stock_retirement BEFORE DELETE OR UPDATE OF manage_stock ON commerce.products FOR EACH ROW EXECUTE FUNCTION commerce.guard_stock_retirement();
+
+CREATE TRIGGER guard_stock_retirement BEFORE DELETE ON commerce.stock_owners FOR EACH ROW EXECUTE FUNCTION commerce.guard_stock_retirement();
+
+CREATE TRIGGER keep_discount_subject BEFORE UPDATE OF discount_subject_id ON commerce.customers FOR EACH ROW EXECUTE FUNCTION commerce.keep_discount_subject();
+
+CREATE CONSTRAINT TRIGGER keep_sale_item AFTER DELETE OR UPDATE ON commerce.sale_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commerce.keep_sale_item();
 
 CREATE TRIGGER klaviyo_customer_consent AFTER UPDATE OF accepts_marketing, email ON commerce.customers FOR EACH ROW WHEN (((new.accepts_marketing IS NOT TRUE) OR (new.email IS DISTINCT FROM old.email))) EXECUTE FUNCTION public.klaviyo_cancel_customer();
 
@@ -9245,6 +10404,10 @@ CREATE TRIGGER notify_support_availability AFTER INSERT OR DELETE OR UPDATE OF s
 
 CREATE TRIGGER payment_capture_window_evidence BEFORE INSERT OR UPDATE OF window_epoch, window_revision, window_method, refund_closed_at, dispute_closed_at ON commerce.payment_captures FOR EACH ROW EXECUTE FUNCTION commerce.check_capture_window_evidence();
 
+CREATE TRIGGER post_refund_money BEFORE INSERT OR UPDATE OF id, order_id, refund_id, line_id, shipping_id, quantity, net, tax, taxes_by_rate, shop_net_minor, shop_tax_minor ON commerce.order_refund_allocations FOR EACH ROW EXECUTE FUNCTION commerce.post_refund_money();
+
+CREATE TRIGGER post_refund_money BEFORE INSERT OR UPDATE OF id, order_id, amount, tax_amount, shop_amount_minor, shop_tax_minor ON commerce.order_refunds FOR EACH ROW EXECUTE FUNCTION commerce.post_refund_money();
+
 CREATE TRIGGER publish_payment_receipt AFTER INSERT ON commerce.payment_outbox_receipts FOR EACH ROW EXECUTE FUNCTION commerce.publish_payment_receipt();
 
 CREATE TRIGGER purchase_privacy AFTER INSERT ON commerce.privacy_erasures FOR EACH ROW EXECUTE FUNCTION commerce.purchase_privacy();
@@ -9253,9 +10416,17 @@ CREATE TRIGGER purchase_privacy BEFORE INSERT ON commerce.purchase_contracts FOR
 
 CREATE TRIGGER reconciliation_failure AFTER UPDATE OF status ON commerce.payment_reconciliation_runs FOR EACH ROW WHEN (((old.status = 'running'::text) AND (new.status = 'failed'::text))) EXECUTE FUNCTION commerce.report_failed_reconciliation();
 
+CREATE TRIGGER refresh_brand_files AFTER INSERT OR UPDATE OF checkout_settings ON commerce.store_settings FOR EACH ROW EXECUTE FUNCTION commerce.refresh_brand_files();
+
+CREATE TRIGGER refresh_document_files AFTER INSERT OR UPDATE OF values_json, definition_id ON commerce.metaobject_entries FOR EACH ROW EXECUTE FUNCTION commerce.refresh_document_files();
+
+CREATE TRIGGER refresh_document_files AFTER INSERT OR UPDATE OF values_json, owner_type ON commerce.native_metafield_documents FOR EACH ROW EXECUTE FUNCTION commerce.refresh_document_files();
+
 CREATE TRIGGER refresh_filter_definition AFTER INSERT OR UPDATE OF filterable, public_read, namespace, key, owner_type, value_type, is_list ON commerce.native_field_definitions FOR EACH ROW EXECUTE FUNCTION commerce.refresh_metafield_filter_values();
 
 CREATE TRIGGER refresh_filter_document AFTER INSERT OR DELETE OR UPDATE OF source_id, owner_id, owner_type, values_json ON commerce.native_metafield_documents FOR EACH ROW EXECUTE FUNCTION commerce.refresh_metafield_filter_values();
+
+CREATE TRIGGER register_stock_identity AFTER INSERT OR DELETE OR UPDATE OF inventory_id, owner_id ON commerce.stock_owners FOR EACH ROW EXECUTE FUNCTION commerce.register_stock_identity();
 
 CREATE TRIGGER release_order_discount_usage AFTER UPDATE OF order_state ON commerce.orders FOR EACH ROW WHEN ((new.order_state = ANY (ARRAY['cancelled'::text, 'failed'::text]))) EXECUTE FUNCTION commerce.release_order_discount_usage();
 
@@ -9304,6 +10475,10 @@ CREATE TRIGGER remove_variant_metafields AFTER DELETE ON commerce.product_varian
 CREATE TRIGGER remove_variant_translations AFTER DELETE ON commerce.product_variants FOR EACH ROW EXECUTE FUNCTION commerce.delete_object_translations('product_variant');
 
 CREATE TRIGGER reserved_location_balance BEFORE DELETE OR UPDATE OF quantity ON commerce.stock_balances FOR EACH ROW EXECUTE FUNCTION commerce.guard_checkout_location_balance();
+
+CREATE TRIGGER retire_catalog_stock AFTER DELETE ON commerce.product_variants FOR EACH ROW EXECUTE FUNCTION commerce.retire_catalog_stock();
+
+CREATE TRIGGER retire_catalog_stock AFTER DELETE ON commerce.products FOR EACH ROW EXECUTE FUNCTION commerce.retire_catalog_stock();
 
 CREATE TRIGGER retry_discounted_checkout BEFORE INSERT ON commerce.checkout_attempts FOR EACH ROW WHEN (((new.woo_site IS NULL) AND (new.attempt_id > 1))) EXECUTE FUNCTION commerce.retry_discounted_order();
 
@@ -9439,6 +10614,8 @@ CREATE TRIGGER preview_overlay_sequence_changed BEFORE UPDATE OF sequence ON pub
 
 CREATE TRIGGER queue_old_feed_object AFTER DELETE OR UPDATE OF object_id, file_hash ON public.product_feed_links FOR EACH ROW EXECUTE FUNCTION public.enqueue_old_feed_object();
 
+CREATE TRIGGER refresh_theme_images AFTER INSERT OR UPDATE OF sha256 ON public.theme_files FOR EACH ROW EXECUTE FUNCTION commerce.refresh_theme_images();
+
 CREATE TRIGGER regional_domains AFTER INSERT OR DELETE OR UPDATE ON public.domains FOR EACH ROW EXECUTE FUNCTION public.regional_config_changed();
 
 CREATE TRIGGER regional_font_faces AFTER INSERT OR DELETE OR UPDATE ON public.font_faces FOR EACH ROW EXECUTE FUNCTION public.regional_config_changed();
@@ -9511,11 +10688,29 @@ ALTER TABLE ONLY commerce.analytics_pending_sessions
 ALTER TABLE ONLY commerce.native_field_definitions
     ADD CONSTRAINT app_field_owner FOREIGN KEY (external_app_id, namespace) REFERENCES public.external_apps(id, metafield_namespace) DEFERRABLE INITIALLY DEFERRED;
 
+ALTER TABLE ONLY commerce.catalog_exclusions
+    ADD CONSTRAINT catalog_exclusions_catalog_id_fkey FOREIGN KEY (catalog_id) REFERENCES commerce.catalogs(catalog_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.catalog_exclusions
+    ADD CONSTRAINT catalog_exclusions_sale_item_id_variant_id_fkey FOREIGN KEY (sale_item_id, variant_id) REFERENCES commerce.sale_items(id, variant_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.catalog_markets
+    ADD CONSTRAINT catalog_markets_catalog_id_fkey FOREIGN KEY (catalog_id) REFERENCES commerce.catalogs(catalog_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.catalog_price_tiers
+    ADD CONSTRAINT catalog_price_tiers_catalog_id_sale_item_id_fkey FOREIGN KEY (catalog_id, sale_item_id) REFERENCES commerce.catalog_prices(catalog_id, sale_item_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.catalog_prices
+    ADD CONSTRAINT catalog_prices_catalog_id_fkey FOREIGN KEY (catalog_id) REFERENCES commerce.catalogs(catalog_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE ONLY commerce.catalog_prices
     ADD CONSTRAINT catalog_prices_sale_item_id_fkey FOREIGN KEY (sale_item_id) REFERENCES commerce.sale_items(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY commerce.catalog_prices
-    ADD CONSTRAINT catalog_prices_store_id_origin_key_fkey FOREIGN KEY (singleton) REFERENCES commerce.catalog_settings(singleton) ON DELETE CASCADE;
+ALTER TABLE ONLY commerce.catalog_products
+    ADD CONSTRAINT catalog_products_catalog_id_fkey FOREIGN KEY (catalog_id) REFERENCES commerce.catalogs(catalog_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.catalog_products
+    ADD CONSTRAINT catalog_products_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.checkout_commands
     ADD CONSTRAINT checkout_commands_store_id_checkout_id_quote_revision_atte_fkey FOREIGN KEY (checkout_id, quote_revision, attempt_id) REFERENCES commerce.checkout_attempts(checkout_id, quote_revision, attempt_id) ON DELETE CASCADE;
@@ -9527,13 +10722,16 @@ ALTER TABLE ONLY commerce.collection_products
     ADD CONSTRAINT collection_products_store_id_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.collections
-    ADD CONSTRAINT collections_image_id_fkey FOREIGN KEY (image_id) REFERENCES commerce.media_files(id) ON DELETE SET NULL;
+    ADD CONSTRAINT collections_image_id_fkey FOREIGN KEY (image_id) REFERENCES commerce.media_files(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY commerce.stock_commands
+    ADD CONSTRAINT command_lifetime FOREIGN KEY (owner_id, inventory_id) REFERENCES commerce.stock_identities(owner_id, inventory_id) DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.company_records
     ADD CONSTRAINT company_records_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES commerce.company_records(id);
 
 ALTER TABLE ONLY commerce.content_entries
-    ADD CONSTRAINT content_entries_image_id_fkey FOREIGN KEY (image_id) REFERENCES commerce.media_files(id) ON DELETE SET NULL;
+    ADD CONSTRAINT content_entries_image_id_fkey FOREIGN KEY (image_id) REFERENCES commerce.media_files(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY commerce.content_entries
     ADD CONSTRAINT content_entries_store_id_blog_id_fkey FOREIGN KEY (blog_id) REFERENCES commerce.content_entries(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
@@ -9574,8 +10772,23 @@ ALTER TABLE ONLY commerce.customers
 ALTER TABLE ONLY commerce.customers
     ADD CONSTRAINT customers_store_id_id_default_shipping_address_id_fkey FOREIGN KEY (id, default_shipping_address_id) REFERENCES commerce.customer_addresses(customer_id, id) DEFERRABLE INITIALLY DEFERRED;
 
-ALTER TABLE ONLY commerce.digital_offers
-    ADD CONSTRAINT digital_offers_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE;
+ALTER TABLE ONLY commerce.digital_item_files
+    ADD CONSTRAINT digital_item_files_file_id_storage_state_fkey FOREIGN KEY (file_id, storage_state) REFERENCES commerce.digital_files(id, storage_state);
+
+ALTER TABLE ONLY commerce.digital_item_files
+    ADD CONSTRAINT digital_item_files_sale_item_id_fkey FOREIGN KEY (sale_item_id) REFERENCES commerce.digital_item_offers(sale_item_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY commerce.digital_item_offers
+    ADD CONSTRAINT digital_item_offers_sale_item_id_variant_id_fkey FOREIGN KEY (sale_item_id, variant_id) REFERENCES commerce.sale_items(id, variant_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY commerce.digital_product_files
+    ADD CONSTRAINT digital_product_files_file_id_storage_state_fkey FOREIGN KEY (file_id, storage_state) REFERENCES commerce.digital_files(id, storage_state);
+
+ALTER TABLE ONLY commerce.digital_product_files
+    ADD CONSTRAINT digital_product_files_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.digital_product_offers(product_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY commerce.digital_product_offers
+    ADD CONSTRAINT digital_product_offers_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY commerce.discount_code_batches
     ADD CONSTRAINT discount_code_batches_discount_id_fkey FOREIGN KEY (discount_id) REFERENCES commerce.discounts(id);
@@ -9595,6 +10808,9 @@ ALTER TABLE ONLY commerce.discount_redemptions
 ALTER TABLE ONLY commerce.discount_redemptions
     ADD CONSTRAINT discount_redemptions_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id);
 
+ALTER TABLE ONLY commerce.discount_redemptions
+    ADD CONSTRAINT discount_redemptions_subject_id_fkey FOREIGN KEY (subject_id) REFERENCES commerce.customers(discount_subject_id) ON DELETE SET NULL;
+
 ALTER TABLE ONLY commerce.discount_usage
     ADD CONSTRAINT discount_usage_discount_id_fkey FOREIGN KEY (discount_id) REFERENCES commerce.discounts(id) ON DELETE CASCADE;
 
@@ -9613,17 +10829,41 @@ ALTER TABLE ONLY commerce.download_grants
 ALTER TABLE ONLY commerce.form_submissions
     ADD CONSTRAINT form_submissions_form_id_fkey FOREIGN KEY (form_id) REFERENCES commerce.forms(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY commerce.form_submissions
+    ADD CONSTRAINT form_submissions_form_id_revision_fkey FOREIGN KEY (form_id, revision) REFERENCES commerce.form_versions(form_id, revision) ON DELETE CASCADE;
+
+ALTER TABLE ONLY commerce.form_versions
+    ADD CONSTRAINT form_versions_form_id_fkey FOREIGN KEY (form_id) REFERENCES commerce.forms(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY commerce.shipping_labels
+    ADD CONSTRAINT label_shipment FOREIGN KEY (order_id, fulfillment_id) REFERENCES commerce.order_fulfillments(order_id, id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.company_records
+    ADD CONSTRAINT location_catalog FOREIGN KEY (purchasing_catalog) REFERENCES commerce.catalogs(catalog_id) DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE ONLY commerce.metafield_filter_values
     ADD CONSTRAINT metafield_filter_values_definition_id_fkey FOREIGN KEY (definition_id) REFERENCES commerce.native_field_definitions(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY commerce.metafield_filter_values
     ADD CONSTRAINT metafield_filter_values_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY commerce.metafield_media
+    ADD CONSTRAINT metafield_media_definition_id_fkey FOREIGN KEY (definition_id) REFERENCES commerce.native_field_definitions(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY commerce.metafield_media
+    ADD CONSTRAINT metafield_media_document_id_fkey FOREIGN KEY (document_id) REFERENCES commerce.native_metafield_documents(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY commerce.metafield_media
+    ADD CONSTRAINT metafield_media_media_id_fkey FOREIGN KEY (media_id) REFERENCES commerce.media_files(id) DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE ONLY commerce.metaobject_entries
     ADD CONSTRAINT metaobject_entries_store_id_definition_id_fkey FOREIGN KEY (definition_id) REFERENCES commerce.metaobject_definitions(id);
 
 ALTER TABLE ONLY commerce.migrator_receipts
     ADD CONSTRAINT migrator_receipts_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.migrator_runs(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY commerce.stock_movements
+    ADD CONSTRAINT movement_lifetime FOREIGN KEY (owner_id, inventory_id) REFERENCES commerce.stock_identities(owner_id, inventory_id) DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.order_attachments
     ADD CONSTRAINT order_attachments_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) ON DELETE CASCADE;
@@ -9637,8 +10877,11 @@ ALTER TABLE ONLY commerce.order_discount_allocations
 ALTER TABLE ONLY commerce.order_discounts
     ADD CONSTRAINT order_discounts_store_id_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
-ALTER TABLE ONLY commerce.order_fulfillment_plans
-    ADD CONSTRAINT order_fulfillment_plans_store_id_line_id_fkey FOREIGN KEY (line_id) REFERENCES commerce.order_lines(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE ONLY commerce.order_fulfillment_lines
+    ADD CONSTRAINT order_fulfillment_lines_order_id_fulfillment_id_fkey FOREIGN KEY (order_id, fulfillment_id) REFERENCES commerce.order_fulfillments(order_id, id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.order_fulfillment_lines
+    ADD CONSTRAINT order_fulfillment_lines_order_id_line_id_fkey FOREIGN KEY (order_id, line_id) REFERENCES commerce.order_lines(order_id, id) DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.order_fulfillment_plans
     ADD CONSTRAINT order_fulfillment_plans_store_id_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
@@ -9655,20 +10898,26 @@ ALTER TABLE ONLY commerce.order_notes
 ALTER TABLE ONLY commerce.order_operation_receipts
     ADD CONSTRAINT order_operation_receipts_store_id_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
+ALTER TABLE ONLY commerce.order_refund_allocations
+    ADD CONSTRAINT order_refund_allocations_order_id_line_id_fkey FOREIGN KEY (order_id, line_id) REFERENCES commerce.order_lines(order_id, id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.order_refund_allocations
+    ADD CONSTRAINT order_refund_allocations_order_id_refund_id_fkey FOREIGN KEY (order_id, refund_id) REFERENCES commerce.order_refunds(order_id, id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.order_refund_allocations
+    ADD CONSTRAINT order_refund_allocations_order_id_shipping_id_fkey FOREIGN KEY (order_id, shipping_id) REFERENCES commerce.order_shipping_lines(order_id, id) DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE ONLY commerce.order_refunds
     ADD CONSTRAINT order_refunds_store_id_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
-
-ALTER TABLE ONLY commerce.order_return_lines
-    ADD CONSTRAINT order_return_lines_store_id_line_id_fkey FOREIGN KEY (line_id) REFERENCES commerce.order_lines(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
-
-ALTER TABLE ONLY commerce.order_return_lines
-    ADD CONSTRAINT order_return_lines_store_id_return_id_fkey FOREIGN KEY (return_id) REFERENCES commerce.order_returns(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.order_returns
     ADD CONSTRAINT order_returns_store_id_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.order_shipping_lines
     ADD CONSTRAINT order_shipping_lines_store_id_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.stock_owners
+    ADD CONSTRAINT owner_lifetime FOREIGN KEY (owner_id, inventory_id) REFERENCES commerce.stock_identities(owner_id, inventory_id) DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.payment_outbox_receipts
     ADD CONSTRAINT payment_outbox_receipts_store_id_event_id_fkey FOREIGN KEY (event_id) REFERENCES commerce.payment_outbox(event_id);
@@ -9679,6 +10928,9 @@ ALTER TABLE ONLY commerce.payment_outbox
 ALTER TABLE ONLY commerce.payment_refunds
     ADD CONSTRAINT payment_refunds_store_id_receipt_id_fkey FOREIGN KEY (receipt_id) REFERENCES commerce.payment_captures(id);
 
+ALTER TABLE ONLY commerce.order_fulfillment_plans
+    ADD CONSTRAINT plan_source_line FOREIGN KEY (order_id, line_id) REFERENCES commerce.order_lines(order_id, id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE ONLY commerce.product_brand_links
     ADD CONSTRAINT product_brand_links_store_id_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES commerce.product_brands(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
@@ -9686,10 +10938,10 @@ ALTER TABLE ONLY commerce.product_brand_links
     ADD CONSTRAINT product_brand_links_store_id_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.product_brands
-    ADD CONSTRAINT product_brands_image_id_fkey FOREIGN KEY (image_id) REFERENCES commerce.media_files(id) ON DELETE SET NULL;
+    ADD CONSTRAINT product_brands_image_id_fkey FOREIGN KEY (image_id) REFERENCES commerce.media_files(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY commerce.product_media
-    ADD CONSTRAINT product_media_media_id_fkey FOREIGN KEY (media_id) REFERENCES commerce.media_files(id) ON DELETE CASCADE;
+    ADD CONSTRAINT product_media_media_id_fkey FOREIGN KEY (media_id) REFERENCES commerce.media_files(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY commerce.product_media
     ADD CONSTRAINT product_media_product_id_fkey FOREIGN KEY (product_id) REFERENCES commerce.products(id) ON DELETE CASCADE;
@@ -9733,11 +10985,23 @@ ALTER TABLE ONLY commerce.purchase_events
 ALTER TABLE ONLY commerce.purchase_plan_versions
     ADD CONSTRAINT purchase_plan_versions_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES commerce.purchase_plans(id);
 
+ALTER TABLE ONLY commerce.inventory_operation_receipts
+    ADD CONSTRAINT receipt_lifetime FOREIGN KEY (target_id, inventory_id) REFERENCES commerce.stock_identities(owner_id, inventory_id) DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE ONLY commerce.recurring_authorizations
     ADD CONSTRAINT recurring_authorizations_contract_id_fkey FOREIGN KEY (contract_id) REFERENCES commerce.purchase_contracts(id);
 
 ALTER TABLE ONLY commerce.recurring_bindings
     ADD CONSTRAINT recurring_bindings_contract_id_authorization_version_fkey FOREIGN KEY (contract_id, authorization_version) REFERENCES commerce.recurring_authorizations(contract_id, version);
+
+ALTER TABLE ONLY commerce.order_return_lines
+    ADD CONSTRAINT return_header FOREIGN KEY (order_id, return_id) REFERENCES commerce.order_returns(order_id, id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.order_return_lines
+    ADD CONSTRAINT return_shipment FOREIGN KEY (order_id, fulfillment_id, line_id) REFERENCES commerce.order_fulfillment_lines(order_id, fulfillment_id, line_id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.order_return_lines
+    ADD CONSTRAINT return_source_line FOREIGN KEY (order_id, line_id) REFERENCES commerce.order_lines(order_id, id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.review_media_uploads
     ADD CONSTRAINT review_media_uploads_store_id_source_id_review_id_fkey FOREIGN KEY (source_id, review_id) REFERENCES commerce.review_records(source_id, id);
@@ -9755,9 +11019,6 @@ ALTER TABLE ONLY commerce.sale_items
     ADD CONSTRAINT sale_items_product_id_variant_id_fkey FOREIGN KEY (product_id, variant_id) REFERENCES commerce.product_variants(product_id, id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.shipping_labels
-    ADD CONSTRAINT shipping_labels_fulfillment_id_fkey FOREIGN KEY (fulfillment_id) REFERENCES commerce.order_fulfillments(id) DEFERRABLE INITIALLY DEFERRED;
-
-ALTER TABLE ONLY commerce.shipping_labels
     ADD CONSTRAINT shipping_labels_order_id_fkey FOREIGN KEY (order_id) REFERENCES commerce.orders(id) DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY commerce.stock_balances
@@ -9766,11 +11027,17 @@ ALTER TABLE ONLY commerce.stock_balances
 ALTER TABLE ONLY commerce.stock_balances
     ADD CONSTRAINT stock_balances_store_id_origin_key_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES commerce.stock_owners(owner_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY commerce.stock_commands
-    ADD CONSTRAINT stock_commands_store_id_origin_key_owner_id_location_id_fkey FOREIGN KEY (owner_id, location_id) REFERENCES commerce.stock_balances(owner_id, location_id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY commerce.stock_document_lines
     ADD CONSTRAINT stock_document_lines_store_id_document_id_fkey FOREIGN KEY (document_id) REFERENCES commerce.stock_documents(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.stock_restock_pending
+    ADD CONSTRAINT stock_restock_pending_order_id_line_id_fkey FOREIGN KEY (order_id, line_id) REFERENCES commerce.order_lines(order_id, id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.store_brand_media
+    ADD CONSTRAINT store_brand_media_media_id_fkey FOREIGN KEY (media_id) REFERENCES commerce.media_files(id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.store_brand_media
+    ADD CONSTRAINT store_brand_media_singleton_fkey FOREIGN KEY (singleton) REFERENCES commerce.store_settings(singleton) ON DELETE CASCADE;
 
 ALTER TABLE ONLY commerce.storefront_redirect_receipts
     ADD CONSTRAINT storefront_redirect_receipts_store_id_source_id_fkey FOREIGN KEY (source_id) REFERENCES commerce.storefront_redirect_versions(source_id) ON DELETE CASCADE;
@@ -9804,6 +11071,18 @@ ALTER TABLE ONLY commerce.support_waiting
 
 ALTER TABLE ONLY commerce.support_wake
     ADD CONSTRAINT support_wake_token_id_fkey FOREIGN KEY (token_id) REFERENCES public.integration_tokens(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY commerce.swatch_media
+    ADD CONSTRAINT swatch_media_entry_id_fkey FOREIGN KEY (entry_id) REFERENCES commerce.metaobject_entries(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY commerce.swatch_media
+    ADD CONSTRAINT swatch_media_media_id_fkey FOREIGN KEY (media_id) REFERENCES commerce.media_files(id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.theme_media
+    ADD CONSTRAINT theme_media_media_id_fkey FOREIGN KEY (media_id) REFERENCES commerce.media_files(id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY commerce.theme_media
+    ADD CONSTRAINT theme_media_theme_id_path_fkey FOREIGN KEY (theme_id, path) REFERENCES public.theme_files(theme_id, path) ON DELETE CASCADE;
 
 ALTER TABLE ONLY commerce.variant_option_values
     ADD CONSTRAINT variant_option_values_option_id_fkey FOREIGN KEY (option_id) REFERENCES commerce.product_options(id) ON DELETE CASCADE;

@@ -63,7 +63,7 @@ func exportArchive(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(cache, "merqa", "store-export", id.String())
+	dir := filepath.Join(cache, "merqa", "store-export", id.String(), fmt.Sprintf("v%d-schema-%d", storearchive.FormatVersion, schemaversion.Head))
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}

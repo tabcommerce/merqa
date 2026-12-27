@@ -105,7 +105,9 @@ func snapshot(t *testing.T, db *pgxpool.Pool) string {
 	var result string
 	if err := db.QueryRow(t.Context(), `SELECT jsonb_build_array(
  (select to_jsonb(p)-'packing_group'-'attributes'-'images' from commerce.products p where id=812),
- (select to_jsonb(o)-'archived'-'tags'-'guest_checkout'-'business_purchase' from commerce.orders o where id=813),
+ (select to_jsonb(o)-'archived'-'tags'-'guest_checkout'-'business_purchase' - ARRAY['shop_currency','shop_price_decimals','shop_total_minor','shop_subtotal_minor',
+   'shop_discount_minor','shop_discount_tax_minor','shop_shipping_minor','shop_shipping_tax_minor','shop_tax_minor','shop_refunded_minor']
+  from commerce.orders o where id=813),
  (select to_jsonb(d) from commerce.discounts d where id=814),
  (select to_jsonb(k) from public.klaviyo_settings k),
  (select to_jsonb(c) from commerce.payment_captures c where source='fixture')
@@ -170,6 +172,10 @@ func TestUpgradeFromFrozenBaselineMatchesFreshInstall(t *testing.T) {
 	if data != snapshot(t, db) {
 		t.Fatal("upgrade changed original rows")
 	}
+	holds(t, db, "legacy order has no inferred accounting currency or amounts", `
+		SELECT num_nonnulls(shop_currency,shop_price_decimals,shop_total_minor,shop_subtotal_minor,
+		    shop_discount_minor,shop_discount_tax_minor,shop_shipping_minor,shop_shipping_tax_minor,
+		    shop_tax_minor,shop_refunded_minor)=0 FROM commerce.orders WHERE id=813`)
 	var defaultsOK bool
 	if err := db.QueryRow(t.Context(), "SELECT NOT archived AND tags = '{}'::text[] AND NOT guest_checkout AND customer_id IS NULL AND business_purchase = '{}'::jsonb FROM commerce.orders WHERE id=813").Scan(&defaultsOK); err != nil || !defaultsOK {
 		t.Fatalf("existing order should remain active and untagged after upgrade: %v", err)

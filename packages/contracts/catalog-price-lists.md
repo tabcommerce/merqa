@@ -8,26 +8,36 @@ The editor, direct patches and batch apply resolve the same active products and 
 
 The native command boundary for the model cutover requires a catalog ID and settings version, a request key, and one distinct sale item ID per change. Supply a row version for an edit or an explicit expectation of absence for a create. Check the whole batch in one transaction. A stale version or changed intent under the same request key is a conflict. A replay of the same intent returns the recorded outcome. These requirements apply to the editor, API and tools that invoke it. Transport schemas are published in OpenAPI as each endpoint switches.
 
-On markets with lowest-prior-price disclosure enabled, the entered compare-at amount requests a comparison. Shoppers see a strike only against the qualifying historical amount. Bulk removal of an unassigned catalog’s price metadata can make earlier FX intervals unverifiable. The storefront then suppresses affected-window comparisons in non-primary markets. [Catalog pricing](catalog-pricing.md)
+Read the catalog settings version and look up the items before composing a command. Use the returned `sale_item_id` and `price_version`. A never-priced item takes `"absent"` as its expectation. A cleared item still has a version. See [catalog pricing](catalog-pricing.md).
 
-## Shape
+## Structured preview
 
 ```json
 {
-  "fields": ["price", "compare_at_price", "quantity_prices"],
-  "rows": [
-    { "product_id": 123, "sku": "", "price": "18.00", "compare_at_price": null,
-      "quantity_prices": [{ "minimum_quantity": 10, "price": "16.50" }] }
-  ]
+  "expected_version": "bee89359-93c9-4823-9ab9-636ba19fe8c6",
+  "list": {
+    "fields": ["price", "compare_at_price", "quantity_prices"],
+    "rows": [
+      {
+        "sale_item_id": "9d2b52c3-cd10-4492-82bb-6669256c1f4b",
+        "expected_price_version": "absent",
+        "price": "18.00",
+        "compare_at_price": null,
+        "quantity_prices": [{"minimum_quantity": 10, "price": "16.50"}]
+      }
+    ]
+  }
 }
 ```
 
-- `fields` lists what the price list changes: `price`, `compare_at_price`, `quantity_prices` and `published`. A field not listed keeps its current value for every row. A listed field with `null` (or `[]` for `quantity_prices`) clears that value: no fixed price means the catalog's automatic conversion applies again.
+Apply submits the same body with the returned `preview_token` and a fresh UUID `request_key` at the top level. Direct updates use `expected_version`, `request_key` and a `prices` array. Both commands require a sale item UUID and its expected version on every row. The server rejects numeric product IDs and SKUs as write keys.
+
+- `fields` lists what the price list changes: `price`, `compare_at_price` and `quantity_prices`. A field not listed keeps its current value for every row. A listed field with `null` (or `[]` for `quantity_prices`) clears that value: no fixed price means the catalog's automatic conversion applies again.
 - Catalog inclusion is separate from a price override. An excluded item can keep an override without becoming purchasable.
 - Resolve spreadsheet identifiers before writing. A simple product maps to its default item. A variant must belong to the selected parent. Ambiguous matches are row errors.
 - At most 5,000 rows.
 
-## Validation (one rule set)
+## Price and spreadsheet validation
 
 Per row, against the target catalog:
 
@@ -49,11 +59,11 @@ Validate the first quantity break against the final fixed price, including any u
 
 1. Preview resolves the catalog and its items, merges omitted fields and reports each row as ready, unchanged or invalid. It changes no prices.
 2. Apply repeats resolution and validation under the catalog lock. The preview belongs to one catalog and its resolved items. A stale preview returns 409. An invalid batch returns 422. Neither case writes a subset.
-3. Persist the changed rows together. Clearing every override removes the price row. Read the committed result through the same item mapping used by checkout and feeds.
+3. Persist the changed rows together. Clearing every override keeps a new version on an empty row so an earlier create cannot overwrite the clear. Read the committed result through the same item mapping used by checkout and feeds.
 
 ## File format
 
-The following rules describe the interchange codecs. They do not imply that every input source is enabled on the native editor endpoint.
+CSV and Excel exports are available on the catalog. The file rules below describe the interchange codecs. The native preview and apply endpoints accept structured lists only. Publication changes belong to catalog membership.
 
 ## CSV file
 
@@ -97,28 +107,6 @@ The same price list as the CSV file, in a workbook. Import reads the **first she
 - Export writes one sheet `Prices` with the CSV header and rows: text as inline strings (so a leading `=` stays text and needs no `'` guard), IDs, amounts and quantities as numbers; the header row is frozen. Importing an unedited export changes nothing.
 - The API module reads and writes workbooks itself (`pricelist_xlsx.go`, `archive/zip` and `encoding/xml`), without a spreadsheet library.
 
-## Bulk sheet
+## Concurrent editing and retries
 
-Admin edits catalog prices in the product bulk sheet. The catalog page shows prices read-only. There are two ways in:
-- "Edit prices" opens the selected products.
-- "Edit prices in bulk" opens the current view: Included, Excluded or All, and the search. A view opens at most 250 products.
-
-Both are unavailable while the catalog is new or has unsaved settings.
-
-Each catalog adds a column group to the sheet: Price, Compare-at price and Quantity prices, in the catalog currency.
-- **Where the cells apply.** A simple product has one target. Expand any bulk action on a variable product into explicit variant targets before preview.
-- **Empty cells.** An empty fixed price shows the calculated price in grey.
-- **Quantity prices.** They read and copy as `10+ 16.50, 20+ 15.00`. A popover editor is also available.
-- **Adjust prices.** This toolbar action changes the selected price cells by a percentage. Each cell changes from its own value, or from its calculated price when it is empty, rounded half-up to the catalog's decimals.
-
-Save turns the edited cells into price lists:
-1. One list per catalog and per set of edited fields, so each row carries only the fields edited on it. Clearing a cell sends `null`, or `[]` for tiers.
-2. Each list is previewed. Rows the preview marks invalid fail with their issues. A row whose `before` differs from the value the sheet loaded, for a field being changed, is a conflict and is not written.
-3. The rest is previewed again and applied with that token.
-
-Each row ends with one outcome:
-- `saved` or `unchanged`: saved.
-- `failed`, `skipped`, a 409 or another 4xx: failed, nothing written.
-- `unknown`, a 5xx or a network error: unknown, and the product must be reloaded before it is saved again.
-
-Nothing is retried.
+Group changes by catalog and field set. Reload the affected rows after a conflict, including their versions, and submit the revised intent under a fresh key. After a timeout retry the exact same command with its original key. Keep the same actor, settings version and preview token. A recorded successful response can be replayed after a subsequent edit. Read again for the current price.

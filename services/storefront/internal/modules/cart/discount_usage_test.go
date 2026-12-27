@@ -2,7 +2,6 @@ package cart
 
 import (
 	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -16,25 +15,21 @@ func discountOrders(t *testing.T, n, limit, per int) *pgxpool.Pool {
 	if _, err := db.Exec(t.Context(), `INSERT INTO commerce.discounts(id,title,method,status,starts_at,definition,usage_limit,per_customer_limit) VALUES(1,'offer','automatic','active',now(),'{"version":1}',NULLIF($1::int,0),NULLIF($2::int,0))`, limit, per); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(t.Context(), `INSERT INTO commerce.orders(id,order_state) SELECT i,'pending' FROM generate_series(1,$1::int) i`, n); err != nil {
+	if _, err := db.Exec(t.Context(), `INSERT INTO commerce.orders(id,order_state,billing_address) SELECT i,'pending',jsonb_build_object('email',CASE WHEN i%2=0 THEN ' Buyer@SHOP.test ' ELSE 'buyer@shop.test' END) FROM generate_series(1,$1::int) i`, n); err != nil {
 		t.Fatal(err)
 	}
 	return db
 }
-func tryDiscount(t *testing.T, db *pgxpool.Pool, order int64, customer string) error {
+func tryDiscount(t *testing.T, db *pgxpool.Pool, order int64) error {
 	ctx := t.Context()
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return claimDiscount(ctx, tx, order, 1, 1, 0, customer) })
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return claimDiscount(ctx, tx, order, 1, 1, 0) })
 }
 func concurrentDiscounts(t *testing.T, n, limit, per, want int) {
 	db := discountOrders(t, n, limit, per)
 	results := make(chan error, n)
 	for i := 1; i <= n; i++ {
 		go func() {
-			key := fmt.Sprint(i)
-			if per > 0 {
-				key = discountCustomer(0, []string{" Buyer@SHOP.test ", "buyer@shop.test"}[i%2])
-			}
-			results <- tryDiscount(t, db, int64(i), key)
+			results <- tryDiscount(t, db, int64(i))
 		}()
 	}
 	successes := 0

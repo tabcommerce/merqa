@@ -44,13 +44,17 @@ func TestStorefrontRoleCannotReadAccountsOrSecrets(t *testing.T) {
 	}
 	// The shared order and customer tables are updated by column: a shopper never rewrites the merchant's
 	// tags, note or metadata, an order's money, funds state or addresses, or a line's quantity or price.
-	p.Refuses(`UPDATE commerce.customers SET tags='["vip"]'`, `UPDATE commerce.customers SET note='x'`, `UPDATE commerce.customers SET metadata='{}'`,
+	p.Refuses(`INSERT INTO commerce.customers(email,discount_subject_id) VALUES('buyer@example.test',gen_random_uuid())`,
+		`UPDATE commerce.customers SET discount_subject_id=gen_random_uuid()`,
+		`UPDATE commerce.discount_redemptions SET subject_id=gen_random_uuid()`,
+		`UPDATE commerce.discount_redemptions SET quota_review=false`,
+		`UPDATE commerce.customers SET tags='["vip"]'`, `UPDATE commerce.customers SET note='x'`, `UPDATE commerce.customers SET metadata='{}'`,
 		`UPDATE commerce.customers SET phone='1'`, `UPDATE commerce.customers SET id=NULL`,
 		`UPDATE commerce.customer_addresses SET customer_id=0`, `UPDATE commerce.customer_addresses SET kind='billing'`,
 		`UPDATE commerce.orders SET funds_state='paid'`, `UPDATE commerce.orders SET total_amount=0`, `UPDATE commerce.orders SET refunded_total=0`,
 		`UPDATE commerce.orders SET customer_id=0`, `UPDATE commerce.orders SET billing_address='{}'`, `UPDATE commerce.orders SET paid_at=now()`,
 		`UPDATE commerce.orders SET fulfillment_holds='{}'`, `UPDATE commerce.order_lines SET quantity=0`, `UPDATE commerce.order_lines SET total_net=0`,
-		`UPDATE commerce.order_lines SET refunded_qty=0`)
+		`UPDATE commerce.order_refund_allocations SET quantity=0`)
 	for _, allowed := range []string{
 		`UPDATE commerce.customers SET first_name='a',last_name='b',email='c',accepts_marketing=true,default_billing_address_id=NULL,default_shipping_address_id=NULL,version=version+1,updated_at=now() WHERE false`,
 		`UPDATE commerce.customer_addresses SET first_name='a',last_name='b',company='c',address1='d',address2='e',city='f',state='g',postcode='h',country_code='US',phone='1',updated_at=now() WHERE false`,

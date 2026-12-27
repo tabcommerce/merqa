@@ -23,11 +23,28 @@ func (q *Queries) EnsureNativeCatalogSettings(ctx context.Context) error {
 	return err
 }
 
+const getCatalogPriceReceipt = `-- name: GetCatalogPriceReceipt :one
+SELECT intent, response FROM commerce.catalog_price_receipts WHERE request_key= $1
+`
+
+type GetCatalogPriceReceiptRow struct {
+	Intent   []byte
+	Response []byte
+}
+
+func (q *Queries) GetCatalogPriceReceipt(ctx context.Context, requestKey uuid.UUID) (GetCatalogPriceReceiptRow, error) {
+	row := q.db.QueryRow(ctx, getCatalogPriceReceipt, requestKey)
+	var i GetCatalogPriceReceiptRow
+	err := row.Scan(&i.Intent, &i.Response)
+	return i, err
+}
+
 const getNativeCatalogPrices = `-- name: GetNativeCatalogPrices :many
-SELECT coalesce(i.variant_id,i.product_id)::bigint AS concrete_id, p.price, p.compare_at_price, p.quantity_prices
-FROM commerce.catalog_prices p JOIN commerce.sale_items i ON i.id=p.sale_item_id
-WHERE p.catalog_id = $1 AND coalesce(i.variant_id,i.product_id) = ANY($2::bigint[])
-ORDER BY 1
+SELECT coalesce(i.variant_id,i.product_id)::bigint AS concrete_id,i.id AS sale_item_id,
+ coalesce(p.price_version::text,'absent')::text AS price_version,p.price,p.compare_at_price,
+ coalesce(p.quantity_prices,'[]')::jsonb AS quantity_prices
+FROM commerce.sale_items i LEFT JOIN commerce.catalog_price_values p ON i.id=p.sale_item_id AND p.catalog_id= $1::text
+WHERE coalesce(i.variant_id,i.product_id) = ANY($2::bigint[]) ORDER BY 1
 `
 
 type GetNativeCatalogPricesParams struct {
@@ -37,6 +54,8 @@ type GetNativeCatalogPricesParams struct {
 
 type GetNativeCatalogPricesRow struct {
 	ConcreteID     int64
+	SaleItemID     uuid.UUID
+	PriceVersion   string
 	Price          pgtype.Text
 	CompareAtPrice pgtype.Text
 	QuantityPrices []byte
@@ -53,6 +72,8 @@ func (q *Queries) GetNativeCatalogPrices(ctx context.Context, arg GetNativeCatal
 		var i GetNativeCatalogPricesRow
 		if err := rows.Scan(
 			&i.ConcreteID,
+			&i.SaleItemID,
+			&i.PriceVersion,
 			&i.Price,
 			&i.CompareAtPrice,
 			&i.QuantityPrices,
@@ -68,7 +89,7 @@ func (q *Queries) GetNativeCatalogPrices(ctx context.Context, arg GetNativeCatal
 }
 
 const getNativeCatalogSettings = `-- name: GetNativeCatalogSettings :one
-SELECT s.version, s.catalogs FROM commerce.catalog_settings s
+SELECT s.version,commerce.catalog_document()::jsonb AS catalogs FROM commerce.catalog_settings s
 `
 
 type GetNativeCatalogSettingsRow struct {
@@ -76,6 +97,7 @@ type GetNativeCatalogSettingsRow struct {
 	Catalogs []byte
 }
 
+// Read after acquiring the lock, with a fresh READ COMMITTED snapshot.
 func (q *Queries) GetNativeCatalogSettings(ctx context.Context) (GetNativeCatalogSettingsRow, error) {
 	row := q.db.QueryRow(ctx, getNativeCatalogSettings)
 	var i GetNativeCatalogSettingsRow
@@ -83,29 +105,42 @@ func (q *Queries) GetNativeCatalogSettings(ctx context.Context) (GetNativeCatalo
 	return i, err
 }
 
-const lockNativeCatalogSettings = `-- name: LockNativeCatalogSettings :one
-SELECT s.version, s.catalogs FROM commerce.catalog_settings s
- FOR NO KEY UPDATE
+const insertNativeCatalogTiers = `-- name: InsertNativeCatalogTiers :exec
+INSERT INTO commerce.catalog_price_tiers(catalog_id,sale_item_id,minimum_quantity,price_minor)
+ SELECT c.catalog_id,(item->>'sale_item_id')::uuid,(tier->>'minimum_quantity')::int,
+        commerce.catalog_minor(tier->>'price',c.currency_decimals)
+ FROM commerce.catalogs c CROSS JOIN jsonb_array_elements($1::jsonb) item
+ CROSS JOIN LATERAL jsonb_array_elements(item->'quantity_prices') tier
+ WHERE c.catalog_id= $2::text
 `
 
-type LockNativeCatalogSettingsRow struct {
-	Version  uuid.UUID
-	Catalogs []byte
+type InsertNativeCatalogTiersParams struct {
+	Prices    []byte
+	CatalogID string
 }
+
+func (q *Queries) InsertNativeCatalogTiers(ctx context.Context, arg InsertNativeCatalogTiersParams) error {
+	_, err := q.db.Exec(ctx, insertNativeCatalogTiers, arg.Prices, arg.CatalogID)
+	return err
+}
+
+const lockNativeCatalogSettings = `-- name: LockNativeCatalogSettings :one
+SELECT s.version FROM commerce.catalog_settings s FOR NO KEY UPDATE
+`
 
 // First read of every catalog write transaction (READ COMMITTED): the settings row is the lock that
 // serializes partial price patches, catalog removal and a market save's reconciliation.
-func (q *Queries) LockNativeCatalogSettings(ctx context.Context) (LockNativeCatalogSettingsRow, error) {
+func (q *Queries) LockNativeCatalogSettings(ctx context.Context) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, lockNativeCatalogSettings)
-	var i LockNativeCatalogSettingsRow
-	err := row.Scan(&i.Version, &i.Catalogs)
-	return i, err
+	var version uuid.UUID
+	err := row.Scan(&version)
+	return version, err
 }
 
 const nativeCatalogEditorItems = `-- name: NativeCatalogEditorItems :many
 WITH targets AS MATERIALIZED (
     SELECT i.id, i.product_id, i.variant_id FROM commerce.sale_items i
-    WHERE coalesce(i.variant_id,i.product_id) = ANY($1::bigint[])
+    WHERE i.id=ANY($1::uuid[])
 ), parents AS MATERIALIZED (
     SELECT p.id,p.sku,p.title FROM commerce.products p
     WHERE p.status='active' AND p.id IN (SELECT t.product_id FROM targets t)
@@ -139,7 +174,7 @@ type NativeCatalogEditorItemsRow struct {
 
 // Lock parent products in ascending order before their variants. A catalog
 // patch cannot outlive an unpublish, deletion or change of product kind.
-func (q *Queries) NativeCatalogEditorItems(ctx context.Context, ids []int64) ([]NativeCatalogEditorItemsRow, error) {
+func (q *Queries) NativeCatalogEditorItems(ctx context.Context, ids []uuid.UUID) ([]NativeCatalogEditorItemsRow, error) {
 	rows, err := q.db.Query(ctx, nativeCatalogEditorItems, ids)
 	if err != nil {
 		return nil, err
@@ -167,62 +202,124 @@ func (q *Queries) NativeCatalogEditorItems(ctx context.Context, ids []int64) ([]
 	return items, nil
 }
 
-const patchNativeCatalogPrices = `-- name: PatchNativeCatalogPrices :one
-WITH policy AS (
-    SELECT s.version FROM commerce.catalog_settings s
-    WHERE s.version = $1 AND EXISTS (
-        SELECT FROM jsonb_array_elements(s.catalogs) c WHERE c->>'id' = $2::text)
-), changes AS (
-    SELECT (item->>'sale_item_id')::uuid AS sale_item_id,
-        p.price AS old_price, p.compare_at_price AS old_compare, p.quantity_prices AS old_tiers,
-        CASE WHEN item ? 'price' THEN item->>'price' ELSE p.price END AS price,
-        CASE WHEN item ? 'compare_at_price' THEN item->>'compare_at_price' ELSE p.compare_at_price END AS compare_at_price,
-        coalesce(item->'quantity_prices', p.quantity_prices, '[]'::jsonb) AS quantity_prices
-    FROM policy CROSS JOIN jsonb_array_elements($3::jsonb) item
-    LEFT JOIN commerce.catalog_prices p ON p.catalog_id = $2 AND p.sale_item_id = (item->>'sale_item_id')::uuid
-), written AS (
-    INSERT INTO commerce.catalog_prices AS p (catalog_id, sale_item_id, price, compare_at_price, quantity_prices)
-    SELECT $2, c.sale_item_id, c.price, c.compare_at_price, c.quantity_prices FROM changes c
-    WHERE (c.price IS NOT NULL OR c.compare_at_price IS NOT NULL OR c.quantity_prices <> '[]') AND
-        (c.price, c.compare_at_price, c.quantity_prices) IS DISTINCT FROM (c.old_price, c.old_compare, c.old_tiers)
-    ON CONFLICT (catalog_id, sale_item_id) DO UPDATE SET
-        price = excluded.price, compare_at_price = excluded.compare_at_price, quantity_prices = excluded.quantity_prices
-), cleared AS (
-    DELETE FROM commerce.catalog_prices p USING changes c WHERE p.catalog_id = $2 AND p.sale_item_id = c.sale_item_id
-      AND c.price IS NULL AND c.compare_at_price IS NULL AND c.quantity_prices = '[]'
+const nativeCatalogExport = `-- name: NativeCatalogExport :many
+WITH rows AS (
+SELECT i.product_id,coalesce(i.variant_id,0)::bigint AS variant_id,
+ coalesce(CASE WHEN i.variant_id IS NULL THEN p.sku ELSE v.sku END,'')::text AS sku,
+ p.title::text AS product,coalesce(v.title,'')::text AS variant,
+ ((EXISTS(SELECT FROM commerce.catalog_products m WHERE m.catalog_id=c.catalog_id AND m.product_id=i.product_id)
+ = (coalesce(c.properties->>'selection','all')='selected')) AND NOT EXISTS (
+ SELECT FROM commerce.catalog_exclusions x WHERE x.catalog_id=c.catalog_id AND x.sale_item_id=i.id))::boolean AS included,
+ a.price,a.compare_at_price,coalesce(a.quantity_prices,'[]')::jsonb AS quantity_prices
+FROM commerce.catalogs c CROSS JOIN commerce.sale_items i
+JOIN commerce.products p ON p.id=i.product_id
+LEFT JOIN commerce.product_variants v ON v.id=i.variant_id
+LEFT JOIN commerce.catalog_price_values a ON a.catalog_id=c.catalog_id AND a.sale_item_id=i.id
+WHERE c.catalog_id= $2::text AND p.status='active' AND (i.variant_id IS NULL OR v.status='publish')
+ AND ($1::text<>'priced' OR a.price IS NOT NULL OR a.compare_at_price IS NOT NULL OR a.quantity_prices<>'[]')
 )
-SELECT version FROM policy
+SELECT product_id, variant_id, sku, product, variant, included, price, compare_at_price, quantity_prices FROM rows WHERE $1::text<>'included' OR included ORDER BY product_id,variant_id LIMIT 5001
+`
+
+type NativeCatalogExportParams struct {
+	Scope     string
+	CatalogID string
+}
+
+type NativeCatalogExportRow struct {
+	ProductID      int64
+	VariantID      int64
+	Sku            string
+	Product        string
+	Variant        string
+	Included       bool
+	Price          pgtype.Text
+	CompareAtPrice pgtype.Text
+	QuantityPrices []byte
+}
+
+func (q *Queries) NativeCatalogExport(ctx context.Context, arg NativeCatalogExportParams) ([]NativeCatalogExportRow, error) {
+	rows, err := q.db.Query(ctx, nativeCatalogExport, arg.Scope, arg.CatalogID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NativeCatalogExportRow{}
+	for rows.Next() {
+		var i NativeCatalogExportRow
+		if err := rows.Scan(
+			&i.ProductID,
+			&i.VariantID,
+			&i.Sku,
+			&i.Product,
+			&i.Variant,
+			&i.Included,
+			&i.Price,
+			&i.CompareAtPrice,
+			&i.QuantityPrices,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const patchNativeCatalogPrices = `-- name: PatchNativeCatalogPrices :exec
+WITH written AS (
+ INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor,compare_at_minor)
+ SELECT c.catalog_id,(item->>'sale_item_id')::uuid,
+   commerce.catalog_minor(item->>'price',c.currency_decimals),
+   commerce.catalog_minor(item->>'compare_at_price',c.currency_decimals)
+ FROM commerce.catalogs c CROSS JOIN jsonb_array_elements($1::jsonb) item
+ WHERE c.catalog_id= $2::text
+ ON CONFLICT (catalog_id,sale_item_id) DO UPDATE SET
+ price_minor=excluded.price_minor,compare_at_minor=excluded.compare_at_minor,price_version=gen_random_uuid()
+ RETURNING catalog_id,sale_item_id
+)
+DELETE FROM commerce.catalog_price_tiers t USING written w
+ WHERE t.catalog_id=w.catalog_id AND t.sale_item_id=w.sale_item_id
 `
 
 type PatchNativeCatalogPricesParams struct {
-	ExpectedVersion uuid.UUID
-	CatalogID       string
-	Prices          []byte
+	Prices    []byte
+	CatalogID string
 }
 
-// The caller validates the bounded batch and holds LockNativeCatalogSettings. Omitted fields are unchanged;
-// an all-empty result removes the sparse row. Return the unchanged settings version even when every patch
-// was a no-op; no row when the version is stale or the catalog is gone.
-func (q *Queries) PatchNativeCatalogPrices(ctx context.Context, arg PatchNativeCatalogPricesParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, patchNativeCatalogPrices, arg.ExpectedVersion, arg.CatalogID, arg.Prices)
-	var version uuid.UUID
-	err := row.Scan(&version)
-	return version, err
+// The settings lock serializes the version checks, including the absence of a row.
+func (q *Queries) PatchNativeCatalogPrices(ctx context.Context, arg PatchNativeCatalogPricesParams) error {
+	_, err := q.db.Exec(ctx, patchNativeCatalogPrices, arg.Prices, arg.CatalogID)
+	return err
+}
+
+const recordCatalogPriceReceipt = `-- name: RecordCatalogPriceReceipt :exec
+INSERT INTO commerce.catalog_price_receipts(request_key,intent,response) VALUES($1,$2,$3)
+`
+
+type RecordCatalogPriceReceiptParams struct {
+	RequestKey uuid.UUID
+	Intent     []byte
+	Response   []byte
+}
+
+func (q *Queries) RecordCatalogPriceReceipt(ctx context.Context, arg RecordCatalogPriceReceiptParams) error {
+	_, err := q.db.Exec(ctx, recordCatalogPriceReceipt, arg.RequestKey, arg.Intent, arg.Response)
+	return err
 }
 
 const replaceNativeCatalogSettings = `-- name: ReplaceNativeCatalogSettings :one
-WITH prior AS (
-    SELECT s.version, s.catalogs FROM commerce.catalog_settings s
-    WHERE s.version = $1
+WITH prior AS MATERIALIZED (
+ SELECT s.version,commerce.catalog_document()::jsonb AS catalogs FROM commerce.catalog_settings s
+ WHERE s.version= $1
 ), saved AS (
-    UPDATE commerce.catalog_settings s SET version = gen_random_uuid(), catalogs = $2::jsonb
-    FROM prior WHERE s.version = prior.version
-      AND prior.catalogs <> $2::jsonb RETURNING s.version
-), removed AS (
-    DELETE FROM commerce.catalog_prices p USING saved WHERE p.catalog_id IN (SELECT c->>'id' FROM prior CROSS JOIN jsonb_array_elements(prior.catalogs) c
-                           EXCEPT SELECT c->>'id' FROM jsonb_array_elements($2::jsonb) c)
+ UPDATE commerce.catalog_settings s SET version=gen_random_uuid()
+ FROM prior WHERE s.version=prior.version AND prior.catalogs<> $2::jsonb
+ RETURNING s.version,commerce.replace_catalogs($2::jsonb)
 )
-SELECT version FROM saved UNION ALL SELECT version FROM prior WHERE catalogs = $2::jsonb
+SELECT version FROM saved UNION ALL SELECT version FROM prior WHERE catalogs= $2::jsonb
 `
 
 type ReplaceNativeCatalogSettingsParams struct {
@@ -230,8 +327,6 @@ type ReplaceNativeCatalogSettingsParams struct {
 	Catalogs        []byte
 }
 
-// Replaces the catalog definitions when the settings are still at the version the client read, and removes
-// the prices of the catalogs that are gone. An unchanged list keeps its version; no row is a stale version.
 func (q *Queries) ReplaceNativeCatalogSettings(ctx context.Context, arg ReplaceNativeCatalogSettingsParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, replaceNativeCatalogSettings, arg.ExpectedVersion, arg.Catalogs)
 	var version uuid.UUID

@@ -17,12 +17,16 @@ WHERE (SELECT store_id FROM public.store_identity) = @expected_identity::uuid AN
 -- name: FinishPaymentFact :one
 -- An unresolved recheck takes its next turn after a minute, then after twice as
 -- long each time up to fifteen minutes, and never before the wait payments relayed.
-UPDATE commerce.payment_outbox SET wake_hash=NULL,
- state=CASE WHEN sqlc.arg(state)::text='done' AND topic='payment.recheck' AND NOT recheck_resolved THEN 'ready' ELSE sqlc.arg(state) END,
+UPDATE commerce.payment_outbox AS fact SET wake_hash=NULL,
+ state=CASE WHEN sqlc.arg(state)::text IN ('done','ready') AND topic='payment.recheck' AND NOT recheck_resolved
+     AND EXISTS (SELECT FROM commerce.refund_review rv WHERE rv.event_id=fact.event_id
+                 AND (rv.version_conflict OR (fact.recheck_attempts>=999 AND sqlc.arg(seconds)::int=0)))
+     THEN 'quarantined'
+   WHEN sqlc.arg(state)::text='done' AND topic='payment.recheck' AND NOT recheck_resolved THEN 'ready' ELSE sqlc.arg(state) END,
  recheck_attempts=CASE WHEN sqlc.arg(state) IN ('done','ready') AND topic='payment.recheck' AND NOT recheck_resolved THEN least(recheck_attempts+1,1000) ELSE recheck_attempts END,
  due_at=now()+make_interval(secs=>CASE WHEN sqlc.arg(state) IN ('done','ready') AND topic='payment.recheck' AND NOT recheck_resolved
    THEN greatest(sqlc.arg(seconds)::int,least(900,60*(1<<least(recheck_attempts,4)::int))) ELSE sqlc.arg(seconds)::int END)
-WHERE event_id = @event_id AND digest = @digest AND job_id=sqlc.arg(job)::bigint AND state='working' AND due_at>now() RETURNING state;
+WHERE fact.event_id = @event_id AND digest = @digest AND job_id=sqlc.arg(job)::bigint AND state='working' AND due_at>now() RETURNING state;
 
 -- name: PaymentFactReceipt :one
 SELECT digest FROM commerce.payment_outbox_receipts WHERE event_id = @event_id AND consumer='payment_outbox';
@@ -31,27 +35,59 @@ SELECT digest FROM commerce.payment_outbox_receipts WHERE event_id = @event_id A
 INSERT INTO commerce.payment_outbox_receipts(event_id,digest,consumer) VALUES(@event_id,@digest,'payment_outbox');
 
 -- name: RedrivePaymentFact :execrows
-UPDATE commerce.payment_outbox SET state='ready',due_at=now() WHERE (SELECT store_id FROM public.store_identity) = @expected_identity::uuid AND event_id = @event_id AND digest = @digest AND state='quarantined';
+UPDATE commerce.payment_outbox SET state='ready',recheck_attempts=0,due_at=now() WHERE (SELECT store_id FROM public.store_identity) = @expected_identity::uuid AND event_id = @event_id AND digest = @digest AND state='quarantined';
 
 -- name: ApplyNativeRefund :one
 WITH work AS MATERIALIZED (
- SELECT p.*,h.kind,o.id AS native_order,o.version AS order_version,o.price_decimals,
+ SELECT p.*,h.kind,c.original_lines,o.id AS native_order,o.version AS order_version,o.price_decimals,
    coalesce(o.refunded_total,0) AS refunded,o.total_amount,
    coalesce((intent.response->>'Restock')::boolean,false) AS restock,intent.response->>'Reason' AS reason
  FROM commerce.payment_refund_work p
  JOIN commerce.jobs_payment_refund_history h ON h.command_id=p.command_id
+ JOIN commerce.payment_capture_history c ON c.id=h.receipt_id
  JOIN commerce.orders o ON o.checkout_id::text=p.checkout_id
    AND o.provider_reference=p.payment_reference AND o.currency=p.currency
  LEFT JOIN commerce.order_operation_receipts intent ON intent.order_id=o.id
    AND intent.action='order.refund.request' AND intent.response->>'Command'=p.command_id::text
  WHERE p.event_id = @event_id AND p.digest = @digest AND p.wake_hash = @wake_hash::bytea
  AND h.state='confirmed' AND h.expected_version=p.expected_version
+ AND p.woo_order_id=o.id AND p.currency_scale=o.price_decimals
+), allocations AS MATERIALIZED (
+ -- Decode the immutable capture evidence once, before touching the order.
+ SELECT CASE WHEN e.key ~ '^[1-9][0-9]*$' THEN e.key::bigint END AS line_id,
+        CASE WHEN e.key ~ '^shipping:[1-9][0-9]*$' THEN split_part(e.key,':',2)::bigint END AS shipping_id,
+        (e.value->>'quantity')::integer AS quantity,
+        (e.value->>'net')::numeric/power(10::numeric,w.price_decimals) AS net,
+        coalesce(t.tax,0) AS tax,coalesce(t.rates,'{}') AS taxes_by_rate,
+        (w.original_lines->e.key->>'net')::numeric/power(10::numeric,w.price_decimals) AS charged_net,
+        CASE WHEN w.original_lines IS NOT NULL THEN coalesce((SELECT sum(v.value::numeric)
+          FROM jsonb_each_text(nullif(w.original_lines->e.key->'taxes','null'::jsonb)) v),0)
+          /power(10::numeric,w.price_decimals) END AS charged_tax
+ FROM work w CROSS JOIN LATERAL jsonb_each(w.lines) e
+ CROSS JOIN LATERAL (
+    SELECT sum(v.value::numeric/power(10::numeric,w.price_decimals)) AS tax,
+           jsonb_object_agg(v.key,v.value::numeric/power(10::numeric,w.price_decimals)) AS rates
+    FROM jsonb_each_text(nullif(e.value->'taxes','null'::jsonb)) v
+ ) t
 ), changed AS (
  UPDATE commerce.orders o SET refunded_total=w.refunded+w.amount_minor/power(10::numeric,w.price_decimals),
  funds_state=CASE WHEN w.amount_minor=w.remaining THEN 'refunded' ELSE 'partially_refunded' END,
  version=o.version+1,updated_at=now()
  FROM work w WHERE o.id=w.native_order AND o.version=w.expected_version
  AND w.price_decimals BETWEEN 0 AND 6 AND w.amount_minor<=w.remaining
+ AND (SELECT sum(a.net+a.tax) FROM allocations a)*power(10::numeric,w.price_decimals)=w.amount_minor
+ AND NOT EXISTS(SELECT FROM allocations a
+     LEFT JOIN commerce.order_line_sales l ON l.id=a.line_id AND l.order_id=w.native_order
+     LEFT JOIN commerce.order_shipping_sales s ON s.id=a.shipping_id AND s.order_id=w.native_order
+     WHERE (l.id IS NULL AND s.id IS NULL)
+        OR l.refunded_qty+a.quantity>coalesce(l.quantity,0)
+        -- The receipt apportions minor units across the entire checkout.
+        -- A sum of rounded rates may differ from the rounded raw line tax.
+        OR (w.original_lines IS NOT NULL AND a.charged_net IS NULL)
+        OR round(coalesce(l.refunded_net,s.refunded_total,0),w.price_decimals)+a.net>
+           coalesce(a.charged_net,round(coalesce(l.total_net,s.amount,0),w.price_decimals))
+        OR round(coalesce(l.refunded_tax,s.refunded_tax,0),w.price_decimals)+a.tax>
+           coalesce(a.charged_tax,round(coalesce(l.total_tax,s.tax,0),w.price_decimals)))
  AND w.refunded*power(10::numeric,w.price_decimals)=w.captured_minor-w.remaining
  AND w.total_amount*power(10::numeric,w.price_decimals)=w.captured_minor
  AND NOT EXISTS(SELECT FROM commerce.order_operation_receipts r WHERE r.intent_key=w.command_id)
@@ -60,28 +96,41 @@ WITH work AS MATERIALIZED (
  -- The tail of each fulfillment plan is still deducted after earlier returns.
  SELECT plan.line_id,plan.owner_id,coalesce(plan.location_id,0) AS location_id,plan.quantity,
    sum(plan.quantity) OVER (PARTITION BY plan.line_id ORDER BY plan.position DESC) AS end_from_tail,
-   l.deducted_qty, (w.lines->plan.line_id::text->>'quantity')::bigint AS requested
+   l.deducted_qty, a.quantity::bigint AS requested
  FROM changed c JOIN work w ON w.restock
  JOIN commerce.order_fulfillment_plans plan ON plan.order_id=c.id
+ JOIN allocations a ON a.line_id=plan.line_id
  JOIN commerce.order_lines l ON l.order_id=c.id AND l.id=plan.line_id
  WHERE plan.owner_id IS NOT NULL AND NOT coalesce(plan.backorder,false) AND plan.quantity>0
-   AND (w.lines->plan.line_id::text->>'quantity')::bigint>0 AND l.deducted_qty>0
+   AND a.quantity>0 AND l.deducted_qty>0
 ), returned AS (
  SELECT plan.*,greatest(0, least(plan.deducted_qty,plan.end_from_tail)
      - greatest(0,plan.end_from_tail-plan.quantity,plan.deducted_qty-plan.requested)) AS units
  FROM planned plan
+), stock_policy AS MATERIALIZED (
+ -- Serialize any stock adjustment with changes to the merchant's lock.
+ SELECT inventory_locked FROM commerce.store_settings FOR SHARE
 ), locked_balances AS MATERIALIZED (
  -- Read each affected owner's balances under the same ordered locks used to
  -- compute its movement total, including locations with no returned units.
  SELECT b.owner_id,b.location_id,b.quantity
  FROM commerce.stock_balances b
  WHERE b.owner_id IN (SELECT r.owner_id FROM returned r WHERE r.units>0)
+   AND NOT EXISTS(SELECT FROM stock_policy WHERE inventory_locked)
  ORDER BY b.owner_id,b.location_id FOR NO KEY UPDATE OF b
+), blocked AS MATERIALIZED (
+ SELECT EXISTS(SELECT FROM stock_policy WHERE inventory_locked) OR EXISTS(SELECT FROM returned r WHERE r.units>0 AND NOT EXISTS(
+     SELECT FROM locked_balances b WHERE b.owner_id=r.owner_id AND b.location_id=r.location_id)) AS missing
+), pending AS (
+ INSERT INTO commerce.stock_restock_pending(order_id,command_id,line_id,owner_id,location_id,quantity)
+ SELECT c.id,w.command_id,r.line_id,r.owner_id,r.location_id,sum(r.units)::int
+ FROM returned r CROSS JOIN changed c CROSS JOIN work w CROSS JOIN blocked x
+ WHERE x.missing AND r.units>0 GROUP BY c.id,w.command_id,r.line_id,r.owner_id,r.location_id
 ), balances AS (
  UPDATE commerce.stock_balances b SET quantity=b.quantity+r.units
  FROM (SELECT owner_id,location_id,sum(units) AS units FROM returned WHERE units>0 GROUP BY owner_id,location_id) r
  JOIN locked_balances held ON held.owner_id=r.owner_id AND held.location_id=r.location_id
- WHERE b.owner_id=r.owner_id AND b.location_id=r.location_id
+ WHERE b.owner_id=r.owner_id AND b.location_id=r.location_id AND NOT (SELECT missing FROM blocked)
  RETURNING b.owner_id,b.location_id,b.quantity,r.units
 ), released AS (
  UPDATE commerce.order_lines l SET deducted_qty=l.deducted_qty-r.units
@@ -93,15 +142,16 @@ WITH work AS MATERIALIZED (
    (SELECT sum(t.quantity) FROM locked_balances t WHERE t.owner_id=b.owner_id)
    +(SELECT sum(x.units) FROM balances x WHERE x.owner_id=b.owner_id),
    b.units,'order_refunded','order',c.id::text FROM balances b CROSS JOIN changed c
-), shipping AS (
- UPDATE commerce.order_shipping_lines s SET refunded_total=coalesce(s.refunded_total,0)+(a.value->>'net')::numeric/power(10::numeric,w.price_decimals),
- refunded_tax=coalesce(s.refunded_tax,0)+coalesce((SELECT sum(t.value::bigint) FROM jsonb_each_text(nullif(a.value->'taxes','null'::jsonb)) t),0)/power(10::numeric,w.price_decimals)
- FROM work w CROSS JOIN changed c, LATERAL jsonb_each(w.lines) a
- WHERE s.order_id=c.id AND a.key=(-s.id)::text
 ), refund AS (
- INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,kind,provider_reference,amount,lines,reason,restocked)
- SELECT c.id,w.command_id,w.kind,w.refund_reference,w.amount_minor/power(10::numeric,w.price_decimals),w.lines,w.reason,EXISTS(SELECT FROM balances)
+ INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,kind,provider_reference,amount,tax_amount,refund_shipping,reason,restocked)
+ SELECT c.id,w.command_id,w.kind,w.refund_reference,w.amount_minor/power(10::numeric,w.price_decimals),
+        (SELECT sum(a.tax) FROM allocations a),EXISTS(SELECT FROM allocations a WHERE a.shipping_id IS NOT NULL),
+        w.reason,EXISTS(SELECT FROM balances)
  FROM work w CROSS JOIN changed c RETURNING order_id,id
+), posted AS (
+ INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,shipping_id,quantity,net,tax,taxes_by_rate)
+ SELECT f.order_id,f.id,a.line_id,a.shipping_id,a.quantity,a.net,a.tax,a.taxes_by_rate
+ FROM refund f CROSS JOIN allocations a
 ), timeline AS (
  INSERT INTO commerce.order_notes(order_id,event_key,author_kind,customer_visible,body,kind)
  SELECT c.id,w.command_id::text,'system',false,'Refund recorded','refund_settled'
@@ -184,7 +234,8 @@ SELECT coalesce((SELECT array_agg(l.id ORDER BY l.id) FROM commerce.order_lines 
 -- Taken before the hold or the deduction reads other checkouts' holds: the
 -- next statement's snapshot then includes every reservation that got here first.
 SELECT b.owner_id, b.location_id, b.quantity FROM commerce.stock_balances b
-WHERE (b.owner_id, b.location_id) IN (SELECT p.owner_id, coalesce(p.location_id,0) FROM commerce.order_fulfillment_plans p
+-- Unassigned debt or a hold may consume capacity across locations.
+WHERE b.owner_id IN (SELECT p.owner_id FROM commerce.order_fulfillment_plans p
      WHERE p.order_id = @order_id AND p.owner_id IS NOT NULL AND NOT coalesce(p.backorder,false) AND p.quantity>0)
 ORDER BY b.owner_id, b.location_id FOR NO KEY UPDATE OF b;
 
@@ -199,13 +250,17 @@ WITH plan AS (
 ), held AS (
   SELECT h.owner_id, coalesce(h.location_id,0)::bigint AS location_id, sum(h.quantity)::bigint AS quantity
   FROM commerce.stock_holds h
-  WHERE h.expires_at>clock_timestamp() AND h.order_id IS DISTINCT FROM @order_id::bigint
+  WHERE (h.expires_at IS NULL OR h.expires_at>clock_timestamp()) AND h.order_id IS DISTINCT FROM @order_id::bigint
   GROUP BY h.owner_id, coalesce(h.location_id,0)
 ), covered AS (
   SELECT NOT EXISTS (SELECT FROM plan p
     LEFT JOIN commerce.stock_balances b ON b.owner_id=p.owner_id AND b.location_id=p.location_id
     LEFT JOIN held h ON h.owner_id=p.owner_id AND h.location_id=p.location_id
-    WHERE coalesce(b.quantity,0)-coalesce(h.quantity,0) < p.quantity) AS ok
+    LEFT JOIN commerce.stock_locations l ON l.location_id=p.location_id
+    WHERE p.location_id=0 OR NOT (l.active AND l.fulfills_online)
+       OR coalesce(b.quantity,0)-coalesce(h.quantity,0) < p.quantity)
+    AND NOT EXISTS (SELECT FROM plan p GROUP BY p.owner_id
+        HAVING sum(p.quantity)>commerce.online_stock(p.owner_id,@order_id::bigint)) AS ok
 ), dropped AS (
   DELETE FROM commerce.stock_holds h WHERE h.order_id = @order_id
 ), kept AS (
@@ -219,17 +274,23 @@ SELECT c.ok::boolean AS covered, (SELECT count(*) FROM kept)::bigint AS holds FR
 -- name: DeductNativeCheckoutStock :one
 -- The paid order's units leave the balances its holds reserved. A balance that
 -- no longer covers its line changes nothing here and the caller records a shortfall.
-WITH plan AS (
-  SELECT p.owner_id, coalesce(p.location_id,0)::bigint AS location_id, sum(p.quantity)::bigint AS quantity
+WITH physical AS MATERIALIZED (
+  SELECT p.line_id,p.owner_id,coalesce(p.location_id,0)::bigint AS location_id,p.quantity
   FROM commerce.order_fulfillment_plans p
   WHERE p.order_id = @order_id AND p.owner_id IS NOT NULL AND NOT coalesce(p.backorder,false) AND p.quantity>0
-  GROUP BY p.owner_id, coalesce(p.location_id,0)
+), plan AS (
+  SELECT owner_id,location_id,sum(quantity)::bigint AS quantity
+  FROM physical GROUP BY owner_id,location_id
 ), short AS (
   SELECT EXISTS (SELECT FROM plan p
     LEFT JOIN commerce.stock_balances b ON b.owner_id=p.owner_id AND b.location_id=p.location_id
-    WHERE coalesce(b.quantity,0) - coalesce((SELECT sum(h.quantity) FROM commerce.stock_holds h
-      WHERE h.order_id IS DISTINCT FROM @order_id::bigint AND h.expires_at>clock_timestamp()
-        AND h.owner_id=p.owner_id AND coalesce(h.location_id,0)=p.location_id),0) < p.quantity) AS missing
+    LEFT JOIN commerce.stock_locations l ON l.location_id=p.location_id
+    WHERE p.location_id=0 OR NOT (l.active AND l.fulfills_online)
+       OR coalesce(b.quantity,0) - coalesce((SELECT sum(h.quantity) FROM commerce.stock_holds h
+      WHERE h.order_id IS DISTINCT FROM @order_id::bigint AND (h.expires_at IS NULL OR h.expires_at>clock_timestamp())
+        AND h.owner_id=p.owner_id AND coalesce(h.location_id,0)=p.location_id),0) < p.quantity)
+    OR EXISTS (SELECT FROM plan p GROUP BY p.owner_id
+        HAVING sum(p.quantity)>commerce.online_stock(p.owner_id,@order_id::bigint)) AS missing
 ), changed AS (
   UPDATE commerce.stock_balances b SET quantity=b.quantity-p.quantity
   FROM plan p CROSS JOIN short s
@@ -245,7 +306,12 @@ WITH plan AS (
 ), released AS (
   DELETE FROM commerce.stock_holds h USING short s WHERE NOT s.missing AND h.order_id = @order_id
 ), lines AS (
-  UPDATE commerce.order_lines l SET deducted_qty=l.quantity FROM short s
+  -- Fully backordered lines have no movement and zero units eligible for restock.
+  UPDATE commerce.order_lines l SET deducted_qty=coalesce((
+    SELECT sum(p.quantity)::integer FROM physical p JOIN changed c
+      ON c.owner_id=p.owner_id AND c.location_id=p.location_id
+    WHERE p.line_id=l.id AND p.owner_id=l.owner_id
+  ),0) FROM short s
   WHERE NOT s.missing AND l.order_id = @order_id AND l.owner_id IS NOT NULL
 )
 SELECT (NOT s.missing)::boolean AS deducted, ARRAY(SELECT DISTINCT owner_id FROM changed)::bigint[] AS owners FROM short s;
@@ -285,3 +351,60 @@ FROM commerce.orders o WHERE o.id = @order_id;
 
 -- name: PublishSettledCheckout :exec
 SELECT commerce.publish_settled_checkout(@order_id::bigint);
+
+-- name: LockRecoverableRestock :one
+-- Lock the order first. Skip commands until every original location is
+-- present and enough units remain deducted. Never recreate an owner.
+SELECT o.id AS order_id,r.ledger_refund_id::uuid AS command_id
+FROM commerce.orders o JOIN commerce.order_refunds r ON r.order_id=o.id
+JOIN commerce.stock_restock_pending p ON p.command_id=r.ledger_refund_id AND p.order_id=o.id
+WHERE NOT coalesce(r.restocked,false)
+AND NOT EXISTS(SELECT FROM commerce.store_settings WHERE inventory_locked)
+AND NOT EXISTS (
+    SELECT FROM commerce.stock_restock_pending x
+    LEFT JOIN commerce.stock_balances b ON b.owner_id=x.owner_id AND b.location_id=x.location_id
+    WHERE x.command_id=p.command_id AND b.owner_id IS NULL)
+AND NOT EXISTS (
+    SELECT FROM commerce.stock_restock_pending x JOIN commerce.order_lines l ON l.order_id=x.order_id AND l.id=x.line_id
+    WHERE x.command_id=p.command_id
+    GROUP BY l.id,l.deducted_qty,l.owner_id HAVING sum(x.quantity)>coalesce(l.deducted_qty,0)
+        OR bool_or(x.owner_id IS DISTINCT FROM l.owner_id))
+ORDER BY o.id,p.command_id LIMIT 1 FOR UPDATE OF o SKIP LOCKED;
+
+-- name: ReconcileRefundStock :many
+-- The merchant can lock inventory after the worker selected its order.
+WITH stock_policy AS MATERIALIZED (
+    SELECT inventory_locked FROM commerce.store_settings FOR SHARE
+), pending AS MATERIALIZED (
+    SELECT p.* FROM commerce.stock_restock_pending p WHERE p.order_id=sqlc.arg(order_id) AND p.command_id=sqlc.arg(command_id)
+    AND NOT EXISTS(SELECT FROM stock_policy WHERE inventory_locked)
+    ORDER BY p.line_id,p.owner_id,p.location_id FOR UPDATE
+), held AS MATERIALIZED (
+    SELECT b.owner_id,b.location_id,b.quantity FROM commerce.stock_balances b
+    WHERE b.owner_id IN(SELECT p.owner_id FROM pending p)
+    ORDER BY b.owner_id,b.location_id FOR NO KEY UPDATE
+), adjustments AS (
+    SELECT p.owner_id,p.location_id,sum(p.quantity)::bigint AS qty FROM pending p GROUP BY p.owner_id,p.location_id
+), changed AS (
+    UPDATE commerce.stock_balances b SET quantity=b.quantity+a.qty
+    FROM adjustments a WHERE b.owner_id=a.owner_id AND b.location_id=a.location_id
+    AND NOT EXISTS(SELECT FROM adjustments x WHERE NOT EXISTS(SELECT FROM held h
+        WHERE h.owner_id=x.owner_id AND h.location_id=x.location_id))
+    RETURNING b.owner_id,b.location_id,b.quantity,a.qty
+), movements AS (
+    INSERT INTO commerce.stock_movements(owner_id,location_id,before_balance,after_balance,owner_total,delta,reason,reference_kind,reference_id)
+    SELECT c.owner_id,c.location_id,c.quantity-c.qty,c.quantity,
+        (SELECT sum(h.quantity) FROM held h WHERE h.owner_id=c.owner_id)
+        +(SELECT sum(x.qty) FROM changed x WHERE x.owner_id=c.owner_id),
+        c.qty,'order_refunded','order',sqlc.arg(order_id)::bigint::text FROM changed c
+), released AS (
+    UPDATE commerce.order_lines l SET deducted_qty=l.deducted_qty-a.qty
+    FROM (SELECT p.line_id,sum(p.quantity)::integer AS qty FROM pending p GROUP BY p.line_id) a
+    WHERE l.order_id=sqlc.arg(order_id) AND l.id=a.line_id AND EXISTS(SELECT FROM changed)
+), finished AS (
+    UPDATE commerce.order_refunds r SET restocked=true
+    WHERE r.order_id=sqlc.arg(order_id) AND r.ledger_refund_id=sqlc.arg(command_id) AND EXISTS(SELECT FROM changed)
+), consumed AS (
+    DELETE FROM commerce.stock_restock_pending p WHERE p.id IN(SELECT x.id FROM pending x) AND EXISTS(SELECT FROM changed)
+)
+SELECT DISTINCT c.owner_id FROM changed c;

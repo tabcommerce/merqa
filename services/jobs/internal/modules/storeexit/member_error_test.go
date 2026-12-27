@@ -267,6 +267,9 @@ func TestExportChecksMembersWithStatementsAroundTheirRows(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	entry := func(fact string) string { return `{"kind":"entry","fact":` + fact + `}` }
 	commerce := func(section string) string {
+		if section == "orders" {
+			return `{"section":"orders","row_key":[1],"fact":{"id":1,"archived":false,"tags":[],"guest_checkout":true,"business_purchase":{},"note":"` + secret + `"}}`
+		}
 		return `{"section":"` + section + `","row_key":[1],"fact":{"note":"` + secret + `"}}`
 	}
 	for name, tc := range map[string]struct {
@@ -293,6 +296,12 @@ func TestExportChecksMembersWithStatementsAroundTheirRows(t *testing.T) {
 			redirects(redirect("1", "/old"), redirect("2", "/b")), 2, 2, "more scopes and rows"},
 		"custom-data.json": {rows(`{"kind":"definition","fact":{}}`, entry(`{"Values":{"a":1}}`), entry(`{"Values":{},"Deleted":"2026-12-01T00:00:00Z"}`)), 3,
 			rows(`{"kind":"definition","fact":{}}`, entry(`{"note":"`+secret+`"}`)), 2, 3, "breaks a rule"},
+		"custom-data.json native copy": {rows(`{"kind":"native_field","fact":{"copy_to_order":false,"targets":[],"choices":[]}}`), 1,
+			rows(`{"kind":"native_field","fact":{"targets":[],"choices":[]}}`), 1, 2, "breaks a rule"},
+		"custom-data.json native targets": {rows(`{"kind":"native_field","fact":{"copy_to_order":true,"targets":[2],"choices":[]}}`), 1,
+			rows(`{"kind":"native_field","fact":{"copy_to_order":false,"targets":null,"choices":[]}}`), 1, 2, "breaks a rule"},
+		"custom-data.json native choices": {rows(`{"kind":"native_field","fact":{"copy_to_order":false,"targets":[],"choices":["red"]}}`), 1,
+			rows(`{"kind":"native_field","fact":{"copy_to_order":false,"targets":[]}}`), 1, 2, "breaks a rule"},
 		"payments.json": {rows(commerce("payment_captures"), commerce("payment_refunds")), 2,
 			rows(commerce("payment_captures"), commerce("")), 2, 3, "breaks a rule"},
 		"native-commerce.json": {rows(commerce("products")), 1,

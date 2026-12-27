@@ -201,9 +201,14 @@ func TestDigitalRetention(t *testing.T) {
 	ctx := t.Context()
 	if _, err := db.Exec(ctx, `INSERT INTO commerce.digital_files(id,name,bytes,digest,created_at)
  SELECT gen_random_uuid(),n,3,encode(sha256('abc'::bytea),'hex'),CASE WHEN n='fresh' THEN now() ELSE now()-interval '30 days' END
- FROM unnest(ARRAY['fresh','unused','listed','sold']) n;
- INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES(1,'Guide','guide','draft','simple');
- INSERT INTO commerce.digital_offers(product_id,files) SELECT 1,ARRAY[id] FROM commerce.digital_files WHERE name='listed';
+ FROM unnest(ARRAY['fresh','unused','listed','sold','bonus']) n;
+ INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES(1,'Guide','guide','draft','variable');
+ INSERT INTO commerce.product_variants(id,product_id) VALUES(2,1);
+ INSERT INTO commerce.digital_item_offers(sale_item_id,variant_id) SELECT id,variant_id FROM commerce.sale_items WHERE variant_id=2;
+ INSERT INTO commerce.digital_item_files(sale_item_id,position,file_id)
+ SELECT s.id,1,f.id FROM commerce.sale_items s CROSS JOIN commerce.digital_files f WHERE s.variant_id=2 AND f.name='bonus';
+ INSERT INTO commerce.digital_product_offers(product_id) VALUES(1);
+ INSERT INTO commerce.digital_product_files(product_id,position,file_id) SELECT 1,1,id FROM commerce.digital_files WHERE name='listed';
  INSERT INTO commerce.orders(id) VALUES(1);
  INSERT INTO commerce.order_lines(id,order_id) VALUES(1,1);
  INSERT INTO commerce.download_grants(line_id,file_id,used) SELECT 1,id,1 FROM commerce.digital_files WHERE name='sold';
@@ -224,7 +229,7 @@ func TestDigitalRetention(t *testing.T) {
 		t.Fatalf("orphan still present: %v", err)
 	}
 	var names string
-	if err := db.QueryRow(ctx, "SELECT string_agg(f.name,',' ORDER BY f.name) FROM commerce.digital_files f").Scan(&names); err != nil || names != "fresh,listed,sold" {
+	if err := db.QueryRow(ctx, "SELECT string_agg(f.name,',' ORDER BY f.name) FROM commerce.digital_files f").Scan(&names); err != nil || names != "bonus,fresh,listed,sold" {
 		t.Fatalf("retained %s %v", names, err)
 	}
 	var n int

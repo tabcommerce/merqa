@@ -41,8 +41,8 @@ func seedCustomer(t *testing.T, h *publicHarness, email string, orders int) int6
 	if _, err := h.db.Exec(ctx, `INSERT INTO commerce.store_settings(currency,price_decimals) VALUES('USD',2) ON CONFLICT (singleton) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.db.Exec(ctx, `INSERT INTO commerce.orders(customer_id,source,order_state,funds_state,currency,price_decimals,exchange_rate,billing_address,total_amount,refunded_total,paid_at)
-		SELECT $1,'storefront','processing','captured','USD',2,'1',jsonb_build_object('email',$2::text,'address_1','1 Secret St'),40,0,now() FROM generate_series(1,$3::int)`, id, email, orders); err != nil {
+	if _, err := h.db.Exec(ctx, `INSERT INTO commerce.orders(customer_id,source,order_state,funds_state,currency,price_decimals,exchange_rate,shop_currency,shop_price_decimals,shop_total_minor,billing_address,total_amount,refunded_total,paid_at)
+		SELECT $1,'storefront','processing','captured','USD',2,'1','USD',2,4000,jsonb_build_object('email',$2::text,'address_1','1 Secret St'),40,0,now() FROM generate_series(1,$3::int)`, id, email, orders); err != nil {
 		t.Fatal(err)
 	}
 	return id

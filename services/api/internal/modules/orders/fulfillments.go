@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -47,8 +49,8 @@ type ShipmentItem struct {
 	Quantity   int   `json:"quantity" minimum:"1"`
 }
 
-// ShipmentInput is a whole shipment: an update replaces it, so an empty
-// tracking field clears it.
+// ShipmentInput describes the desired shipment. Tracking-only edits keep
+// its identity. A change to the units or location creates a new shipment.
 type ShipmentInput struct {
 	Items          []ShipmentItem `json:"items" minItems:"1" maxItems:"100"`
 	Carrier        string         `json:"carrier" maxLength:"100"`
@@ -207,6 +209,10 @@ func (s *Service) ship(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *recor
 	if err != nil {
 		return uuid.Nil, err
 	}
+	return s.insertShipment(ctx, tx, q, o, in, p)
+}
+
+func (s *Service) insertShipment(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, in ShipmentInput, p planned) (uuid.UUID, error) {
 	now := stamp(s.now())
 	id, err := q.AdminInsertFulfillment(ctx, sqlc.AdminInsertFulfillmentParams{OrderID: o.ID, LocationID: p.location, TrackingCompany: in.Carrier,
 		TrackingNumber: in.TrackingNumber, TrackingUrl: safeTrackingURL(in.TrackingURL), Items: p.items, NotifyCustomer: in.NotifyCustomer, At: now})
@@ -282,7 +288,19 @@ func (s *Service) CreateShipment(ctx context.Context, actor audit.Actor, orderID
 	return s.readAfterWrite(ctx, actor.StoreID, orderID)
 }
 
-// UpdateShipment replaces a shipment whole; the day it shipped stays.
+// A reordered payload is still a tracking edit if all quantities match.
+func sameShipmentLines(a, b []byte) bool {
+	units := func(raw []byte) map[int64]int {
+		out := map[int64]int{}
+		for _, item := range shippedItems(raw) {
+			out[item.LineID] = item.Quantity
+		}
+		return out
+	}
+	return maps.Equal(units(a), units(b))
+}
+
+// UpdateShipment preserves the original shipment facts on correction.
 func (s *Service) UpdateShipment(ctx context.Context, actor audit.Actor, orderID, shipment int64, in ShipmentInput) (Order, error) {
 	err := s.lockedTx(ctx, actor.StoreID, orderID, func(tx pgx.Tx, q *sqlc.Queries, o *record) error {
 		key, want := commandKey("order.shipment_edit", orderID, in.IdempotencyKey), digest(map[string]any{"shipment_id": shipment, "shipment": in})
@@ -299,23 +317,46 @@ func (s *Service) UpdateShipment(ctx context.Context, actor audit.Actor, orderID
 		if err != nil {
 			return err
 		}
-		if err := o.checkReturnCoverage(current.ID, p.items); err != nil {
-			return err
-		}
-		if _, err := q.AdminUpdateFulfillment(ctx, sqlc.AdminUpdateFulfillmentParams{LocationID: p.location, TrackingCompany: in.Carrier, TrackingNumber: in.TrackingNumber,
-			TrackingUrl: safeTrackingURL(in.TrackingURL), Items: p.items, NotifyCustomer: in.NotifyCustomer, At: stamp(s.now()), OrderID: orderID, ID: current.ID}); err != nil {
-			return err
-		}
-		if err := s.afterShipment(ctx, tx, q, o, in.MarkCompleted); err != nil {
-			return err
-		}
-		if _, err := systemNote(ctx, q, orderID, in.NotifyCustomer, shipmentNote("updated", p, in), "", "shipment_updated", map[string]string{"count": fmt.Sprint(p.units), "carrier": in.Carrier, "tracking": in.TrackingNumber}); err != nil {
-			return err
+		id := current.ID
+		if p.location != current.LocationID || !sameShipmentLines(current.Items, p.items) {
+			if err := o.checkReturnCoverage(current.ID, p.items); err != nil {
+				return err
+			}
+			at := s.now().UTC()
+			if err := markReversed(ctx, q, orderID, current.ID, at); err != nil {
+				return err
+			}
+			id, err = s.insertShipment(ctx, tx, q, o, in, p)
+			if err != nil {
+				return err
+			}
+			reason := "items_corrected"
+			if p.location != current.LocationID {
+				reason = "location_corrected"
+			}
+			if err = recordReversal(ctx, q, actor, orderID, current.ID, id, uuid.Nil, at, reason); err != nil {
+				return err
+			}
+		} else {
+			n, err := q.AdminUpdateShipmentTracking(ctx, sqlc.AdminUpdateShipmentTrackingParams{TrackingCompany: in.Carrier, TrackingNumber: in.TrackingNumber,
+				TrackingUrl: safeTrackingURL(in.TrackingURL), NotifyCustomer: in.NotifyCustomer, At: stamp(s.now()), OrderID: orderID, ID: current.ID})
+			if err != nil {
+				return err
+			}
+			if n != 1 {
+				return ErrShipmentNotFound
+			}
+			if err := s.afterShipment(ctx, tx, q, o, in.MarkCompleted); err != nil {
+				return err
+			}
+			if _, err := systemNote(ctx, q, orderID, in.NotifyCustomer, shipmentNote("updated", p, in), "", "shipment_updated", map[string]string{"count": fmt.Sprint(p.units), "carrier": in.Carrier, "tracking": in.TrackingNumber}); err != nil {
+				return err
+			}
 		}
 		if in.IdempotencyKey == "" {
 			return nil
 		}
-		return receipt(ctx, q, actor.StoreID, orderID, key, "order.shipment_edit", want, "completed", shipmentReceipt{FulfillmentID: current.ID, ShipmentID: shipment})
+		return receipt(ctx, q, actor.StoreID, orderID, key, "order.shipment_edit", want, "completed", shipmentReceipt{FulfillmentID: id, ShipmentID: shipmentID(id)})
 	})
 	s.audit(ctx, actor, audit.Write{
 		Action: "order.update_shipment", ResourceType: "order", ResourceID: ref(orderID), Request: map[string]any{"shipment_id": shipment, "shipment": in},
@@ -326,33 +367,71 @@ func (s *Service) UpdateShipment(ctx context.Context, actor audit.Actor, orderID
 	return s.readAfterWrite(ctx, actor.StoreID, orderID)
 }
 
-// unship removes a shipment behind the order's lock; its quantities become pending again.
-func (s *Service) unship(ctx context.Context, q *sqlc.Queries, o *record, id uuid.UUID) error {
-	if err := o.checkReturnCoverage(id, nil); err != nil {
-		return err
-	}
-	n, err := q.AdminDeleteFulfillment(ctx, sqlc.AdminDeleteFulfillmentParams{OrderID: o.ID, ID: id})
+func markReversed(ctx context.Context, q *sqlc.Queries, order int64, id uuid.UUID, at time.Time) error {
+	n, err := q.AdminReverseFulfillment(ctx, sqlc.AdminReverseFulfillmentParams{OrderID: order, ID: id, At: stamp(at)})
 	if err != nil {
 		return err
 	}
 	if n != 1 {
-		return ErrShipmentNotFound
+		return refuse(409, "shipment_linked", "A shipment linked to a return or an active shipping label cannot be reversed.")
 	}
-	if _, err := q.AdminTouchOrder(ctx, sqlc.AdminTouchOrderParams{At: stamp(s.now()), ID: o.ID}); err != nil {
+	return nil
+}
+
+// The UUID keys the permanent receipt. The private timeline carries the
+// same facts, including the correction target, through store export.
+func recordReversal(ctx context.Context, q *sqlc.Queries, actor audit.Actor, order int64, original, replacement, installation uuid.UUID, at time.Time, reason string) error {
+	const action = "order.shipment_reverse"
+	key := commandKey(action, order, original.String())
+	params := map[string]string{"fulfillment_id": original.String(), "reason": reason, "reversed_at": at.Format(time.RFC3339Nano)}
+	switch {
+	case actor.IntegrationID != uuid.Nil:
+		params["integration_id"] = actor.IntegrationID.String()
+	case installation != uuid.Nil:
+		params["installation_id"] = installation.String()
+	case actor.SupportName != "":
+		params["support_name"] = actor.SupportName
+	default:
+		params["user_id"] = actor.UserID.String()
+	}
+	body := fmt.Sprintf("Shipment %d reversed.", shipmentID(original))
+	if replacement != uuid.Nil {
+		params["replacement_id"] = replacement.String()
+		body = fmt.Sprintf("Shipment %d corrected by shipment %d.", shipmentID(original), shipmentID(replacement))
+	}
+	if err := receipt(ctx, q, actor.StoreID, order, key, action, digest(params), "completed", params); err != nil {
 		return err
 	}
-	_, err = systemNote(ctx, q, o.ID, false, "Shipment deleted.", "", "shipment_deleted", nil)
+	_, err := systemNote(ctx, q, order, false, body, key.String(), "shipment_reversed", params)
 	return err
 }
 
-// DeleteShipment removes a shipment; its quantities become pending again.
+func (s *Service) unship(ctx context.Context, q *sqlc.Queries, o *record, id uuid.UUID, actor audit.Actor, installation uuid.UUID) error {
+	if err := o.checkReturnCoverage(id, nil); err != nil {
+		return err
+	}
+	at := s.now().UTC()
+	if err := markReversed(ctx, q, o.ID, id, at); err != nil {
+		return err
+	}
+	if _, err := q.AdminTouchOrder(ctx, sqlc.AdminTouchOrderParams{At: stamp(at), ID: o.ID}); err != nil {
+		return err
+	}
+	reason := "admin_reversal"
+	if installation != uuid.Nil {
+		reason = "app_reversal"
+	}
+	return recordReversal(ctx, q, actor, o.ID, id, uuid.Nil, installation, at, reason)
+}
+
+// DeleteShipment reverses the shipment so its units become pending again.
 func (s *Service) DeleteShipment(ctx context.Context, actor audit.Actor, orderID, shipment int64) (Order, error) {
 	err := s.lockedTx(ctx, actor.StoreID, orderID, func(tx pgx.Tx, q *sqlc.Queries, o *record) error {
 		current := o.fulfillment(shipment)
 		if current == nil {
 			return ErrShipmentNotFound
 		}
-		return s.unship(ctx, q, o, current.ID)
+		return s.unship(ctx, q, o, current.ID, actor, uuid.Nil)
 	})
 	s.audit(ctx, actor, audit.Write{
 		Action: "order.delete_shipment", ResourceType: "order", ResourceID: ref(orderID), Request: map[string]any{"shipment_id": shipment},
@@ -396,21 +475,20 @@ func (s *Service) CreateAppShipment(ctx context.Context, actor audit.Actor, inst
 	input := ShipmentInput{Items: in.Items, Carrier: in.Carrier, TrackingNumber: in.TrackingNumber, TrackingURL: in.TrackingURL, NotifyCustomer: in.NotifyCustomer, LocationID: in.LocationID}
 	key := appKey(installation, orderID, in.IdempotencyKey)
 	err := s.lockedTx(ctx, actor.StoreID, orderID, func(tx pgx.Tx, q *sqlc.Queries, o *record) error {
-		row, err := q.AdminOrderReceipt(ctx, key)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		row, found, err := replayed(ctx, q, actor.StoreID, key, appShipment, digest(input))
+		if err != nil {
 			return err
 		}
-		if err == nil {
+		if found {
 			var made shipmentReceipt
-			_ = json.Unmarshal(row.Response, &made)
-			if current := o.fulfillment(made.ShipmentID); current != nil {
+			if err := json.Unmarshal(row.Response, &made); err != nil {
+				return err
+			}
+			if current := o.fulfillment(made.ShipmentID); current != nil && current.ID == made.FulfillmentID {
 				out = shipment(*current)
 				return nil
 			}
-			// The shipment this key made was deleted since: the key is free again.
-			if err := q.AdminDeleteOrderReceipt(ctx, sqlc.AdminDeleteOrderReceiptParams{OrderID: orderID, IntentKey: key}); err != nil {
-				return err
-			}
+			return refuse(409, "shipment_reversed", "This shipment was reversed. Use a new key to ship again.")
 		}
 		id, err := s.ship(ctx, tx, q, o, input)
 		if err != nil {
@@ -438,24 +516,21 @@ func (s *Service) CreateAppShipment(ctx context.Context, actor audit.Actor, inst
 	return out, created, err
 }
 
-// DeleteAppShipment removes a shipment the installation created; any other is not found.
+// DeleteAppShipment reverses a shipment the installation created; any other is not found.
 func (s *Service) DeleteAppShipment(ctx context.Context, actor audit.Actor, installation uuid.UUID, orderID, shipment int64) error {
 	err := s.lockedTx(ctx, actor.StoreID, orderID, func(tx pgx.Tx, q *sqlc.Queries, o *record) error {
 		current := o.fulfillment(shipment)
 		if current == nil {
 			return ErrShipmentNotFound
 		}
-		key, err := q.AdminAppShipmentReceipt(ctx, sqlc.AdminAppShipmentReceiptParams{OrderID: orderID, FulfillmentID: current.ID.String(), InstallationID: installation.String()})
+		_, err := q.AdminAppShipmentReceipt(ctx, sqlc.AdminAppShipmentReceiptParams{OrderID: orderID, FulfillmentID: current.ID.String(), InstallationID: installation.String()})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrShipmentNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if err := s.unship(ctx, q, o, current.ID); err != nil {
-			return err
-		}
-		return q.AdminDeleteOrderReceipt(ctx, sqlc.AdminDeleteOrderReceiptParams{OrderID: orderID, IntentKey: key})
+		return s.unship(ctx, q, o, current.ID, actor, installation)
 	})
 	if errors.Is(err, ErrNotFound) {
 		err = ErrShipmentNotFound

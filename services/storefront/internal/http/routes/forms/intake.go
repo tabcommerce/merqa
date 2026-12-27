@@ -27,12 +27,18 @@ func registerIntake(r chi.Router, api huma.API, s *forms.Service, failure func(e
 	})
 	r.Get("/api/storefront/v1/forms/{id}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
-		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-		if err != nil || id < 1 {
-			http.NotFound(w, r)
-			return
+		var d forms.Definition
+		var err error
+		if raw := chi.URLParam(r, "id"); raw == "contact" {
+			d, err = s.ContactDefinition(r.Context(), r.Host)
+		} else {
+			id, parseErr := strconv.ParseInt(raw, 10, 64)
+			if parseErr != nil || id < 1 {
+				http.NotFound(w, r)
+				return
+			}
+			d, err = s.Definition(r.Context(), r.Host, id)
 		}
-		d, err := s.Definition(r.Context(), r.Host, id)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				http.NotFound(w, r)
@@ -62,6 +68,8 @@ func intakeResult(err error, failure func(error) error) (*output[map[string]stri
 	switch {
 	case errors.As(err, &pe) && pe.Code == "23505":
 		return nil, huma.Error409Conflict("Submission key already used")
+	case errors.Is(err, forms.ErrStale):
+		return nil, huma.Error409Conflict("This form has changed. Refresh the page and try again.")
 	case errors.Is(err, forms.ErrRefused):
 		return nil, huma.Error403Forbidden("Submission refused")
 	case errors.Is(err, forms.ErrInvalid):

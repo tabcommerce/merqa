@@ -54,7 +54,7 @@ func TestAbuseControlsRunBeforeWrite(t *testing.T) {
 			break
 		}
 	}
-	in := Submission{Values: json.RawMessage(`{"body":"Hello"}`)}
+	in := Submission{Revision: 1, Values: json.RawMessage(`{"body":"Hello"}`)}
 	submit := func(ip string) error { return s.Submit(ctx, "shop.test", ip, 1, in) }
 	if err = submit("192.0.2.1"); !errors.Is(err, ErrRefused) {
 		t.Fatal(err)

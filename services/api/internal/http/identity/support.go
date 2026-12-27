@@ -85,8 +85,6 @@ var supportRoutes = map[string]string{
 	"GET /api/v1/markets":                                           "view",
 	"PUT /api/v1/markets":                                           "edit",
 	"GET /api/v1/markets/readiness":                                 "view",
-	"GET /api/v1/markets/{market_id}/prices":                        "view",
-	"PUT /api/v1/markets/{market_id}/prices":                        "edit",
 	"POST /api/v1/media":                                            "edit",
 	"GET /api/v1/menus":                                             "view",
 	"POST /api/v1/menus":                                            "edit",

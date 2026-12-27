@@ -14,8 +14,8 @@ SELECT c.id, c.source, c.checkout_id, c.provider, c.mode, c.payment_reference, c
                 ELSE '{}'::jsonb END)
         FROM jsonb_each(c.original_lines) a
         LEFT JOIN commerce.orders o ON o.id=c.woo_order_id AND o.checkout_id::text=c.checkout_id
-        LEFT JOIN commerce.order_lines l ON l.order_id=o.id AND l.id=a.key::bigint
-        LEFT JOIN commerce.order_shipping_lines s ON s.order_id=o.id AND s.id=-(a.key::numeric))::jsonb AS original_lines, c.disputes,
+        LEFT JOIN commerce.order_lines l ON l.order_id=o.id AND l.id::text=a.key
+        LEFT JOIN commerce.order_shipping_lines s ON s.order_id=o.id AND ('shipping:'||s.id::text)=a.key)::jsonb AS original_lines, c.disputes,
        totals.refunded, totals.unprojected, totals.pending,
        coalesce(g.state, 'unavailable')::text AS original_grant
 FROM commerce.payment_capture_history c
@@ -31,8 +31,9 @@ CROSS JOIN LATERAL (
 WHERE c.id = @receipt_id::uuid;
 
 -- name: ListReceiptRefunds :many
-SELECT r.id, r.actor_id, r.amount_minor, r.lines, r.kind, r.state, r.refund_reference, r.woo_refund_id, r.created_at
-FROM commerce.payment_refund_history r
+SELECT r.id, r.actor_id, r.amount_minor, r.lines, r.kind, r.state, r.refund_reference, r.woo_refund_id, r.created_at,
+       coalesce(rv.review_state,'')::text AS review_state
+FROM commerce.payment_refund_history r LEFT JOIN commerce.refund_review rv ON rv.id=r.id
 WHERE r.receipt_id = @receipt_id::uuid AND r.id > @after_id::text
 ORDER BY r.id LIMIT @page_size::integer;
 

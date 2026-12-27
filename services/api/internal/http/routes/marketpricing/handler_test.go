@@ -57,7 +57,7 @@ func do(router http.Handler, store uuid.UUID, method, path, body string) *httpte
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if store != uuid.Nil {
-		req = req.WithContext(identity.WithStore(req.Context(), uuid.New(), store))
+		req = req.WithContext(identity.WithStore(req.Context(), uuid.NewSHA1(store, []byte("owner")), store))
 	}
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -87,7 +87,7 @@ func TestMarketsUseNativeStore(t *testing.T) {
 	}
 	for _, tc := range []struct{ method, path, body string }{{"GET", "/api/v1/markets/eu/prices?product_ids=7,8", ""}, {"PUT", "/api/v1/markets/eu/prices", `{"prices":[{"product_id":7,"price":"25.00"}]}`}} {
 		rec := do(router, store, tc.method, tc.path, tc.body)
-		if rec.Code != 503 || !strings.Contains(rec.Body.String(), "catalog_use_editor") {
+		if rec.Code != 404 {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}
 	}
@@ -105,7 +105,7 @@ func TestMarketWritesValidateInput(t *testing.T) {
 			t.Errorf("%s: %d", body, rec.Code)
 		}
 	}
-	if rec := do(router, store, "PUT", "/api/v1/markets/eu/prices", `{"prices":[{"product_id":7,"price":"1.234567"}]}`); rec.Code != 422 {
+	if rec := do(router, store, "PUT", "/api/v1/markets/eu/prices", `{"prices":[{"product_id":7,"price":"1.234567"}]}`); rec.Code != 404 {
 		t.Errorf("price decimals: %d", rec.Code)
 	}
 }
@@ -136,7 +136,9 @@ func TestCatalogRoutesValidateAndUseVerifiedStore(t *testing.T) {
 			t.Errorf("validation %d", rec.Code)
 		}
 	}
-	// Variant exclusions reach Bridge as sent; a variant list that is empty or repeats a variant does not.
+	if _, err := pgtest.Pool(t).Exec(t.Context(), `INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES (7,'Coat','coat','active','variable'); INSERT INTO commerce.product_variants(id,product_id) VALUES(8,7),(9,7)`); err != nil {
+		t.Fatal(err)
+	}
 	catalog := `{"id":"eu","name":"EU","currency":"EUR","currency_decimals":2,"price_adjustment_percent":0,"include_compare_at_price":true,"selection":"all","product_ids":[],"market_ids":[],"excluded_variants":`
 	for _, bad := range []string{`[{"product_id":7,"variant_ids":[]}]`, `[{"product_id":7,"variant_ids":[8,8]}]`, `[{"product_id":0,"variant_ids":[8]}]`} {
 		if rec := do(router, store, "PUT", "/api/v1/catalogs", `{"expected_version":"v2","catalogs":[`+catalog+bad+`}]}`); rec.Code != 422 {
@@ -164,8 +166,7 @@ func TestCatalogPricesIncludeAutomaticPricesInRequestOrder(t *testing.T) {
 	router := nativeRouter(t)
 
 	version := uuid.New()
-	if _, err := db.Exec(ctx, `INSERT INTO commerce.catalog_settings(version,catalogs)
-		VALUES ($1,'[{"id":"retail","currency_decimals":2}]')`, version); err != nil {
+	if _, err := db.Exec(ctx, `WITH seed AS (INSERT INTO commerce.catalog_settings(version) VALUES($1) RETURNING version) SELECT commerce.replace_catalogs('[{"id":"retail","currency":"EUR","currency_decimals":2}]') FROM seed`, version); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,status,product_kind)
@@ -174,7 +175,7 @@ func TestCatalogPricesIncludeAutomaticPricesInRequestOrder(t *testing.T) {
 	}
 	const path = "/api/v1/catalogs/retail/prices"
 	put := func(prices string) *httptest.ResponseRecorder {
-		return do(router, store, "PUT", path, `{"expected_version":"`+version.String()+`","prices":`+prices+`}`)
+		return do(router, store, "PUT", path, priceRequest(t, db, version.String(), prices))
 	}
 	const fixed7 = `{"product_id":7,"price":"7.50","compare_at_price":"9.00","quantity_prices":[{"minimum_quantity":3,"price":"5.25"}]}`
 	const fixed9 = `{"product_id":9,"price":"2.00","compare_at_price":null}`
@@ -196,7 +197,15 @@ func TestCatalogPricesIncludeAutomaticPricesInRequestOrder(t *testing.T) {
 		if err := json.Unmarshal([]byte(want), &expected); err != nil {
 			t.Fatal(err)
 		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Data.Catalog != "retail" || !reflect.DeepEqual(got.Data.Prices, expected) {
+		err := json.Unmarshal(rec.Body.Bytes(), &got)
+		for _, p := range got.Data.Prices {
+			if p["sale_item_id"] == nil || p["price_version"] == "" {
+				t.Fatalf("missing identity or version: %v", p)
+			}
+			delete(p, "sale_item_id")
+			delete(p, "price_version")
+		}
+		if err != nil || got.Data.Catalog != "retail" || !reflect.DeepEqual(got.Data.Prices, expected) {
 			t.Fatalf("prices: got %s, want %s (decode error: %v)", rec.Body, want, err)
 		}
 	}
@@ -227,8 +236,8 @@ func TestCatalogPricesIncludeAutomaticPricesInRequestOrder(t *testing.T) {
 		assertPrices(t, put("["+fixed9+","+clear7+"]"), "["+fixed9+","+auto7+"]")
 		assertPrices(t, do(router, store, "GET", path+"?product_ids=7,9", ""), "["+auto7+","+fixed9+"]")
 		var stored []int64
-		if err := db.QueryRow(ctx, `SELECT array_agg(s.product_id ORDER BY s.product_id) FROM commerce.catalog_prices p JOIN commerce.sale_items s ON s.id=p.sale_item_id
-			WHERE catalog_id='retail'`).Scan(&stored); err != nil || !reflect.DeepEqual(stored, []int64{9}) {
+		if err := db.QueryRow(ctx, `SELECT array_agg(s.product_id ORDER BY s.product_id) FROM commerce.catalog_price_values p JOIN commerce.sale_items s ON s.id=p.sale_item_id
+			WHERE catalog_id='retail' AND (price IS NOT NULL OR compare_at_price IS NOT NULL OR quantity_prices<>'[]')`).Scan(&stored); err != nil || !reflect.DeepEqual(stored, []int64{9}) {
 			t.Fatalf("stored IDs after clearing 7: %v (%v)", stored, err)
 		}
 	})
@@ -272,15 +281,15 @@ func TestCatalogAdminWritesCurrentOriginPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	patch := func(code int, entries string) string {
-		return request(store, code, "PUT", prices, `{"expected_version":"`+v+`","prices":[`+entries+`]}`)
+		return request(store, code, "PUT", prices, priceRequest(t, db, v, "["+entries+"]"))
 	}
-	const pair = `"list":{"fields":["price"],"rows":[{"product_id":97,"price":"1.00"},{"product_id":98,"price":"2.00"}]}`
+	pair := `"expected_version":"` + v + `","list":{"fields":["price"],"rows":` + priceRows(t, db, `[{"product_id":97,"price":"1.00"},{"product_id":98,"price":"2.00"}]`) + `}`
 	var invalid struct{ Data CatalogPriceListResult }
 	rawMixed := request(store, 200, "POST", prices+"/preview", "{"+pair+"}")
 	if err := json.Unmarshal([]byte(rawMixed), &invalid); err != nil || invalid.Data.Valid || len(invalid.Data.Rows) != 2 || invalid.Data.Rows[0].Status != "ready" || invalid.Data.Rows[1].Status != "invalid" {
 		t.Fatalf("mixed preview: %s (%v)", rawMixed, err)
 	}
-	request(store, 422, "POST", prices+"/apply", `{`+pair+`,"preview_token":"`+invalid.Data.Token+`"}`)
+	request(store, 422, "POST", prices+"/apply", `{`+pair+`,"request_key":"`+uuid.NewString()+`","preview_token":"`+invalid.Data.Token+`"}`)
 	if got := request(store, 200, "GET", prices+"?product_ids=97,98", ""); !strings.Contains(got, `"product_id":97,"price":null,"compare_at_price":null`) {
 		t.Fatalf("partial price write: %s", got)
 	}
@@ -292,14 +301,15 @@ func TestCatalogAdminWritesCurrentOriginPolicy(t *testing.T) {
 	if !strings.Contains(got, `"price":"6.75"`) || !strings.Contains(got, `"compare_at_price":"9.00"`) || !strings.Contains(got, tier) || !strings.Contains(got, `"product_id":98,"price":null,"compare_at_price":null`) {
 		t.Fatalf("wrong price patch: %s", got)
 	}
-	const list = `"list":{"fields":["compare_at_price"],"rows":[{"product_id":97,"compare_at_price":"11.00"}]}`
+
 	preview := func() string {
+		list := `"expected_version":"` + v + `","list":{"fields":["compare_at_price"],"rows":` + priceRows(t, db, `[{"product_id":97,"compare_at_price":"11.00"}]`) + `}`
 		result := request(store, 200, "POST", prices+"/preview", `{`+list+`}`)
 		var p struct{ Data CatalogPriceListResult }
 		if err := json.Unmarshal([]byte(result), &p); err != nil || !p.Data.Valid || p.Data.Token == "" {
 			t.Fatalf("editor preview: %s (%v)", result, err)
 		}
-		return `{` + list + `,"preview_token":"` + p.Data.Token + `"}`
+		return `{` + list + `,"request_key":"` + uuid.NewString() + `","preview_token":"` + p.Data.Token + `"}`
 	}
 	old := preview()
 	patch(200, `{"product_id":97,"price":"6.80"}`)
@@ -310,6 +320,16 @@ func TestCatalogAdminWritesCurrentOriginPolicy(t *testing.T) {
 	got = request(store, 200, "GET", prices+"?product_ids=97,98", "")
 	if !strings.Contains(got, `"price":"6.80"`) || !strings.Contains(got, `"compare_at_price":"11.00"`) || !strings.Contains(got, tier) {
 		t.Fatalf("editor changed untouched values: %s", got)
+	}
+	for _, format := range []string{"csv", "xlsx"} {
+		raw := request(store, 200, "GET", prices+"/export?scope=priced&format="+format, "")
+		var export struct{ Data CatalogPriceListExport }
+		if err := json.Unmarshal([]byte(raw), &export); err != nil || export.Data.Rows != 1 || export.Data.Format != format {
+			t.Fatalf("export: %s %v", raw, err)
+		}
+		if format == "csv" && !strings.Contains(export.Data.CSV, "6.80,11.00,3,5.25") {
+			t.Fatal(export.Data.CSV)
+		}
 	}
 	request(other, 404, "GET", prices+"?product_ids=97", "")
 	patch(200, `{"product_id":97,"price":null,"compare_at_price":null,"quantity_prices":[]}`)
@@ -333,16 +353,16 @@ func TestMarketSaveDetachesDirectCatalogs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const definitions = `[{"id":"shared","market_ids":["eu","keep"]},{"id":"solo","market_ids":["gone"],"name":"Retain me"}]`
+	const definitions = `[{"id":"shared","currency":"EUR","currency_decimals":2,"product_ids":[],"market_ids":["eu","keep"]},{"id":"solo","currency":"EUR","currency_decimals":2,"product_ids":[],"market_ids":["gone"],"name":"Retain me"}]`
 	version := uuid.New()
 	peerDB := pgtest.IsolatedPool(t)
-	const insert = `INSERT INTO commerce.catalog_settings(version,catalogs) VALUES($1,$2)`
+	const insert = `WITH seed AS (INSERT INTO commerce.catalog_settings(version) VALUES($1) RETURNING version) SELECT commerce.replace_catalogs($2) FROM seed`
 	exec(insert, version, definitions)
 	if _, err := peerDB.Exec(ctx, insert, version, definitions); err != nil {
 		t.Fatal(err)
 	}
 	exec(`INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES(7,'Item','item','active','simple')`)
-	exec(`INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price) SELECT 'solo',id,'2.25' FROM commerce.sale_items WHERE product_id=7`)
+	exec(`INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor) SELECT 'solo',id,225 FROM commerce.sale_items WHERE product_id=7`)
 	save := func(v, rows string) {
 		t.Helper()
 		res := do(router, store, "PUT", "/api/v1/markets", `{"expected_version":"`+v+`","markets":[`+rows+`]}`)
@@ -355,12 +375,12 @@ func TestMarketSaveDetachesDirectCatalogs(t *testing.T) {
 		t.Helper()
 		var v uuid.UUID
 		var same bool
-		if err := db.QueryRow(ctx, `SELECT version,catalogs=$1::jsonb FROM commerce.catalog_settings WHERE true`, want).Scan(&v, &same); err != nil || !same {
+		if err := db.QueryRow(ctx, `SELECT version,commerce.catalog_document()=$1::jsonb FROM commerce.catalog_settings WHERE true`, want).Scan(&v, &same); err != nil || !same {
 			t.Fatalf("catalog assignments after market save: want %s (matched=%v, err=%v)", want, same, err)
 		}
 		return v
 	}
-	want := `[{"id":"shared","market_ids":["keep"]},{"id":"solo","market_ids":[],"name":"Retain me"}]`
+	want := `[{"id":"shared","currency":"EUR","currency_decimals":2,"product_ids":[],"market_ids":["keep"]},{"id":"solo","currency":"EUR","currency_decimals":2,"product_ids":[],"market_ids":[],"name":"Retain me"}]`
 	v := check(db, want)
 	if v == version || check(peerDB, definitions) != version {
 		t.Fatal("unexpected catalog version change")
@@ -370,7 +390,7 @@ func TestMarketSaveDetachesDirectCatalogs(t *testing.T) {
 		t.Fatal("reintroducing a market rewrote the catalog")
 	}
 	var price string
-	if err := db.QueryRow(ctx, `SELECT price FROM commerce.catalog_prices p JOIN commerce.sale_items s ON s.id=p.sale_item_id WHERE catalog_id='solo' AND product_id=7`).Scan(&price); err != nil || price != "2.25" {
+	if err := db.QueryRow(ctx, `SELECT price FROM commerce.catalog_price_values p JOIN commerce.sale_items s ON s.id=p.sale_item_id WHERE catalog_id='solo' AND product_id=7`).Scan(&price); err != nil || price != "2.25" {
 		t.Fatalf("detached catalog price: %q, %v", price, err)
 	}
 }
@@ -398,7 +418,7 @@ func TestMarketSaveWaitsForCatalogConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := q.ReplaceNativeCatalogSettings(ctx, catalogdb.ReplaceNativeCatalogSettingsParams{ExpectedVersion: initial.Version, Catalogs: []byte(`[{"id":"retail","market_ids":["eu"]}]`)})
+	v, err := q.ReplaceNativeCatalogSettings(ctx, catalogdb.ReplaceNativeCatalogSettingsParams{ExpectedVersion: initial.Version, Catalogs: []byte(`[{"id":"retail","currency":"EUR","currency_decimals":2,"product_ids":[],"market_ids":["eu"]}]`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +483,7 @@ func TestMarketFXModeAndState(t *testing.T) {
 
 func TestCatalogQuantityPriceDTO(t *testing.T) {
 	var input CatalogPricePatch
-	source := []byte(`{"product_id":42,"price":null,"compare_at_price":null,"quantity_prices":[{"minimum_quantity":3,"price":"75.00"}]}`)
+	source := []byte(`{"sale_item_id":"34714389-0167-4458-8434-6e320bc1f37d","expected_price_version":"absent","price":null,"compare_at_price":null,"quantity_prices":[{"minimum_quantity":3,"price":"75.00"}]}`)
 	json.Unmarshal(source, &input)
 	raw, _ := json.Marshal(catalogPriceInput(input))
 	var output module.CatalogPrices
@@ -517,4 +537,33 @@ func TestFullMarketSaveStillAcceptsPaidGroups(t *testing.T) {
 	if _, ok := saved["storefront"]; ok {
 		t.Fatalf("read-only storefront sent to Bridge: %v", saved)
 	}
+}
+
+func priceRequest(t *testing.T, db *pgxpool.Pool, version, rows string) string {
+	t.Helper()
+	return `{"expected_version":"` + version + `","request_key":"` + uuid.NewString() + `","prices":` + priceRows(t, db, rows) + `}`
+}
+func priceRows(t *testing.T, db *pgxpool.Pool, raw string) string {
+	t.Helper()
+	var rows []map[string]any
+	if err := json.Unmarshal([]byte(raw), &rows); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		var id, v string
+		err := db.QueryRow(t.Context(), `SELECT coalesce(i.id,gen_random_uuid())::text,coalesce(p.price_version::text,'absent')
+ FROM (VALUES ($1::bigint)) x(n) LEFT JOIN commerce.sale_items i ON coalesce(i.variant_id,i.product_id)=x.n
+ LEFT JOIN commerce.catalog_prices p ON p.sale_item_id=i.id AND p.catalog_id='retail'`, int64(row["product_id"].(float64))).Scan(&id, &v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		delete(row, "product_id")
+		row["sale_item_id"] = id
+		row["expected_price_version"] = v
+	}
+	b, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

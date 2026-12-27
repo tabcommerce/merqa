@@ -54,7 +54,7 @@ func TestProviderPartialAndFullRefundReplay(t *testing.T) {
 			resolve := func(context.Context, p.Merchant) (RefundProvider, error) { return account, nil }
 			for i, net := range []int64{600, 400} {
 				r.Command = uuid.New()
-				r.Lines = map[int64]Allocation{42: {Quantity: 1, Net: net, Taxes: map[int64]int64{7: 35, 9: 9}}}
+				r.Lines = map[string]Allocation{"42": {Quantity: 1, Net: net, Taxes: map[int64]int64{7: 35, 9: 9}}}
 				if _, err := ClaimRefund(ctx, db, r); err != nil {
 					t.Fatal(err)
 				}

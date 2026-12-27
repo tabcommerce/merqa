@@ -5,6 +5,7 @@ Locations, balances, order routing, holds, purchase orders and transfers. The en
 ## Stock owners, locations and balances
 
 - **Stock owner.** A simple product, a variable product tracking one shared quantity, or a variant tracking its own. A variant that inherits shared stock uses its parent as owner. Untracked and unsupported stock is never silently converted into a tracked owner.
+- **Identity.** Each active stock owner has an immutable inventory UUID. The sale item’s tracking policy resolves to its own or its parent’s owner through `commerce.sale_inventory`. A tracked item awaiting its first balance has an owner number and zero available units. An untracked item has no assigned owner. Turning off tracking detaches the offer from the pool. Deleting the owning product or variant retires the UUID and removes its balances. Reusing a public product or variant number creates a separate lifetime. Previous count commands, adjustment receipts and movements never transfer to the new owner. Shared variation writes also bind the concrete sale item’s UUID.
 - **Location.** A named location has a stable id, `name`, `country_code`, `state`, `city`, `postcode`, `address`, `phone`, `fulfills_online` (default true), `rank` (a unique order among active locations), `active` and a version. A location in US, CA or AU needs `state`. Location addresses are merchant-owned metadata; the Shippo capability uses them as the label sender.
 - **Unassigned.** Location `0` is the explicit balance for stock whose physical location is not known: quantities adjusted without a location ([inventory.md](inventory.md)), imported during migration, or written through an interface that has no location (the ERP-compatible API). It can become negative, which is a debt the merchant reconciles with a count. Unassigned is immutable and cannot be archived.
 - **Balance.** One integer per `(stock owner, location)`. Named-location balances are never negative. The owner's total is the sum of all balances, including Unassigned; it is derived, not stored separately.
@@ -20,7 +21,7 @@ Every change to a balance is a movement in the ledger, recording before and afte
 - **Order** movements deduct and restore along the order's fulfillment plan (below).
 - **Reassign** moves planned stock between locations for an order; the owner total does not change.
 
-History begins when the engine first records the item; no past movements are invented. Imported opening quantities are recorded as one opening movement per owner. Deleting a product removes its balances and movements; historical document lines keep their names until the merchant removes the documents.
+Imported opening quantities are recorded as one opening movement per owner. Completed movements, document lines and command receipts survive product deletion. An active hold, an outstanding order deduction, a pending refund restock, an unresolved stock command or an open purchase or transfer with outstanding units blocks deletion and disabling stock tracking.
 
 Every write respects the inventory read-only setting. **Holds floor:** allocation, count and transfer dispatch refuse with 409 `below_holds` when they would leave a named location below its active holds. Editing a product or variant also returns 409 `below_holds` if changing stock management would consume stock held by an active checkout.
 
@@ -42,7 +43,9 @@ Rules:
 
 ## Holds
 
-A hold is `(order, owner, location, quantity, expires)`.
+A hold records its order or checkout, inventory owner, optional location, quantity and optional expiry. An unassigned hold reduces the shared online pool. Checkout reservation, renewal and settlement check each named location and the entire pool under the same ordered balance locks. Only the current order’s own holds are excluded. A location that stops fulfilling online orders cannot supply a later payment.
+
+Stock and reservation writes enqueue cache invalidation in the same transaction on hosted stores. Public catalog pages expire by the earliest live reservation deadline in their snapshot, including the stale response window.
 
 - Reserving an order computes the plan and locks the balance rows in ascending owner order. If a location's balance minus other holds is short, the reservation is refused. If the plan's price for the chosen shipping rate differs from the quoted price, it is refused with 409 `merqa_shipping_changed` before the order is placed; the shopper reselects shipping and retries.
 - A storefront checkout holds stock for the store's configured hold minutes ("Hold checkout stock"). An order the merchant creates (Create order, exchange replacement) holds its stock until it is paid, cancelled, failed or deleted; edits and re-reservations keep that horizon. An unpaid order the merchant no longer wants must be cancelled to free its stock.
@@ -56,7 +59,7 @@ An order's plan is a list of `{item_id, owner_id, location_id, quantity, backord
 - An order created without a plan (through the ERP-compatible API or an import of an open order) is routed when its stock is deducted if it has a shipping address. Otherwise it deducts from Unassigned and is flagged `location_needed`.
 - The plan also places the order's shippable untracked lines, routed the same way. Virtual untracked lines stay out.
 
-**Availability.** A storefront's sellable locations are the candidates that can ship to at least one of its covered countries, plus Unassigned. A product's storefront availability is the sum of their available balances (balance minus holds). Product, variant, list, filter, facet and hide-out-of-stock all use this one figure.
+**Availability.** For each active named location that fulfills online orders, subtract its active holds and clamp the result to zero. Sum those amounts once per stock owner, subtract unassigned holds and any negative Unassigned balance, then clamp the total to zero. A hold with no expiry remains active. Positive Unassigned stock must be allocated before it contributes to online availability. Variants sharing their parent’s stock draw from this one pool. A backorder policy may allow a sale even when no units are immediately available.
 
 ## Order locations
 

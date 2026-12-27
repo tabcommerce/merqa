@@ -57,5 +57,5 @@ SELECT @order_id,code,code,amount,tax FROM jsonb_to_recordset(@coupons::jsonb) A
 DELETE FROM commerce.order_refunds WHERE order_id = @order_id AND kind= @import_source::text;
 
 -- name: ImportHistoricalRefunds :exec
-INSERT INTO commerce.order_refunds(order_id,kind,amount,created_at,restocked,lines,shipping_lines)
-SELECT @order_id,@import_source::text,amount,created_at,false,'[]','[]' FROM jsonb_to_recordset(@refunds::jsonb) AS r(amount numeric,created_at timestamptz);
+INSERT INTO commerce.order_refunds(order_id,kind,amount,created_at,restocked)
+SELECT @order_id,@import_source::text,amount,created_at,false FROM jsonb_to_recordset(@refunds::jsonb) AS r(amount numeric,created_at timestamptz);

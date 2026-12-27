@@ -241,21 +241,14 @@ func (q *Queries) Labels(ctx context.Context, arg LabelsParams) ([]LabelsRow, er
 }
 
 const offers = `-- name: Offers :many
-WITH balances AS (
- SELECT b.owner_id,sum(b.quantity) AS qty FROM commerce.stock_balances b
- JOIN commerce.stock_locations sl USING(location_id) WHERE sl.active AND sl.fulfills_online GROUP BY b.owner_id
-), holds AS (
- SELECT h.owner_id,sum(h.quantity) AS qty FROM commerce.stock_holds h WHERE h.expires_at>now() GROUP BY h.owner_id
-)
 SELECT p.id AS product_id, coalesce(v.id,0)::bigint AS variant_id,
  coalesce((CASE WHEN v.id IS NULL THEN least(p.regular_price,p.sale_price) ELSE least(v.regular_price,v.sale_price) END)::text,'')::text AS amount,
- CASE WHEN $1::boolean AND (coalesce(v.manage_stock,false) OR coalesce(p.manage_stock,false))
- THEN coalesce(CASE WHEN v.manage_stock THEN v.backorders ELSE p.backorders END,'no') <> 'no' OR coalesce(b.qty,0)>coalesce(h.qty,0)
+ CASE WHEN $1::boolean AND si.owner_id IS NOT NULL
+ THEN si.backorders <> 'no' OR commerce.online_stock(si.owner_id)>0
  ELSE coalesce(v.stock_status,p.stock_status,'instock')<>'outofstock' END::boolean AS available,
  CASE WHEN coalesce(p.tax_status,'taxable')='taxable' THEN coalesce(p.tax_class,'') ELSE '-' END::text AS tax_class
 FROM commerce.products p LEFT JOIN commerce.product_variants v ON p.product_kind='variable' AND v.product_id=p.id AND v.status='publish'
-LEFT JOIN balances b ON b.owner_id=CASE WHEN v.manage_stock THEN v.id ELSE p.id END
-LEFT JOIN holds h ON h.owner_id=CASE WHEN v.manage_stock THEN v.id ELSE p.id END
+JOIN commerce.sale_inventory si ON si.product_id=p.id AND si.concrete_id=coalesce(v.id,p.id)
 WHERE p.id=ANY($2::bigint[]) AND (p.product_kind<>'variable' OR v.id IS NOT NULL)
 `
 
@@ -493,7 +486,7 @@ SELECT coalesce((SELECT s.checkout_settings->'discovery'->'filters' FROM commerc
  '[{"key":"availability"},{"key":"price"}]')::jsonb AS filters,
  coalesce((SELECT m->'languages'->>0 FROM public.store_markets s CROSS JOIN LATERAL jsonb_array_elements(s.markets) m
            WHERE m->>'primary'='true' LIMIT 1),'en_US')::text AS source_locale,
- EXISTS(SELECT FROM commerce.catalog_settings WHERE catalogs <> '[]'::jsonb)::boolean AS catalogs
+ EXISTS(SELECT FROM commerce.catalogs)::boolean AS catalogs
 `
 
 type SettingsRow struct {

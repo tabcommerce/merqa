@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"tabcommerce.io/jobs/internal/modules/storeexit"
+	"tabcommerce.io/platform/schemaversion"
 )
 
 type archiveHeader struct {
@@ -45,6 +46,9 @@ func headerBytes(raw, key []byte) ([]byte, error) {
 	}
 	if err := json.Unmarshal(raw, &profile); err != nil {
 		return nil, err
+	}
+	if profile.Format != "merqa/store-export" || profile.FormatVersion != FormatVersion || profile.SchemaVersion != schemaversion.Head {
+		return nil, ErrCorrupt
 	}
 	var media []storeexit.MediaFile
 	if err := json.Unmarshal(profile.Media, &media); err != nil {

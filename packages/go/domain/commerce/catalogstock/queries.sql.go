@@ -15,9 +15,9 @@ import (
 const cartProducts = `-- name: CartProducts :many
 SELECT coalesce(p.metadata->'customization_fields','[]'::jsonb)::jsonb AS customization_fields,
        c.concrete_id::bigint AS concrete_id, p.id AS product_id, COALESCE(v.id, 0)::bigint AS variant_id,
-       coalesce(cardinality(CASE WHEN dv.override_files THEN dv.files ELSE dp.files || dv.files END)>0,false)::boolean AS digital,
-       coalesce(dv.acknowledgement,dp.acknowledgement,'')::text AS download_notice,
-       coalesce(dv.multiple,dp.multiple,false)::boolean AS multiple,
+       coalesce(cardinality(delivery.files)>0,false)::boolean AS digital,
+       coalesce(delivery.acknowledgement,'')::text AS download_notice,
+       coalesce(delivery.multiple,false)::boolean AS multiple,
        coalesce(p.vendor,'')::text AS vendor,
        ARRAY(SELECT t.slug FROM commerce.product_tags t JOIN commerce.product_tag_links l ON l.tag_id=t.id WHERE l.product_id=p.id ORDER BY t.id)::text[] AS product_tags,
        p.title, p.slug, p.product_kind, p.status, COALESCE(p.online_store, true)::boolean AS online_store,
@@ -25,8 +25,8 @@ SELECT coalesce(p.metadata->'customization_fields','[]'::jsonb)::jsonb AS custom
        COALESCE(NULLIF(v.sku, ''), p.sku, '')::text AS sku,
        COALESCE(CASE WHEN v.id IS NULL THEN p.regular_price ELSE v.regular_price END::text, '')::text AS regular_price,
        COALESCE(CASE WHEN v.id IS NULL THEN p.sale_price ELSE v.sale_price END::text, '')::text AS sale_price,
-       (CASE WHEN COALESCE(v.manage_stock, false) THEN v.id WHEN COALESCE(p.manage_stock, false) THEN p.id ELSE 0 END)::bigint AS owner_id,
-       COALESCE(CASE WHEN COALESCE(v.manage_stock, false) THEN v.backorders ELSE p.backorders END, 'no')::text AS backorders,
+       coalesce(si.owner_id,0)::bigint AS owner_id,
+       coalesce(si.backorders,'no')::text AS backorders,
        COALESCE(CASE WHEN v.id IS NULL THEN p.stock_status ELSE COALESCE(v.stock_status, p.stock_status) END, 'instock')::text AS stock_status,
        COALESCE(CASE WHEN v.id IS NULL THEN p.virtual ELSE COALESCE(v.virtual, p.virtual) END, false)::boolean AS virtual,
        COALESCE(COALESCE(v.weight, p.weight)::text, '')::text AS weight,
@@ -41,8 +41,8 @@ SELECT coalesce(p.metadata->'customization_fields','[]'::jsonb)::jsonb AS custom
 FROM unnest($1::bigint[]) AS c(concrete_id)
 LEFT JOIN commerce.product_variants v ON v.id = c.concrete_id AND v.status = 'publish'
 JOIN commerce.products p ON p.id = COALESCE(v.product_id, c.concrete_id)
-LEFT JOIN commerce.digital_offers dp ON dp.product_id=p.id AND dp.variant_id=0
-LEFT JOIN commerce.digital_offers dv ON dv.product_id=p.id AND dv.variant_id=v.id
+LEFT JOIN commerce.sale_inventory si ON si.product_id=p.id AND si.concrete_id=coalesce(v.id,p.id)
+LEFT JOIN commerce.digital_delivery delivery ON delivery.product_id=p.id AND delivery.variant_id=coalesce(v.id,0)
 WHERE NOT EXISTS (SELECT FROM commerce.product_variants hidden
                   WHERE hidden.id = c.concrete_id AND hidden.status <> 'publish')
 ORDER BY c.concrete_id
@@ -141,7 +141,7 @@ const lockStockBalances = `-- name: LockStockBalances :many
 SELECT b.owner_id, b.location_id, b.quantity
 FROM commerce.stock_balances b
 JOIN commerce.stock_locations l ON l.location_id = b.location_id
-WHERE b.owner_id = ANY($1::bigint[]) AND l.active AND l.fulfills_online
+WHERE b.owner_id = ANY($1::bigint[]) AND ((l.active AND l.fulfills_online) OR (b.location_id=0 AND b.quantity<0))
 ORDER BY b.owner_id, b.location_id
 FOR UPDATE OF b
 `
@@ -168,11 +168,11 @@ func (q *Queries) LockStockBalances(ctx context.Context, ownerIds []int64) ([]Co
 }
 
 const nativeCatalogs = `-- name: NativeCatalogs :one
-SELECT COALESCE((SELECT c.catalogs FROM commerce.catalog_settings c LIMIT 1), '[]'::jsonb)::jsonb AS catalogs,
+SELECT COALESCE((SELECT commerce.catalog_document() FROM commerce.catalog_settings c LIMIT 1), '[]'::jsonb)::jsonb AS catalogs,
        COALESCE((SELECT jsonb_object_agg(g.catalog_id, g.items) FROM (
             SELECT cp.catalog_id, jsonb_object_agg(coalesce(si.variant_id,si.product_id)::text, jsonb_build_object('price', cp.price, 'compare_at_price', cp.compare_at_price, 'quantity_prices', cp.quantity_prices)) AS items
-            FROM commerce.catalog_prices cp JOIN commerce.sale_items si ON si.id=cp.sale_item_id
-            WHERE (cardinality($1::bigint[]) = 0 OR coalesce(si.variant_id,si.product_id) = ANY($1::bigint[]))
+            FROM commerce.catalog_price_values cp JOIN commerce.sale_items si ON si.id=cp.sale_item_id
+            WHERE (cp.price IS NOT NULL OR cp.compare_at_price IS NOT NULL OR cp.quantity_prices<>'[]') AND (cardinality($1::bigint[]) = 0 OR coalesce(si.variant_id,si.product_id) = ANY($1::bigint[]))
             GROUP BY cp.catalog_id) g), '{}'::jsonb)::jsonb AS item_prices
 `
 
@@ -373,7 +373,7 @@ SELECT b.owner_id, b.location_id, b.quantity,
         WHERE o.owner_id = b.owner_id)::boolean AS unverified
 FROM commerce.stock_balances b
 JOIN commerce.stock_locations l ON l.location_id = b.location_id
-WHERE b.owner_id = ANY($1::bigint[]) AND l.active AND l.fulfills_online
+WHERE b.owner_id = ANY($1::bigint[]) AND ((l.active AND l.fulfills_online) OR (b.location_id=0 AND b.quantity<0))
 ORDER BY b.owner_id, b.location_id
 `
 
@@ -413,7 +413,8 @@ func (q *Queries) StockBalances(ctx context.Context, ownerIds []int64) ([]StockB
 const stockHolds = `-- name: StockHolds :many
 SELECT h.owner_id, COALESCE(h.location_id, 0)::bigint AS location_id, sum(h.quantity)::bigint AS quantity
 FROM commerce.stock_holds h
-WHERE h.owner_id = ANY($1::bigint[]) AND h.expires_at > $2::timestamptz
+WHERE h.owner_id = ANY($1::bigint[]) AND (h.expires_at IS NULL OR h.expires_at > $2::timestamptz)
+  AND (coalesce(h.location_id,0)=0 OR EXISTS (SELECT FROM commerce.stock_locations l WHERE l.location_id=h.location_id AND l.active AND l.fulfills_online))
   AND h.checkout_id IS DISTINCT FROM $3::uuid
 GROUP BY h.owner_id, COALESCE(h.location_id, 0)
 ORDER BY h.owner_id, COALESCE(h.location_id, 0)

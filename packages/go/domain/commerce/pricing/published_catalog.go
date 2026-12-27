@@ -130,33 +130,38 @@ func (p PublishedCatalogPolicy) PublishedOffer(market string, product, variant i
 	if !unit.Visible {
 		return out, nil
 	}
-	// A catalog-specified comparison amount belongs to its assigning currency.
-	for _, candidate := range stack {
-		if !candidate.Included {
+	if !base.OnSale || base.Override {
+		regular = ""
+	}
+	out.CompareAt, err = input.CompareAt(unit, regular)
+	return out, err
+}
+
+// CompareAt returns the crossed-out unit in destination minor units. An explicit
+// comparison belongs to the same catalog and source currency as the offer.
+// Pass a regular shop price only when the base offer is on sale.
+func (in CatalogOfferInput) CompareAt(unit CatalogOffer, regular string) (*int64, error) {
+	if !unit.Visible {
+		return nil, nil
+	}
+	for _, c := range in.Catalogs {
+		if !c.Included {
 			continue
 		}
-		if candidate.CompareAtPrice != "" {
-			candidate.FixedPrice = candidate.CompareAtPrice
-			cmp, err := ResolveCatalogOffer(CatalogOfferInput{Market: money, Catalogs: []CatalogCandidate{candidate}, ShopPrice: base.Price})
-			if err != nil {
-				return PublishedOffer{}, err
-			}
-			if cmp.UnitMinor > unit.UnitMinor {
-				out.CompareAt = &cmp.UnitMinor
-			}
-			return out, nil
+		if c.CompareAtPrice != "" {
+			c.FixedPrice = c.CompareAtPrice
+			in.Catalogs = []CatalogCandidate{c}
+			regular = in.ShopPrice
 		}
 		break
 	}
-	if base.OnSale && !base.Override {
-		input.ShopPrice = regular
-		cmp, err := ResolveCatalogOffer(input)
-		if err != nil {
-			return PublishedOffer{}, err
-		}
-		if cmp.UnitMinor > unit.UnitMinor {
-			out.CompareAt = &cmp.UnitMinor
-		}
+	if regular == "" {
+		return nil, nil
 	}
-	return out, nil
+	in.ShopPrice, in.PaidQuantity = regular, 0
+	was, err := ResolveCatalogOffer(in)
+	if err != nil || was.UnitMinor <= unit.UnitMinor {
+		return nil, err
+	}
+	return &was.UnitMinor, nil
 }

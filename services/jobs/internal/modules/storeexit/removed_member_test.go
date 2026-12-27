@@ -59,6 +59,7 @@ func TestRejectsArchiveWithRemovedCodeInjectionMember(t *testing.T) {
 	}
 	old := bundleMember{bundleFile: bundleFile{Name: "code-injection.json", SHA256: digest(nil)}}
 	for name, change := range map[string]func(*bundleManifest){
+		"previous format": func(m *bundleManifest) { m.FormatVersion = 1 },
 		"previous schema": func(m *bundleManifest) { m.SchemaVersion = schemaversion.Head - 1 },
 		"removed member": func(m *bundleManifest) {
 			m.Members = append(m.Members, old)

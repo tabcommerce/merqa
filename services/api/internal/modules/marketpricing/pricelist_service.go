@@ -18,6 +18,7 @@ import (
 
 // priceItem is a product or variant a price list names, with its catalog prices.
 type priceItem struct {
+	PriceVersion   string
 	SaleItemID     uuid.UUID              `json:"-"`
 	ProductID      int64                  `json:"product_id"`
 	ParentID       int64                  `json:"parent_id"`
@@ -95,7 +96,7 @@ func normalizedPrice(p CatalogPrice, decimals int) CatalogPrice {
 		raw := *v
 		return &raw
 	}
-	out := CatalogPrice{ProductID: p.ProductID, Price: canon(p.Price), CompareAtPrice: canon(p.CompareAtPrice)}
+	out := CatalogPrice{SaleItemID: p.SaleItemID, PriceVersion: p.PriceVersion, ProductID: p.ProductID, Price: canon(p.Price), CompareAtPrice: canon(p.CompareAtPrice)}
 	tiers := []CatalogQuantityPrice{}
 	if p.QuantityPrices != nil {
 		for _, t := range *p.QuantityPrices {
@@ -229,7 +230,7 @@ func previewPriceList(ctx context.Context, store uuid.UUID, version string, cata
 			if tiers == nil {
 				tiers = []CatalogQuantityPrice{}
 			}
-			before := CatalogPrice{ProductID: item.ProductID, Price: item.Price, CompareAtPrice: item.CompareAtPrice, QuantityPrices: &tiers}
+			before := CatalogPrice{SaleItemID: item.SaleItemID, PriceVersion: item.PriceVersion, ProductID: item.ProductID, Price: item.Price, CompareAtPrice: item.CompareAtPrice, QuantityPrices: &tiers}
 			out.Before = &before
 			if len(out.Issues) == 0 {
 				current := normalizedPrice(before, catalog.CurrencyDecimals)
@@ -302,21 +303,15 @@ func priceListToken(version string, rows []PriceListOutcome) string {
 }
 
 func (s *Service) PreviewCatalogPriceList(ctx context.Context, store uuid.UUID, catalogID string, in PriceListInput) (PriceListResult, error) {
-	return s.pgCatalogPriceList(ctx, store, catalogID, in, "")
+	return s.pgCatalogPriceList(ctx, audit.Actor{StoreID: store}, catalogID, in, "")
 }
 
 // ApplyCatalogPriceList re-runs the preview and writes its changed rows in the
 // same transaction: all of them, or none.
 func (s *Service) ApplyCatalogPriceList(ctx context.Context, a audit.Actor, catalogID string, in PriceListInput, token string) (PriceListResult, error) {
-	out, err := s.pgCatalogPriceList(ctx, a.StoreID, catalogID, in, token)
+	out, err := s.pgCatalogPriceList(ctx, a, catalogID, in, token)
 	s.deps.Audit.Record(ctx, a, audit.Write{Action: "catalog_prices.import", ResourceType: "catalog", ResourceID: catalogID, After: out.Summary}, err)
 	return out, err
-}
-
-// ExportCatalogPriceList is not served: the catalog editor reads and prices
-// items by id.
-func (s *Service) ExportCatalogPriceList(ctx context.Context, store uuid.UUID, catalogID, scope, format string) (PriceListExport, error) {
-	return PriceListExport{}, ErrCatalogLegacyRoute
 }
 
 func encodePriceListCSV(catalog Catalog, items []priceItem) (string, error) {

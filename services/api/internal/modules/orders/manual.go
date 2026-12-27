@@ -354,7 +354,7 @@ type plannedRow struct {
 // reserve takes the order's tracked stock the way checkout does: the balances are locked, routed over
 // the store's locations in rank order and decremented conditionally. It answers the fulfilment plan
 // (by line position), what each line took out of stock and the balance changes to journal.
-func reserve(ctx context.Context, q *sqlc.Queries, store uuid.UUID, items []item) ([]plannedRow, map[int]int64, []movement, error) {
+func (s *Service) reserve(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, items []item) ([]plannedRow, map[int]int64, []movement, error) {
 	deducted := map[int]int64{}
 	var plan []plannedRow
 	var tracked []inventory.RouteLine
@@ -367,29 +367,14 @@ func reserve(ctx context.Context, q *sqlc.Queries, store uuid.UUID, items []item
 	}
 	var moves []movement
 	if len(tracked) > 0 {
-		locations, err := q.AdminStockLocations(ctx)
+		if err := lockInventoryForWrite(ctx, q); err != nil {
+			return nil, nil, nil, err
+		}
+		stocks, candidates, active, err := catalogstock.New(tx).ReadStock(ctx, ids, shipping.NativeRequest{}, s.now(), uuid.Nil, true)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		candidates := make([]int64, 0, len(locations))
-		for _, l := range locations {
-			candidates = append(candidates, l.LocationID)
-		}
-		balances, err := q.AdminLockStockBalances(ctx, ids)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		stocks := map[int64]inventory.Stock{}
-		for _, id := range ids {
-			stocks[id] = inventory.Stock{Named: map[int64]int64{}, Held: map[int64]int64{}, Pending: map[int64]int64{}}
-		}
-		for _, b := range balances {
-			s := stocks[b.OwnerID]
-			s.Named[b.LocationID] = b.Quantity
-			s.Quantity += b.Quantity
-			stocks[b.OwnerID] = s
-		}
-		routed, ok := inventory.Route(tracked, stocks, candidates, len(locations))
+		routed, ok := inventory.Route(tracked, stocks, candidates, active)
 		if !ok {
 			return nil, nil, nil, failure("There is not enough stock for these items.")
 		}
@@ -490,6 +475,9 @@ func (s *Service) SaveManual(ctx context.Context, actor audit.Actor, in ManualIn
 	}
 	s.audit(ctx, actor, audit.Write{Action: "order.manual_save", ResourceType: "order", ResourceID: ref(out.ID),
 		Request: map[string]any{"operation_key": in.Key, "status": in.Order.Status, "items": len(in.Order.LineItems)}, After: map[string]any{"id": out.ID, "status": out.Status}}, auditErr)
+	if errors.Is(err, errInventoryLocked) {
+		return ManualOutcome{}, err
+	}
 	return out, nil
 }
 
@@ -638,7 +626,7 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 	deducted := map[int]int64{}
 	var moves []movement
 	if in.Order.Status == "pending" {
-		if plan, deducted, moves, err = reserve(ctx, q, store, p.items); err != nil {
+		if plan, deducted, moves, err = s.reserve(ctx, tx, q, p.items); err != nil {
 			return 0, err
 		}
 		if len(moves) > 0 {
@@ -715,13 +703,13 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 		if id, err = q.AdminInsertOrder(ctx, sqlc.AdminInsertOrderParams{BusinessPurchase: in.Order.purchase.Encode(), OrderKey: hex.EncodeToString(secret), CustomerID: customer, OrderState: in.Order.Status,
 			StockState: stockState, Currency: p.settings.Currency, PriceDecimals: int16(decimals), PricesIncludeTax: p.shownWithTax(), BillingAddress: billing,
 			ShippingAddress: shipTo, SubtotalAmount: totals.subtotal, ShippingTotal: totals.shipping, ShippingTax: totals.shippingTax, TaxTotal: totals.tax,
-			TotalAmount: totals.total, CustomerNote: in.Order.CustomerNote, At: now}); err != nil {
+			TotalAmount: totals.total, ShopTotalMinor: p.amounts.Total + shippingTotal + shippingTax, CustomerNote: in.Order.CustomerNote, At: now}); err != nil {
 			return 0, err
 		}
 	} else {
 		n, err := q.AdminUpdateDraftOrder(ctx, sqlc.AdminUpdateDraftOrderParams{BusinessPurchase: in.Order.purchase.Encode(), CustomerID: customer, OrderState: in.Order.Status, StockState: stockState, Currency: p.settings.Currency,
 			PriceDecimals: int16(decimals), PricesIncludeTax: p.shownWithTax(), BillingAddress: billing, ShippingAddress: shipTo, SubtotalAmount: totals.subtotal,
-			ShippingTotal: totals.shipping, ShippingTax: totals.shippingTax, TaxTotal: totals.tax, TotalAmount: totals.total, CustomerNote: in.Order.CustomerNote, At: now, ID: id, ExpectedVersion: draft.Version})
+			ShippingTotal: totals.shipping, ShippingTax: totals.shippingTax, TaxTotal: totals.tax, TotalAmount: totals.total, ShopTotalMinor: p.amounts.Total + shippingTotal + shippingTax, CustomerNote: in.Order.CustomerNote, At: now, ID: id, ExpectedVersion: draft.Version})
 		if err != nil {
 			return 0, err
 		}

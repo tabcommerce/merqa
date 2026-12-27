@@ -13,7 +13,7 @@ const exitCatalogsPage = `-- name: ExitCatalogsPage :many
 SELECT p.row_key::jsonb AS row_key, p.fact::jsonb AS fact FROM (
 (
 SELECT jsonb_build_array(true) AS row_key, row_number() OVER (ORDER BY t.version) AS position, jsonb_build_object(
-       'version', t.version, 'catalogs', t.catalogs) AS fact
+       'version', t.version) AS fact
 FROM commerce.catalog_settings t
 WHERE $1::text = 'catalog_settings'
   AND $2::jsonb IS NULL
@@ -30,12 +30,60 @@ ORDER BY t.id LIMIT 256
 UNION ALL
 (
 SELECT jsonb_build_array(t.catalog_id, t.sale_item_id) AS row_key, row_number() OVER (ORDER BY t.catalog_id, t.sale_item_id) AS position, jsonb_build_object(
-       'catalog_id', t.catalog_id, 'sale_item_id', t.sale_item_id,
-       'price', t.price, 'compare_at_price', t.compare_at_price, 'quantity_prices', t.quantity_prices) AS fact
+       'catalog_id', t.catalog_id, 'sale_item_id', t.sale_item_id, 'price_version', t.price_version,
+       'price_minor',t.price_minor,'compare_at_minor',t.compare_at_minor) AS fact
 FROM commerce.catalog_prices t
 WHERE $1::text = 'catalog_prices'
   AND ($2::jsonb IS NULL OR (t.catalog_id, t.sale_item_id) > (($2::jsonb->>0)::text, ($2::jsonb->>1)::uuid))
 ORDER BY t.catalog_id, t.sale_item_id LIMIT 256
+)
+UNION ALL
+(
+SELECT jsonb_build_array(t.request_key) AS row_key, row_number() OVER (ORDER BY t.request_key) AS position,
+       jsonb_build_object('request_key',t.request_key,'intent',t.intent,'response',t.response) AS fact
+FROM commerce.catalog_price_receipts t WHERE $1::text='catalog_price_receipts'
+ AND ($2::jsonb IS NULL OR t.request_key > ($2::jsonb->>0)::uuid)
+ORDER BY t.request_key LIMIT 256
+)
+UNION ALL
+(
+SELECT jsonb_build_array(t.catalog_id) AS row_key,row_number() OVER (ORDER BY t.catalog_id) AS position,
+ jsonb_build_object('catalog_id',t.catalog_id,'currency',t.currency,'currency_decimals',t.currency_decimals,'position',t.position,'properties',t.properties) AS fact
+FROM commerce.catalogs t
+WHERE $1::text='catalogs' AND ($2::jsonb IS NULL OR (t.catalog_id)>(($2::jsonb->>0)::text))
+ORDER BY t.catalog_id LIMIT 256
+)
+UNION ALL
+(
+SELECT jsonb_build_array(t.catalog_id,t.product_id) AS row_key,row_number() OVER (ORDER BY t.catalog_id,t.product_id) AS position,
+ jsonb_build_object('catalog_id',t.catalog_id,'product_id',t.product_id,'position',t.position) AS fact
+FROM commerce.catalog_products t
+WHERE $1::text='catalog_products' AND ($2::jsonb IS NULL OR (t.catalog_id,t.product_id)>(($2::jsonb->>0)::text,($2::jsonb->>1)::bigint))
+ORDER BY t.catalog_id,t.product_id LIMIT 256
+)
+UNION ALL
+(
+SELECT jsonb_build_array(t.catalog_id,t.market_id) AS row_key,row_number() OVER (ORDER BY t.catalog_id,t.market_id) AS position,
+ jsonb_build_object('catalog_id',t.catalog_id,'market_id',t.market_id,'position',t.position) AS fact
+FROM commerce.catalog_markets t
+WHERE $1::text='catalog_markets' AND ($2::jsonb IS NULL OR (t.catalog_id,t.market_id)>(($2::jsonb->>0)::text,($2::jsonb->>1)::text))
+ORDER BY t.catalog_id,t.market_id LIMIT 256
+)
+UNION ALL
+(
+SELECT jsonb_build_array(t.catalog_id,t.sale_item_id) AS row_key,row_number() OVER (ORDER BY t.catalog_id,t.sale_item_id) AS position,
+ jsonb_build_object('catalog_id',t.catalog_id,'sale_item_id',t.sale_item_id,'variant_id',t.variant_id,'parent_position',t.parent_position,'position',t.position) AS fact
+FROM commerce.catalog_exclusions t
+WHERE $1::text='catalog_exclusions' AND ($2::jsonb IS NULL OR (t.catalog_id,t.sale_item_id)>(($2::jsonb->>0)::text,($2::jsonb->>1)::uuid))
+ORDER BY t.catalog_id,t.sale_item_id LIMIT 256
+)
+UNION ALL
+(
+SELECT jsonb_build_array(t.catalog_id,t.sale_item_id,t.minimum_quantity) AS row_key,row_number() OVER (ORDER BY t.catalog_id,t.sale_item_id,t.minimum_quantity) AS position,
+ jsonb_build_object('catalog_id',t.catalog_id,'sale_item_id',t.sale_item_id,'minimum_quantity',t.minimum_quantity,'price_minor',t.price_minor) AS fact
+FROM commerce.catalog_price_tiers t
+WHERE $1::text='catalog_price_tiers' AND ($2::jsonb IS NULL OR (t.catalog_id,t.sale_item_id,t.minimum_quantity)>(($2::jsonb->>0)::text,($2::jsonb->>1)::uuid,($2::jsonb->>2)::int))
+ORDER BY t.catalog_id,t.sale_item_id,t.minimum_quantity LIMIT 256
 )
 UNION ALL
 (
@@ -151,8 +199,16 @@ ORDER BY t.location_id LIMIT 256
 )
 UNION ALL
 (
+SELECT jsonb_build_array(t.inventory_id) AS row_key, row_number() OVER (ORDER BY t.inventory_id) AS position, to_jsonb(t) AS fact
+FROM commerce.stock_identities t
+WHERE $1::text='stock_identities' AND t.retired_at IS NOT NULL
+  AND ($2::jsonb IS NULL OR t.inventory_id>($2::jsonb->>0)::uuid)
+ORDER BY t.inventory_id LIMIT 256
+)
+UNION ALL
+(
 SELECT jsonb_build_array(t.owner_id) AS row_key, row_number() OVER (ORDER BY t.owner_id) AS position, jsonb_build_object(
-       'owner_id', t.owner_id, 'version', t.version,
+       'owner_id', t.owner_id, 'inventory_id',t.inventory_id, 'version', t.version,
        'location_unverified', t.location_unverified) AS fact
 FROM commerce.stock_owners t
 WHERE $1::text = 'stock_owners'
@@ -172,7 +228,7 @@ ORDER BY t.owner_id, t.location_id LIMIT 256
 UNION ALL
 (
 SELECT jsonb_build_array(t.command_id) AS row_key, row_number() OVER (ORDER BY t.command_id) AS position, jsonb_build_object(
-       'command_id', t.command_id, 'owner_id', t.owner_id,
+       'command_id', t.command_id, 'owner_id', t.owner_id, 'inventory_id',t.inventory_id,
        'location_id', t.location_id, 'expected_version', t.expected_version, 'expected_stock', t.expected_stock,
        'delta', t.delta, 'digest', t.digest, 'state', t.state) AS fact
 FROM commerce.stock_commands t
@@ -193,6 +249,7 @@ type ExitInventoryPageRow struct {
 	Fact   []byte
 }
 
+// Active identities are restored by the owner insert trigger.
 func (q *Queries) ExitInventoryPage(ctx context.Context, arg ExitInventoryPageParams) ([]ExitInventoryPageRow, error) {
 	rows, err := q.db.Query(ctx, exitInventoryPage, arg.Section, arg.AfterKey)
 	if err != nil {

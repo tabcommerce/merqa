@@ -160,11 +160,6 @@
     "service": "storefront"
   },
   {
-    "code": "catalog_use_editor",
-    "status": 503,
-    "service": "api"
-  },
-  {
     "code": "category_rule_refused",
     "status": 422,
     "service": "api"

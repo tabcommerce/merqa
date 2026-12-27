@@ -25,15 +25,30 @@ type historyDriver struct{ database.Driver }
 
 func (d historyDriver) Version() (int, bool, error) {
 	v, dirty, err := d.Driver.Version()
-	if err != nil || dirty || v < 60 || v > 71 {
+	if err != nil || dirty || v < 60 || v > 72 {
 		return v, dirty, err
 	}
 	const check = `DO $$
 	BEGIN
 		IF to_regclass('commerce.product_media') IS NULL
 			OR to_regprocedure('commerce.product_images(bigint)') IS NULL
+			OR to_regprocedure('commerce.product_cover_url(bigint)') IS NULL
+			OR to_regprocedure('commerce.media_image(bigint)') IS NULL
 			OR EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'commerce.products'::regclass
-				AND attname = 'images' AND NOT attisdropped) THEN
+				AND attname = 'images' AND NOT attisdropped)
+			OR EXISTS (
+				SELECT FROM (VALUES ('product_variants'), ('product_brands'), ('collections'), ('content_entries')) t(tbl)
+				WHERE NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('commerce.'||t.tbl)
+					AND attname='image_id' AND atttypid='bigint'::regtype AND NOT attisdropped))
+			OR EXISTS (
+				SELECT FROM public.schema_migrations m CROSS JOIN (VALUES
+					(61,'archived','boolean'), (61,'tags','text[]'),
+					(70,'guest_checkout','boolean'), (72,'business_purchase','jsonb')
+				) marker(min_version,col,typ)
+				WHERE (m.version >= marker.min_version) IS DISTINCT FROM EXISTS (
+					SELECT FROM pg_attribute WHERE attrelid='commerce.orders'::regclass
+					AND attname=marker.col AND atttypid=to_regtype(marker.typ) AND attnotnull AND NOT attisdropped)
+			) THEN
 			RAISE EXCEPTION 'incompatible migration history';
 		END IF;
 	END $$`

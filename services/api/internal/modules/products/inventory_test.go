@@ -199,3 +199,24 @@ func TestSetInventoryKeepsAdjustingBelowLocatedStock(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTrackedProductWithoutBalanceRejectsManualStatus(t *testing.T) {
+	s, a := catalogFixture(t)
+	ctx := t.Context()
+	var id int64
+	if err := s.deps.DB.QueryRow(ctx, `INSERT INTO commerce.products(title,slug,product_kind,status,manage_stock,stock_status)
+	VALUES('Empty','empty','simple','active',true,'outofstock') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	status := "instock"
+	_, err := s.Update(ctx, a, id, ProductInput{StockStatus: &status})
+	var conflict *adminerr.ConflictError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("status change without a balance: %v", err)
+	}
+	var ok bool
+	if err := s.deps.DB.QueryRow(ctx, `SELECT stock_status='outofstock' AND NOT EXISTS(SELECT FROM commerce.stock_balances WHERE owner_id=$1)
+	FROM commerce.products WHERE id=$1`, id).Scan(&ok); err != nil || !ok {
+		t.Fatalf("unbacked stock created: %v", err)
+	}
+}

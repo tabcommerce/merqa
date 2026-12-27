@@ -37,7 +37,26 @@ func writeCommerceSections(w io.Writer, sections []string, fetch func(string, js
 	})
 }
 func restoreCommerceRows(r io.Reader, n int64, insert func([]byte) (int64, error)) error {
-	return restoreRows(r, n, func(row commerceRow) bool { return row.Section != "" }, func(batch []byte, count int) error {
+	return restoreCommerceAt(r, n, time.Time{}, insert)
+}
+
+func restoreCommerceAt(r io.Reader, n int64, cutoff time.Time, insert func([]byte) (int64, error)) error {
+	// Component triggers read their parent order. Separate the statements so a
+	// child never depends on a sibling data-modifying CTE's execution order.
+	group := func(row commerceRow) string {
+		switch row.Section {
+		case "orders", "order_refunds", "stock_holds":
+			return row.Section
+		}
+		return ""
+	}
+	validate := func(row commerceRow) bool {
+		if row.Section == "stock_holds" {
+			return validStockHold(row, cutoff)
+		}
+		return validCommerceRow(row)
+	}
+	return restoreGroupedRows(r, n, validate, group, func(batch []byte, count int) error {
 		wrote, err := insert(batch)
 		if err == nil && wrote != int64(count) {
 			return ErrInvalidBundle
@@ -47,7 +66,7 @@ func restoreCommerceRows(r io.Reader, n int64, insert func([]byte) (int64, error
 }
 
 func writeInventory(ctx context.Context, q *sqlc.Queries, store uuid.UUID, _ time.Time, w io.Writer) (int64, error) {
-	return writeCommerceSections(w, []string{"stock_locations", "stock_owners", "stock_balances", "stock_commands"}, func(section string, after json.RawMessage) ([]commerceRow, error) {
+	return writeCommerceSections(w, []string{"stock_locations", "stock_identities", "stock_owners", "stock_balances", "stock_commands"}, func(section string, after json.RawMessage) ([]commerceRow, error) {
 		rows, err := q.ExitInventoryPage(ctx, sqlc.ExitInventoryPageParams{Section: section, AfterKey: after})
 		page := make([]commerceRow, len(rows))
 		for i, r := range rows {
@@ -64,7 +83,7 @@ func restoreInventory(ctx context.Context, q *exitrestore.Queries, store uuid.UU
 }
 
 func writeCatalogs(ctx context.Context, q *sqlc.Queries, store uuid.UUID, _ time.Time, w io.Writer) (int64, error) {
-	return writeCommerceSections(w, []string{"catalog_settings", "sale_items", "catalog_prices", "collection_publications"}, func(section string, after json.RawMessage) ([]commerceRow, error) {
+	return writeCommerceSections(w, []string{"catalog_settings", "sale_items", "catalogs", "catalog_products", "catalog_markets", "catalog_exclusions", "catalog_prices", "catalog_price_tiers", "catalog_price_receipts", "collection_publications"}, func(section string, after json.RawMessage) ([]commerceRow, error) {
 		rows, err := q.ExitCatalogsPage(ctx, sqlc.ExitCatalogsPageParams{Section: section, AfterKey: after})
 		page := make([]commerceRow, len(rows))
 		for i, r := range rows {
@@ -139,19 +158,26 @@ func writeNativeCommerce(ctx context.Context, q *sqlc.Queries, store uuid.UUID, 
 		"stock_documents",
 		"stock_document_lines",
 		"orders",
+		"stock_holds",
 		"order_lines",
 		"order_shipping_lines",
 		"order_discounts",
 		"order_fulfillment_plans",
+		"stock_restock_pending",
 		"order_fulfillments",
+		"order_fulfillment_lines",
 		"order_returns",
 		"order_refunds",
+		"order_refund_allocations",
 		"order_notes",
 		"withdrawal_receipts",
 		"order_return_lines",
 		"order_attachments",
 		"digital_files",
-		"digital_offers",
+		"digital_product_offers",
+		"digital_item_offers",
+		"digital_product_files",
+		"digital_item_files",
 		"download_grants",
 		"download_events",
 		"purchase_plans",
@@ -172,8 +198,8 @@ func writeNativeCommerce(ctx context.Context, q *sqlc.Queries, store uuid.UUID, 
 	})
 }
 
-func restoreNativeCommerce(ctx context.Context, q *exitrestore.Queries, store uuid.UUID, _ time.Time, r io.Reader, n int64) error {
-	return restoreCommerceRows(r, n, func(entries []byte) (int64, error) {
+func restoreNativeCommerce(ctx context.Context, q *exitrestore.Queries, store uuid.UUID, cutoff time.Time, r io.Reader, n int64) error {
+	return restoreCommerceAt(r, n, cutoff, func(entries []byte) (int64, error) {
 		return q.RestoreExitNativeCommerce(ctx, entries)
 	})
 }

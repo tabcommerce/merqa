@@ -45,7 +45,8 @@ SELECT pg_advisory_xact_lock(hashtextextended('catalog:'||(SELECT store_id FROM 
 UPDATE commerce.digital_files f SET storage_state='deleting' WHERE f.id IN (
  SELECT d.id FROM commerce.digital_files d
  WHERE d.created_at < now()-interval '7 days'
- AND NOT EXISTS(SELECT FROM commerce.digital_offers p WHERE d.id=ANY(p.files))
+ AND NOT EXISTS(SELECT FROM commerce.digital_product_files p WHERE p.file_id=d.id)
+ AND NOT EXISTS(SELECT FROM commerce.digital_item_files i WHERE i.file_id=d.id)
  AND NOT EXISTS(SELECT FROM commerce.download_grants g WHERE g.file_id=d.id)
  AND NOT EXISTS(SELECT FROM commerce.download_events e WHERE e.file_id=d.id)
  ORDER BY d.created_at LIMIT 4

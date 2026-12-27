@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"tabcommerce.io/api/internal/adminerr"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 )
 
@@ -130,11 +129,30 @@ func (s *Service) orderReport(ctx context.Context, store uuid.UUID, in ReportInp
 		if err != nil {
 			return err
 		}
-		for _, r := range facts {
-			if r.Unconverted > 0 {
-				// Unlike currencies are never added: one order without a rate fails the whole report.
-				return &adminerr.Error{Status: 422, Code: "merqa_report_currency", Message: "An order lacks a recorded exchange rate."}
+		groups, err := q.AnalyticsOtherCurrencies(ctx, sqlc.AnalyticsOtherCurrenciesParams{Currency: shop.Currency, Decimals: shop.PriceDecimals, ShopZone: zone, StartDay: out.Previous.Start, CurrentStart: out.Current.Start, EndDay: out.Current.End})
+		if err != nil {
+			return err
+		}
+		for _, g := range groups {
+			p := &out.Previous
+			if g.InCurrent {
+				p = &out.Current
 			}
+			p.CurrencyGroups = append(p.CurrencyGroups, CommerceCurrencyGroup{Currency: g.Currency, Decimals: int(g.Decimals), Unknown: g.UnknownBasis, Orders: g.Orders, Sales: g.Gross - g.Refunds, Refunds: g.Refunds})
+		}
+		refunds, err := q.AnalyticsRefundsByDate(ctx, sqlc.AnalyticsRefundsByDateParams{
+			ShopZone: zone, StartDay: out.Previous.Start, EndDay: out.Current.End,
+		})
+		if err != nil {
+			return err
+		}
+		for _, r := range refunds {
+			p := periods[period(r.Day)]
+			p.RefundsByDate = append(p.RefundsByDate, CommerceRefundDay{
+				Date: r.Day, Currency: r.Currency, Decimals: int(r.Decimals), Unknown: r.UnknownBasis, Amount: r.Amount, Count: r.Receipts,
+			})
+		}
+		for _, r := range facts {
 			i := period(r.Day)
 			p := periods[i]
 			day, err := time.Parse(time.DateOnly, r.Day)

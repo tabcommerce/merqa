@@ -1,5 +1,5 @@
     {%- if form_id -%}
-      <div class="grid gap-5" data-merqa-built-in-form data-id="{{ form_id | escape }}" data-preview="{{ request.design_mode }}" data-error="{{ 'forms.error' | t | escape }}" data-success="{{ 'forms.contact_success' | t | escape }}" data-choose="{{ 'forms.app_choose' | t | escape }}">
+      <div class="grid gap-5" data-merqa-built-in-form data-id="{{ form_id | escape }}" data-preview="{{ request.design_mode }}" data-refresh="{{ 'forms.app_reload' | t | escape }}" data-error="{{ 'forms.error' | t | escape }}" data-success="{{ 'forms.contact_success' | t | escape }}" data-choose="{{ 'forms.app_choose' | t | escape }}">
         <form class="grid gap-5" data-merqa-form method="post">
           <h2 class="t-h2" data-merqa-form-title></h2>
           <input type="text" data-honeypot hidden autocomplete="off" tabindex="-1">

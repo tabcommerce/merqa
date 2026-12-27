@@ -79,7 +79,11 @@ func TaxDestination(shop NativeShopRow, delivery, billing pricing.TaxAddress) pr
 // DisplayPrice projects an entered unit price at the market's tax address.
 func DisplayPrice(price *Price, shop NativeShopRow, market Market, class string, rules []pricing.TaxRule) error {
 	address := TaxDestination(shop, pricing.TaxAddress{Country: market.DisplayCountry}, pricing.TaxAddress{Country: market.DisplayCountry})
-	for _, unit := range []*int64{&price.Unit, price.CompareAt} {
+	units := []*int64{&price.Unit, price.CompareAt}
+	for i := range price.Tiers {
+		units = append(units, &price.Tiers[i].Unit)
+	}
+	for _, unit := range units {
 		if unit == nil {
 			continue
 		}

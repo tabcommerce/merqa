@@ -12,7 +12,8 @@ func TestDigitalOrderLifecycle(t *testing.T) {
 	product := c.Product("Guide", "guide", "9")
 	c.Exec("UPDATE commerce.products SET virtual=true WHERE id=$1", product)
 	c.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
-	c.Exec("INSERT INTO commerce.digital_offers(product_id,files) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}')", product)
+	c.Exec("INSERT INTO commerce.digital_product_offers(product_id) VALUES($1)", product)
+	c.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", product)
 	buyer := c.signIn(t, "reader@example.test")
 	c.buy(t, buyer.Session, "reader@example.test", product, 1)
 	if c.Count("SELECT sum(quantity) FROM commerce.order_lines") != 1 {
@@ -26,7 +27,7 @@ func TestDigitalOrderLifecycle(t *testing.T) {
 	}
 	c.Exec("UPDATE commerce.orders SET funds_state='paid',paid_at=now(),order_state='processing'")
 	c.Exec("UPDATE commerce.orders SET funds_state='paid'")
-	c.Exec("DELETE FROM commerce.digital_offers")
+	c.Exec("DELETE FROM commerce.digital_product_offers")
 	if c.Count("SELECT count(*) FROM commerce.download_access WHERE available AND customer_id=$1", buyer.Customer.ID) != 1 {
 		t.Fatal("paid access")
 	}
@@ -35,7 +36,9 @@ func TestDigitalOrderLifecycle(t *testing.T) {
 		t.Fatal("disputed")
 	}
 	c.Exec("UPDATE commerce.orders SET fulfillment_holds='{}',funds_state='partially_refunded'")
-	c.Exec("UPDATE commerce.order_lines SET refunded_qty=quantity")
+	c.Exec(`WITH r AS (INSERT INTO commerce.order_refunds(order_id,amount) SELECT id,total_amount FROM commerce.orders RETURNING id,order_id)
+ INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax)
+ SELECT l.order_id,r.id,l.id,l.quantity,l.total_net,l.total_tax FROM commerce.order_lines l JOIN r ON r.order_id=l.order_id`)
 	if c.Count("SELECT count(*) FROM commerce.download_access WHERE available") != 0 {
 		t.Fatal("refunded line")
 	}
@@ -51,7 +54,8 @@ func TestDigitalRecoveryWithoutRegistration(t *testing.T) {
 	c.Exec(`UPDATE commerce.store_settings SET checkout_settings='{"checkout":{"registration_account":"no"}}'`)
 	p := c.Product("Book", "book", "10")
 	c.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
-	c.Exec("INSERT INTO commerce.digital_offers(product_id,files) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}')", p)
+	c.Exec("INSERT INTO commerce.digital_product_offers(product_id) VALUES($1)", p)
+	c.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", p)
 	c.buy(t, "", "buyer@example.test", p, 1)
 	c.Exec("UPDATE commerce.orders SET funds_state='paid',paid_at=now(),order_state='processing'")
 	v := c.visit("")

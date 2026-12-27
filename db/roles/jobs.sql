@@ -158,17 +158,19 @@ GRANT SELECT, INSERT(object_id,file_hash,attempted_at), UPDATE(ticket,attempted_
 
 GRANT USAGE ON SCHEMA commerce TO :"role";
 GRANT SELECT(location_id,rank,active,fulfills_online,pickup_enabled,country_code,name,address_fields) ON commerce.stock_locations TO :"role";
-GRANT SELECT(owner_id,version,location_unverified) ON commerce.stock_owners TO :"role";
+GRANT SELECT ON commerce.stock_identities, commerce.inventory_operation_receipts TO :"role";
+GRANT SELECT, INSERT(owner_id,location_id,before_balance,after_balance,owner_total,delta,reason,reference_kind,reference_id) ON commerce.stock_movements TO :"role";
+GRANT SELECT(owner_id,version,location_unverified,inventory_id) ON commerce.stock_owners TO :"role";
 -- The native checkout relay deducts a paid order's units; it never creates or deletes a balance.
 GRANT SELECT(owner_id,location_id,quantity), UPDATE(quantity) ON commerce.stock_balances TO :"role";
-GRANT SELECT(command_id,owner_id,location_id,expected_version,expected_stock,delta,digest,state) ON commerce.stock_commands TO :"role";
+GRANT SELECT(command_id,owner_id,location_id,expected_version,expected_stock,delta,digest,state,inventory_id) ON commerce.stock_commands TO :"role";
 GRANT SELECT, UPDATE (generated, status, failure, updated_at) ON commerce.discount_code_batches TO :"role";
 GRANT INSERT ON commerce.discount_codes TO :"role";
 GRANT USAGE ON SEQUENCE commerce.discount_codes_id_seq TO :"role";
 GRANT SELECT ON commerce.discounts, commerce.discount_codes TO :"role";
-GRANT SELECT(version,catalogs) ON commerce.catalog_settings TO :"role";
-GRANT SELECT ON commerce.sale_items TO :"role";
-GRANT SELECT(catalog_id,sale_item_id,price,compare_at_price,quantity_prices) ON commerce.catalog_prices TO :"role";
+GRANT SELECT(version) ON commerce.catalog_settings TO :"role";
+GRANT SELECT ON commerce.sale_items, commerce.sale_inventory TO :"role";
+GRANT SELECT(catalog_id,sale_item_id,price_minor,compare_at_minor,price_version) ON commerce.catalog_prices TO :"role";
 GRANT SELECT(term_id,published,revision) ON commerce.collection_publications TO :"role";
 GRANT SELECT(concrete_id,market,currency,scale,starts_at,ends_at,tax_basis,unit_minor) ON commerce.price_intervals TO :"role";
 GRANT SELECT(provider,live,status,provider_account_id,charges_enabled,bound_at,updated_at) ON :"schema".store_payment_connections TO :"role";
@@ -240,22 +242,26 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   commerce.media_files,
   commerce.customers,
   commerce.customer_addresses,
-  commerce.stock_holds,
-  commerce.stock_movements,
   commerce.stock_documents,
   commerce.stock_document_lines,
-  commerce.inventory_operation_receipts,
   commerce.orders,
   commerce.order_lines,
   commerce.order_shipping_lines,
   commerce.order_discounts,
   commerce.order_fulfillment_plans,
-  commerce.order_fulfillments,
+  commerce.stock_restock_pending,
   commerce.order_returns,
   commerce.order_refunds,
+  commerce.order_refund_allocations,
   commerce.order_notes,
   commerce.order_operation_receipts,
   commerce.order_return_lines TO :"role";
+
+GRANT SELECT ON commerce.order_fulfillments, commerce.order_fulfillment_lines TO :"role";
+-- Online checkout replaces holds. Only offline restore sets original UUIDs
+-- and creation times. Store export reads the reservation facts as Jobs.
+GRANT SELECT, INSERT(order_id,checkout_id,owner_id,location_id,quantity,expires_at), DELETE ON commerce.stock_holds TO :"role";
+
 
 GRANT USAGE ON SEQUENCE
   commerce.store_settings_id_seq,
@@ -278,13 +284,14 @@ GRANT USAGE ON SEQUENCE
   commerce.order_shipping_lines_id_seq,
   commerce.order_discounts_id_seq,
   commerce.order_refunds_id_seq,
+  commerce.order_refund_allocations_id_seq,
   commerce.order_notes_id_seq TO :"role";
 
 GRANT SELECT(store_id) ON :"schema".store_identity TO :"role";
 
 GRANT SELECT, UPDATE(state, copy_cursor, previous) ON :"schema".media_storage_settings TO :"role";
 
-GRANT SELECT ON commerce.forms TO :"role";
+GRANT SELECT ON commerce.forms, commerce.form_versions TO :"role";
 GRANT SELECT, UPDATE(mail_state) ON commerce.form_submissions TO :"role";
 
 GRANT SELECT ON commerce.shipping_labels, :"schema".shipping_provider_connections TO :"role";
@@ -330,7 +337,8 @@ GRANT SELECT, DELETE, UPDATE(retry_at) ON commerce.support_files TO :"role";
 GRANT SELECT, UPDATE, DELETE ON commerce.support_wake TO :"role";
 GRANT SELECT(id,scopes,revoked_at,deleted_at,expires_at,kind,user_id,revision) ON :"schema".integration_tokens TO :"role";
 GRANT SELECT ON :"schema".theme_revision_placements, :"schema".external_app_placements, :"schema".external_app_releases TO :"role";
-GRANT SELECT ON commerce.digital_offers, commerce.digital_files, commerce.download_access, commerce.download_grants, commerce.download_events TO :"role";
+GRANT SELECT ON commerce.digital_product_offers, commerce.digital_item_offers, commerce.digital_product_files, commerce.digital_item_files TO :"role";
+GRANT SELECT ON commerce.digital_assignments, commerce.digital_delivery, commerce.digital_files, commerce.download_access, commerce.download_grants, commerce.download_events TO :"role";
 GRANT DELETE ON commerce.digital_files TO :"role";
 GRANT UPDATE(kind,ip,agent) ON commerce.download_events TO :"role";
 GRANT UPDATE(used) ON commerce.download_grants TO :"role";
@@ -346,3 +354,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.support_usage TO :"role";
 GRANT SELECT ON commerce.support_capacity TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.support_cutoff(timestamptz), commerce.support_bigrams(text) TO :"role";
 GRANT SELECT(started_at), DELETE ON commerce.analytics_pending_sessions, commerce.analytics_conversions TO :"role";
+
+GRANT SELECT ON commerce.catalog_price_receipts TO :"role";
+
+GRANT EXECUTE ON FUNCTION commerce.shipment_items(uuid), commerce.online_stock(bigint,bigint) TO :"role";
+
+GRANT SELECT(event_id,version_conflict) ON commerce.refund_review TO :"role";
+GRANT SELECT ON commerce.order_line_sales, commerce.order_shipping_sales TO :"role";
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.media_cleanup TO :"role";
+
+GRANT SELECT ON commerce.catalogs, commerce.catalog_markets, commerce.catalog_products, commerce.catalog_exclusions, commerce.catalog_price_tiers TO :"role";
+GRANT SELECT ON commerce.catalog_price_values TO :"role";

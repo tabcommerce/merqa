@@ -61,6 +61,8 @@ var instanceTables = []string{
 	"commerce.checkout_attempts",
 	"commerce.checkout_commands",
 	"commerce.checkout_cart_commits",
+	"commerce.order_operation_receipts",
+	"commerce.inventory_operation_receipts",
 	"commerce.payment_captures",
 	"commerce.payment_refunds",
 	"public.exit_payment_facts",
@@ -95,6 +97,9 @@ func writeInstanceRows(ctx context.Context, tx pgx.Tx, table string, exporting b
 		where = " WHERE scope='store'"
 	case "public.font_faces":
 		where = " WHERE EXISTS(SELECT FROM public.font_families a WHERE a.id=t.family_id AND a.scope='store')"
+	case "commerce.inventory_operation_receipts":
+		// Preserve committed command identities, never an unused prepare permit.
+		where = " WHERE status='applied'"
 	case "public.notification_deliveries":
 		where = " WHERE state NOT IN ('pending','sending')"
 	case "public.merchant_media_uploads":
@@ -170,9 +175,9 @@ func restoreInstanceTable(ctx context.Context, tx pgx.Tx, table, cols, spool str
 	if m.Rows == 0 && !replace {
 		return nil
 	}
-	// The app/token pair has only constraint triggers. ALTER TABLE would
-	// reject the pending deferred checks between these two inserts.
-	suppress := table != "public.integration_tokens" && table != "public.external_apps"
+	// These relations have only constraint triggers. ALTER TABLE would
+	// reject pending deferred checks on the app/token pair or the parent order and inventory identities.
+	suppress := table != "public.integration_tokens" && table != "public.external_apps" && table != "commerce.order_operation_receipts" && table != "commerce.inventory_operation_receipts"
 	if suppress {
 		if _, err := tx.Exec(ctx, "ALTER TABLE "+table+" DISABLE TRIGGER USER"); err != nil {
 			return err

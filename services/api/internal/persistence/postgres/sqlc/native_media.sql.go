@@ -11,6 +11,36 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimMediaCleanup = `-- name: ClaimMediaCleanup :one
+UPDATE commerce.media_cleanup SET lease = $1::uuid,lease_until=now()+interval '5 minutes',attempts=attempts+1
+WHERE generation = $2::uuid AND review_reason='' AND lease_until<=now() AND ($3::boolean OR retry_at<=now())
+RETURNING storage_key, storage_revision, backend, generation, operation, lease, lease_until, retry_at, attempts, review_reason
+`
+
+type ClaimMediaCleanupParams struct {
+	Lease      uuid.UUID
+	Generation uuid.UUID
+	Manual     bool
+}
+
+func (q *Queries) ClaimMediaCleanup(ctx context.Context, arg ClaimMediaCleanupParams) (CommerceMediaCleanup, error) {
+	row := q.db.QueryRow(ctx, claimMediaCleanup, arg.Lease, arg.Generation, arg.Manual)
+	var i CommerceMediaCleanup
+	err := row.Scan(
+		&i.StorageKey,
+		&i.StorageRevision,
+		&i.Backend,
+		&i.Generation,
+		&i.Operation,
+		&i.Lease,
+		&i.LeaseUntil,
+		&i.RetryAt,
+		&i.Attempts,
+		&i.ReviewReason,
+	)
+	return i, err
+}
+
 const deleteMediaMetadata = `-- name: DeleteMediaMetadata :one
 DELETE FROM commerce.media_files WHERE id = $1 AND version = $2
 RETURNING coalesce(storage_key,'')::text AS storage_key
@@ -26,6 +56,65 @@ func (q *Queries) DeleteMediaMetadata(ctx context.Context, arg DeleteMediaMetada
 	var storage_key string
 	err := row.Scan(&storage_key)
 	return storage_key, err
+}
+
+const failMediaCleanup = `-- name: FailMediaCleanup :exec
+UPDATE commerce.media_cleanup SET lease_until=now(), retry_at=now()+interval '1 minute'*(1<<least(attempts,10))
+WHERE generation = $1::uuid AND lease = $2::uuid
+`
+
+type FailMediaCleanupParams struct {
+	Generation uuid.UUID
+	Lease      uuid.UUID
+}
+
+func (q *Queries) FailMediaCleanup(ctx context.Context, arg FailMediaCleanupParams) error {
+	_, err := q.db.Exec(ctx, failMediaCleanup, arg.Generation, arg.Lease)
+	return err
+}
+
+const finishMediaOperation = `-- name: FinishMediaOperation :execrows
+DELETE FROM commerce.media_cleanup WHERE generation = $1::uuid AND lease = $2::uuid
+`
+
+type FinishMediaOperationParams struct {
+	Generation uuid.UUID
+	Lease      uuid.UUID
+}
+
+func (q *Queries) FinishMediaOperation(ctx context.Context, arg FinishMediaOperationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishMediaOperation, arg.Generation, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getMediaCleanupReview = `-- name: GetMediaCleanupReview :one
+SELECT storage_key, storage_revision, backend, generation, operation, lease, lease_until, retry_at, attempts, review_reason FROM commerce.media_cleanup WHERE generation = $1::uuid AND lease = $2::uuid AND review_reason<>''
+`
+
+type GetMediaCleanupReviewParams struct {
+	Generation uuid.UUID
+	Lease      uuid.UUID
+}
+
+func (q *Queries) GetMediaCleanupReview(ctx context.Context, arg GetMediaCleanupReviewParams) (CommerceMediaCleanup, error) {
+	row := q.db.QueryRow(ctx, getMediaCleanupReview, arg.Generation, arg.Lease)
+	var i CommerceMediaCleanup
+	err := row.Scan(
+		&i.StorageKey,
+		&i.StorageRevision,
+		&i.Backend,
+		&i.Generation,
+		&i.Operation,
+		&i.Lease,
+		&i.LeaseUntil,
+		&i.RetryAt,
+		&i.Attempts,
+		&i.ReviewReason,
+	)
+	return i, err
 }
 
 const insertNativeMedia = `-- name: InsertNativeMedia :one
@@ -81,6 +170,42 @@ func (q *Queries) InsertNativeMedia(ctx context.Context, arg InsertNativeMediaPa
 	return id, err
 }
 
+const listMediaCleanupReviews = `-- name: ListMediaCleanupReviews :many
+SELECT storage_key, storage_revision, backend, generation, operation, lease, lease_until, retry_at, attempts, review_reason FROM commerce.media_cleanup
+WHERE review_reason<>'' AND generation > $1::uuid ORDER BY generation LIMIT 100
+`
+
+func (q *Queries) ListMediaCleanupReviews(ctx context.Context, afterID uuid.UUID) ([]CommerceMediaCleanup, error) {
+	rows, err := q.db.Query(ctx, listMediaCleanupReviews, afterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CommerceMediaCleanup{}
+	for rows.Next() {
+		var i CommerceMediaCleanup
+		if err := rows.Scan(
+			&i.StorageKey,
+			&i.StorageRevision,
+			&i.Backend,
+			&i.Generation,
+			&i.Operation,
+			&i.Lease,
+			&i.LeaseUntil,
+			&i.RetryAt,
+			&i.Attempts,
+			&i.ReviewReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mediaStorageReferenced = `-- name: MediaStorageReferenced :one
 SELECT EXISTS(SELECT FROM commerce.media_files WHERE storage_key = $1::text) AS referenced
 `
@@ -130,6 +255,71 @@ func (q *Queries) NativeMediaUsage(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
+const nextMediaCleanup = `-- name: NextMediaCleanup :many
+SELECT generation FROM commerce.media_cleanup WHERE review_reason='' AND lease_until<=now() AND retry_at<=now() ORDER BY retry_at LIMIT 10
+`
+
+func (q *Queries) NextMediaCleanup(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, nextMediaCleanup)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var generation uuid.UUID
+		if err := rows.Scan(&generation); err != nil {
+			return nil, err
+		}
+		items = append(items, generation)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingMediaCleanup = `-- name: PendingMediaCleanup :one
+SELECT EXISTS (SELECT FROM commerce.media_cleanup WHERE generation = $1::uuid)
+`
+
+func (q *Queries) PendingMediaCleanup(ctx context.Context, generation uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, pendingMediaCleanup, generation)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const pendingThemeMedia = `-- name: PendingThemeMedia :many
+SELECT DISTINCT f.sha256,f.size FROM commerce.theme_media m JOIN public.theme_files f USING(theme_id,path)
+WHERE m.media_id IS NULL ORDER BY f.sha256 LIMIT 16
+`
+
+type PendingThemeMediaRow struct {
+	Sha256 []byte
+	Size   int32
+}
+
+func (q *Queries) PendingThemeMedia(ctx context.Context) ([]PendingThemeMediaRow, error) {
+	rows, err := q.db.Query(ctx, pendingThemeMedia)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PendingThemeMediaRow{}
+	for rows.Next() {
+		var i PendingThemeMediaRow
+		if err := rows.Scan(&i.Sha256, &i.Size); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const readMediaLibrary = `-- name: ReadMediaLibrary :one
 WITH eligible AS (
     SELECT f.id, f.name, f.filename, f.mime_type, f.storage_key, f.url, f.preview_url, f.alt_text, f.size_bytes, f.width, f.height, f.sha256, f.idempotency_key, f.version, f.created_at, f.updated_at FROM commerce.media_files f WHERE ($1::bigint=0 OR f.id = $1)
@@ -149,7 +339,14 @@ SELECT (SELECT count(*) FROM eligible) AS total, coalesce(jsonb_agg(
          SELECT coalesce(jsonb_agg(to_jsonb(ref) ORDER BY ref.kind,ref.id),'[]') FROM (
             SELECT x.id,'product' AS kind,x.title FROM commerce.product_media pm
             JOIN commerce.products x ON x.id=pm.product_id WHERE pm.media_id=p.id
-            UNION ALL SELECT e.id,e.kind,e.title FROM commerce.content_entries e WHERE e.image_id=p.id AND e.kind IN ('page','article')
+            UNION ALL SELECT e.id,e.kind,e.title FROM commerce.content_entries e WHERE e.image_id=p.id
+            UNION ALL SELECT c.id,'collection',c.title FROM commerce.collections c WHERE c.image_id=p.id
+            UNION ALL SELECT b.id,'brand',b.name FROM commerce.product_brands b WHERE b.image_id=p.id
+            UNION ALL SELECT 0,'brand_settings',b.field FROM commerce.store_brand_media b WHERE b.media_id=p.id
+            UNION ALL SELECT 0,'theme','' WHERE EXISTS (SELECT FROM commerce.theme_media t WHERE t.media_id=p.id)
+            UNION ALL SELECT 0,'private','' WHERE EXISTS (
+               SELECT FROM commerce.swatch_media sm WHERE sm.media_id=p.id
+               UNION ALL SELECT FROM commerce.metafield_media mm WHERE mm.media_id=p.id)
 ) ref
 )) ORDER BY p.pos),'[]'::jsonb)::jsonb AS items FROM page p
 `
@@ -180,6 +377,98 @@ func (q *Queries) ReadMediaLibrary(ctx context.Context, arg ReadMediaLibraryPara
 	var i ReadMediaLibraryRow
 	err := row.Scan(&i.Total, &i.Items)
 	return i, err
+}
+
+const requeueMediaCleanup = `-- name: RequeueMediaCleanup :execrows
+UPDATE commerce.media_cleanup SET review_reason='',attempts=0,retry_at=now(),lease_until=now()
+WHERE generation = $1::uuid AND lease = $2::uuid AND review_reason<>''
+`
+
+type RequeueMediaCleanupParams struct {
+	Generation uuid.UUID
+	Lease      uuid.UUID
+}
+
+func (q *Queries) RequeueMediaCleanup(ctx context.Context, arg RequeueMediaCleanupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, requeueMediaCleanup, arg.Generation, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const requireMediaCleanupReview = `-- name: RequireMediaCleanupReview :execrows
+UPDATE commerce.media_cleanup SET review_reason = $1::text,lease_until=now()
+WHERE generation = $2::uuid AND lease = $3::uuid AND review_reason=''
+`
+
+type RequireMediaCleanupReviewParams struct {
+	Reason     string
+	Generation uuid.UUID
+	Lease      uuid.UUID
+}
+
+func (q *Queries) RequireMediaCleanupReview(ctx context.Context, arg RequireMediaCleanupReviewParams) (int64, error) {
+	result, err := q.db.Exec(ctx, requireMediaCleanupReview, arg.Reason, arg.Generation, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reserveMediaOperation = `-- name: ReserveMediaOperation :execrows
+INSERT INTO commerce.media_cleanup AS c(storage_key,storage_revision,backend,generation,operation,lease,lease_until)
+VALUES ($1::text,$2::uuid,$3::text,$4::uuid,$5::text,$4::uuid,
+ CASE WHEN $5::text='upload' THEN now()+interval '5 minutes' ELSE now() END)
+ON CONFLICT(storage_key) DO NOTHING
+`
+
+type ReserveMediaOperationParams struct {
+	StorageKey      string
+	StorageRevision uuid.UUID
+	Backend         string
+	Generation      uuid.UUID
+	Operation       string
+}
+
+func (q *Queries) ReserveMediaOperation(ctx context.Context, arg ReserveMediaOperationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reserveMediaOperation,
+		arg.StorageKey,
+		arg.StorageRevision,
+		arg.Backend,
+		arg.Generation,
+		arg.Operation,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resolveThemeMedia = `-- name: ResolveThemeMedia :exec
+SELECT commerce.resolve_theme_media(doc) FROM unnest($1::bytea[]) AS files(doc)
+`
+
+func (q *Queries) ResolveThemeMedia(ctx context.Context, bodies [][]byte) error {
+	_, err := q.db.Exec(ctx, resolveThemeMedia, bodies)
+	return err
+}
+
+const retainMediaCleanup = `-- name: RetainMediaCleanup :execrows
+DELETE FROM commerce.media_cleanup WHERE generation = $1::uuid AND lease = $2::uuid AND review_reason<>''
+`
+
+type RetainMediaCleanupParams struct {
+	Generation uuid.UUID
+	Lease      uuid.UUID
+}
+
+func (q *Queries) RetainMediaCleanup(ctx context.Context, arg RetainMediaCleanupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retainMediaCleanup, arg.Generation, arg.Lease)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateMediaMetadata = `-- name: UpdateMediaMetadata :execrows

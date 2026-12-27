@@ -362,21 +362,42 @@ func (s *Service) cancel(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *rec
 // AddNote adds a private note, or with toCustomer one the customer sees on their order. A key makes
 // the note idempotent.
 func (s *Service) AddNote(ctx context.Context, actor audit.Actor, id int64, text string, toCustomer bool, key string) (Order, error) {
-	err := s.lockedTx(ctx, actor.StoreID, id, func(tx pgx.Tx, q *sqlc.Queries, o *record) error {
+	if _, err := s.AppendNote(ctx, actor, id, text, toCustomer, key); err != nil {
+		return Order{}, err
+	}
+	return s.readAfterWrite(ctx, actor.StoreID, id)
+}
+
+// AppendNote returns just the committed timeline entry. Its identity comes
+// from the insert or its event key, never a search for matching text.
+func (s *Service) AppendNote(ctx context.Context, actor audit.Actor, id int64, text string, toCustomer bool, key string) (OrderNote, error) {
+	var saved OrderNote
+	err := s.locked(ctx, actor.StoreID, id, func(q *sqlc.Queries, _ *record) error {
 		event := ""
 		if key != "" {
 			event = "note:" + key
 		}
-		_, err := note(ctx, q, actor.StoreID, id, "staff", "", toCustomer, text, event)
-		return err
+		created, err := note(ctx, q, actor.StoreID, id, "staff", "", toCustomer, text, event)
+		if err != nil {
+			return err
+		}
+		row, err := q.AdminSavedOrderNote(ctx, sqlc.AdminSavedOrderNoteParams{OrderID: id, NoteID: created, EventKey: event})
+		if err != nil {
+			return err
+		}
+		if row.Body != text || row.CustomerVisible != toCustomer {
+			return refuse(409, "note_conflict", "This key was used for a different note.")
+		}
+		saved = OrderNote{ID: row.ID, Text: row.Body, Author: author("staff", row.AuthorName), CustomerNote: row.CustomerVisible, DateCreated: gmt(row.CreatedAt)}
+		return nil
 	})
 	s.audit(ctx, actor, audit.Write{
 		Action: "order.add_note", ResourceType: "order", ResourceID: ref(id), Request: map[string]any{"note": text, "customer_note": toCustomer},
 	}, err)
 	if err != nil {
-		return Order{}, err
+		return OrderNote{}, err
 	}
-	return s.readAfterWrite(ctx, actor.StoreID, id)
+	return saved, nil
 }
 
 // SetCustomerNote updates the checkout/order note, independently of timeline notes.

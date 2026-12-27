@@ -34,15 +34,35 @@ type CommerceCustomers struct {
 	UnknownOrders int64 `json:"unknown_orders"`
 }
 
+type CommerceCurrencyGroup struct {
+	Currency string `json:"currency"`
+	Decimals int    `json:"decimals"`
+	Unknown  bool   `json:"unknown_basis"`
+	Orders   int64  `json:"orders"`
+	Sales    int64  `json:"sales"`
+	Refunds  int64  `json:"refunds"`
+}
+
+type CommerceRefundDay struct {
+	Date     string `json:"date" doc:"Shop-local posting date"`
+	Currency string `json:"currency"`
+	Decimals int    `json:"decimals"`
+	Unknown  bool   `json:"unknown_basis" doc:"Original tender reported because the accounting currency is unknown"`
+	Amount   int64  `json:"amount" doc:"Refunded amount in this group's minor units"`
+	Count    int64  `json:"count" doc:"Number of posted refund receipts"`
+}
+
 type CommercePeriod struct {
-	Attribution *AttributionReport `json:"attribution,omitempty"`
-	Start       string             `json:"start"`
-	End         string             `json:"end"`
-	Totals      CommerceTotals     `json:"totals"`
-	Daily       []CommerceDay      `json:"daily"`
-	Customers   CommerceCustomers  `json:"customers"`
-	Hourly      []CommerceHour     `json:"hourly,omitempty" doc:"Single-day reports only: 24 shop-local hours; hours after now are null"`
-	Sessions    *SessionPeriod     `json:"sessions,omitempty" doc:"First-party sessions; absent when the store holds no counts at all"`
+	CurrencyGroups []CommerceCurrencyGroup `json:"currency_groups,omitempty" doc:"Other frozen accounting units and unknown-basis original tender subtotals, excluded from main sales."`
+	RefundsByDate  []CommerceRefundDay     `json:"refunds_by_date,omitempty" doc:"Refunds by posting date and frozen accounting unit, separate from order-date sales."`
+	Attribution    *AttributionReport      `json:"attribution,omitempty"`
+	Start          string                  `json:"start"`
+	End            string                  `json:"end"`
+	Totals         CommerceTotals          `json:"totals"`
+	Daily          []CommerceDay           `json:"daily"`
+	Customers      CommerceCustomers       `json:"customers"`
+	Hourly         []CommerceHour          `json:"hourly,omitempty" doc:"Single-day reports only: 24 shop-local hours; hours after now are null"`
+	Sessions       *SessionPeriod          `json:"sessions,omitempty" doc:"First-party sessions; absent when the store holds no counts at all"`
 }
 
 type CommerceHour struct {

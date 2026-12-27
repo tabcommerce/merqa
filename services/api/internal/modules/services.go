@@ -198,7 +198,7 @@ func New(sc *svc.ServiceContext, options ...Options) *Services {
 	// The runtime copy carries the store's shipping options and markets; both modules deliver it.
 	runtimeService := runtime.New(runtime.Deps{DB: sc.DB, Logger: sc.Logger})
 	accountService := accounts.New(accounts.Deps{HostedMail: policy.HostedMail, Mail: accountMail(sc), Logger: sc.Logger, ResolveMember: policy.ResolveMember, Invited: policy.Invited, OpenRegistration: policy.OpenRegistration, MultiStore: policy.MultiStore, SetupToken: sc.Config.SetupToken, AdminOrigin: sc.Config.AdminOrigin, DB: sc.DB, Now: sc.Now})
-	library := &media.Library{DB: sc.DB, Key: sc.SealingKey, Root: filepath.Join(sc.Config.AssetsDir, "media"), PublicBase: sc.Config.Media.PublicBase}
+	library := &media.Library{ResolveThemeImages: themeService.ResolvePendingImages, DB: sc.DB, Key: sc.SealingKey, Root: filepath.Join(sc.Config.AssetsDir, "media"), PublicBase: sc.Config.Media.PublicBase}
 	if objects := sc.Config.Media.PublicObjects; objects.Bucket != "" {
 		objects.Now = sc.Now
 		library.Objects = &objects

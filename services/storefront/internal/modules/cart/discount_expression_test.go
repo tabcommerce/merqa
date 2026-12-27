@@ -28,8 +28,8 @@ func TestCartAndOrderRespectDiscountExpression(t *testing.T) {
 func TestCustomerHistoryUsesQuoteCurrencyAndExcludesUnknownRates(t *testing.T) {
 	s := newShop(t)
 	s.Exec(`INSERT INTO commerce.customers(id,email) VALUES(900,'history@example.test');
- INSERT INTO commerce.orders(customer_id,currency,total_amount,refunded_total,paid_at,exchange_rate) VALUES
- (900,'EUR',12,2,now(),'2'),(900,'USD',7,1,now(),'1'),(900,'USD',4,0,NULL,'1')`)
+ INSERT INTO commerce.orders(customer_id,currency,total_amount,refunded_total,paid_at,exchange_rate,shop_currency,shop_price_decimals) VALUES
+ (900,'EUR',12,2,now(),'2','USD',2),(900,'USD',7,1,now(),'1','USD',2),(900,'USD',4,0,NULL,'1','USD',2)`)
 	read := func() sqlc.DiscountCustomerHistoryRow {
 		t.Helper()
 		history, err := sqlc.New(s.DB).DiscountCustomerHistory(t.Context(), sqlc.DiscountCustomerHistoryParams{Customer: 900, QuoteCurrency: "EUR", ShopCurrency: "USD", QuoteRate: "2", Decimals: 2})

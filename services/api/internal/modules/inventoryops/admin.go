@@ -111,7 +111,7 @@ func lockReceipt(ctx context.Context, q *sqlc.Queries, store, id uuid.UUID, acti
 	if err != nil {
 		return Receipt{}, nil, err
 	}
-	if action != "" && (row.Action != action || row.TargetID != target) {
+	if action != "" && (row.Retired || row.Action != action || row.TargetID != target) {
 		return Receipt{}, nil, &adminerr.Error{Status: 409, Code: "merqa_conflict", Message: "This request was prepared for another inventory operation."}
 	}
 	out := Receipt{RequestID: id.String(), Action: row.Action, TargetID: row.TargetID, State: row.Status, Deadline: row.Deadline, ResourceID: row.ResourceID}
@@ -186,6 +186,9 @@ func (m *Mutation) intent(action string, target int64) []byte {
 
 // prepare opens a request for one action on one owner, once: a repeat answers the receipt as it is now.
 func prepare(ctx context.Context, q *sqlc.Queries, store, id uuid.UUID, action string, target int64) (Receipt, error) {
+	if err := q.EnsureStockDocumentOwners(ctx, []int64{target}); err != nil {
+		return Receipt{}, err
+	}
 	created, err := q.PrepareInventoryReceipt(ctx, sqlc.PrepareInventoryReceiptParams{RequestID: id, Action: action, TargetID: target})
 	if err != nil {
 		return Receipt{}, err

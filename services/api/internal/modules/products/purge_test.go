@@ -10,14 +10,21 @@ func TestContentCommitsEnqueuePurge(t *testing.T) {
 	db := pgtest.DB(t)
 	pgtest.Store(t, db)
 	ctx := t.Context()
-	if _, err := db.Exec(ctx, "INSERT INTO commerce.catalog_settings DEFAULT VALUES ON CONFLICT DO NOTHING"); err != nil {
+	if _, err := db.Exec(ctx, "INSERT INTO commerce.catalog_settings DEFAULT VALUES ON CONFLICT DO NOTHING; INSERT INTO commerce.catalogs VALUES('base','EUR',2,1,'{}')"); err != nil {
 		t.Fatal(err)
 	}
 	mutations := []string{
 		"INSERT INTO commerce.products(title,slug,status,product_kind) VALUES('Shirt','shirt','active','simple')",
 		"INSERT INTO commerce.collections(mode) VALUES('manual')",
 		"INSERT INTO commerce.content_entries(kind,status) VALUES('page','publish')",
-		"INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price) SELECT 'base',id,'20' FROM commerce.sale_items WHERE product_id=1",
+		"INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor) SELECT 'base',id,'20' FROM commerce.sale_items WHERE product_id=1",
+		"INSERT INTO commerce.catalog_price_tiers SELECT catalog_id,sale_item_id,2,10 FROM commerce.catalog_prices",
+		"INSERT INTO commerce.stock_owners(owner_id) VALUES(1)",
+		"INSERT INTO commerce.stock_locations(location_id,rank) VALUES(7,7)",
+		"INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES(1,7,10)",
+		"INSERT INTO commerce.stock_holds(owner_id,location_id,quantity) VALUES(1,7,1)",
+		"UPDATE commerce.stock_holds SET expires_at=now()+interval '1 minute'",
+		"DELETE FROM commerce.stock_holds",
 		"INSERT INTO themes(name,role) VALUES('Live','main')",
 		"INSERT INTO store_markets(markets) VALUES ('[]')",
 		"UPDATE store_markets SET markets='[{}]'",

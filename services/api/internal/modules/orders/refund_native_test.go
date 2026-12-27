@@ -50,10 +50,10 @@ func TestRefundsAccumulateToPaidAndRestockOnce(t *testing.T) {
 		t.Fatal("the order is not partially refunded")
 	}
 	if n := s.count(`SELECT count(*) FROM commerce.order_refunds WHERE order_id=$1 AND kind='manual' AND ledger_refund_id IS NULL AND amount=23.8 AND tax_amount=3.8 AND restocked
-		AND lines->0->>'quantity'='1' AND (lines->0->>'net')::numeric=20 AND (lines->0->>'tax')::numeric=3.8`, id); n != 1 {
+		AND EXISTS(SELECT FROM commerce.order_refund_allocations a WHERE a.refund_id=order_refunds.id AND a.quantity=1 AND a.net=20 AND a.tax=3.8)`, id); n != 1 {
 		t.Fatal("the refund does not record its line's share")
 	}
-	if n := s.count(`SELECT count(*) FROM commerce.order_lines WHERE id=$1 AND refunded_qty=1 AND refunded_net=20 AND refunded_tax=3.8 AND deducted_qty=1`, line); n != 1 {
+	if n := s.count(`SELECT count(*) FROM commerce.order_line_sales WHERE id=$1 AND refunded_qty=1 AND refunded_net=20 AND refunded_tax=3.8 AND deducted_qty=1`, line); n != 1 {
 		t.Fatal("the line does not carry what was refunded and restocked")
 	}
 	if got := s.balance(s.shirt, 12); got != 7 || movements() != 1 {
@@ -170,7 +170,7 @@ func TestProviderRefundGoesThroughThePaymentLedger(t *testing.T) {
 	}
 	got := l.calls[0]
 	if got.Store != s.actor.StoreID || got.Actor != s.actor.UserID || got.Command != commandKey("order.refund", id, in.IdempotencyKey) || got.OrderID != id || got.CheckoutID != checkout ||
-		got.PaymentReference != "pay_123" || got.Currency != "EUR" || got.AmountMinor != 2380 || got.Reason != "Too small" || got.External || got.ShippingMinor != 0 || got.OrderVersion < 1 {
+		got.PaymentReference != "pay_123" || got.Currency != "EUR" || got.AmountMinor != 2380 || got.Reason != "Too small" || got.External || len(got.Shipping) != 0 || got.OrderVersion < 1 {
 		t.Fatalf("ledger refund: %+v", got)
 	}
 	tax := int64(0)
@@ -205,8 +205,16 @@ func TestProviderRefundGoesThroughThePaymentLedger(t *testing.T) {
 
 	// A refund the merchant made at the provider is recorded, not sent; the delivery goes with it.
 	external := RefundInput{Amount: "5.94", RefundShipping: true, IdempotencyKey: "refund-key-000000002"}
-	if _, err = svc.Refund(ctx, s.actor, id, external); err != nil || !l.calls[2].External || l.calls[2].ShippingMinor != 499 || l.calls[2].ShippingTaxMinor != 95 || l.calls[2].Command == got.Command {
+	if _, err = svc.Refund(ctx, s.actor, id, external); err != nil || !l.calls[2].External || len(l.calls[2].Shipping) != 1 || l.calls[2].Shipping[0].NetMinor != 499 || l.calls[2].Command == got.Command {
 		t.Fatalf("external refund: %v %+v", err, l.calls[2])
+	}
+
+	var shippingTax int64
+	for _, n := range l.calls[2].Shipping[0].TaxMinor {
+		shippingTax += n
+	}
+	if shippingTax != 95 {
+		t.Fatalf("shipping tax: %d", shippingTax)
 	}
 
 	// The ledger's refusal and its silence are told apart; neither writes anything.
@@ -227,8 +235,9 @@ func TestProviderRefundGoesThroughThePaymentLedger(t *testing.T) {
 	}
 
 	// Once the ledger confirms, its projection is what the order reads: the refund, its units and the money.
-	s.exec(`INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,kind,reason,amount,tax_amount,refund_shipping,lines,shipping_lines,restocked)
-		VALUES($1,$2,'provider','Too small',23.8,3.8,false,jsonb_build_object($3::text,jsonb_build_object('quantity',1,'net',2000,'tax',380)),'[]',false)`, id, got.Command, ref(line))
+	s.exec(`WITH r AS (INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,kind,reason,amount,tax_amount,refund_shipping,restocked)
+        VALUES($1,$2,'provider','Too small',23.8,3.8,false,false) RETURNING id)
+        INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax) SELECT $1,id,$3,1,20,3.8 FROM r`, id, got.Command, line)
 	s.exec(`UPDATE commerce.orders SET refunded_total=23.8, funds_state='partially_refunded', version=version+1 WHERE id=$1`, id)
 	if o = s.order(id); o.TotalRefunded != "23.80" || len(o.Refunds) != 1 || !o.Refunds[0].RefundedPayment || o.LineItems[0].RefundedQuantity != 1 || o.LineItems[0].PendingQuantity != 1 {
 		t.Fatalf("the ledger's refund as the order reads it: %+v %+v", o.Refunds, o.LineItems[0])

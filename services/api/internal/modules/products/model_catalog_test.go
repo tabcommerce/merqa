@@ -28,9 +28,9 @@ func TestSaleItemOwnership(t *testing.T) {
 	exec(`INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES
 	(10,'Hat','hat','active','simple'),(20,'Shirt','shirt','active','variable');
 	INSERT INTO commerce.product_variants(id,product_id) VALUES(21,20);
-	INSERT INTO commerce.catalog_settings(catalogs) VALUES('[{"id":"retail"}]')`)
+	INSERT INTO commerce.catalog_settings DEFAULT VALUES; SELECT commerce.replace_catalogs('[{"id":"retail","currency":"EUR","currency_decimals":2}]')`)
 	simple, variant := item(10, 0), item(20, 21)
-	exec(`INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price)
+	exec(`INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor)
 	VALUES('retail',$1,'10'),('retail',$2,'20')`, simple, variant)
 	exec(`UPDATE commerce.products SET title='Shirt 2' WHERE id=20`)
 	if item(20, 21) != variant {
@@ -38,10 +38,11 @@ func TestSaleItemOwnership(t *testing.T) {
 	}
 	exec(`UPDATE commerce.products SET product_kind='variable' WHERE id=10`)
 	for _, sql := range []string{
+		"DELETE FROM commerce.sale_items WHERE variant_id=21",
 		"UPDATE commerce.sale_items SET product_id=10 WHERE variant_id=21",
 		"INSERT INTO commerce.sale_items(product_id) VALUES (10)",
 		"INSERT INTO commerce.sale_items(product_id,variant_id) VALUES (20,999)",
-		"INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price) VALUES('retail',gen_random_uuid(),'1')",
+		"INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor) VALUES('retail',gen_random_uuid(),'1')",
 	} {
 		_, err := db.Exec(ctx, sql)
 		var pe *pgconn.PgError

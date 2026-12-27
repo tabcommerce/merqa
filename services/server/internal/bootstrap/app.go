@@ -238,6 +238,7 @@ func serve(signalCtx context.Context, role string, drain time.Duration, logger *
 		}
 		cleanup = append(cleanup, a.ServiceContext.Close)
 		group.Go(func() error { a.Modules().ExternalApps.RunUpdates(ctx); return nil })
+		group.Go(func() error { a.Modules().Media.RunCleanup(ctx, a.ServiceContext.Logger); return nil })
 		// Keep the instance writer credentials but charge imports to Jobs.
 		// Copy the bindings so no request can observe a pool swap.
 		importsRunner = func(pool *pgxpool.Pool, key *sealedbox.PrivateKey, private bool) func(context.Context, riverqueue.WooImportPage) error {

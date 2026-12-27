@@ -50,6 +50,15 @@ func restoreCustomData(ctx context.Context, q *exitrestore.Queries, store uuid.U
 		if row.Kind == "" {
 			return false
 		}
+		if row.Kind == "native_field" {
+			// An absent restriction must not become an empty list during SQL restore.
+			var field struct {
+				CopyToOrder *bool    `json:"copy_to_order"`
+				Targets     []int64  `json:"targets"`
+				Choices     []string `json:"choices"`
+			}
+			return json.Unmarshal(row.Fact, &field) == nil && field.CopyToOrder != nil && field.Targets != nil && field.Choices != nil
+		}
 		if row.Kind == "entry" || row.Kind == "native_doc" {
 			// Count the canonical logical payload used by the writer, not jsonb
 			// display whitespace, the surrounding archive record or disk blocks.

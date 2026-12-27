@@ -119,15 +119,15 @@ WITH people AS (
     ORDER BY lower(btrim(c.email)), c.id
 ), placed AS (
     SELECT o.customer_id,
-        o.id, o.created_at, o.paid_at, coalesce(o.total_amount, 0) AS total, coalesce(o.refunded_total, 0) AS refunded,
-        CASE WHEN o.currency = $16::text THEN 1::numeric
-             WHEN o.exchange_rate ~ '^[0-9]{1,20}(\.[0-9]{1,12})?$' THEN nullif(o.exchange_rate::numeric, 0) END AS rate
+        o.id,o.created_at,o.paid_at,
+        CASE WHEN o.shop_currency=$16::text AND o.shop_price_decimals=$17::integer
+             THEN coalesce(o.shop_total_minor,0)-coalesce(o.shop_refunded_minor,0) END AS net_minor
     FROM commerce.orders o
     WHERE o.order_state IS DISTINCT FROM 'checkout-draft'
 ), facts AS (
     SELECT p.customer_id, count(*)::integer AS orders_count, (count(*) FILTER (WHERE p.paid_at IS NOT NULL))::integer AS paid_orders_count,
-        coalesce(sum(round(p.total / p.rate, $17::integer) - round(p.refunded / p.rate, $17::integer))
-                 FILTER (WHERE p.paid_at IS NOT NULL), 0)::numeric AS spent,
+        coalesce(sum(p.net_minor) FILTER (WHERE p.paid_at IS NOT NULL),0)
+             / power(10::numeric,$17::integer) AS spent,
         max(p.created_at)::timestamptz AS last_order_at,
         ((array_agg(p.id ORDER BY p.created_at DESC, p.id DESC))[1])::bigint AS last_order_id
     FROM placed p WHERE p.customer_id IS NOT NULL GROUP BY p.customer_id
@@ -228,8 +228,8 @@ type NativeCustomerDirectoryRow struct {
 
 // The directory is rooted in persistent profiles. Only linked orders contribute to a profile.
 // One page of the directory after filters, in the requested order, with the number of matches.
-// Money is in the shop currency: a paid order in another currency is divided by the order's rate, and
-// contributes nothing when the order carries no usable rate. Paid means paid_at is set.
+// Paid order count covers every currency. Spending includes only proven
+// accounting amounts in the requested shop currency and precision.
 func (q *Queries) NativeCustomerDirectory(ctx context.Context, arg NativeCustomerDirectoryParams) ([]NativeCustomerDirectoryRow, error) {
 	rows, err := q.db.Query(ctx, nativeCustomerDirectory,
 		arg.OnlyEmails,

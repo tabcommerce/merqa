@@ -46,10 +46,14 @@ export function compare(markdown, sql) {
 // The exact nonportable commerce relations in the current inventory.
 // New relations do not inherit an exclusion by prefix or by prose rationale.
 const auxiliaryDecisions = new Map([
-  ...['stock_holds', 'inventory_operation_receipts', 'order_operation_receipts'].map(name => [name, 'operational/ephemeral']),
+  ...['inventory_operation_receipts', 'order_operation_receipts'].map(name => [name, 'operational/ephemeral']),
   ['analytics_pending_sessions', 'operational/ephemeral'], ['analytics_conversions', 'operational/ephemeral'],
   ['cdn_purge_outbox', 'operational/ephemeral'],
   ['metafield_filter_values', 'derived and rebuildable'],
+  ['theme_media', 'derived and rebuildable'],
+  ['store_brand_media', 'derived and rebuildable'],
+  ['metafield_media', 'derived and rebuildable'], ['swatch_media', 'derived and rebuildable'],
+  ['media_cleanup', 'operational/ephemeral'],
   ['discount_code_batches', 'operational/ephemeral'],
   ['payment_reconciliation_runs', 'operational/ephemeral'],
   ['payment_outbox', 'operational/ephemeral'], ['payment_outbox_receipts', 'operational/ephemeral'],
@@ -65,7 +69,7 @@ const auxiliaryDecisions = new Map([
   ['purchase_settings', 'operational/ephemeral'],
   ['recurring_bindings', 'secret or credential'],
   ['purchase_attempts', 'secret or credential'],
-  ...['shared_attachments', 'disputed_orders', 'download_access', 'payment_drain_status', 'jobs_payment_refund_history',
+  ...['digital_assignments', 'digital_delivery', 'catalog_price_values', 'sale_inventory', 'shared_attachments', 'disputed_orders', 'download_access', 'order_line_sales', 'order_shipping_sales', 'refund_review', 'payment_drain_status', 'jobs_payment_refund_history',
     'payment_grant_status', 'payment_receipt_pairings', 'checkout_review_context', 'checkout_policy_witnesses', 'checkout_recovery_suppressions', 'checkout_recovery_entries', 'checkout_marketing_facts'].map(name => [name, 'derived and rebuildable']),
 ].map(([name, reason]) => [`commerce.${name}`, reason]))
 
@@ -156,11 +160,69 @@ export function checkCodecs(markdown, source, domains = {}, themeSQL = {}) {
   return problems
 }
 
+// Native facts ordinarily preserve the source column under the same name.
+// Exceptions are per column so that adding a column requires a new decision.
+const nativeExceptions = new Map([
+  ['store_settings.singleton', 'rebuilt: the only valid singleton key is true'],
+  ['store_settings.support_installation_id', 'excluded: installation identity belongs to the original store'],
+  ['support_capacity.singleton', 'rebuilt: update the existing singleton'],
+  ['support_duty.singleton', 'rebuilt: update the existing singleton'],
+  ['support_conversations.visitor_hash', 'rebuilt: invalidate visitor access with a fresh hash'],
+  ['support_conversations.last_seq', 'rebuilt: generated from version'],
+  ['support_files.retry_at', 'excluded: source storage retry schedule'],
+  ['digital_files.storage_state', 'rebuilt: only ready objects are portable'],
+  ['digital_product_files.storage_state', 'rebuilt: generated ready reference'],
+  ['digital_item_files.storage_state', 'rebuilt: generated ready reference'],
+  ...['intent', 'lease_id', 'lease_until', 'next_check_at', 'notice_receipt'].map(key =>
+    ['purchase_cycles.' + key, 'excluded: source payment and notice work']),
+  ...['mail_done_at', 'mail_lease_until'].map(key =>
+    ['purchase_events.' + key, 'excluded: source mail delivery state']),
+])
+
+export function checkNativeColumns(tables, schema, snapshot, restore) {
+  const problems = []
+  const definitions = new Map([...schema.matchAll(/^CREATE TABLE (commerce\.\w+) \(\n([\s\S]*?)^\);/gm)]
+    .map(([, table, body]) => [table, body.split('\n    CONSTRAINT ')[0]]))
+  const reads = new Map()
+  for (const page of snapshot.split(/\bUNION ALL\b/i)) {
+    const row = /SELECT\s+jsonb_build_array\([^)]+\)(?: AS row_key)?,\s*([\s\S]*?)\s+FROM (commerce\.\w+) (\w+)/i.exec(page)
+    if (row) reads.set(row[2], { projection: row[1], alias: row[3] })
+  }
+  const writes = new Map()
+  for (const [, table, columns, values] of restore.matchAll(/(?:INSERT INTO|UPDATE) (commerce\.\w+)\s*(?:SET )?\(([^)]+)\)\s*(?:SELECT|=)([\s\S]*?)\s+FROM records\b/gi)) {
+    writes.set(table, { targets: new Set(columns.split(',').map(c => c.trim())), sources: new Set([...values.matchAll(/\bv\.(\w+)/g)].map(m => m[1])) })
+  }
+  for (const table of tables) {
+    const write = writes.get(table)
+    const read = reads.get(table)
+    const columns = [...(definitions.get(table) ?? '').matchAll(/^    "?([a-z][a-z0-9_]*)"? /gm)]
+    if (!read || !write || !columns.length) {
+      problems.push(table + ': missing native schema, snapshot or restore mapping')
+      continue
+    }
+    const { projection, alias } = read
+    const whole = projection.startsWith('to_jsonb(' + alias + ')')
+    const removed = new Set([...projection.matchAll(/'(\w+)'/g)].map(m => m[1]))
+    for (const [, column] of columns) {
+      const key = table + '.' + column
+      if (nativeExceptions.has(key.slice('commerce.'.length))) continue
+      const exported = whole
+        ? !(projection.includes('-') && removed.has(column))
+        : new RegExp("'" + column + "',\\s*" + alias + '\\.' + column + '\\b').test(projection)
+      if (!exported || !write.targets.has(column) || !write.sources.has(column)) {
+        problems.push(key + ': native column requires a snapshot and restore mapping or a specific exclusion')
+      }
+    }
+  }
+  return problems
+}
+
 // Keep owner-only, full-fidelity relations distinct from the merchant projection.
 export function checkInstance(markdown, implementation, portableCodecs) {
   const source = implementation.match(/var instanceTables = \[\]string\{([\s\S]*?)\n\}/)?.[1] ?? ''
   const tables = new Set([...source.matchAll(/"((?:public|commerce)\.\w+)"/g)].map(match => match[1]))
-  const required = new Set(['commerce.payment_grants', 'public.notification_settings', 'public.users'])
+  const required = new Set(['commerce.payment_grants', 'public.notification_settings', 'public.users',
+    'commerce.order_operation_receipts', 'commerce.inventory_operation_receipts'])
   const codecs = new Map()
   if (portableCodecs) {
     for (const [, member, relations] of portableCodecs.matchAll(/^\s*\{"([\w.-]+)", "([\w.,]+)",/gm)) {
@@ -200,6 +262,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const queryRoot = 'services/jobs/internal/persistence/postgres'
   const themeSQL = { snapshot: readFileSync(`${queryRoot}/queries/exit_themes.sql`, 'utf8'), restore: readFileSync(`${queryRoot}/exitrestore/queries/themes.sql`, 'utf8') }
   const problems = [...checkInstance(markdown, moduleFiles('storeexit', ['instance']), codecs), ...compare(markdown, readFileSync(schema, 'utf8')), ...checkCodecs(markdown, codecs, { reviews }, themeSQL)]
+  const native = codecs.match(/"native-commerce\.json", "([\w.,]+)"/)?.[1]?.split(',') ?? []
+  if (!native.length) problems.push('missing native commerce registry')
+  const snapshot = splitQueries(readFileSync(queryRoot + '/queries/merchant_exit.sql', 'utf8')).find(q => q.name === 'ExitNativeCommercePage')
+  const restore = readFileSync(queryRoot + '/exitrestore/queries/native_commerce.sql', 'utf8')
+  problems.push(...checkNativeColumns(native, readFileSync(schema, 'utf8'), snapshot?.sql ?? '', restore))
   if (problems.length) {
     console.error(problems.join('\n'))
     process.exitCode = 1

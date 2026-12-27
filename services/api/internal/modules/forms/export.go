@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -24,29 +25,21 @@ func safeCell(s string) string {
 func (s *Service) Export(ctx context.Context, id int64, w io.Writer) error {
 	return pgx.BeginTxFunc(ctx, s.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		d, err := merchant(q.GetForm(ctx, id))
-		if err != nil {
+		if _, err := q.GetForm(ctx, id); err != nil {
 			return err
 		}
-		keys, err := q.HistoricalFormKeys(ctx, id)
+		history, err := submissionHistory(ctx, q, id)
 		if err != nil {
 			return err
-		}
-		var columns []string
-		seen := map[string]bool{}
-		for _, f := range d.Fields {
-			columns = append(columns, f.ID)
-			seen[f.ID] = true
-		}
-		for _, k := range keys {
-			if !seen[k] {
-				columns = append(columns, k)
-			}
 		}
 		writer := csv.NewWriter(w)
-		header := []string{"submission_id", "created_at"}
-		for _, k := range columns {
-			header = append(header, safeCell(k))
+		header := []string{"submission_id", "created_at", "revision", "definition_digest", "locale"}
+		for _, column := range history.columns {
+			label := fmt.Sprintf("v%d %s [%s]", column.Revision, column.Label, column.Key)
+			if column.DefinitionUnknown {
+				label = "Unknown [" + column.Key + "]"
+			}
+			header = append(header, safeCell(label))
 		}
 		if err = writer.Write(header); err != nil {
 			return err
@@ -62,9 +55,13 @@ func (s *Service) Export(ctx context.Context, id int64, w io.Writer) error {
 				if err = json.Unmarshal(r.ValuesJson, &values); err != nil {
 					return err
 				}
-				record := []string{strconv.FormatInt(r.ID, 10), r.CreatedAt.UTC().Format(time.RFC3339Nano)}
-				for _, k := range columns {
-					raw := values[k]
+				record := []string{strconv.FormatInt(r.ID, 10), r.CreatedAt.UTC().Format(time.RFC3339Nano), strconv.FormatInt(r.Revision, 10), history.versions[r.Revision].digest, safeCell(r.Locale)}
+				for _, column := range history.columns {
+					if column.Revision != r.Revision {
+						record = append(record, "")
+						continue
+					}
+					raw := values[column.Key]
 					v := string(raw)
 					if len(raw) > 0 && raw[0] == '"' {
 						if err = json.Unmarshal(raw, &v); err != nil {

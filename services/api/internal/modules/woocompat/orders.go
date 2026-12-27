@@ -54,16 +54,11 @@ func (s *Service) Status(ctx context.Context, a audit.Actor, id int64, status st
 	return projectOrder(o), err
 }
 func (s *Service) Note(ctx context.Context, a audit.Actor, id int64, body string, visible bool, key string) (Object, error) {
-	o, err := s.Orders.AddNote(ctx, a, id, body, visible, key)
+	n, err := s.Orders.AppendNote(ctx, a, id, body, visible, key)
 	if err != nil {
 		return nil, err
 	}
-	for _, n := range o.Notes {
-		if n.Text == body && n.CustomerNote == visible {
-			return Object{"id": n.ID, "note": n.Text, "author": n.Author, "date_created": n.DateCreated, "date_created_gmt": n.DateCreated, "customer_note": n.CustomerNote}, nil
-		}
-	}
-	return nil, fmt.Errorf("order note unavailable after write")
+	return Object{"id": n.ID, "note": n.Text, "author": n.Author, "date_created": n.DateCreated, "date_created_gmt": n.DateCreated, "customer_note": n.CustomerNote}, nil
 }
 
 type Tracking struct {

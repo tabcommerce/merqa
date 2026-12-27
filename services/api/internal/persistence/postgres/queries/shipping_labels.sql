@@ -29,7 +29,7 @@ INSERT INTO commerce.shipping_labels(order_id,fulfillment_id,provider,idempotenc
 SELECT o.id,sqlc.narg(fulfillment_id)::uuid,sqlc.arg(provider),sqlc.arg(idempotency_key),sqlc.arg(attempt),'requested',sqlc.arg(carrier),sqlc.arg(service),
 sqlc.arg(amount_minor)::bigint,sqlc.arg(currency)::text,sqlc.arg(receipt)::jsonb
 FROM commerce.orders o JOIN shipping_provider_connections c ON c.provider=sqlc.arg(provider)
-WHERE o.id=sqlc.arg(order_id) AND (sqlc.narg(fulfillment_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM commerce.order_fulfillments f WHERE f.order_id=o.id AND f.id=sqlc.narg(fulfillment_id))) AND o.version=sqlc.arg(order_version) AND c.verified_at=sqlc.arg(connection_version)
+WHERE o.id=sqlc.arg(order_id) AND (sqlc.narg(fulfillment_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM commerce.order_fulfillments f WHERE f.order_id=o.id AND f.id=sqlc.narg(fulfillment_id) AND f.status IS DISTINCT FROM 'reversed')) AND o.version=sqlc.arg(order_version) AND c.verified_at=sqlc.arg(connection_version)
  AND cardinality(coalesce(o.fulfillment_holds,'{}'))=0 AND NOT EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
 ON CONFLICT DO NOTHING RETURNING *;
 
@@ -50,7 +50,7 @@ SELECT * FROM commerce.shipping_labels WHERE order_id=$1 ORDER BY id DESC;
 SELECT pg_advisory_xact_lock(hashtextextended('shipping_label_provider:' || sqlc.arg(provider)::text,0));
 
 -- name: LabelFulfillments :many
-SELECT id FROM commerce.order_fulfillments WHERE order_id=$1;
+SELECT id FROM commerce.order_fulfillments WHERE order_id=$1 AND status IS DISTINCT FROM 'reversed';
 
 -- name: NextLabelAttempt :one
 SELECT coalesce(max(attempt),0)::integer+1 AS attempt FROM commerce.shipping_labels WHERE order_id=$1 AND fulfillment_id IS NOT DISTINCT FROM sqlc.narg(fulfillment_id)::uuid;
@@ -60,8 +60,18 @@ DELETE FROM shipping_provider_connections c WHERE c.provider=$1 AND NOT EXISTS (
 
 -- name: LabelCustomsLines :one
 SELECT CASE WHEN sqlc.narg(fulfillment)::uuid IS NULL THEN
- (SELECT coalesce(jsonb_agg(jsonb_build_object('line_id',id,'quantity',quantity-coalesce(refunded_qty,0))), '[]') FROM commerce.order_lines ol WHERE ol.order_id=sqlc.arg(order_id) AND NOT coalesce(virtual,false))
- ELSE (SELECT items FROM commerce.order_fulfillments f WHERE f.order_id=sqlc.arg(order_id) AND id=sqlc.narg(fulfillment)) END::jsonb AS items;
+ (SELECT coalesce(jsonb_agg(jsonb_build_object('line_id',u.id,'quantity',u.pending) ORDER BY u.id),'[]')
+  FROM (
+    SELECT l.id, l.quantity - greatest(sent.qty,received.qty) - greatest(0,l.refunded_qty-received.qty) AS pending
+    FROM commerce.order_line_sales l
+    CROSS JOIN LATERAL (SELECT coalesce(sum(f.quantity),0) AS qty FROM commerce.order_fulfillment_lines f
+                       JOIN commerce.order_fulfillments h ON (h.order_id,h.id)=(f.order_id,f.fulfillment_id)
+                       WHERE f.order_id=l.order_id AND f.line_id=l.id AND h.status IS DISTINCT FROM 'reversed') sent
+    CROSS JOIN LATERAL (SELECT coalesce(sum(r.received_qty),0) AS qty FROM commerce.order_return_lines r
+                       WHERE r.order_id=l.order_id AND r.line_id=l.id) received
+    WHERE l.order_id=sqlc.arg(order_id) AND NOT coalesce(l.virtual,false)
+  ) u WHERE u.pending>0)
+ ELSE (SELECT commerce.shipment_items(f.id) FROM commerce.order_fulfillments f WHERE f.order_id=sqlc.arg(order_id) AND id=sqlc.narg(fulfillment) AND f.status IS DISTINCT FROM 'reversed') END::jsonb AS items;
 
 -- name: ReadLabelClientKey :one
 SELECT * FROM commerce.shipping_labels WHERE order_id=$1 AND receipt ? 'client_key' AND receipt->>'client_key'=sqlc.arg(client_key)::text;

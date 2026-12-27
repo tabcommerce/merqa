@@ -103,32 +103,33 @@ type ReceiptLine struct {
 type CaptureReceipt struct {
 	Review *CheckoutReviewContext `json:"checkout_review,omitempty"`
 	ReceiptSummary
-	PaymentReference       string                `json:"payment_reference"`
-	ProviderOrder          string                `json:"provider_order,omitempty"`
-	OriginalLines          map[int64]ReceiptLine `json:"original_lines,omitempty"`
-	Disputes               map[string]string     `json:"disputes"`
-	RefundedMinor          int64                 `json:"refunded_minor" doc:"Confirmed money returned, including refunds awaiting Woo projection."`
-	UnprojectedRefundMinor int64                 `json:"unprojected_refund_minor" doc:"Subset of refunded_minor without a native Woo refund receipt."`
-	PendingRefundMinor     int64                 `json:"pending_refund_minor" doc:"Pending money movement; not deducted from the balance."`
-	RefundableMinor        int64                 `json:"refundable_minor" doc:"Maximum remaining allocation for a new refund, before per-line, tax and authorization checks. Zero until original lines are recorded and all previous refunds are resolved and projected."`
-	BalanceMinor           int64                 `json:"balance_minor" doc:"Captured minus confirmed refunds. This balance does not authorize a new refund."`
-	Funds                  string                `json:"funds" enum:"captured,partially_refunded,refunded"`
-	Stock                  string                `json:"stock" enum:"unknown"`
-	WooProjection          string                `json:"woo_projection" enum:"unverified,order_id_recorded,original_lines_recorded" doc:"Historical linkage to the original order, not its current native status."`
-	FulfillmentEligibility string                `json:"fulfillment_eligibility" enum:"unknown,shipping_blocked" doc:"Neither result authorizes shipping."`
-	OriginalGrant          string                `json:"original_grant" enum:"active,owner_revoked,provider_refused,unavailable" doc:"Authorization this capture was taken under. Once it is owner_revoked or provider_refused, only an external refund can be recorded and disputes are no longer re-read. unavailable decides nothing."`
+	PaymentReference       string                 `json:"payment_reference"`
+	ProviderOrder          string                 `json:"provider_order,omitempty"`
+	OriginalLines          map[string]ReceiptLine `json:"original_lines,omitempty"`
+	Disputes               map[string]string      `json:"disputes"`
+	RefundedMinor          int64                  `json:"refunded_minor" doc:"Confirmed money returned, including refunds awaiting Woo projection."`
+	UnprojectedRefundMinor int64                  `json:"unprojected_refund_minor" doc:"Subset of refunded_minor without a native Woo refund receipt."`
+	PendingRefundMinor     int64                  `json:"pending_refund_minor" doc:"Pending money movement; not deducted from the balance."`
+	RefundableMinor        int64                  `json:"refundable_minor" doc:"Maximum remaining allocation for a new refund, before per-line, tax and authorization checks. Zero until original lines are recorded and all previous refunds are resolved and projected."`
+	BalanceMinor           int64                  `json:"balance_minor" doc:"Captured minus confirmed refunds. This balance does not authorize a new refund."`
+	Funds                  string                 `json:"funds" enum:"captured,partially_refunded,refunded"`
+	Stock                  string                 `json:"stock" enum:"unknown"`
+	WooProjection          string                 `json:"woo_projection" enum:"unverified,order_id_recorded,original_lines_recorded" doc:"Historical linkage to the original order, not its current native status."`
+	FulfillmentEligibility string                 `json:"fulfillment_eligibility" enum:"unknown,shipping_blocked" doc:"Neither result authorizes shipping."`
+	OriginalGrant          string                 `json:"original_grant" enum:"active,owner_revoked,provider_refused,unavailable" doc:"Authorization this capture was taken under. Once it is owner_revoked or provider_refused, only an external refund can be recorded and disputes are no longer re-read. unavailable decides nothing."`
 }
 
 type RefundReceipt struct {
-	ID              string               `json:"id" doc:"Public history ID, not the command ID."`
-	ActorID         uuid.UUID            `json:"actor_id"`
-	Kind            string               `json:"kind" enum:"online,external"`
-	State           string               `json:"state" enum:"pending,confirmed,projected,failed"`
-	AmountMinor     int64                `json:"amount_minor"`
-	Lines           map[int64]Allocation `json:"lines"`
-	RefundReference string               `json:"refund_reference,omitempty"`
-	WooRefundID     int64                `json:"woo_refund_id,omitempty"`
-	CreatedAt       time.Time            `json:"created_at"`
+	ReviewState     string                `json:"review_state,omitempty" enum:"review,confirmed_review" doc:"Blocked recheck or blocked posting of a confirmed refund. Resume the same command after verification."`
+	ID              string                `json:"id" doc:"Public history ID, not the command ID."`
+	ActorID         uuid.UUID             `json:"actor_id"`
+	Kind            string                `json:"kind" enum:"online,external"`
+	State           string                `json:"state" enum:"pending,confirmed,projected,failed"`
+	AmountMinor     int64                 `json:"amount_minor"`
+	Lines           map[string]Allocation `json:"lines"`
+	RefundReference string                `json:"refund_reference,omitempty"`
+	WooRefundID     int64                 `json:"woo_refund_id,omitempty"`
+	CreatedAt       time.Time             `json:"created_at"`
 }
 
 func (s ReceiptReader) List(ctx context.Context, store uuid.UUID, orderID int64, after string, limit int32) ([]ReceiptSummary, error) {
@@ -254,7 +255,7 @@ func (s ReceiptReader) detail(ctx context.Context, store, id uuid.UUID, order in
 		}
 		refunds = make([]RefundReceipt, len(rows))
 		for i, row := range rows {
-			r := RefundReceipt{ID: row.ID, ActorID: row.ActorID, Kind: row.Kind, State: row.State, AmountMinor: row.AmountMinor, RefundReference: row.RefundReference.String, WooRefundID: row.WooRefundID.Int64, CreatedAt: row.CreatedAt}
+			r := RefundReceipt{ReviewState: row.ReviewState, ID: row.ID, ActorID: row.ActorID, Kind: row.Kind, State: row.State, AmountMinor: row.AmountMinor, RefundReference: row.RefundReference.String, WooRefundID: row.WooRefundID.Int64, CreatedAt: row.CreatedAt}
 			if err := json.Unmarshal(row.Lines, &r.Lines); err != nil {
 				return err
 			}

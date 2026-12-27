@@ -12,6 +12,21 @@ import (
 	"tabcommerce.io/domain/platformevents"
 )
 
+var errInventoryLocked = refuse(409, "merqa_inventory_locked", "Inventory updates are disabled in Settings.")
+
+// Each stock writer checks the setting in its transaction after locking any
+// existing order and replaying completed requests, before locking balances.
+func lockInventoryForWrite(ctx context.Context, q *sqlc.Queries) error {
+	locked, err := q.AdminLockInventoryPolicy(ctx)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return errInventoryLocked
+	}
+	return nil
+}
+
 // units is a quantity at one balance: one stock owner at one location.
 type units struct {
 	Owner    int64 `json:"owner_id"`
@@ -83,6 +98,21 @@ func journal(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, store uuid.UUID, r
 // order's lock. A line gives back no more than it still holds out of stock, so units already returned
 // (an earlier restocked refund, a cancellation) are never returned twice.
 func (s *Service) restock(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, wanted map[int64]int, reason string) error {
+	if o.RestockPending != "" {
+		return restockPending()
+	}
+	if err := lockInventoryForWrite(ctx, q); err != nil {
+		return err
+	}
+	return s.restockAt(ctx, tx, q, o, wanted, reason, nil)
+}
+
+func restockPending() error {
+	return refuse(409, "stock_unavailable", "Resolve the confirmed refund’s pending inventory adjustment before changing this order’s stock.")
+}
+
+func (s *Service) restockAt(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, wanted map[int64]int, reason string, source map[int64]int64) error {
+	missing := refuse(409, "stock_unavailable", "Review the original warehouse balances before restoring stock.")
 	plan, err := q.AdminOrderPlan(ctx, o.ID)
 	if err != nil {
 		return err
@@ -100,21 +130,47 @@ func (s *Service) restock(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *re
 				planned += int(p.Quantity)
 			}
 		}
-		// The plan's first units went back first.
+		// Account for prior receipts at their actual source before allocating
+		// unlocated adjustments (manual refunds or cancellation).
 		gone, given := planned-int(l.DeductedQty), 0
+		if gone < 0 {
+			return missing
+		}
+		already := map[int64]int{}
+		for _, r := range o.returns {
+			if r.LineID != l.ID || !r.FulfillmentID.Valid {
+				continue
+			}
+			for _, f := range o.fulfillments {
+				if f.ID == r.FulfillmentID.Bytes && f.LocationID.Valid {
+					n := min(gone, int(r.ReceivedQty))
+					already[f.LocationID.Int64] += n
+					gone -= n
+				}
+			}
+		}
 		for _, p := range plan {
 			if p.LineID != l.ID || p.OwnerID <= 0 || p.LocationID <= 0 || p.Backorder || given == give {
 				continue
 			}
 			here := int(p.Quantity)
+			known := min(here, already[p.LocationID])
+			here -= known
+			already[p.LocationID] -= known
 			if skip := min(gone, here); skip > 0 {
 				gone -= skip
 				here -= skip
+			}
+			if source[l.ID] != 0 && source[l.ID] != p.LocationID {
+				continue
 			}
 			if take := min(here, give-given); take > 0 {
 				returned = add(returned, p.OwnerID, p.LocationID, int64(take))
 				given += take
 			}
+		}
+		if given != give {
+			return missing
 		}
 		if given > 0 {
 			released = append(released, shippedItem{LineID: l.ID, Quantity: given})
@@ -123,8 +179,22 @@ func (s *Service) restock(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *re
 	if len(returned) == 0 {
 		return nil
 	}
+	if err := postRestock(ctx, tx, q, o, reason, returned); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(released)
+	if err != nil {
+		return err
+	}
+	return q.AdminReleaseDeducted(ctx, sqlc.AdminReleaseDeductedParams{OrderID: o.ID, Lines: raw})
+}
+
+// postRestock credits only the original balances. The caller releases the
+// corresponding deductions in the same transaction after verifying all rows.
+func postRestock(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, reason string, returned []units) error {
+	missing := refuse(409, "stock_unavailable", "Review the original warehouse balances before restoring stock.")
 	// Balances are locked in one order everywhere, so a restock and a checkout cannot deadlock.
-	if _, err := q.AdminLockStockBalances(ctx, owners(returned)); err != nil {
+	if err := q.AdminLockRestockBalances(ctx, owners(returned)); err != nil {
 		return err
 	}
 	raw, err := json.Marshal(returned)
@@ -135,16 +205,21 @@ func (s *Service) restock(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *re
 	if err != nil {
 		return err
 	}
+	if len(rows) != len(returned) {
+		return missing
+	}
+	expected := make(map[[2]int64]int64, len(returned))
+	for _, r := range returned {
+		expected[[2]int64{r.Owner, r.Location}] = r.Quantity
+	}
 	moves := make([]movement, 0, len(rows))
 	for _, r := range rows {
+		key := [2]int64{r.OwnerID, r.LocationID}
+		if qty, ok := expected[key]; !ok || r.AfterBalance-r.BeforeBalance != qty {
+			return missing
+		}
+		delete(expected, key)
 		moves = append(moves, movement{Owner: r.OwnerID, Location: r.LocationID, Before: r.BeforeBalance, After: r.AfterBalance, Delta: r.AfterBalance - r.BeforeBalance})
 	}
-	if err := journal(ctx, tx, q, o.store, reason, o.ID, moves); err != nil {
-		return err
-	}
-	raw, err = json.Marshal(released)
-	if err != nil {
-		return err
-	}
-	return q.AdminReleaseDeducted(ctx, sqlc.AdminReleaseDeductedParams{OrderID: o.ID, Lines: raw})
+	return journal(ctx, tx, q, o.store, reason, o.ID, moves)
 }

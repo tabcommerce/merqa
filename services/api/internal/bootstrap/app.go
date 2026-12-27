@@ -250,5 +250,6 @@ func Run(ctx context.Context) error {
 	}
 	defer app.ServiceContext.Close()
 	go app.Modules().ExternalApps.RunUpdates(ctx)
+	go app.Modules().Media.RunCleanup(ctx, app.ServiceContext.Logger)
 	return platformhttp.Serve(ctx, app.Server, app.ServiceContext.Logger)
 }

@@ -196,3 +196,34 @@ func TestPlanTermsByLanguage(t *testing.T) {
 		t.Fatal("changed a previous version", err)
 	}
 }
+
+func TestForecastSubtractsPermanentHoldsFromSharedStock(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Pool(t)
+	pgtest.Store(t, db)
+	svc := New(roletest.Committed(t, db, "../../../../../db/roles/api.sql", "purchadmin_"))
+	if _, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,status,product_kind,manage_stock) VALUES (801,'Food','food','active','variable',true);
+ INSERT INTO commerce.product_variants(id,product_id,status,manage_stock,regular_price) VALUES (802,801,'publish',true,39.99);
+ INSERT INTO commerce.stock_locations(location_id,rank,fulfills_online) VALUES(1,1,true),(2,2,false);
+ INSERT INTO commerce.stock_owners(owner_id) VALUES(801);
+ INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES(801,1,4),(801,2,20);
+ INSERT INTO commerce.stock_holds(owner_id,location_id,quantity,expires_at) VALUES(801,1,2,NULL),(801,1,1,now()+interval '1 day'),(801,1,1,now()-interval '1 day')`); err != nil {
+		t.Fatal(err)
+	}
+	p, err := svc.Publish(ctx, Plan{ProductID: 801, VariantID: 802, Market: "US", Currency: "USD", Weeks: 4, Discount: 1000, Shipping: "standard", Terms: "Test replenishment", Enrolling: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO commerce.purchase_contracts(customer_id,plan_id,plan_version,quantity,address,timezone,anchor_date,local_time,weeks,status,next_due_at)
+ VALUES(78,$1,1,2,'{}','UTC',current_date,'09:00',4,'active',now()+interval '3 days')`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Replenishment follows a variant switched from its own stock to its parent's.
+	if _, err = db.Exec(ctx, "UPDATE commerce.product_variants SET manage_stock=false WHERE id=802"); err != nil {
+		t.Fatal(err)
+	}
+	w, err := svc.Workspace(ctx, 0)
+	if err != nil || len(w.Forecast) != 1 || w.Forecast[0].Available != 1 || w.Forecast[0].ShortSeven != 1 {
+		t.Fatal(w.Forecast, err)
+	}
+}

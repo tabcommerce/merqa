@@ -74,6 +74,7 @@ type bundleMember struct {
 }
 
 const bundleFormat = "merqa/store-export"
+const FormatVersion = 2
 const partBytes = 8 << 20
 const maxManifest = 4 << 20
 
@@ -139,7 +140,7 @@ func writeBundleProfile(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, 
 	if !ok {
 		metadata = ExportMetadata{EngineVersion: "dev"}
 	}
-	m := bundleManifest{ExportMetadata: metadata, FormatVersion: 1, SchemaVersion: schemaversion.Head, Digests: map[string]string{}, Format: bundleFormat, Store: store, Cutoff: cutoff, PartBytes: limit}
+	m := bundleManifest{ExportMetadata: metadata, FormatVersion: FormatVersion, SchemaVersion: schemaversion.Head, Digests: map[string]string{}, Format: bundleFormat, Store: store, Cutoff: cutoff, PartBytes: limit}
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	if cutoff.IsZero() { // A new source snapshot, not a re-export from immutable offline bytes.
 		opts.AccessMode = pgx.ReadWrite
@@ -352,7 +353,7 @@ func readManifest(root *os.Root, store uuid.UUID, receipt string) (bundleManifes
 	}
 	canonical, _ := json.Marshal(m)
 	members := len(bundleCodecs) + 2
-	if m.FormatVersion != 1 || m.SchemaVersion != schemaversion.Head || m.Job == "" || len(m.Digests) != members+len(m.Instance) {
+	if m.FormatVersion != FormatVersion || m.SchemaVersion != schemaversion.Head || m.Job == "" || len(m.Digests) != members+len(m.Instance) {
 		return m, ErrInvalidBundle
 	}
 	for _, member := range slices.Concat(m.Members, m.Instance) {
@@ -520,6 +521,14 @@ func RestoreBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, b Bun
 		if n != 1 {
 			return ErrNonempty
 		}
+		// Linking profiles is a checkout action. Replaying it can create a
+		// customer or turn an anonymized account order into a guest checkout.
+		// Keep FK checks active and restore this trigger in the same transaction.
+		const pauseLink = "ALTER TABLE commerce.orders DISABLE TRIGGER link_order_profile"
+		const resumeLink = "ALTER TABLE commerce.orders ENABLE TRIGGER link_order_profile"
+		if _, err := tx.Exec(ctx, pauseLink); err != nil {
+			return err
+		}
 		for i, member := range m.Members[:len(codecs)] {
 			f, err := os.Open(filepath.Join(spool, member.Name))
 			if err != nil {
@@ -529,6 +538,9 @@ func RestoreBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, b Bun
 			if err = errors.Join(err, f.Close()); err != nil {
 				return err
 			}
+		}
+		if _, err := tx.Exec(ctx, resumeLink); err != nil {
+			return err
 		}
 		if themes != nil {
 			if err := restoreExitThemes(ctx, q, sqlc.New(tx), store, themes, check); err != nil {

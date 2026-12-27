@@ -8,11 +8,24 @@ import (
 	checkoutwire "tabcommerce.io/domain/commerce/pricing/checkout"
 )
 
+const shippingPrefix = "shipping:"
+
+func productKey(id int64) string { return strconv.FormatInt(id, 10) }
+
+func sourceLine(key string) (int64, bool, error) {
+	raw, shipping := strings.CutPrefix(key, shippingPrefix)
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 || productKey(id) != raw {
+		return 0, false, ErrRefundConflict
+	}
+	return id, shipping, nil
+}
+
 var nativeRefundAmount = regexp.MustCompile(`^(0|[1-9][0-9]{0,11})(\.[0-9]{1,8})?$`)
 
 // Original refund amounts use exact currency units, at most fourteen
 // significant unit digits, so every line can be refunded without rounding.
-func checkoutAllocations(f FrozenCheckout, ids checkoutwire.CheckoutLineIDs) (map[int64]Allocation, error) {
+func checkoutAllocations(f FrozenCheckout, ids checkoutwire.CheckoutLineIDs) (map[string]Allocation, error) {
 	if len(ids.Items) != len(f.Quote.Items) || len(ids.Shipping) != len(f.Quote.Shipping) {
 		return nil, ErrCheckoutConflict
 	}
@@ -20,13 +33,12 @@ func checkoutAllocations(f FrozenCheckout, ids checkoutwire.CheckoutLineIDs) (ma
 	if err != nil {
 		return nil, err
 	}
-	// Order lines and shipping lines are numbered separately, so a shipping
-	// line is keyed by its negated ID: the two can never name the same key.
-	out := map[int64]Allocation{}
+	// Product and delivery IDs occupy independent namespaces.
+	out := map[string]Allocation{}
 	for i, id := range append(append([]int64{}, ids.Items...), ids.Shipping...) {
-		key := id
+		key := productKey(id)
 		if i >= len(ids.Items) {
-			key = -id
+			key = shippingPrefix + productKey(id)
 		}
 		if _, exists := out[key]; id <= 0 || exists {
 			return nil, ErrCheckoutConflict

@@ -60,7 +60,7 @@ func TestSharedMediaReferences(t *testing.T) {
 	version := "1"
 	for _, want := range []string{`Blue "cap"`, ""} {
 		file, err := service.SaveFile(ctx, actor, 42, version, FileInput{Name: "Cap", AltText: want})
-		if err != nil || len(file.References) != 3 {
+		if err != nil || len(file.References) != 5 {
 			t.Fatalf("references %+v: %v", file.References, err)
 		}
 		version = file.Version
@@ -81,6 +81,18 @@ func TestSharedMediaReferences(t *testing.T) {
 	var purges int
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM commerce.cdn_purge_outbox").Scan(&purges); err != nil || purges != 2 {
 		t.Fatalf("want one purge per alt edit, got %d: %v", purges, err)
+	}
+	if err := service.DeleteFile(ctx, actor, 42, version); err == nil {
+		t.Fatal("deleted referenced file")
+	}
+	if file, err := service.GetFile(ctx, actor.StoreID, 42); err != nil || file.Version != version || len(file.References) != 5 {
+		t.Fatalf("changed linked file: %+v %v", file, err)
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM commerce.product_media WHERE media_id=42;
+ UPDATE commerce.product_brands SET image_id=NULL;
+ UPDATE commerce.collections SET image_id=NULL;
+ UPDATE commerce.content_entries SET image_id=NULL`); err != nil {
+		t.Fatal(err)
 	}
 	if err := service.DeleteFile(ctx, actor, 42, version); err != nil {
 		t.Fatal(err)

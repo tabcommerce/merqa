@@ -54,7 +54,28 @@ type cancelOrderInput struct {
 	}
 }
 
+type restockResolutionInput struct {
+	ID   int64 `path:"order_id" minimum:"1"`
+	Body orders.RestockResolution
+}
+
 func (h *Handler) registerOperations(api huma.API) {
+	huma.Register(api, huma.Operation{OperationID: "resolveOrderRefundRestock", Method: http.MethodPost, Path: "/api/v1/orders/{order_id}/refund-restocks/resolve", Summary: "Resolve a confirmed refund’s pending stock adjustment", Description: "Requires orders.write and products.write. Post the original quantities after warehouse repair or write them off with a reason. No payment is submitted.", Tags: []string{"orders"}, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, func(ctx context.Context, in *restockResolutionInput) (*operationOutput, error) {
+		for _, p := range []string{"orders.write", "products.write"} {
+			if err := identity.Permit(ctx, p); err != nil {
+				return nil, err
+			}
+		}
+		actor, err := identity.Actor(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out, err := h.orders.ResolveRefundRestock(ctx, actor, in.ID, in.Body)
+		if err != nil {
+			return nil, mapError(err)
+		}
+		return &operationOutput{Body: platformhttp.Data(OrderOperationOutcome(out))}, nil
+	})
 	huma.Register(api, huma.Operation{OperationID: "cancelOrder", Method: http.MethodPost, Path: "/api/v1/orders/{order_id}/cancel", Summary: "Cancel an order with an optional refund", Description: "Use the version from GET operations. Retry with the same key and body. Recheck unknown outcomes before another write. A cancelled order with a remaining captured balance is still refundable.", Tags: []string{"orders"}, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, func(ctx context.Context, in *cancelOrderInput) (*operationOutput, error) {
 		body := in.Body
 		if err := identity.Permit(ctx, "orders.write"); err != nil {

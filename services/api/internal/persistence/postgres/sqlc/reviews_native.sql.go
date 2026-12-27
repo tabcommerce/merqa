@@ -47,7 +47,7 @@ SELECT (SELECT count(*) FROM wanted)::bigint AS total,
                          AND r.product_id = l.product_id AND r.parent_id IS NULL AND r.draft_expires_at IS NULL
                          AND r.purchase_binding IN ('order:' || b.id::text, b.binding)
                        ORDER BY r.id LIMIT 1) AS review
-               FROM commerce.order_lines l
+               FROM commerce.order_line_sales l
                JOIN commerce.products g ON g.id = l.product_id
                WHERE l.order_id = b.id
                GROUP BY l.product_id) i), '[]'::jsonb))

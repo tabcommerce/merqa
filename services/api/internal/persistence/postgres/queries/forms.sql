@@ -11,7 +11,12 @@ SELECT * FROM commerce.forms WHERE (sqlc.arg(status_filter)::text='' OR status=s
 -- name: ListFormSubmissions :many
 SELECT * FROM commerce.form_submissions WHERE form_id=$1 AND (sqlc.arg(before_id)::bigint=0 OR id<sqlc.arg(before_id)) ORDER BY id DESC LIMIT sqlc.arg(page_size);
 -- name: HistoricalFormKeys :many
-SELECT DISTINCT jsonb_object_keys(values_json)::text AS field_key FROM commerce.form_submissions WHERE form_id=$1 ORDER BY 1;
+SELECT DISTINCT jsonb_object_keys(values_json)::text AS field_key FROM commerce.form_submissions WHERE form_id=$1 AND revision=0 ORDER BY 1;
+-- name: SubmissionDefinitions :many
+SELECT v.* FROM commerce.form_versions v
+WHERE v.form_id=$1 AND v.revision>0 AND EXISTS (
+ SELECT FROM commerce.form_submissions s WHERE s.form_id=v.form_id AND s.revision=v.revision)
+ORDER BY v.revision DESC;
 
 -- name: CountForms :one
 SELECT count(*) FROM commerce.forms WHERE (sqlc.arg(status_filter)::text='' OR status=sqlc.arg(status_filter)) AND (strpos(lower(title),lower(sqlc.arg(search)::text))>0 OR strpos(lower(handle),lower(sqlc.arg(search)::text))>0);

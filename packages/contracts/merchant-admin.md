@@ -42,6 +42,8 @@ A staff member builds an order from products, quantities, a customer, addresses,
 
 An unresolved or lost dispute on any payment for an order blocks shipment creation and editing, batch fulfillment, manual completion and new shipping labels. The API checks the recorded payment disputes even while the order hold is still syncing. A cleared dispute cannot override a remaining hold. A refused shipment creates no parcel or customer notification.
 
+A tracking-only shipment update keeps its ID. Changing the lines, quantities or location reverses the original and creates a fresh shipment atomically. Read the new ID from the returned order. Deleting a shipment reverses it and restores the pending units. A linked return or a requested, purchased or void-pending label blocks reversal. The private timeline and receipt record the original fulfillment ID, any replacement ID, reason, operator and time. Reversed shipments remain in the archive and are excluded from active fulfillment totals, shipment notifications and label selection.
+
 ### Fulfilling orders in batches
 
 The order list previews 1–25 selected orders. The preview reads each order's status, the quantities still to ship after refunds and earlier fulfillments, and a version of that state. Drafts and cancelled, failed and fully refunded orders are refused. The merchant reviews quantities and tracking per order and submits one bounded batch with a UUID, the expected version and a shipment per order. A changed version fails before writing. The batch creates fulfillments; it does not complete or charge an order. Notifying the customer is an explicit choice, and a replay of the same key does not send the notification again.
@@ -130,7 +132,7 @@ Relational metadata and the digest index are staged in a private temporary direc
 
 The P5 integrity extension keeps this owner-only stream and its existing members. Write `manifest.json` last, with the authenticated `store_id` and an `integrity` entry for every other named member (`bytes` and lowercase hex SHA-256 of its uncompressed bytes). Locate members by name, not ZIP order. The manifest does not hash itself. Integrity alone does not make this configuration/theme archive restorable. Jobs' offline exit bundle uses a separate profile; this endpoint does not issue a persistent download link.
 
-The Jobs `merqa/store-export v1` profile adds `saved-themes.zip`. Its regular, uncompressed entries are `store.json`, then `library.ndjson`, `revisions.ndjson`, `current-files.ndjson`, `revision-files.ndjson`, `origins.ndjson`, `publication-slots.ndjson`, `provenance.ndjson`, and one `bodies/<lowercase-sha256>` for each referenced body, in digest order. The manifest row count counts only NDJSON rows. The writer and reader limit the central directory to 100,000 entries and 16 MiB; over-limit archives fail rather than dropping files. Saved paths are manifest data, not ZIP member names. They follow saved-theme path rules, and the raw path/digest sequence is checked against the stored revision digest. Revisions ahead of the saved library version are refused. Store identity comes from the owner request, not an object name or hash. The saved current manifests and all retained revisions are captured in the same database snapshot. In primary mode Jobs holds exactly their verified object generations within that snapshot, and freshly reads and verifies those generations after commit; neither the runtime cache nor a fallback supplies a missing or corrupt object. In legacy/mirror mode it reads the snapshot's PG document bytes and digest-addressed local assets. Live download still uses only the private owner archive endpoint.
+The Jobs `merqa/store-export v2` profile includes `saved-themes.zip`. Its regular, uncompressed entries are `store.json`, then `library.ndjson`, `revisions.ndjson`, `current-files.ndjson`, `revision-files.ndjson`, `origins.ndjson`, `publication-slots.ndjson`, `provenance.ndjson`, and one `bodies/<lowercase-sha256>` for each referenced body, in digest order. The manifest row count counts only NDJSON rows. The writer and reader limit the central directory to 100,000 entries and 16 MiB; over-limit archives fail rather than dropping files. Saved paths are manifest data, not ZIP member names. They follow saved-theme path rules, and the raw path/digest sequence is checked against the stored revision digest. Revisions ahead of the saved library version are refused. Store identity comes from the owner request, not an object name or hash. The saved current manifests and all retained revisions are captured in the same database snapshot. In primary mode Jobs holds exactly their verified object generations within that snapshot, and freshly reads and verifies those generations after commit; neither the runtime cache nor a fallback supplies a missing or corrupt object. In legacy/mirror mode it reads the snapshot's PG document bytes and digest-addressed local assets. Live download still uses only the private owner archive endpoint.
 
 The same profile also restores `feed-rules.json`, with the store's explicit default and destination rules (including inheritance), effective and imported patterns, evidence, merchant selection, revision and applied time. It restores no bearer link, generated RSS or Bridge configuration. `tracking-settings.json` restores the GTM container, site verification entries, and Meta pixel and funnel choices. It never carries transport tokens, test codes or provider health; a restored pixel starts disabled and needs a token.
 
@@ -146,6 +148,8 @@ Native Woo shipping zones, manual URL redirects, SEO metadata, storefront commer
 
 The store-export v1 profile includes `inventory.json`, `discounts.json`, `discount-codes.json`, `catalogs.json`, `price-history.json`, and `payments.json`. The top-level manifest binds the store identity. Business rows retain their source identifiers. Restore accepts only store-export v1, verifies the manifest HMAC with SEALING_KEY and checks each media member’s size and SHA-256. Offline restore inserts inventory, catalog, rule and interval rows under their original identities. Payment connections and the public capture and refund histories restore into the offline history relation. Its rows carry no provider authorization or dispatch capability.
 
+Both export profiles include inventory reservations in `native-commerce.json` after their parent orders. The snapshot selects reservations with no expiry or an expiry strictly later than `snapshot_at`. A hold that expires in transit keeps its absolute deadline. It no longer reduces live availability, yet re-export using the original cutoff reproduces the snapshot. Checkout UUIDs preserve the order link without including session credentials. Restore rejects invalid inventory owners, missing orders, conflicting checkout IDs or unknown named locations.
+
 The inventory below is checked against all tables and views in the database schema. The identity row supplies the instance UUID in the manifest. The singleton `stores` row supplies public settings in preferences.json. Store-owned families bring their dependent `font_faces` into fonts.json. Exclusions use one of five reasons: secret or credential, operational/ephemeral, derived and rebuildable, another party's data, already in the merchant's WooCommerce.
 
 The last column applies to the authenticated **whole-instance** ZIP only. The merchant-portable decision in the second column still governs the owner export. Instance-only members preserve user identities and password hashes, sealed notification transport and merchant payment grants. Revocation tombstones survive either identity mode. Starting a new identity drops live payment authority. Device OAuth grants expire and are excluded. Shop-owned long-lived integration API credentials are stored in `integration_tokens`. Keeping the store identity preserves staff invitations, token hashes and expiration times. A new identity revokes every unaccepted invitation within the restore transaction and retains the rows for audit. The portable staff export omits invitation token hashes. Source sessions and pending outbound deliveries are excluded. Regional assignments belong to the retired hosting topology and are excluded from the destination instance.
@@ -156,12 +160,19 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.stock_locations` | `inventory.json` | Named locations, routing rank and pickup policy by origin. | `inventory.json` |
 | `commerce.discounts` | `discounts.json` | Definition, revision, schedule, composition and limits with original rule IDs. | `discounts.json` |
 | `commerce.discount_codes` | `discount-codes.json` | Original code IDs, rule reference, code and archive status. Restore regenerates the normalized code and clears the local batch reference. | `discount-codes.json` |
-| `commerce.stock_owners` | `inventory.json` | Woo owner ID, verified source, version, and unresolved physical count flag. | `inventory.json` |
+| `commerce.stock_identities` | `inventory.json` | Retired inventory UUIDs with public owner numbers and retirement timestamps. Restoring live owners registers their original identities. | `inventory.json` |
+| `commerce.stock_owners` | `inventory.json` | Active inventory UUID, public owner number, version and unresolved physical count flag. | `inventory.json` |
 | `commerce.stock_balances` | `inventory.json` | Named balances only, including dormant origins. | `inventory.json` |
 | `commerce.stock_commands` | `inventory.json` | Command IDs, immutable intent, version, signed delta, source and recovery state; restore before resuming operations. | `inventory.json` |
-| `commerce.catalog_settings` | `catalogs.json` | Catalog settings version and definitions, including market assignments. | `catalogs.json` |
+| `commerce.catalog_settings` | `catalogs.json` | Revision of the complete catalog configuration. | `catalogs.json` |
 | `commerce.sale_items` | `catalogs.json` | Stable UUID, product ID and optional variant ID. Restore before prices and owners in the same transaction. Owner foreign keys are deferred. | `catalogs.json` |
-| `commerce.catalog_prices` | `catalogs.json` | Catalog ID, sale item UUID, price, compare-at price and quantity breaks in the catalog currency. | `catalogs.json` |
+| `commerce.catalogs` | `catalogs.json` | Catalog identity, immutable currency and precision, ordering and non-relational settings. | `catalogs.json` |
+| `commerce.catalog_products` | `catalogs.json` | Product selection and position. | `catalogs.json` |
+| `commerce.catalog_markets` | `catalogs.json` | Unique market assignment and position. | `catalogs.json` |
+| `commerce.catalog_exclusions` | `catalogs.json` | Sale item and variant exclusions in editor order. | `catalogs.json` |
+| `commerce.catalog_price_tiers` | `catalogs.json` | Minimum quantity and minor units per sale item and catalog. | `catalogs.json` |
+| `commerce.catalog_price_receipts` | `catalogs.json` | Request keys, command digests and results for retries. | `catalogs.json` |
+| `commerce.catalog_prices` | `catalogs.json` | Catalog ID, sale item UUID, price and compare-at minor units, including cleared revisions. | `catalogs.json` |
 | `commerce.price_intervals` | `price-history.json` | All verified origins: concrete ID, market, currency, scale, covered start/end, public unit amount in minor units and display tax basis digest. Preserve gaps; not rebuildable from today's prices. | `price-history.json` |
 | `commerce.collection_publications` | `catalogs.json` | collection publication decisions — origin_key, term_id, published, revision. Woo owns the native slug; a URL alone cannot grant publication. | `catalogs.json` |
 | `commerce.checkout_attempts` | `payments.json` | Frozen quote, inventory identity, named-location allocation phase, consent decision, provider and native order references, lifecycle and abandonment deadline. Runtime reconciliation checkpoints contain executable lease state and stay local. | `instance-commerce-checkout_attempts.json` |
@@ -174,7 +185,10 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.order_attachments` | `native-commerce.json` | Order file history and private object references. | `native-commerce.json` |
 | `commerce.shared_attachments` | derived and rebuildable | Latest shared revisions only. | derived and rebuildable |
 | `commerce.digital_files` | `native-commerce.json` | Private immutable ZIP and PDF metadata. | `native-commerce.json` |
-| `commerce.digital_offers` | `native-commerce.json` | Product and variant file assignments. | `native-commerce.json` |
+| `commerce.digital_product_offers` | `native-commerce.json` | Product defaults and download limits. | `native-commerce.json` |
+| `commerce.digital_item_offers` | `native-commerce.json` | Variant policies tied to sale item identities. | `native-commerce.json` |
+| `commerce.digital_product_files` | `native-commerce.json` | Ordered file references for product defaults. | `native-commerce.json` |
+| `commerce.digital_item_files` | `native-commerce.json` | Ordered file references for item overrides. | `native-commerce.json` |
 | `commerce.download_grants` | `native-commerce.json` | Purchased file versions and limits. | `native-commerce.json` |
 | `commerce.download_events` | `native-commerce.json` | Download audit trail. | `native-commerce.json` |
 | `commerce.disputed_orders` | derived and rebuildable | Order IDs with unresolved payment disputes, derived from payment captures. | derived and rebuildable |
@@ -192,6 +206,7 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.payment_capture_history` | `payments.json` | captures — read-only historical receipts, including PayPal order and capture references, even after mirror retirement. | `payments.json` |
 | `commerce.payment_refund_history` | `payments.json` | refunds — scoped public history ID, receipt ID, accounting and Woo projection fields; no command ID, intent digest or dispatch marker. | `payments.json` |
 | `commerce.jobs_payment_refund_history` | derived and rebuildable | Jobs-only join of the refund history view with each refund's command ID and expected version, used to apply the native refund projection. Refund accounting is exported through the history view; the archive carries no command ID. | derived and rebuildable |
+| `commerce.refund_review` | derived and rebuildable | Refund review state follows the payment outbox, receipt and posting witness. | derived and rebuildable |
 | `commerce.payment_drain_status` | derived and rebuildable | Current winding epoch and drain eligibility; restoring an archive must not restore a window attestation. | derived and rebuildable |
 | `commerce.cdn_purge_outbox` | operational/ephemeral | Per-instance CDN invalidation delivery and retry state. Restore opens with a fresh shop purge. | operational/ephemeral |
 | `commerce.payment_outbox` | operational/ephemeral | Internal work identity, immutable event bytes, lease and River fence; the underlying financial history is portable, its replay capability is not. | operational/ephemeral |
@@ -209,7 +224,7 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.translation_search_texts` | derived and rebuildable | Maintained by the database from products, published variant SKUs and the platform-owned field values in the translations export as those are restored. | derived and rebuildable |
 | `commerce.metaobject_definitions` | `custom-data.json` | Stable definition ID, type, name, access and revision. | `custom-data.json` |
 | `commerce.custom_field_definitions` | `custom-data.json` | Stable field ID, parent, key, name, value type, visibility, required, list and filterable flags. | `custom-data.json` |
-| `commerce.company_records` | `custom-data.json` | Company and location identities, parent links, names and revisions. | `custom-data.json` |
+| `commerce.company_records` | `custom-data.json` | Company and location identities, parent links, names, revisions and purchasing policies. The catalog foreign key is derived from the policy on restore. | `custom-data.json` |
 | `commerce.native_field_definitions` | `custom-data.json` | Merchant field IDs, native owner kind, namespace/key, value type and cardinality. | `custom-data.json` |
 | `commerce.native_metafield_documents` | `custom-data.json` | Private values, stable ID, revision and timestamps under the original Woo source UUID and owner identity, including disconnected sources. | `custom-data.json` |
 | `commerce.custom_reference_targets` | `custom-data.json` | Each field's allowed target definition IDs, sorted numerically. | `custom-data.json` |
@@ -344,7 +359,13 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `theme_uploads` | operational/ephemeral | Staging, idempotency or worker checkpoints. | operational/ephemeral |
 | `themes` | `saved-themes.zip` | Stable library IDs, names, roles, versions and timestamps. Starter/catalog origins are inert provenance. | `saved-themes.zip` |
 | `tracking_import_reports` | operational/ephemeral | Latest tracking migration status and per-finding receipts. The Tag Manager container and Conversions API setting are in customer-events.json. | operational/ephemeral |
-| `commerce.forms` | `forms.json` | Form definitions and merchant notification recipients. | `forms.json` |
+| `commerce.form_versions` | `forms.json` | Prior question definitions and revision, including unknown history. Restore verifies the definition digest for each known revision. | `forms.json` |
+| `commerce.theme_media` | derived and rebuildable | Current theme JSON file IDs, rebuilt from verified documents. | derived and rebuildable |
+| `commerce.store_brand_media` | derived and rebuildable | Store image settings linked to library files by trigger. | derived and rebuildable |
+| `commerce.metafield_media` | derived and rebuildable | Typed document file references reconstructed by the document trigger. | derived and rebuildable |
+| `commerce.swatch_media` | derived and rebuildable | Rebuild swatch file references on entry insertion. | derived and rebuildable |
+| `commerce.media_cleanup` | operational/ephemeral | Storage leases, pending deletes and manual reviews belong to the original backend. | operational/ephemeral |
+| `commerce.forms` | `forms.json` | Current definitions, definition digests and merchant notification recipients. | `forms.json` |
 | `commerce.support_conversations` | `native-commerce.json` | Unexpired inbox state. Restore rotates anonymous browser credentials. | `native-commerce.json` |
 | `commerce.support_messages` | `native-commerce.json` | Retained messages and actions, without expired file references. | `native-commerce.json` |
 | `commerce.support_files` | `native-commerce.json` | Attached private object receipts. Bytes travel in the verified media inventory and return to private storage. | `native-commerce.json` |
@@ -381,26 +402,35 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `media_storage_settings` | `media-storage.json` | Singleton storage settings and checkpoint. Current and previous credentials travel as sealed ciphertext with the sealing key identifier. | `media-storage.json` |
 | `commerce.customers` | `native-commerce.json` | Store-scoped customers rows with their original keys. | `native-commerce.json` |
 | `commerce.customer_addresses` | `native-commerce.json` | Store-scoped customer addresses rows with their original keys. | `native-commerce.json` |
-| `commerce.stock_holds` | operational/ephemeral | Expiring reservation or request receipt. | operational/ephemeral |
+| `commerce.stock_holds` | `native-commerce.json` | Reservations whose expiry is absent or strictly after the snapshot cutoff. Preserve the UUID, order and checkout IDs, inventory owner, location, quantity and original timestamps. | `native-commerce.json` |
 | `commerce.stock_movements` | `native-commerce.json` | Store-scoped stock movements rows with their original keys. | `native-commerce.json` |
 | `commerce.stock_documents` | `native-commerce.json` | Store-scoped stock documents rows with their original keys. | `native-commerce.json` |
 | `commerce.stock_document_lines` | `native-commerce.json` | Store-scoped stock document lines rows with their original keys. | `native-commerce.json` |
-| `commerce.inventory_operation_receipts` | operational/ephemeral | Expiring reservation or request receipt. | operational/ephemeral |
-| `commerce.orders` | `native-commerce.json` | Store-scoped orders rows with their original keys. | `native-commerce.json` |
+| `commerce.inventory_operation_receipts` | operational/ephemeral | Owner-only applied inventory commands keep their intent and result for replay. Unused preparation permits expire on the source. | `instance-commerce-inventory_operation_receipts.json` |
+| `commerce.orders` | `native-commerce.json` | Complete order rows with original keys, archived flag, ordered tags, guest checkout and business purchase snapshot. | `native-commerce.json` |
 | `commerce.order_lines` | `native-commerce.json` | Store-scoped order lines rows with their original keys. | `native-commerce.json` |
 | `commerce.order_shipping_lines` | `native-commerce.json` | Store-scoped order shipping lines rows with their original keys. | `native-commerce.json` |
-| `commerce.discount_usage` | `discount-usage.json` | Claimed count by rule. | `discount-usage.json` |
-| `commerce.discount_redemptions` | `discount-redemptions.json` | Order redemption identity, customer key and release history. | `discount-redemptions.json` |
+| `commerce.discount_usage` | `discount-usage.json` | Claimed count by rule, reconciled with active redemptions on restore. | `discount-usage.json` |
+| `commerce.discount_redemptions` | `discount-redemptions.json` | Order redemptions, nullable discount subjects, review flags and release history. | `discount-redemptions.json` |
 | `commerce.order_discount_allocations` | `order-discount-allocations.json` | Minor-unit debit and refund attribution by order line and rule. | `order-discount-allocations.json` |
 | `commerce.discount_code_batches` | operational/ephemeral | Code generation progress. Issued codes belong to the rule and survive export. | operational/ephemeral |
 | `commerce.order_discounts` | `native-commerce.json` | Store-scoped order discounts rows with their original keys. | `native-commerce.json` |
 | `commerce.order_fulfillment_plans` | `native-commerce.json` | Store-scoped order fulfillment plans rows with their original keys. | `native-commerce.json` |
-| `commerce.order_fulfillments` | `native-commerce.json` | Store-scoped order fulfillments rows with their original keys. | `native-commerce.json` |
+| `commerce.order_fulfillment_lines` | `native-commerce.json` | Ordered shipment quantities linked to their order and order line. | `native-commerce.json` |
+| `commerce.stock_restock_pending` | `native-commerce.json` | Exact outstanding refund stock movements by order, owner and location. | `native-commerce.json` |
+| `commerce.order_fulfillments` | `native-commerce.json` | Active and reversed shipments with their original keys, locations and tracking. | `native-commerce.json` |
 | `commerce.order_returns` | `native-commerce.json` | Store-scoped order returns rows with their original keys. | `native-commerce.json` |
+| `commerce.order_refund_allocations` | `native-commerce.json` | Posted item and delivery amounts, tax and units keyed to the original order and refund. | `native-commerce.json` |
+| `commerce.sale_inventory` | derived and rebuildable | Maps each current sale item to its effective owner and inventory identity from the restored catalog and tracking policy. | derived and rebuildable |
+| `commerce.digital_assignments` | derived and rebuildable | Derived from exported relations. | derived and rebuildable |
+| `commerce.digital_delivery` | derived and rebuildable | Derived from exported relations. | derived and rebuildable |
+| `commerce.catalog_price_values` | derived and rebuildable | Derived from exported relations. | derived and rebuildable |
+| `commerce.order_line_sales` | derived and rebuildable | Line totals after posted allocations. | derived and rebuildable |
+| `commerce.order_shipping_sales` | derived and rebuildable | Delivery totals after posted allocations. | derived and rebuildable |
 | `commerce.order_refunds` | `native-commerce.json` | Store-scoped order refunds rows with their original keys. | `native-commerce.json` |
 | `commerce.withdrawal_receipts` | `native-commerce.json` | Confirmed declarations, order links and notification event identities. | `native-commerce.json` |
 | `commerce.order_notes` | `native-commerce.json` | Store-scoped order notes rows with their original keys. | `native-commerce.json` |
-| `commerce.order_operation_receipts` | operational/ephemeral | Expiring reservation or request receipt. | operational/ephemeral |
+| `commerce.order_operation_receipts` | operational/ephemeral | Owner-only command, review and publication receipts preserve prior outcomes without repeating fulfillment or notification. | `instance-commerce-order_operation_receipts.json` |
 | `commerce.order_return_lines` | `native-commerce.json` | Store-scoped order return lines rows with their original keys. | `native-commerce.json` |
 | `account_codes` | secret or credential | Transient authentication material expires on the source. | secret or credential |
 | `account_mail_limits` | operational/ephemeral | Local delivery throttle window. | operational/ephemeral |

@@ -3,6 +3,7 @@ package marketpricing
 import (
 	"context"
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
 	"net/http"
 	"tabcommerce.io/api/internal/http/identity"
 	markets "tabcommerce.io/api/internal/modules/marketpricing"
@@ -23,6 +24,7 @@ type catalogPricesOutput struct {
 type saveCatalogPricesInput struct {
 	Catalog string `path:"catalog_id" pattern:"^[a-z][a-z0-9-]{0,47}$"`
 	Body    struct {
+		RequestKey      uuid.UUID           `json:"request_key"`
 		ExpectedVersion string              `json:"expected_version" minLength:"1" maxLength:"64"`
 		Prices          []CatalogPricePatch `json:"prices" minItems:"1" maxItems:"100"`
 	}
@@ -74,7 +76,7 @@ func (h *Handler) saveCatalogPrices(ctx context.Context, in *saveCatalogPricesIn
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.service.SaveCatalogPrices(ctx, actor, in.Catalog, in.Body.ExpectedVersion, mapDTO(in.Body.Prices, catalogPriceInput))
+	out, err := h.service.SaveCatalogPrices(ctx, actor, in.Catalog, in.Body.ExpectedVersion, in.Body.RequestKey, mapDTO(in.Body.Prices, catalogPriceInput))
 	if err != nil {
 		return nil, priceListError(err)
 	}

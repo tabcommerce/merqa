@@ -255,7 +255,7 @@ func TestSignedCheckoutResumesOriginalNativeWriteAndSettlesOnce(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM commerce.payment_outbox WHERE topic='order.fulfilled' AND business_key=$1", "checkout:"+a.Prepare.String()).Scan(&completedCount); err != nil || completedCount != 1 {
 		t.Fatal("unexpected completion facts", completedCount, err)
 	}
-	claim := ledger.RefundRequest{Store: store, Actor: uuid.New(), Receipt: receipt, Command: uuid.New(), Currency: "USD", Lines: map[int64]ledger.Allocation{7201: {Quantity: 1, Net: 350, Taxes: map[int64]int64{9: 49}}}}
+	claim := ledger.RefundRequest{Store: store, Actor: uuid.New(), Receipt: receipt, Command: uuid.New(), Currency: "USD", Lines: map[string]ledger.Allocation{"7201": {Quantity: 1, Net: 350, Taxes: map[int64]int64{9: 49}}}}
 	balance, err := ledger.ClaimRefund(ctx, db, claim)
 	if err != nil || balance.Amount != 399 {
 		t.Fatal("original line allocation unavailable", balance, err)

@@ -29,7 +29,7 @@ func TestRefundWakeUsesObservedVersionForNextRefund(t *testing.T) {
 	pin(11)
 	nativeorder.At(t, db, r.Store, 51, 11)
 	r.ExternalReference = "first"
-	r.Lines = map[int64]Allocation{42: {Net: 500, Quantity: 1, Taxes: map[int64]int64{7: 35, 9: 9}}}
+	r.Lines = map[string]Allocation{"42": {Net: 500, Quantity: 1, Taxes: map[int64]int64{7: 35, 9: 9}}}
 	if _, err := ClaimRefund(ctx, db, r); err != nil {
 		t.Fatal(err)
 	}

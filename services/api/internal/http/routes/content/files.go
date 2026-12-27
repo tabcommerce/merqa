@@ -105,7 +105,15 @@ func (h *Handler) deleteFile(ctx context.Context, in *fileDeleteInput) (*struct{
 	if err != nil {
 		return nil, err
 	}
-	return nil, wooerr.Map(h.service.DeleteFile(ctx, a, in.ID, in.ExpectedVersion))
+	return nil, mediaWriteError(h.service.DeleteFile(ctx, a, in.ID, in.ExpectedVersion))
+}
+
+func mediaWriteError(err error) error {
+	var refusal *adminerr.Error
+	if errors.As(err, &refusal) && (refusal.Status == http.StatusConflict || refusal.Status == http.StatusForbidden) {
+		return platformhttp.NewHumaError(refusal.Status, refusal.Code, refusal.Message)
+	}
+	return wooerr.Map(err)
 }
 func (h *Handler) uploadFile(ctx context.Context, in *fileUploadInput) (*fileOutput, error) {
 	a, err := identity.Actor(ctx)

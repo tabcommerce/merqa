@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"tabcommerce.io/api/internal/adminerr"
 	"tabcommerce.io/api/internal/modules/audit"
@@ -264,7 +265,7 @@ func changeStockState(ctx context.Context, tx pgx.Tx, store uuid.UUID, id, varia
 		return StockState{}, &adminerr.ConflictError{}
 	}
 	if next.ManageStock {
-		if settledStockStatus(true, *next.Quantity, backorders, "") != next.StockStatus {
+		if next.Quantity == nil || settledStockStatus(true, *next.Quantity, backorders, "") != next.StockStatus {
 			return StockState{}, &adminerr.ConflictError{}
 		}
 	} else if variation == 0 && p.ProductKind == "variable" {
@@ -311,6 +312,10 @@ func changeStockState(ctx context.Context, tx pgx.Tx, store uuid.UUID, id, varia
 		n, err = q.ChangeProductStockMode(ctx, sqlc.ChangeProductStockModeParams{ProductID: id, Managed: next.ManageStock, Status: next.StockStatus, Version: version})
 	} else {
 		n, err = q.ChangeVariantStockMode(ctx, sqlc.ChangeVariantStockModeParams{ProductID: id, VariantID: variation, Managed: next.ManageStock, Status: next.StockStatus, Version: version})
+	}
+	var conflict *pgconn.PgError
+	if errors.As(err, &conflict) && conflict.Code == "23503" && conflict.Message == "stock has outstanding commitments" {
+		return StockState{}, &adminerr.ConflictError{}
 	}
 	if err != nil {
 		return StockState{}, err

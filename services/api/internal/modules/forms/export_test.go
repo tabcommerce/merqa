@@ -31,7 +31,10 @@ func TestCSVExportEscapesFormulas(t *testing.T) {
 	if err != nil || replayed.ID != created.ID {
 		t.Fatal("create replay", err)
 	}
-	_, err = db.Exec(ctx, `INSERT INTO commerce.form_submissions(form_id,values_json,mail_state) SELECT $1,jsonb_build_object('old','@formula'::text,'message','quote,",newline'||chr(10)),'skipped' FROM generate_series(1,501)`, created.ID)
+	if _, err = db.Exec(ctx, `INSERT INTO commerce.form_versions(form_id,revision,title,fields) VALUES($1,0,'','[]')`, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(ctx, `INSERT INTO commerce.form_submissions(form_id,revision,values_json,mail_state) SELECT $1,0,jsonb_build_object('old','@formula'::text,'message','quote,",newline'||chr(10)),'skipped' FROM generate_series(1,501)`, created.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,11 +43,11 @@ func TestCSVExportEscapesFormulas(t *testing.T) {
 		t.Fatal(err)
 	}
 	records, err := csv.NewReader(&data).ReadAll()
-	if err != nil || len(records) != 502 || records[0][2] != "message" || records[0][3] != "old" {
+	if err != nil || len(records) != 502 || records[0][5] != "Unknown [message]" || records[0][6] != "Unknown [old]" {
 		t.Fatal("export columns/pages", len(records), err)
 	}
 	for _, row := range records[1:] {
-		if row[3] != "'@formula" || row[2] != "quote,\",newline\n" {
+		if row[3] != "" || row[6] != "'@formula" || row[5] != "quote,\",newline\n" {
 			t.Fatal(row)
 		}
 	}

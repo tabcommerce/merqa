@@ -24,7 +24,7 @@ func TestFormErrorsUsePageLocale(t *testing.T) {
 		path, body, want string
 		status           int
 	}{
-		{"contact", `{"name":"Sam","email":"sam@example.test","text":"Hello","fields":[],"idempotency_key":"abcdefghijklmnop"}`, "提交被拒绝", 403},
+		{"contact", `{"form_id":7,"revision":1,"name":"Sam","email":"sam@example.test","text":"Hello","fields":[],"idempotency_key":"abcdefghijklmnop"}`, "提交被拒绝", 403},
 		{"subscribe", `{"email":"sam@example.test","consent":false,"idempotency_key":"abcdefghijklmnop"}`, "请明确同意订阅", 422},
 	} {
 		req := httptest.NewRequest("POST", "http://shop.test/api/storefront/v1/forms/"+tc.path+"?locale=zh-CN", strings.NewReader(tc.body))

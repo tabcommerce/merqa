@@ -9,10 +9,10 @@ func TestERPBasePriceIsolation(t *testing.T) {
 	f := setup(t)
 	ctx := t.Context()
 	if _, err := f.db.Exec(ctx, `
-		INSERT INTO commerce.catalog_settings(catalogs) VALUES ('[{"id":"market"},{"id":"company"}]');
-		INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price)
+		INSERT INTO commerce.catalog_settings DEFAULT VALUES; SELECT commerce.replace_catalogs('[{"id":"market","currency":"EUR","currency_decimals":2},{"id":"company","currency":"EUR","currency_decimals":2}]');
+		INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor)
 		SELECT c.id,i.id,c.amount FROM commerce.sale_items i
-		CROSS JOIN (VALUES ('market','3.50'),('company','2.75')) c(id,amount)
+		CROSS JOIN (VALUES ('market',350),('company',275)) c(id,amount)
 		WHERE i.product_id IN (810,811)`); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestERPBasePriceIsolation(t *testing.T) {
 		(SELECT regular_price=12 AND sale_price=9 FROM commerce.products WHERE id=810) AND
 		(SELECT regular_price=14 AND sale_price=11 FROM commerce.product_variants WHERE id=812 AND product_id=811) AND
 		count(*)=4 AND bool_and((catalog_id='market' AND price='3.50') OR (catalog_id='company' AND price='2.75'))
-		FROM commerce.catalog_prices p JOIN commerce.sale_items i ON i.id=p.sale_item_id
+		FROM commerce.catalog_price_values p JOIN commerce.sale_items i ON i.id=p.sale_item_id
 		WHERE coalesce(i.variant_id,i.product_id) IN (810,812)`).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatalf("ERP base prices and independent catalog prices: ok=%v err=%v", ok, err)

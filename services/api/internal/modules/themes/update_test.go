@@ -404,6 +404,9 @@ func TestAtelier1ThemeUpdatesToAtelier2(t *testing.T) {
 		"featured":{"type":"featured-collection","settings":{"heading":"Bestsellers","products":[{"kind":"product","id":"101"}],"products_to_show":2,"columns":2,"show_view_all":false}},
 		"newsletter":{"type":"rich-text","blocks":{"heading":{"type":"heading","settings":{"heading":"Stay in the loop"}}},"block_order":["heading"]}},
 		"order":["hero","featured","newsletter"]}`
+	if _, err = pool.Exec(ctx, `INSERT INTO commerce.media_files(id,mime_type,url) VALUES(11,'image/png','/logo')`); err != nil {
+		t.Fatal(err)
+	}
 	header := `{"type":"header","name":"Header","sections":{"header":{"type":"header","settings":{"logo":{"kind":"image","id":"11"},"menu":{"kind":"menu","id":"31"}}}},"order":["header"]}`
 	edit(t, v1, store, live.ID, "config/settings_data.json", settings)
 	edit(t, v1, store, live.ID, "templates/index.json", home)

@@ -227,6 +227,18 @@ UNION ALL
 )
 UNION ALL
 (
+    -- Keep original absolute deadlines, including reservations that expired
+    -- between capture and re-export. Checkout links are IDs, never sessions.
+    SELECT jsonb_build_array(t.id) AS row_key, jsonb_build_object(
+      'id',t.id,'order_id',t.order_id,'checkout_id',t.checkout_id,'owner_id',t.owner_id,
+      'location_id',t.location_id,'quantity',t.quantity,'expires_at',t.expires_at,'created_at',t.created_at) AS fact
+    FROM commerce.stock_holds t
+    WHERE @section::text='stock_holds' AND (t.expires_at IS NULL OR t.expires_at>sqlc.arg(cutoff)::timestamptz)
+      AND (@after_key::jsonb IS NULL OR t.id>(@after_key::jsonb->>0)::uuid)
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
     SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
     FROM commerce.order_lines t
     WHERE @section::text = 'order_lines'
@@ -267,6 +279,22 @@ UNION ALL
 )
 UNION ALL
 (
+    SELECT jsonb_build_array(t.fulfillment_id,t.line_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_fulfillment_lines t
+    WHERE @section::text = 'order_fulfillment_lines'
+      AND (@after_key::jsonb IS NULL OR (t.fulfillment_id,t.line_id) > ((@after_key::jsonb->>0)::uuid,(@after_key::jsonb->>1)::bigint))
+    ORDER BY t.fulfillment_id,t.line_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.stock_restock_pending t
+    WHERE @section::text = 'stock_restock_pending'
+      AND (@after_key::jsonb IS NULL OR t.id > (@after_key::jsonb->>0)::uuid)
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
     SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
     FROM commerce.order_returns t
     WHERE @section::text = 'order_returns'
@@ -278,6 +306,14 @@ UNION ALL
     SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
     FROM commerce.order_refunds t
     WHERE @section::text = 'order_refunds'
+      AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.order_refund_allocations t
+    WHERE @section::text = 'order_refund_allocations'
       AND (@after_key::jsonb IS NULL OR (t.id) > ((@after_key::jsonb->>0)::bigint))
     ORDER BY t.id LIMIT 256
 )
@@ -361,10 +397,31 @@ UNION ALL
 )
 UNION ALL
 (
-    SELECT jsonb_build_array(t.product_id, t.variant_id) AS row_key, to_jsonb(t) AS fact
-    FROM commerce.digital_offers t WHERE @section::text = 'digital_offers'
-      AND (@after_key::jsonb IS NULL OR (t.product_id, t.variant_id) > ((@after_key::jsonb->>0)::bigint, (@after_key::jsonb->>1)::bigint))
-    ORDER BY t.product_id, t.variant_id LIMIT 256
+    SELECT jsonb_build_array(t.product_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.digital_product_offers t WHERE @section::text = 'digital_product_offers'
+      AND (@after_key::jsonb IS NULL OR (t.product_id) > ((@after_key::jsonb->>0)::bigint))
+    ORDER BY t.product_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.sale_item_id) AS row_key, to_jsonb(t) AS fact
+    FROM commerce.digital_item_offers t WHERE @section::text = 'digital_item_offers'
+      AND (@after_key::jsonb IS NULL OR (t.sale_item_id) > ((@after_key::jsonb->>0)::uuid))
+    ORDER BY t.sale_item_id LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.product_id, t.position) AS row_key, to_jsonb(t) - 'storage_state' AS fact
+    FROM commerce.digital_product_files t WHERE @section::text = 'digital_product_files'
+      AND (@after_key::jsonb IS NULL OR (t.product_id, t.position) > ((@after_key::jsonb->>0)::bigint, (@after_key::jsonb->>1)::integer))
+    ORDER BY t.product_id, t.position LIMIT 256
+)
+UNION ALL
+(
+    SELECT jsonb_build_array(t.sale_item_id, t.position) AS row_key, to_jsonb(t) - 'storage_state' AS fact
+    FROM commerce.digital_item_files t WHERE @section::text = 'digital_item_files'
+      AND (@after_key::jsonb IS NULL OR (t.sale_item_id, t.position) > ((@after_key::jsonb->>0)::uuid, (@after_key::jsonb->>1)::integer))
+    ORDER BY t.sale_item_id, t.position LIMIT 256
 )
 UNION ALL
 (

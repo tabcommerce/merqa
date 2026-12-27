@@ -3,8 +3,10 @@ package customdata
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"strings"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/domain/commerce/business"
@@ -113,5 +115,9 @@ func (w Metaobjects) saveCompany(ctx context.Context, store uuid.UUID, body json
 		}
 		return Version(r), e
 	})
+	var fk *pgconn.PgError
+	if errors.As(err, &fk) && fk.ConstraintName == "location_catalog" {
+		return ErrEditConflict
+	}
 	return err
 }

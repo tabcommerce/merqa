@@ -39,7 +39,9 @@ func checkOrderAndProfile(t *testing.T, orderTopic string) {
 		  (7,'Spring sale','code','active',now(),'{"version":1}'),
 		  (8,'Loyalty','automatic','active',now(),'{"version":1}');
 		INSERT INTO commerce.discount_codes(id,discount_id,code) VALUES(91,7,'SPRING');
-		INSERT INTO commerce.discount_redemptions(discount_id,code_id,order_id,customer_key) VALUES(7,91,20,'20'),(8,NULL,20,'20');
+		INSERT INTO commerce.discount_redemptions(discount_id,code_id,order_id,subject_id)
+          SELECT d.id, d.code, 20, c.discount_subject_id FROM commerce.customers c
+          CROSS JOIN (VALUES (7,91),(8,NULL)) d(id,code) WHERE c.id=20;
 		INSERT INTO commerce.order_discount_allocations(order_line_id,discount_id,amount_minor) VALUES(52,8,90),(51,7,125),(52,7,175)`); err != nil {
 		t.Fatal(err)
 	}

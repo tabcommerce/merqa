@@ -7,14 +7,38 @@ package exitrestore
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const discountUsageReconciles = `-- name: DiscountUsageReconciles :one
+SELECT NOT EXISTS (
+ SELECT FROM commerce.discount_usage u FULL JOIN (
+    SELECT discount_id, count(*) AS n FROM commerce.discount_redemptions
+    WHERE status='claimed' GROUP BY discount_id
+ ) r ON r.discount_id=u.discount_id WHERE coalesce(u.used,0)<>coalesce(r.n,0)
+) AND NOT EXISTS (
+ SELECT FROM commerce.discount_redemptions r
+ JOIN commerce.orders o ON o.id=r.order_id
+ JOIN commerce.customers c ON c.discount_subject_id=r.subject_id
+ WHERE c.id IS DISTINCT FROM o.customer_id
+) AS reconciles
+`
+
+// Run after every page of redemptions and all usage rows have been restored.
+func (q *Queries) DiscountUsageReconciles(ctx context.Context) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, discountUsageReconciles)
+	var reconciles pgtype.Bool
+	err := row.Scan(&reconciles)
+	return reconciles, err
+}
 
 const restoreExitCatalogs = `-- name: RestoreExitCatalogs :one
 WITH records AS (
     SELECT v.entry->>'section' AS section, v.entry->'fact' AS fact FROM jsonb_array_elements($1::jsonb) AS v(entry)
 ), catalog_settings AS (
-    INSERT INTO commerce.catalog_settings(version, catalogs)
-    SELECT v.version, v.catalogs
+    INSERT INTO commerce.catalog_settings(version)
+    SELECT v.version
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.catalog_settings,r.fact) v
     WHERE r.section = 'catalog_settings'
     RETURNING 1
@@ -27,11 +51,47 @@ sale_items AS (
     RETURNING 1
 ),
 catalog_prices AS (
-    INSERT INTO commerce.catalog_prices(catalog_id, sale_item_id, price, compare_at_price, quantity_prices)
-    SELECT v.catalog_id, v.sale_item_id, v.price, v.compare_at_price, v.quantity_prices
+    INSERT INTO commerce.catalog_prices(catalog_id, sale_item_id, price_version, price_minor, compare_at_minor)
+    SELECT v.catalog_id, v.sale_item_id, v.price_version, v.price_minor, v.compare_at_minor
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.catalog_prices,r.fact) v
     WHERE r.section = 'catalog_prices'
     RETURNING 1
+),
+catalog_price_receipts AS (
+    INSERT INTO commerce.catalog_price_receipts(request_key,intent,response)
+    SELECT v.request_key,v.intent,v.response FROM records r
+    CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.catalog_price_receipts,r.fact) v
+    WHERE r.section='catalog_price_receipts' RETURNING 1
+),
+catalogs AS (
+ INSERT INTO commerce.catalogs(catalog_id,currency,currency_decimals,position,properties)
+ SELECT v.catalog_id,v.currency,v.currency_decimals,v.position,v.properties FROM records r
+ CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.catalogs,r.fact) v
+ WHERE r.section='catalogs' RETURNING 1
+),
+catalog_products AS (
+ INSERT INTO commerce.catalog_products(catalog_id,product_id,position)
+ SELECT v.catalog_id,v.product_id,v.position FROM records r
+ CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.catalog_products,r.fact) v
+ WHERE r.section='catalog_products' RETURNING 1
+),
+catalog_markets AS (
+ INSERT INTO commerce.catalog_markets(catalog_id,market_id,position)
+ SELECT v.catalog_id,v.market_id,v.position FROM records r
+ CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.catalog_markets,r.fact) v
+ WHERE r.section='catalog_markets' RETURNING 1
+),
+catalog_exclusions AS (
+ INSERT INTO commerce.catalog_exclusions(catalog_id,sale_item_id,variant_id,parent_position,position)
+ SELECT v.catalog_id,v.sale_item_id,v.variant_id,v.parent_position,v.position FROM records r
+ CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.catalog_exclusions,r.fact) v
+ WHERE r.section='catalog_exclusions' RETURNING 1
+),
+catalog_price_tiers AS (
+ INSERT INTO commerce.catalog_price_tiers(catalog_id,sale_item_id,minimum_quantity,price_minor)
+ SELECT v.catalog_id,v.sale_item_id,v.minimum_quantity,v.price_minor FROM records r
+ CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.catalog_price_tiers,r.fact) v
+ WHERE r.section='catalog_price_tiers' RETURNING 1
 ),
 collection_publications AS (
     INSERT INTO commerce.collection_publications(term_id, published, revision)
@@ -40,7 +100,7 @@ collection_publications AS (
     WHERE r.section = 'collection_publications'
     RETURNING 1
 )
-SELECT ((SELECT count(*) FROM catalog_settings) + (SELECT count(*) FROM sale_items) + (SELECT count(*) FROM catalog_prices) + (SELECT count(*) FROM collection_publications))::bigint
+SELECT ((SELECT count(*) FROM catalog_settings) + (SELECT count(*) FROM catalog_price_tiers) + (SELECT count(*) FROM catalog_exclusions) + (SELECT count(*) FROM catalog_markets) + (SELECT count(*) FROM catalog_products) + (SELECT count(*) FROM catalogs) + (SELECT count(*) FROM sale_items) + (SELECT count(*) FROM catalog_prices) + (SELECT count(*) FROM catalog_price_receipts) + (SELECT count(*) FROM collection_publications))::bigint
 `
 
 func (q *Queries) RestoreExitCatalogs(ctx context.Context, entries []byte) (int64, error) {
@@ -70,14 +130,14 @@ discount_usage AS (
  WHERE r.section='discount_usage' RETURNING 1
 ),
 discount_redemptions AS (
- INSERT INTO commerce.discount_redemptions(id, discount_id, code_id, order_id, customer_key, status, claimed_at, released_at)
- SELECT v.id, v.discount_id, v.code_id, v.order_id, v.customer_key, v.status, v.claimed_at, v.released_at FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.discount_redemptions,r.fact) v
+ INSERT INTO commerce.discount_redemptions(id, discount_id, code_id, order_id, subject_id, identity_review, quota_review, status, claimed_at, released_at)
+ SELECT v.id, v.discount_id, v.code_id, v.order_id, v.subject_id, v.identity_review, v.quota_review, v.status, v.claimed_at, v.released_at FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.discount_redemptions,r.fact) v
  WHERE r.section='discount_redemptions' RETURNING 1
 ),
 order_discount_allocations AS (
- INSERT INTO commerce.order_discount_allocations(order_line_id, discount_id, amount_minor, refunded_minor, occupied_quantity, is_gift)
- SELECT v.order_line_id, v.discount_id, v.amount_minor, v.refunded_minor, v.occupied_quantity, v.is_gift FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_discount_allocations,r.fact) v
- WHERE r.section='order_discount_allocations' RETURNING 1
+ INSERT INTO commerce.order_discount_allocations(order_line_id, discount_id, amount_minor, refunded_minor, occupied_quantity, is_gift, shop_amount_minor, shop_refunded_minor)
+ SELECT v.order_line_id, v.discount_id, v.amount_minor, v.refunded_minor, v.occupied_quantity, v.is_gift, v.shop_amount_minor, v.shop_refunded_minor FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.order_discount_allocations,r.fact) v
+ WHERE r.section='order_discount_allocations' AND to_jsonb(v) = r.fact RETURNING 1
 )
 SELECT ((SELECT count(*) FROM discounts) + (SELECT count(*) FROM discount_codes) + (SELECT count(*) FROM discount_usage) + (SELECT count(*) FROM discount_redemptions) + (SELECT count(*) FROM order_discount_allocations))::bigint
 `
@@ -99,9 +159,16 @@ WITH records AS (
     WHERE r.section = 'stock_locations'
     RETURNING 1
 ),
+stock_identities AS (
+    INSERT INTO commerce.stock_identities(inventory_id,owner_id,retired_at)
+    SELECT v.inventory_id,v.owner_id,v.retired_at
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.stock_identities,r.fact) v
+    WHERE r.section='stock_identities' AND v.retired_at IS NOT NULL
+    RETURNING 1
+),
 stock_owners AS (
-    INSERT INTO commerce.stock_owners(owner_id, version, location_unverified)
-    SELECT v.owner_id, v.version, v.location_unverified
+    INSERT INTO commerce.stock_owners(owner_id, version, location_unverified, inventory_id)
+    SELECT v.owner_id, v.version, v.location_unverified, v.inventory_id
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.stock_owners,r.fact) v
     WHERE r.section = 'stock_owners'
     RETURNING 1
@@ -114,13 +181,13 @@ stock_balances AS (
     RETURNING 1
 ),
 stock_commands AS (
-    INSERT INTO commerce.stock_commands(command_id, owner_id, location_id, expected_version, expected_stock, delta, digest, state)
-    SELECT v.command_id, v.owner_id, v.location_id, v.expected_version, v.expected_stock, v.delta, v.digest, v.state
+    INSERT INTO commerce.stock_commands(command_id, owner_id, location_id, expected_version, expected_stock, delta, digest, state, inventory_id)
+    SELECT v.command_id, v.owner_id, v.location_id, v.expected_version, v.expected_stock, v.delta, v.digest, v.state, v.inventory_id
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.stock_commands,r.fact) v
     WHERE r.section = 'stock_commands'
     RETURNING 1
 )
-SELECT ((SELECT count(*) FROM stock_locations) + (SELECT count(*) FROM stock_owners) + (SELECT count(*) FROM stock_balances) + (SELECT count(*) FROM stock_commands))::bigint
+SELECT ((SELECT count(*) FROM stock_locations) + (SELECT count(*) FROM stock_identities) + (SELECT count(*) FROM stock_owners) + (SELECT count(*) FROM stock_balances) + (SELECT count(*) FROM stock_commands))::bigint
 `
 
 func (q *Queries) RestoreExitInventory(ctx context.Context, entries []byte) (int64, error) {

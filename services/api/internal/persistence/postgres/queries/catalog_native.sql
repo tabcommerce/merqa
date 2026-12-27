@@ -6,70 +6,66 @@ ON CONFLICT (singleton) DO NOTHING;
 -- name: LockNativeCatalogSettings :one
 -- First read of every catalog write transaction (READ COMMITTED): the settings row is the lock that
 -- serializes partial price patches, catalog removal and a market save's reconciliation.
-SELECT s.version, s.catalogs FROM commerce.catalog_settings s
- FOR NO KEY UPDATE;
+SELECT s.version FROM commerce.catalog_settings s FOR NO KEY UPDATE;
 
 -- name: GetNativeCatalogSettings :one
-SELECT s.version, s.catalogs FROM commerce.catalog_settings s
-;
+-- Read after acquiring the lock, with a fresh READ COMMITTED snapshot.
+SELECT s.version,commerce.catalog_document()::jsonb AS catalogs FROM commerce.catalog_settings s;
 
 -- name: ReplaceNativeCatalogSettings :one
--- Replaces the catalog definitions when the settings are still at the version the client read, and removes
--- the prices of the catalogs that are gone. An unchanged list keeps its version; no row is a stale version.
-WITH prior AS (
-    SELECT s.version, s.catalogs FROM commerce.catalog_settings s
-    WHERE s.version = sqlc.arg(expected_version)
+WITH prior AS MATERIALIZED (
+ SELECT s.version,commerce.catalog_document()::jsonb AS catalogs FROM commerce.catalog_settings s
+ WHERE s.version= @expected_version
 ), saved AS (
-    UPDATE commerce.catalog_settings s SET version = gen_random_uuid(), catalogs = sqlc.arg(catalogs)::jsonb
-    FROM prior WHERE s.version = prior.version
-      AND prior.catalogs <> sqlc.arg(catalogs)::jsonb RETURNING s.version
-), removed AS (
-    DELETE FROM commerce.catalog_prices p USING saved WHERE p.catalog_id IN (SELECT c->>'id' FROM prior CROSS JOIN jsonb_array_elements(prior.catalogs) c
-                           EXCEPT SELECT c->>'id' FROM jsonb_array_elements(sqlc.arg(catalogs)::jsonb) c)
+ UPDATE commerce.catalog_settings s SET version=gen_random_uuid()
+ FROM prior WHERE s.version=prior.version AND prior.catalogs<> @catalogs::jsonb
+ RETURNING s.version,commerce.replace_catalogs(@catalogs::jsonb)
 )
-SELECT version FROM saved UNION ALL SELECT version FROM prior WHERE catalogs = sqlc.arg(catalogs)::jsonb;
+SELECT version FROM saved UNION ALL SELECT version FROM prior WHERE catalogs= @catalogs::jsonb;
 
 -- name: GetNativeCatalogPrices :many
-SELECT coalesce(i.variant_id,i.product_id)::bigint AS concrete_id, p.price, p.compare_at_price, p.quantity_prices
-FROM commerce.catalog_prices p JOIN commerce.sale_items i ON i.id=p.sale_item_id
-WHERE p.catalog_id = sqlc.arg(catalog_id) AND coalesce(i.variant_id,i.product_id) = ANY(sqlc.arg(ids)::bigint[])
-ORDER BY 1;
+SELECT coalesce(i.variant_id,i.product_id)::bigint AS concrete_id,i.id AS sale_item_id,
+ coalesce(p.price_version::text,'absent')::text AS price_version,p.price,p.compare_at_price,
+ coalesce(p.quantity_prices,'[]')::jsonb AS quantity_prices
+FROM commerce.sale_items i LEFT JOIN commerce.catalog_price_values p ON i.id=p.sale_item_id AND p.catalog_id= @catalog_id::text
+WHERE coalesce(i.variant_id,i.product_id) = ANY(@ids::bigint[]) ORDER BY 1;
 
--- name: PatchNativeCatalogPrices :one
--- The caller validates the bounded batch and holds LockNativeCatalogSettings. Omitted fields are unchanged;
--- an all-empty result removes the sparse row. Return the unchanged settings version even when every patch
--- was a no-op; no row when the version is stale or the catalog is gone.
-WITH policy AS (
-    SELECT s.version FROM commerce.catalog_settings s
-    WHERE s.version = sqlc.arg(expected_version) AND EXISTS (
-        SELECT FROM jsonb_array_elements(s.catalogs) c WHERE c->>'id' = sqlc.arg(catalog_id)::text)
-), changes AS (
-    SELECT (item->>'sale_item_id')::uuid AS sale_item_id,
-        p.price AS old_price, p.compare_at_price AS old_compare, p.quantity_prices AS old_tiers,
-        CASE WHEN item ? 'price' THEN item->>'price' ELSE p.price END AS price,
-        CASE WHEN item ? 'compare_at_price' THEN item->>'compare_at_price' ELSE p.compare_at_price END AS compare_at_price,
-        coalesce(item->'quantity_prices', p.quantity_prices, '[]'::jsonb) AS quantity_prices
-    FROM policy CROSS JOIN jsonb_array_elements(sqlc.arg(prices)::jsonb) item
-    LEFT JOIN commerce.catalog_prices p ON p.catalog_id = sqlc.arg(catalog_id) AND p.sale_item_id = (item->>'sale_item_id')::uuid
-), written AS (
-    INSERT INTO commerce.catalog_prices AS p (catalog_id, sale_item_id, price, compare_at_price, quantity_prices)
-    SELECT sqlc.arg(catalog_id), c.sale_item_id, c.price, c.compare_at_price, c.quantity_prices FROM changes c
-    WHERE (c.price IS NOT NULL OR c.compare_at_price IS NOT NULL OR c.quantity_prices <> '[]') AND
-        (c.price, c.compare_at_price, c.quantity_prices) IS DISTINCT FROM (c.old_price, c.old_compare, c.old_tiers)
-    ON CONFLICT (catalog_id, sale_item_id) DO UPDATE SET
-        price = excluded.price, compare_at_price = excluded.compare_at_price, quantity_prices = excluded.quantity_prices
-), cleared AS (
-    DELETE FROM commerce.catalog_prices p USING changes c WHERE p.catalog_id = sqlc.arg(catalog_id) AND p.sale_item_id = c.sale_item_id
-      AND c.price IS NULL AND c.compare_at_price IS NULL AND c.quantity_prices = '[]'
+-- name: GetCatalogPriceReceipt :one
+SELECT intent, response FROM commerce.catalog_price_receipts WHERE request_key= @request_key;
+
+-- name: RecordCatalogPriceReceipt :exec
+INSERT INTO commerce.catalog_price_receipts(request_key,intent,response) VALUES(@request_key,@intent,@response);
+
+-- name: PatchNativeCatalogPrices :exec
+-- The settings lock serializes the version checks, including the absence of a row.
+WITH written AS (
+ INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor,compare_at_minor)
+ SELECT c.catalog_id,(item->>'sale_item_id')::uuid,
+   commerce.catalog_minor(item->>'price',c.currency_decimals),
+   commerce.catalog_minor(item->>'compare_at_price',c.currency_decimals)
+ FROM commerce.catalogs c CROSS JOIN jsonb_array_elements(@prices::jsonb) item
+ WHERE c.catalog_id= @catalog_id::text
+ ON CONFLICT (catalog_id,sale_item_id) DO UPDATE SET
+ price_minor=excluded.price_minor,compare_at_minor=excluded.compare_at_minor,price_version=gen_random_uuid()
+ RETURNING catalog_id,sale_item_id
 )
-SELECT version FROM policy;
+DELETE FROM commerce.catalog_price_tiers t USING written w
+ WHERE t.catalog_id=w.catalog_id AND t.sale_item_id=w.sale_item_id;
+
+-- name: InsertNativeCatalogTiers :exec
+INSERT INTO commerce.catalog_price_tiers(catalog_id,sale_item_id,minimum_quantity,price_minor)
+ SELECT c.catalog_id,(item->>'sale_item_id')::uuid,(tier->>'minimum_quantity')::int,
+        commerce.catalog_minor(tier->>'price',c.currency_decimals)
+ FROM commerce.catalogs c CROSS JOIN jsonb_array_elements(@prices::jsonb) item
+ CROSS JOIN LATERAL jsonb_array_elements(item->'quantity_prices') tier
+ WHERE c.catalog_id= @catalog_id::text;
 
 -- name: NativeCatalogEditorItems :many
 -- Lock parent products in ascending order before their variants. A catalog
 -- patch cannot outlive an unpublish, deletion or change of product kind.
 WITH targets AS MATERIALIZED (
     SELECT i.id, i.product_id, i.variant_id FROM commerce.sale_items i
-    WHERE coalesce(i.variant_id,i.product_id) = ANY(sqlc.arg(ids)::bigint[])
+    WHERE i.id=ANY(@ids::uuid[])
 ), parents AS MATERIALIZED (
     SELECT p.id,p.sku,p.title FROM commerce.products p
     WHERE p.status='active' AND p.id IN (SELECT t.product_id FROM targets t)
@@ -89,3 +85,21 @@ FROM targets t JOIN parents p ON p.id=t.product_id
 LEFT JOIN variants v ON v.id=t.variant_id AND v.product_id=t.product_id
 WHERE t.variant_id IS NULL OR v.id IS NOT NULL
 ORDER BY 2;
+
+-- name: NativeCatalogExport :many
+WITH rows AS (
+SELECT i.product_id,coalesce(i.variant_id,0)::bigint AS variant_id,
+ coalesce(CASE WHEN i.variant_id IS NULL THEN p.sku ELSE v.sku END,'')::text AS sku,
+ p.title::text AS product,coalesce(v.title,'')::text AS variant,
+ ((EXISTS(SELECT FROM commerce.catalog_products m WHERE m.catalog_id=c.catalog_id AND m.product_id=i.product_id)
+ = (coalesce(c.properties->>'selection','all')='selected')) AND NOT EXISTS (
+ SELECT FROM commerce.catalog_exclusions x WHERE x.catalog_id=c.catalog_id AND x.sale_item_id=i.id))::boolean AS included,
+ a.price,a.compare_at_price,coalesce(a.quantity_prices,'[]')::jsonb AS quantity_prices
+FROM commerce.catalogs c CROSS JOIN commerce.sale_items i
+JOIN commerce.products p ON p.id=i.product_id
+LEFT JOIN commerce.product_variants v ON v.id=i.variant_id
+LEFT JOIN commerce.catalog_price_values a ON a.catalog_id=c.catalog_id AND a.sale_item_id=i.id
+WHERE c.catalog_id= @catalog_id::text AND p.status='active' AND (i.variant_id IS NULL OR v.status='publish')
+ AND (@scope::text<>'priced' OR a.price IS NOT NULL OR a.compare_at_price IS NOT NULL OR a.quantity_prices<>'[]')
+)
+SELECT * FROM rows WHERE @scope::text<>'included' OR included ORDER BY product_id,variant_id LIMIT 5001;

@@ -92,13 +92,36 @@ type CommerceCustomers struct {
 	UnknownOrders int64 `json:"unknown_orders"`
 }
 
+// CommerceCurrencyGroup isolates earlier accounting units and imports whose
+// original tender is known but whose accounting basis is missing.
+type CommerceCurrencyGroup struct {
+	Currency string `json:"currency"`
+	Decimals int    `json:"decimals"`
+	Unknown  bool   `json:"unknown_basis"`
+	Orders   int64  `json:"orders"`
+	Sales    int64  `json:"sales"`
+	Refunds  int64  `json:"refunds"`
+}
+
+// CommerceRefundDay counts posted receipts independently of order-date sales.
+type CommerceRefundDay struct {
+	Date     string `json:"date"`
+	Currency string `json:"currency"`
+	Decimals int    `json:"decimals"`
+	Unknown  bool   `json:"unknown_basis"`
+	Amount   int64  `json:"amount"`
+	Count    int64  `json:"count"`
+}
+
 type CommercePeriod struct {
-	Attribution *AttributionReport `json:"attribution,omitempty"`
-	Start       string             `json:"start"`
-	End         string             `json:"end"`
-	Totals      CommerceTotals     `json:"totals"`
-	Daily       []CommerceDay      `json:"daily"`
-	Customers   CommerceCustomers  `json:"customers"`
+	CurrencyGroups []CommerceCurrencyGroup `json:"currency_groups,omitempty"`
+	RefundsByDate  []CommerceRefundDay     `json:"refunds_by_date,omitempty"`
+	Attribution    *AttributionReport      `json:"attribution,omitempty"`
+	Start          string                  `json:"start"`
+	End            string                  `json:"end"`
+	Totals         CommerceTotals          `json:"totals"`
+	Daily          []CommerceDay           `json:"daily"`
+	Customers      CommerceCustomers       `json:"customers"`
 	// Hourly is present for single-day reports only; future hours are nil.
 	Hourly []CommerceHour `json:"hourly,omitempty"`
 	// Sessions is nil when the store holds no first-party session counts at all.
@@ -211,12 +234,13 @@ type AttributionRow struct {
 // SalesPeriod excludes session, attribution and inventory information. The owner
 // can grant order reports without granting any store analytics or stock access.
 type SalesPeriod struct {
-	Start     string            `json:"start"`
-	End       string            `json:"end"`
-	Totals    CommerceTotals    `json:"totals"`
-	Daily     []CommerceDay     `json:"daily"`
-	Hourly    []CommerceHour    `json:"hourly,omitempty"`
-	Customers CommerceCustomers `json:"customers"`
+	CurrencyGroups []CommerceCurrencyGroup `json:"currency_groups,omitempty"`
+	Start          string                  `json:"start"`
+	End            string                  `json:"end"`
+	Totals         CommerceTotals          `json:"totals"`
+	Daily          []CommerceDay           `json:"daily"`
+	Hourly         []CommerceHour          `json:"hourly,omitempty"`
+	Customers      CommerceCustomers       `json:"customers"`
 }
 type SalesReport struct {
 	Currency    string            `json:"currency"`
@@ -237,7 +261,7 @@ func (s *Service) Sales(ctx context.Context, store uuid.UUID, in ReportInput) (S
 		return SalesReport{}, err
 	}
 	period := func(p CommercePeriod) SalesPeriod {
-		return SalesPeriod{p.Start, p.End, p.Totals, p.Daily, p.Hourly, p.Customers}
+		return SalesPeriod{CurrencyGroups: p.CurrencyGroups, Start: p.Start, End: p.End, Totals: p.Totals, Daily: p.Daily, Hourly: p.Hourly, Customers: p.Customers}
 	}
 	return SalesReport{report.Currency, report.Decimals, report.Timezone, report.GeneratedAt, period(report.Current), period(report.Previous), report.Products}, nil
 }

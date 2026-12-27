@@ -179,17 +179,25 @@ func applyNativeCheckout(ctx context.Context, q *sqlc.Queries, store, checkout u
 		}
 		s.witness.Renewed = s.witness.Stock == "reserved"
 	case "settle_paid", "settle_accepted":
-		if !payable || p.Reference == "" || o.ProviderReference != "" && o.ProviderReference != p.Reference {
+		// A provider can confirm capture after the ledger has cancelled and
+		// released this order. Preserve the capture for review without
+		// reopening fulfillment or taking units from a later reservation.
+		lateCapture := p.Operation == "settle_paid" && o.OrderState == "cancelled" && o.StockState == "released" && o.FundsState == "unpaid"
+		if (!payable && !lateCapture) || p.Reference == "" || o.ProviderReference != "" && o.ProviderReference != p.Reference {
 			return s, errNativeCheckout
 		}
-		if _, err := q.LockNativeCheckoutStock(ctx, o.ID); err != nil {
-			return s, err
+		var taken sqlc.DeductNativeCheckoutStockRow
+		if !lateCapture {
+			if _, err := q.LockNativeCheckoutStock(ctx, o.ID); err != nil {
+				return s, err
+			}
+			var err error
+			taken, err = q.DeductNativeCheckoutStock(ctx, o.ID)
+			if err != nil {
+				return s, err
+			}
+			s.stockOwners = taken.Owners
 		}
-		taken, err := q.DeductNativeCheckoutStock(ctx, o.ID)
-		if err != nil {
-			return s, err
-		}
-		s.stockOwners = taken.Owners
 		s.reference = p.Reference
 		// The order keeps the Storefront's own word for units that left the
 		// balances ("reduced"), which its cancellation gives back.

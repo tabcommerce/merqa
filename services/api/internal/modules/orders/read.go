@@ -176,28 +176,6 @@ func (o *record) shipped(except uuid.UUID) map[int64]int {
 	return out
 }
 
-// refundedUnits reads a refund's units per line. The store's own refunds list them; a refund the
-// payment ledger confirmed keeps the ledger's map of line to allocation.
-func refundedUnits(raw []byte) map[int64]int {
-	out := map[int64]int{}
-	var list []shippedItem
-	if json.Unmarshal(raw, &list) == nil {
-		for _, l := range list {
-			out[l.LineID] += l.Quantity
-		}
-		return out
-	}
-	var byLine map[int64]struct {
-		Quantity int `json:"quantity"`
-	}
-	if json.Unmarshal(raw, &byLine) == nil {
-		for id, l := range byLine {
-			out[id] += l.Quantity
-		}
-	}
-	return out
-}
-
 // facts are what an order's refunds and returns say about its lines.
 type facts struct {
 	refunded map[int64]int // units refunded, the store's own and the ledger's
@@ -208,13 +186,6 @@ func (o *record) facts() facts {
 	out := facts{refunded: map[int64]int{}, returned: map[int64]int{}}
 	for _, l := range o.lines {
 		out.refunded[l.ID] = int(l.RefundedQty)
-	}
-	for _, r := range o.refunds {
-		if r.Ledgered {
-			for id, n := range refundedUnits(r.Lines) {
-				out.refunded[id] += n
-			}
-		}
 	}
 	for _, r := range o.returns {
 		if r.LineID > 0 {

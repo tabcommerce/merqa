@@ -17,7 +17,9 @@ func TestNativeInvitationOrdersRespectStoreAndRefunds(t *testing.T) {
 		for _, q := range []string{
 			`INSERT INTO commerce.orders(id,number,order_key,order_state,billing_address,completed_at) VALUES (8, 'N8', 'secret', 'completed', '{"email":"buyer@example.test"}', $1)`,
 			`INSERT INTO commerce.products(id,title,slug,product_kind,status,online_store,created_at) VALUES (3, 'Cup', 'cup', 'simple', 'active', true, $1)`,
-			`INSERT INTO commerce.order_lines(order_id,id,product_id,title,quantity,refunded_qty) SELECT 8, 1, 3, 'Cup', 2, 1 WHERE $1::timestamptz IS NOT NULL`,
+			`INSERT INTO commerce.order_lines(order_id,id,product_id,title,quantity) SELECT 8, 1, 3, 'Cup', 2 WHERE $1::timestamptz IS NOT NULL`,
+			`WITH r AS (INSERT INTO commerce.order_refunds(order_id,created_at) VALUES(8,$1) RETURNING id)
+             INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,quantity,net,tax) SELECT 8,id,1,1,0,0 FROM r`,
 		} {
 			if _, err := db.Exec(t.Context(), q, now); err != nil {
 				t.Fatal(err)

@@ -94,7 +94,30 @@ func (s *Service) Dispatch(ctx context.Context) (bool, error) {
 	return changed == 1 && err == nil, err
 }
 
+// Retry inventory only. The payment projection and its witness are immutable.
+func (s *Service) reconcileRestock(ctx context.Context) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		next, err := q.LockRecoverableRestock(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		owners, err := q.ReconcileRefundStock(ctx, sqlc.ReconcileRefundStockParams{OrderID: next.OrderID, CommandID: next.CommandID})
+		if err != nil || len(owners) == 0 {
+			return err
+		}
+		return platformevents.Publish(ctx, tx, "inventory.changed", 0, owners...)
+	})
+}
+
 func (s *Service) Sweep(ctx context.Context) {
+	if err := s.reconcileRestock(ctx); err != nil {
+		s.Logger.ErrorContext(ctx, "refund stock reconciliation failed", "error", err)
+	}
+
 	if err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		ids, err := q.LockAbandonedProviderOrders(ctx)
@@ -213,6 +236,9 @@ func (s *Service) Work(ctx context.Context, job *river.Job[Args]) error {
 		return q.RecordPaymentFact(ctx, sqlc.RecordPaymentFactParams{EventID: ref.EventID, Digest: ref.Digest})
 	})
 	if err == nil && finished == "quarantined" {
+		if reason == "" {
+			reason = "refund_review"
+		}
 		s.Logger.ErrorContext(ctx, "payment outbox fact quarantined", "store_id", ref.StoreID, "event_id", ref.EventID, "digest", ref.Digest, "reason", reason)
 	}
 	return err

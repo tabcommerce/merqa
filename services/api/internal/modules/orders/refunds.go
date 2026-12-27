@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/big"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"tabcommerce.io/api/internal/modules/audit"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
+	"tabcommerce.io/domain/commerce/pricing"
 	"tabcommerce.io/domain/platformevents"
 )
 
@@ -53,8 +56,7 @@ type LedgerRefund struct {
 	Currency         string
 	AmountMinor      int64
 	Lines            []LedgerRefundLine
-	ShippingMinor    int64
-	ShippingTaxMinor int64
+	Shipping         []LedgerRefundLine
 	Reason           string
 	// External records a refund the merchant already made at the provider instead of moving money.
 	External       bool
@@ -67,7 +69,9 @@ type LedgerRefundLine struct {
 	LineID   int64
 	Quantity int
 	NetMinor int64
-	// TaxMinor is the share's tax per tax rate.
+	// TaxMinor is the share's tax per tax rate. Key zero preserves an
+	// unattributed amount in the prepared request only. A provider receipt
+	// must still agree on the exact rates before any money can move.
 	TaxMinor map[int64]int64
 }
 
@@ -107,6 +111,7 @@ type refundedLine struct {
 }
 
 type refundedShipping struct {
+	rates  map[int64]*big.Rat
 	LineID int64  `json:"line_id"`
 	Net    string `json:"net"`
 	Tax    string `json:"tax"`
@@ -124,7 +129,14 @@ type allocation struct {
 // quantity, the shipping still unrefunded when asked, all scaled down together when they add up to
 // more than the amount (the merchant may refund less than the items' full price).
 func (o *record) allocate(in RefundInput) (allocation, error) {
+	return o.allocateAgainst(in, nil)
+}
+
+func (o *record) allocateAgainst(in RefundInput, capture refundCapture) (allocation, error) {
 	out := allocation{amount: rat(in.Amount), tax: new(big.Rat)}
+	if in.Restock && o.RestockPending != "" {
+		return out, restockPending()
+	}
 	if out.amount.Sign() <= 0 {
 		return out, ErrNothingRefund
 	}
@@ -138,84 +150,172 @@ func (o *record) allocate(in RefundInput) (allocation, error) {
 		return out, refuse(422, "refund_amount_invalid", "The refund has more decimals than "+o.Currency+" has.")
 	}
 	f := o.facts()
-	type share struct {
-		net, tax *big.Rat
-		rates    map[int64]*big.Rat
-	}
-	shares := make([]share, 0, len(in.Items))
-	sum := new(big.Rat)
-	seen := map[int64]bool{}
+	d := o.decimals()
+	quantities := make(map[int64]int64, len(in.Items))
 	for _, item := range in.Items {
 		if in.Restock && f.returned[item.ID] > 0 {
 			return out, refuse(409, "return_already_received", "Stock was handled on receipt. Refund without restocking.")
 		}
 		line := o.line(item.ID)
-		if line == nil || seen[item.ID] {
+		if line == nil || quantities[item.ID] != 0 {
 			return out, ErrUnknownItem
 		}
-		seen[item.ID] = true
 		if item.Quantity < 1 || item.Quantity > int(line.Quantity)-f.refunded[item.ID] {
 			return out, ErrTooManyRefunds
 		}
-		// Subtract what this line actually returned from the cumulative share for
-		// its units. The last unit can then take the remaining net and tax.
-		part := big.NewRat(int64(line.RefundedQty)+int64(item.Quantity), int64(line.Quantity))
-		unrefundedShare := func(total, refunded string) *big.Rat {
-			remaining := new(big.Rat).Mul(rat(total), part)
-			remaining.Sub(remaining, rat(refunded))
-			if remaining.Sign() < 0 {
-				remaining.SetInt64(0)
-			}
-			return remaining
-		}
-		sh := share{net: unrefundedShare(line.TotalNet, line.RefundedNet), tax: unrefundedShare(line.TotalTax, line.RefundedTax), rates: map[int64]*big.Rat{}}
-		taxPart := new(big.Rat)
-		if total := rat(line.TotalTax); total.Sign() > 0 {
-			taxPart.Quo(sh.tax, total)
-		}
-		var rates []struct {
-			RateID int64  `json:"rate_id"`
-			Total  string `json:"total"`
-		}
-		_ = json.Unmarshal(line.TaxesByRate, &rates)
-		for _, r := range rates {
-			sh.rates[r.RateID] = new(big.Rat).Mul(rat(r.Total), taxPart)
-		}
-		sum.Add(sum, sh.net).Add(sum, sh.tax)
-		shares = append(shares, sh)
+		quantities[item.ID] = int64(item.Quantity)
 	}
-	type delivery struct {
-		id       int64
-		net, tax *big.Rat
+	// The payment boundary requires a fully itemized amount-only claim.
+	// An offline goodwill adjustment may remain entirely on the header.
+	all := !o.offline() && len(in.Items) == 0 && !in.RefundShipping
+	var selected []pricing.RefundBalance
+	for _, l := range o.lines {
+		qty := quantities[l.ID]
+		if qty == 0 && !all {
+			continue
+		}
+		balance, err := capture.remaining(l.ID, false, d,
+			refundMoney{l.TotalNet, l.TotalTax, l.TaxesByRate}, refundMoney{l.RefundedNet, l.RefundedTax, l.RefundedTaxesByRate})
+		if err != nil {
+			return out, err
+		}
+		balance.Remaining, balance.Quantity = int64(l.Quantity)-int64(l.RefundedQty), qty
+		selected = append(selected, balance)
 	}
-	var deliveries []delivery
-	if in.RefundShipping {
+	if all || in.RefundShipping {
 		for _, s := range o.shipping {
-			d := delivery{id: s.ID, net: new(big.Rat).Sub(rat(s.Amount), rat(s.RefundedTotal)), tax: new(big.Rat).Sub(rat(s.Tax), rat(s.RefundedTax))}
-			if d.net.Sign() > 0 || d.tax.Sign() > 0 {
-				sum.Add(sum, d.net).Add(sum, d.tax)
-				deliveries = append(deliveries, d)
+			balance, err := capture.remaining(s.ID, true, d,
+				refundMoney{s.Amount, s.Tax, s.TaxesByRate}, refundMoney{s.RefundedTotal, s.RefundedTax, s.RefundedTaxesByRate})
+			if err != nil {
+				return out, err
+			}
+			selected = append(selected, balance)
+		}
+	}
+	shares, excess, err := pricing.SplitRefund(roundMinor(out.amount, d), selected)
+	if err != nil || (!o.offline() && excess != 0) {
+		return out, ErrRefundTooMuch
+	}
+	for _, sh := range shares {
+		rates := map[int64]*big.Rat{}
+		tax := new(big.Rat)
+		for rate, n := range sh.Taxes {
+			tax.Add(tax, scaled(n, d))
+			if rate > 0 {
+				rates[rate] = scaled(n, d)
 			}
 		}
-	}
-	factor := big.NewRat(1, 1)
-	if sum.Sign() > 0 && sum.Cmp(out.amount) > 0 {
-		factor.Quo(out.amount, sum)
-	}
-	for i, sh := range shares {
-		net, tax := sh.net.Mul(sh.net, factor), sh.tax.Mul(sh.tax, factor)
-		for id := range sh.rates {
-			sh.rates[id].Mul(sh.rates[id], factor)
+		out.tax.Add(out.tax, tax)
+		net := decimal(scaled(sh.Net, d))
+		if sh.Shipping {
+			out.shipping = append(out.shipping, refundedShipping{LineID: sh.ID, Net: net, Tax: decimal(tax), rates: rates})
+		} else {
+			out.lines = append(out.lines, refundedLine{LineID: sh.ID, Quantity: int(sh.Quantity), Net: net, Tax: decimal(tax), rates: rates})
 		}
-		out.tax.Add(out.tax, tax)
-		out.lines = append(out.lines, refundedLine{LineID: in.Items[i].ID, Quantity: in.Items[i].Quantity, Net: decimal(net), Tax: decimal(tax), rates: sh.rates})
-	}
-	for _, d := range deliveries {
-		net, tax := d.net.Mul(d.net, factor), d.tax.Mul(d.tax, factor)
-		out.tax.Add(out.tax, tax)
-		out.shipping = append(out.shipping, refundedShipping{LineID: d.id, Net: decimal(net), Tax: decimal(tax)})
 	}
 	return out, nil
+}
+
+// A native capture records the exact amount collected for each rate.
+// Rounding their sum instead can create or lose a cent on the same line.
+type refundCapture map[string]struct {
+	Net   int64           `json:"net"`
+	Taxes map[int64]int64 `json:"taxes"`
+}
+
+type refundMoney struct {
+	net, tax string
+	rates    []byte
+}
+
+func (c refundCapture) remaining(id int64, shipping bool, d int, original, posted refundMoney) (pricing.RefundBalance, error) {
+	b := pricing.RefundBalance{ID: id, Shipping: shipping}
+	if c != nil {
+		key := ref(id)
+		if shipping {
+			key = "shipping:" + key
+		}
+		line, ok := c[key]
+		if !ok {
+			return b, refundConflict()
+		}
+		b.Net, b.Taxes = line.Net, maps.Clone(line.Taxes)
+	} else {
+		b.Net = roundMinor(rat(original.net), d)
+		rates, err := orderTaxShares(original.rates, roundMinor(rat(original.tax), d), shipping)
+		if err != nil {
+			return b, err
+		}
+		b.Taxes = rates
+	}
+	b.Net -= roundMinor(rat(posted.net), d)
+	used := roundMinor(rat(posted.tax), d)
+	if _, aggregate := b.Taxes[0]; aggregate && c == nil {
+		b.Taxes[0] -= used
+		return b, nil
+	}
+	var prior map[int64]json.Number
+	if len(posted.rates) > 0 {
+		if err := json.Unmarshal(posted.rates, &prior); err != nil {
+			return b, err
+		}
+	}
+	for rate, tax := range prior {
+		n := roundMinor(rat(tax.String()), d)
+		if n < 0 || n > b.Taxes[rate] || n > used {
+			return b, ErrRefundTooMuch
+		}
+		if n > 0 {
+			b.Taxes[rate] -= n
+			used -= n
+		}
+	}
+	if used != 0 {
+		return b, ErrRefundTooMuch
+	}
+	return b, nil
+}
+
+// On an offline order, normalize the original high-precision breakdown once.
+// Subsequent refunds consume the rates actually posted.
+func orderTaxShares(original []byte, tax int64, shipping bool) (map[int64]int64, error) {
+	base := map[int64]json.Number{}
+	if shipping {
+		if len(original) > 0 {
+			if err := json.Unmarshal(original, &base); err != nil {
+				return nil, err
+			}
+		}
+	} else if len(original) > 0 {
+		var rows []struct {
+			ID    int64       `json:"rate_id"`
+			Total json.Number `json:"total"`
+		}
+		if err := json.Unmarshal(original, &rows); err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			base[row.ID] = row.Total
+		}
+	}
+	if len(base) == 0 {
+		// Keep aggregate-only historical tax unattributed.
+		return map[int64]int64{0: tax}, nil
+	}
+	ids := slices.Sorted(maps.Keys(base))
+	weights := make([]int64, len(ids))
+	for i, id := range ids {
+		weights[i] = roundMinor(rat(base[id].String()), 6)
+	}
+	originalCuts, err := pricing.ApportionMinor(tax, weights)
+	if err != nil {
+		return nil, err
+	}
+	rates := make(map[int64]int64, len(ids))
+	for i, id := range ids {
+		rates[id] = originalCuts[i]
+	}
+	return rates, nil
 }
 
 // roundMinor is r in the currency's minor units, half up.
@@ -231,29 +331,45 @@ func (s *Service) recordRefund(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 	if err != nil {
 		return err
 	}
-	lines, err := json.Marshal(append([]refundedLine{}, a.lines...))
+	type allocationRow struct {
+		LineID     int64            `json:"line_id,omitempty"`
+		ShippingID int64            `json:"shipping_id,omitempty"`
+		Quantity   int              `json:"quantity"`
+		Net        string           `json:"net"`
+		Tax        string           `json:"tax"`
+		Rates      map[int64]string `json:"taxes_by_rate,omitempty"`
+	}
+	rows := make([]allocationRow, 0, len(a.lines)+len(a.shipping))
+	for _, l := range a.lines {
+		rates := make(map[int64]string, len(l.rates))
+		for id, tax := range l.rates {
+			rates[id] = decimal(tax)
+		}
+		rows = append(rows, allocationRow{LineID: l.LineID, Quantity: l.Quantity, Net: l.Net, Tax: l.Tax, Rates: rates})
+	}
+	for _, sh := range a.shipping {
+		rates := make(map[int64]string, len(sh.rates))
+		for id, tax := range sh.rates {
+			rates[id] = decimal(tax)
+		}
+		rows = append(rows, allocationRow{ShippingID: sh.LineID, Net: sh.Net, Tax: sh.Tax, Rates: rates})
+	}
+	allocations, err := json.Marshal(rows)
 	if err != nil {
 		return err
 	}
-	shipping, err := json.Marshal(append([]refundedShipping{}, a.shipping...))
-	if err != nil {
-		return err
+	// Validate and lock stock before allocating a refund ID. Both adjustments
+	// still commit together, and money-only refunds bypass inventory policy.
+	if in.Restock {
+		if err := s.restockRefund(ctx, tx, q, o, in); err != nil {
+			return err
+		}
 	}
 	now := stamp(s.now())
 	refundID, err := q.AdminInsertOrderRefund(ctx, sqlc.AdminInsertOrderRefundParams{OrderID: o.ID, Kind: "manual", Reason: in.Reason,
-		Amount: decimal(a.amount), TaxAmount: decimal(a.tax), RefundShipping: in.RefundShipping, Lines: lines, ShippingLines: shipping, Restocked: in.Restock, At: now})
+		Amount: decimal(a.amount), TaxAmount: decimal(a.tax), RefundShipping: in.RefundShipping, Allocations: allocations, Restocked: in.Restock, At: now})
 	if err != nil {
 		return err
-	}
-	if len(a.lines) > 0 {
-		if err := q.AdminRefundOrderLines(ctx, sqlc.AdminRefundOrderLinesParams{OrderID: o.ID, Lines: lines}); err != nil {
-			return err
-		}
-	}
-	if len(a.shipping) > 0 {
-		if err := q.AdminRefundShippingLines(ctx, sqlc.AdminRefundShippingLinesParams{OrderID: o.ID, Lines: shipping}); err != nil {
-			return err
-		}
 	}
 	refunded := new(big.Rat).Add(rat(o.RefundedTotal), a.amount)
 	funds := "partially_refunded"
@@ -265,11 +381,6 @@ func (s *Service) recordRefund(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, 
 	}
 	if _, err := q.AdminSetOrderRefunded(ctx, sqlc.AdminSetOrderRefundedParams{RefundedTotal: decimal(refunded), FundsState: funds, At: now, ID: o.ID}); err != nil {
 		return err
-	}
-	if in.Restock {
-		if err := s.restockRefund(ctx, tx, q, o, in); err != nil {
-			return err
-		}
 	}
 	if err := platformevents.PublishRefund(ctx, tx, o.ID, refundID); err != nil {
 		return err
@@ -327,6 +438,10 @@ func (s *Service) refund(ctx context.Context, actor audit.Actor, id int64, in Re
 	})
 }
 
+func refundConflict() error {
+	return refuse(409, "refund_conflict", "The payment ledger refused this refund. Reload the order and check its refunds before trying again.")
+}
+
 // ledgerRefund hands a refund of provider-captured funds to the payment ledger. No transaction and no
 // row lock is held across the call: the ledger owns the money and its own idempotency.
 func (s *Service) ledgerRefund(ctx context.Context, actor audit.Actor, o *record, in RefundInput) error {
@@ -344,7 +459,16 @@ func (s *Service) ledgerRefund(ctx context.Context, actor audit.Actor, o *record
 		if found {
 			return json.Unmarshal(row.Response, &request)
 		}
-		request, err = held.ledgerRequest(actor, in)
+		rows, err := q.AdminOrderRefundCapture(ctx, held.ID)
+		if err != nil {
+			return err
+		}
+		var capture refundCapture
+		if len(rows) > 1 || (len(rows) == 1 && json.Unmarshal(rows[0], &capture) != nil) {
+			return refundConflict()
+		}
+		// Without a linked capture the ledger still decides availability.
+		request, err = held.ledgerRequest(actor, in, capture)
 		if err != nil {
 			return err
 		}
@@ -359,7 +483,7 @@ func (s *Service) ledgerRefund(ctx context.Context, actor audit.Actor, o *record
 		case errors.As(err, &refusal):
 			return err
 		case errors.Is(err, ErrLedgerConflict):
-			return refuse(409, "refund_conflict", "The payment ledger refused this refund. Reload the order and check its refunds before trying again.")
+			return refundConflict()
 		}
 		return refuse(503, "refund_unconfirmed", "The payment ledger did not confirm this refund. Retry with the same request; it will not refund twice.")
 	}
@@ -381,8 +505,8 @@ func (s *Service) ledgerRefund(ctx context.Context, actor audit.Actor, o *record
 }
 
 // ledgerRequest freezes the monetary allocation and order version before the external call.
-func (o *record) ledgerRequest(actor audit.Actor, in RefundInput) (LedgerRefund, error) {
-	a, err := o.allocate(in)
+func (o *record) ledgerRequest(actor audit.Actor, in RefundInput, capture refundCapture) (LedgerRefund, error) {
+	a, err := o.allocateAgainst(in, capture)
 	if err != nil {
 		return LedgerRefund{}, err
 	}
@@ -390,16 +514,21 @@ func (o *record) ledgerRequest(actor audit.Actor, in RefundInput) (LedgerRefund,
 	request := LedgerRefund{Store: actor.StoreID, Actor: actor.UserID, Command: commandKey("order.refund", o.ID, in.IdempotencyKey), OrderID: o.ID,
 		OrderVersion: o.Version, CheckoutID: uuid.UUID(o.CheckoutID.Bytes), PaymentReference: o.ProviderReference, Currency: o.Currency,
 		AmountMinor: roundMinor(a.amount, d), Reason: in.Reason, External: !in.RefundPayment, Restock: in.Restock, RefundShipping: in.RefundShipping}
-	for _, l := range a.lines {
-		line := LedgerRefundLine{LineID: l.LineID, Quantity: l.Quantity, NetMinor: roundMinor(rat(l.Net), d), TaxMinor: map[int64]int64{}}
-		for rate, tax := range l.rates {
-			line.TaxMinor[rate] = roundMinor(tax, d)
+	makeLine := func(id int64, qty int, net, tax string, rates map[int64]*big.Rat) LedgerRefundLine {
+		line := LedgerRefundLine{LineID: id, Quantity: qty, NetMinor: roundMinor(rat(net), d), TaxMinor: map[int64]int64{}}
+		for rate, share := range rates {
+			line.TaxMinor[rate] = roundMinor(share, d)
 		}
-		request.Lines = append(request.Lines, line)
+		if total := roundMinor(rat(tax), d); total > 0 && len(rates) == 0 {
+			line.TaxMinor[0] = total
+		}
+		return line
+	}
+	for _, l := range a.lines {
+		request.Lines = append(request.Lines, makeLine(l.LineID, l.Quantity, l.Net, l.Tax, l.rates))
 	}
 	for _, sh := range a.shipping {
-		request.ShippingMinor += roundMinor(rat(sh.Net), d)
-		request.ShippingTaxMinor += roundMinor(rat(sh.Tax), d)
+		request.Shipping = append(request.Shipping, makeLine(sh.LineID, 0, sh.Net, sh.Tax, sh.rates))
 	}
 	return request, nil
 }

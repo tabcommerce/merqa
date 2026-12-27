@@ -18,7 +18,8 @@ func TestDigitalAcknowledgementAtCheckout(t *testing.T) {
 	p := c.Product("Guide", "guide", "9")
 	c.Exec("UPDATE commerce.products SET virtual=true WHERE id=$1", p)
 	c.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
-	c.Exec("INSERT INTO commerce.digital_offers(product_id,files,acknowledgement) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}','I request immediate delivery.')", p)
+	c.Exec("INSERT INTO commerce.digital_product_offers(product_id,acknowledgement) VALUES($1,'I request immediate delivery.')", p)
+	c.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", p)
 	v := cart.Visit{Host: "shop.test", Market: "us", Locale: "en_US"}
 	_, token, err := c.cart.Cart(ctx, v, cart.Change{Add: p, Quantity: 1})
 	if err != nil {
@@ -35,7 +36,7 @@ func TestDigitalAcknowledgementAtCheckout(t *testing.T) {
 		t.Fatal("missing consent accepted")
 	}
 	input.AcceptedAcknowledgements = []string{co.Acknowledgements[0].Proof}
-	c.Exec("UPDATE commerce.digital_offers SET acknowledgement='Changed wording'")
+	c.Exec("UPDATE commerce.digital_product_offers SET acknowledgement='Changed wording'")
 	if _, _, err = c.cart.Submit(ctx, v, input); err == nil {
 		t.Fatal("stale consent accepted")
 	}
@@ -66,7 +67,8 @@ func TestSampleCheckoutReceiptDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Exec("INSERT INTO commerce.digital_offers(product_id,files,max_downloads,lifetime_days) VALUES($1,ARRAY[$2::uuid],2,3)", p, file.ID)
+	c.Exec("INSERT INTO commerce.digital_product_offers(product_id,max_downloads,lifetime_days) VALUES($1,2,3)", p)
+	c.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,$2::uuid)", p, file.ID)
 	v := cart.Visit{Host: "shop.test", Market: "us", Locale: "en_US"}
 	_, token, err := c.cart.Cart(ctx, v, cart.Change{Add: p, Quantity: 1})
 	if err != nil {

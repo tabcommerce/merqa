@@ -13,7 +13,7 @@ import (
 )
 
 const adminFormSubmissions = `-- name: AdminFormSubmissions :many
-SELECT id, form_id, client_key, values_json, email_normalized, locale, market_id, created_at, mail_state FROM commerce.form_submissions WHERE form_id=$1 AND ($2::bigint=0 OR id=$2) AND strpos(lower(values_json::text),lower($3::text))>0 ORDER BY id DESC LIMIT $5 OFFSET $4
+SELECT id, form_id, client_key, values_json, email_normalized, locale, market_id, created_at, mail_state, revision FROM commerce.form_submissions WHERE form_id=$1 AND ($2::bigint=0 OR id=$2) AND strpos(lower(values_json::text),lower($3::text))>0 ORDER BY id DESC LIMIT $5 OFFSET $4
 `
 
 type AdminFormSubmissionsParams struct {
@@ -49,6 +49,7 @@ func (q *Queries) AdminFormSubmissions(ctx context.Context, arg AdminFormSubmiss
 			&i.MarketID,
 			&i.CreatedAt,
 			&i.MailState,
+			&i.Revision,
 		); err != nil {
 			return nil, err
 		}
@@ -94,7 +95,7 @@ func (q *Queries) CountForms(ctx context.Context, arg CountFormsParams) (int64, 
 }
 
 const createForm = `-- name: CreateForm :one
-INSERT INTO commerce.forms(handle,title,fields,notify_emails,success_message,status,create_key,create_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(create_key) DO UPDATE SET create_key=excluded.create_key WHERE commerce.forms.create_digest=excluded.create_digest RETURNING id, handle, title, fields, notify_emails, success_message, status, create_key, create_digest, created_at, updated_at
+INSERT INTO commerce.forms(handle,title,fields,notify_emails,success_message,status,create_key,create_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(create_key) DO UPDATE SET create_key=excluded.create_key WHERE commerce.forms.create_digest=excluded.create_digest RETURNING id, handle, title, fields, notify_emails, success_message, status, create_key, create_digest, created_at, updated_at, revision
 `
 
 type CreateFormParams struct {
@@ -132,6 +133,7 @@ func (q *Queries) CreateForm(ctx context.Context, arg CreateFormParams) (Commerc
 		&i.CreateDigest,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Revision,
 	)
 	return i, err
 }
@@ -170,7 +172,7 @@ func (q *Queries) FormActivity(ctx context.Context, formID int64) (FormActivityR
 }
 
 const getForm = `-- name: GetForm :one
-SELECT id, handle, title, fields, notify_emails, success_message, status, create_key, create_digest, created_at, updated_at FROM commerce.forms WHERE id=$1
+SELECT id, handle, title, fields, notify_emails, success_message, status, create_key, create_digest, created_at, updated_at, revision FROM commerce.forms WHERE id=$1
 `
 
 func (q *Queries) GetForm(ctx context.Context, id int64) (CommerceForm, error) {
@@ -188,12 +190,13 @@ func (q *Queries) GetForm(ctx context.Context, id int64) (CommerceForm, error) {
 		&i.CreateDigest,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Revision,
 	)
 	return i, err
 }
 
 const historicalFormKeys = `-- name: HistoricalFormKeys :many
-SELECT DISTINCT jsonb_object_keys(values_json)::text AS field_key FROM commerce.form_submissions WHERE form_id=$1 ORDER BY 1
+SELECT DISTINCT jsonb_object_keys(values_json)::text AS field_key FROM commerce.form_submissions WHERE form_id=$1 AND revision=0 ORDER BY 1
 `
 
 func (q *Queries) HistoricalFormKeys(ctx context.Context, formID int64) ([]string, error) {
@@ -217,7 +220,7 @@ func (q *Queries) HistoricalFormKeys(ctx context.Context, formID int64) ([]strin
 }
 
 const listFormSubmissions = `-- name: ListFormSubmissions :many
-SELECT id, form_id, client_key, values_json, email_normalized, locale, market_id, created_at, mail_state FROM commerce.form_submissions WHERE form_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT $3
+SELECT id, form_id, client_key, values_json, email_normalized, locale, market_id, created_at, mail_state, revision FROM commerce.form_submissions WHERE form_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT $3
 `
 
 type ListFormSubmissionsParams struct {
@@ -245,6 +248,7 @@ func (q *Queries) ListFormSubmissions(ctx context.Context, arg ListFormSubmissio
 			&i.MarketID,
 			&i.CreatedAt,
 			&i.MailState,
+			&i.Revision,
 		); err != nil {
 			return nil, err
 		}
@@ -257,7 +261,7 @@ func (q *Queries) ListFormSubmissions(ctx context.Context, arg ListFormSubmissio
 }
 
 const listForms = `-- name: ListForms :many
-SELECT id, handle, title, fields, notify_emails, success_message, status, create_key, create_digest, created_at, updated_at FROM commerce.forms WHERE ($1::text='' OR status=$1) AND (strpos(lower(title),lower($2::text))>0 OR strpos(lower(handle),lower($2::text))>0) ORDER BY id DESC LIMIT $4 OFFSET $3
+SELECT id, handle, title, fields, notify_emails, success_message, status, create_key, create_digest, created_at, updated_at, revision FROM commerce.forms WHERE ($1::text='' OR status=$1) AND (strpos(lower(title),lower($2::text))>0 OR strpos(lower(handle),lower($2::text))>0) ORDER BY id DESC LIMIT $4 OFFSET $3
 `
 
 type ListFormsParams struct {
@@ -293,6 +297,40 @@ func (q *Queries) ListForms(ctx context.Context, arg ListFormsParams) ([]Commerc
 			&i.CreateDigest,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Revision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const submissionDefinitions = `-- name: SubmissionDefinitions :many
+SELECT v.form_id, v.revision, v.title, v.fields, v.definition_digest FROM commerce.form_versions v
+WHERE v.form_id=$1 AND v.revision>0 AND EXISTS (
+ SELECT FROM commerce.form_submissions s WHERE s.form_id=v.form_id AND s.revision=v.revision)
+ORDER BY v.revision DESC
+`
+
+func (q *Queries) SubmissionDefinitions(ctx context.Context, formID int64) ([]CommerceFormVersion, error) {
+	rows, err := q.db.Query(ctx, submissionDefinitions, formID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CommerceFormVersion{}
+	for rows.Next() {
+		var i CommerceFormVersion
+		if err := rows.Scan(
+			&i.FormID,
+			&i.Revision,
+			&i.Title,
+			&i.Fields,
+			&i.DefinitionDigest,
 		); err != nil {
 			return nil, err
 		}
@@ -305,7 +343,7 @@ func (q *Queries) ListForms(ctx context.Context, arg ListFormsParams) ([]Commerc
 }
 
 const updateForm = `-- name: UpdateForm :one
-UPDATE commerce.forms SET handle=$2,title=$3,fields=$4,notify_emails=$5,success_message=$6,status=$7,updated_at=now() WHERE id=$1 AND updated_at=$8 RETURNING id, handle, title, fields, notify_emails, success_message, status, create_key, create_digest, created_at, updated_at
+UPDATE commerce.forms SET handle=$2,title=$3,fields=$4,notify_emails=$5,success_message=$6,status=$7,updated_at=now() WHERE id=$1 AND updated_at=$8 RETURNING id, handle, title, fields, notify_emails, success_message, status, create_key, create_digest, created_at, updated_at, revision
 `
 
 type UpdateFormParams struct {
@@ -343,6 +381,7 @@ func (q *Queries) UpdateForm(ctx context.Context, arg UpdateFormParams) (Commerc
 		&i.CreateDigest,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Revision,
 	)
 	return i, err
 }

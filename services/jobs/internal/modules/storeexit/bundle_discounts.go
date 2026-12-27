@@ -34,6 +34,21 @@ func restoreDiscountSection(ctx context.Context, q *exitrestore.Queries, section
 		if row.Section != section {
 			return false
 		}
+		if section == "discount_redemptions" {
+			var claim struct {
+				Subject        json.RawMessage `json:"subject_id"`
+				IdentityReview *bool           `json:"identity_review"`
+				QuotaReview    *bool           `json:"quota_review"`
+			}
+			if json.Unmarshal(row.Fact, &claim) != nil || claim.IdentityReview == nil || claim.QuotaReview == nil || len(claim.Subject) == 0 {
+				return false
+			}
+			if string(claim.Subject) == "null" {
+				return true
+			}
+			var id uuid.UUID
+			return !*claim.IdentityReview && json.Unmarshal(claim.Subject, &id) == nil
+		}
 		if section != "discounts" {
 			return true
 		}

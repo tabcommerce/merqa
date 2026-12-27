@@ -4,6 +4,18 @@ A physical item may include files. A virtual service may have none. Only explici
 file assignments deliver content. The legacy downloadable bit grants nothing.
 A product assignment applies to all variants unless the variant replaces it.
 An additive variant shares the default files and adds its own, once per file.
+An assignment with `variant_id` zero is the product default. A positive
+ID must resolve to a current variant of that product. The assignment binds
+to its sale item UUID. Deleting the variant removes the override, including
+its ordered file links. Reusing its number cannot restore the override.
+Changing product kind clears the default. Supply a new default explicitly
+for the new structure. Neither change affects existing grants.
+
+Each assignment links up to 20 distinct ready files. The store archive
+preserves file order and sale item identities. Upgrades stop for missing
+variants, mismatched owners or unavailable files so a merchant can repair
+the original assignments before retrying.
+
 A zero limit or lifetime means unrestricted. Expiry runs from payment.
 
 ## Merchant
@@ -26,8 +38,11 @@ extend or revoke a grant. Revocation survives both replacement and reset.
 At order creation each matching line freezes its file ids and limits. Order
 reads expose file names, sizes, limits and status. Payment is authoritative,
 not a redirect, event or mail receipt. A full refund, cancellation, dispute
-hold or fully refunded line prevents further transfers. Partial monetary
-refunds alone do not revoke unrelated lines. A receipt or authenticated
+hold or fully refunded line prevents further transfers. A line loses access
+when all units have been returned or its positive price including tax has
+been fully refunded. The same eligibility test runs after locking the grant
+and order for both a new transfer and a retry. Partial monetary refunds
+leave unrelated lines available. A receipt or authenticated
 customer must own the order. Guests can also use a single-use code sent to their billing email without registering. Proofs expire after 15 minutes. Transfer requires an explicit same-origin POST.
 A retry id belongs to one file and grant for a short window. Viewing mail,
 listing files and probing an address never consume a download. Count only one

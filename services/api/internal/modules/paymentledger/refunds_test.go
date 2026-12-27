@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"tabcommerce.io/api/testdata/nativeorder"
 	checkoutwire "tabcommerce.io/domain/commerce/pricing/checkout"
@@ -29,7 +30,7 @@ func captureFixture(t *testing.T) (*pgxpool.Pool, RefundRequest) {
 		t.Fatal(err)
 	}
 	nativeorder.At(t, db, store, 51, 1)
-	return db, RefundRequest{Store: store, Receipt: receipt, Actor: uuid.New(), Command: uuid.New(), Currency: "USD", Lines: map[int64]Allocation{42: {Quantity: 1, Net: 600, Taxes: map[int64]int64{7: 35, 9: 9}}}}
+	return db, RefundRequest{Store: store, Receipt: receipt, Actor: uuid.New(), Command: uuid.New(), Currency: "USD", Lines: map[string]Allocation{"42": {Quantity: 1, Net: 600, Taxes: map[int64]int64{7: 35, 9: 9}}}}
 }
 
 func TestRefundIntentRequiresFreshAdminSignature(t *testing.T) {
@@ -166,7 +167,7 @@ func TestConcurrentRefundBalance(t *testing.T) {
 	}
 	rest := winner
 	rest.Command = uuid.New()
-	rest.Lines = map[int64]Allocation{42: {Quantity: 1, Net: 400, Taxes: map[int64]int64{7: 35, 9: 9}}}
+	rest.Lines = map[string]Allocation{"42": {Quantity: 1, Net: 400, Taxes: map[int64]int64{7: 35, 9: 9}}}
 	if _, err := ClaimRefund(ctx, db, rest); !errors.Is(err, ErrRefundConflict) {
 		t.Fatalf("next claim preceded native projection: %v", err)
 	}
@@ -179,14 +180,14 @@ func TestConcurrentRefundBalance(t *testing.T) {
 		t.Fatalf("changed Woo receipt: %v", err)
 	}
 	bad := rest
-	bad.Lines = map[int64]Allocation{42: {Net: 200, Taxes: map[int64]int64{9: 10}}}
+	bad.Lines = map[string]Allocation{"42": {Net: 200, Taxes: map[int64]int64{9: 10}}}
 	if _, err := ClaimRefund(ctx, db, bad); !errors.Is(err, ErrRefundConflict) {
 		t.Fatalf("over-refunded rate 9 within total: %v", err)
 	}
 	if got, err := ClaimRefund(ctx, db, rest); err != nil || got.Amount != 444 || got.PriorRefunded != 644 {
 		t.Fatalf("remainder: %+v %v", got, err)
 	}
-	winner.Lines = map[int64]Allocation{42: {Net: 1}}
+	winner.Lines = map[string]Allocation{"42": {Net: 1}}
 	if _, err = ClaimRefund(ctx, db, winner); !errors.Is(err, ErrRefundConflict) {
 		t.Fatalf("changed intent: %v", err)
 	}
@@ -212,7 +213,7 @@ func TestExternalRefundRecordOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Command = uuid.New()
-	r.Lines = map[int64]Allocation{42: {Net: 100}}
+	r.Lines = map[string]Allocation{"42": {Net: 100}}
 	if _, err := ClaimRefund(ctx, db, r); !errors.Is(err, ErrRefundConflict) {
 		t.Fatalf("same bank reference counted twice: %v", err)
 	}
@@ -387,8 +388,46 @@ func TestRefundVersionsAdvanceWithoutWoo(t *testing.T) {
 	}
 }
 
+func TestRefundReferenceScopedToProviderAccount(t *testing.T) {
+	db, r := captureFixture(t)
+	ctx := t.Context()
+	post := func(id uuid.UUID) error {
+		_, err := db.Exec(ctx, `INSERT INTO commerce.payment_refunds(receipt_id,command_id,actor_id,intent_digest,amount_minor,prior_refunded,lines,kind,state,refund_reference)
+ VALUES($1,gen_random_uuid(),gen_random_uuid(),sha256('intent'),1,0,'{}','online','confirmed','re_1')`, id)
+		return err
+	}
+	if err := post(r.Receipt); err != nil {
+		t.Fatal(err)
+	}
+	for _, same := range []bool{true, false} {
+		id := uuid.New()
+		_, err := db.Exec(ctx, `INSERT INTO commerce.payment_captures(id,source,checkout_id,quote_revision,attempt_id,provider,mode,merchant,connection_generation,payment_reference,currency,captured_minor)
+ SELECT $2,source,$2::uuid::text,quote_revision,attempt_id,provider,mode,CASE WHEN $3 THEN merchant ELSE 'other' END,connection_generation,$2::uuid::text,currency,captured_minor
+ FROM commerce.payment_captures WHERE id=$1`, r.Receipt, id, same)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = post(id)
+		var pg *pgconn.PgError
+		if (same && (!errors.As(err, &pg) || pg.ConstraintName != "refund_account_reference")) || (!same && err != nil) {
+			t.Fatalf("same account %t: %v", same, err)
+		}
+	}
+}
+
+func TestSplitRefundRoundsPartialUnits(t *testing.T) {
+	left := map[string]Allocation{"1": {Quantity: 2, Net: 3}}
+	for _, want := range []int64{2, 1} {
+		got, err := splitRefund(left, OrderAmount{Minor: want, Items: map[int64]int64{1: 1}})
+		if err != nil || got["1"].Net != want || got["1"].Quantity != 1 {
+			t.Fatalf("split %d: %v %v", want, got, err)
+		}
+		left["1"] = Allocation{Quantity: left["1"].Quantity - 1, Net: left["1"].Net - got["1"].Net}
+	}
+}
+
 func TestAmountRefundSplitsRemainingReceiptAndShipping(t *testing.T) {
-	left := map[int64]Allocation{1: {Quantity: 2, Net: 6, Taxes: map[int64]int64{2: 2}}, -1: {Net: 2}}
+	left := map[string]Allocation{"1": {Quantity: 2, Net: 6, Taxes: map[int64]int64{2: 2}}, "shipping:1": {Net: 2}}
 	for _, tc := range []struct {
 		amount             int64
 		shipping           bool
@@ -397,8 +436,48 @@ func TestAmountRefundSplitsRemainingReceiptAndShipping(t *testing.T) {
 		{10, false, 6, 2, 2}, {4, false, 2, 1, 1}, {2, true, 0, 0, 2},
 	} {
 		got, err := splitRefund(left, OrderAmount{Minor: tc.amount, Shipping: tc.shipping})
-		if err != nil || got[1].Net != tc.net || got[1].Taxes[2] != tc.tax || got[-1].Net != tc.delivery {
+		if err != nil || got["1"].Net != tc.net || got["1"].Taxes[2] != tc.tax || got["shipping:1"].Net != tc.delivery {
 			t.Fatalf("split %v: %v %v", tc, got, err)
+		}
+	}
+}
+
+func TestSplitRefundPreservesPreparedPartialUnits(t *testing.T) {
+	left := map[string]Allocation{"9": {Quantity: 2, Net: 5, Taxes: map[int64]int64{7: 1}}}
+	request := OrderAmount{Minor: 3, Items: map[int64]int64{9: 1}}
+	// The other split is affordable but differs from what was prepared.
+	request.Expected = map[string]Allocation{"9": {Quantity: 1, Net: 2, Taxes: map[int64]int64{7: 1}}}
+	if _, err := splitRefund(left, request); !errors.Is(err, ErrRefundConflict) {
+		t.Fatalf("accepted a different prepared net/tax split: %v", err)
+	}
+	for i, want := range []Allocation{
+		{Quantity: 1, Net: 3, Taxes: map[int64]int64{}},
+		{Quantity: 1, Net: 2, Taxes: map[int64]int64{7: 1}},
+	} {
+		request.Expected = map[string]Allocation{"9": want}
+		got, err := splitRefund(left, request)
+		if err != nil {
+			t.Fatalf("refund %d: %v", i, err)
+		}
+		if n, err := allocate(left, got, 6-3*int64(i)); err != nil || n != 3 {
+			t.Fatalf("refund %d charged %d: %v", i, n, err)
+		}
+	}
+	if l := left["9"]; l.Quantity != 0 || l.Net != 0 || l.Taxes[7] != 0 {
+		t.Fatalf("residual balance %+v", l)
+	}
+}
+
+func TestSplitRefundUsesOnlyRemainingRateBalances(t *testing.T) {
+	left := map[string]Allocation{"9": {Quantity: 2, Net: 4, Taxes: map[int64]int64{7: 1, 8: 1}}}
+	for i, rate := range []int64{7, 8} {
+		request := OrderAmount{Minor: 3, Items: map[int64]int64{9: 1}, Expected: map[string]Allocation{"9": {Quantity: 1, Net: 2, Taxes: map[int64]int64{rate: 1}}}}
+		got, err := splitRefund(left, request)
+		if err != nil {
+			t.Fatalf("refund %d: %v", i, err)
+		}
+		if _, err := allocate(left, got, 6-3*int64(i)); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

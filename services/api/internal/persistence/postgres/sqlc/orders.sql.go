@@ -14,18 +14,19 @@ import (
 )
 
 const adminAddReturnLines = `-- name: AdminAddReturnLines :exec
-INSERT INTO commerce.order_return_lines (return_id, line_id, authorized_qty, received_qty, restocked_qty, damaged_qty)
-SELECT $1::uuid, l.id, l.quantity, 0, 0, 0
-FROM jsonb_to_recordset($2::jsonb) l(id bigint, quantity int)
+INSERT INTO commerce.order_return_lines (order_id,return_id,fulfillment_id,line_id,authorized_qty)
+SELECT r.order_id,r.id,l.fulfillment_id,l.id,l.quantity FROM commerce.order_returns r
+CROSS JOIN jsonb_to_recordset($1::jsonb) l(id bigint,quantity int,fulfillment_id uuid)
+WHERE r.id=$2::uuid
 `
 
 type AdminAddReturnLinesParams struct {
-	ReturnID uuid.UUID
 	Lines    []byte
+	ReturnID uuid.UUID
 }
 
 func (q *Queries) AdminAddReturnLines(ctx context.Context, arg AdminAddReturnLinesParams) error {
-	_, err := q.db.Exec(ctx, adminAddReturnLines, arg.ReturnID, arg.Lines)
+	_, err := q.db.Exec(ctx, adminAddReturnLines, arg.Lines, arg.ReturnID)
 	return err
 }
 
@@ -122,24 +123,6 @@ func (q *Queries) AdminDecrementStock(ctx context.Context, wanted []byte) ([]Adm
 	return items, nil
 }
 
-const adminDeleteFulfillment = `-- name: AdminDeleteFulfillment :execrows
-DELETE FROM commerce.order_fulfillments
-WHERE order_id = $1 AND id = $2
-`
-
-type AdminDeleteFulfillmentParams struct {
-	OrderID int64
-	ID      uuid.UUID
-}
-
-func (q *Queries) AdminDeleteFulfillment(ctx context.Context, arg AdminDeleteFulfillmentParams) (int64, error) {
-	result, err := q.db.Exec(ctx, adminDeleteFulfillment, arg.OrderID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const adminDeleteOrderLines = `-- name: AdminDeleteOrderLines :exec
 DELETE FROM commerce.order_lines WHERE order_id = $1
 `
@@ -155,21 +138,6 @@ DELETE FROM commerce.order_fulfillment_plans WHERE order_id = $1
 
 func (q *Queries) AdminDeleteOrderPlan(ctx context.Context, orderID int64) error {
 	_, err := q.db.Exec(ctx, adminDeleteOrderPlan, orderID)
-	return err
-}
-
-const adminDeleteOrderReceipt = `-- name: AdminDeleteOrderReceipt :exec
-DELETE FROM commerce.order_operation_receipts
-WHERE order_id = $1 AND intent_key = $2
-`
-
-type AdminDeleteOrderReceiptParams struct {
-	OrderID   int64
-	IntentKey uuid.UUID
-}
-
-func (q *Queries) AdminDeleteOrderReceipt(ctx context.Context, arg AdminDeleteOrderReceiptParams) error {
-	_, err := q.db.Exec(ctx, adminDeleteOrderReceipt, arg.OrderID, arg.IntentKey)
 	return err
 }
 
@@ -273,11 +241,18 @@ func (q *Queries) AdminExchangeSource(ctx context.Context, replacementID int64) 
 }
 
 const adminInsertFulfillment = `-- name: AdminInsertFulfillment :one
-INSERT INTO commerce.order_fulfillments(order_id, location_id, status, tracking_company, tracking_number, tracking_url, items, notify_customer,
-    created_at, updated_at)
-VALUES ($1, $2::bigint, 'fulfilled', $3::text, $4::text,
-    $5::text, $6::jsonb, $7::boolean, $8::timestamptz, $8::timestamptz)
-RETURNING id
+WITH saved AS (
+    INSERT INTO commerce.order_fulfillments(order_id, location_id, status, tracking_company, tracking_number, tracking_url, notify_customer,
+        created_at, updated_at)
+    VALUES ($1, $2::bigint, 'fulfilled', $3::text, $4::text,
+        $5::text, $6::boolean, $7::timestamptz, $7::timestamptz)
+    RETURNING id,order_id
+), shipped AS (
+    INSERT INTO commerce.order_fulfillment_lines(order_id, fulfillment_id, line_id, position, quantity)
+    SELECT f.order_id,f.id,(item->>'line_id')::bigint,ord,(item->>'quantity')::int
+    FROM saved f CROSS JOIN LATERAL jsonb_array_elements($8::jsonb) WITH ORDINALITY AS a(item,ord)
+)
+SELECT id FROM saved
 `
 
 type AdminInsertFulfillmentParams struct {
@@ -286,9 +261,9 @@ type AdminInsertFulfillmentParams struct {
 	TrackingCompany string
 	TrackingNumber  string
 	TrackingUrl     string
-	Items           []byte
 	NotifyCustomer  bool
 	At              pgtype.Timestamptz
+	Items           []byte
 }
 
 func (q *Queries) AdminInsertFulfillment(ctx context.Context, arg AdminInsertFulfillmentParams) (uuid.UUID, error) {
@@ -298,9 +273,9 @@ func (q *Queries) AdminInsertFulfillment(ctx context.Context, arg AdminInsertFul
 		arg.TrackingCompany,
 		arg.TrackingNumber,
 		arg.TrackingUrl,
-		arg.Items,
 		arg.NotifyCustomer,
 		arg.At,
+		arg.Items,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -309,13 +284,13 @@ func (q *Queries) AdminInsertFulfillment(ctx context.Context, arg AdminInsertFul
 
 const adminInsertOrder = `-- name: AdminInsertOrder :one
 INSERT INTO commerce.orders(business_purchase,order_key, customer_id, source, order_state, funds_state, stock_state, fulfillment_holds, market_id, locale,
-    currency, price_decimals, exchange_rate, prices_include_tax, payment_method, payment_method_title, provider_reference, billing_address,
+    currency, price_decimals, shop_currency, shop_price_decimals, shop_total_minor, exchange_rate, prices_include_tax, payment_method, payment_method_title, provider_reference, billing_address,
     shipping_address, subtotal_amount, discount_total, discount_tax, shipping_total, shipping_tax, tax_total, total_amount, refunded_total,
     location_needed, customer_note, created_at, updated_at)
 VALUES ($1::jsonb,$2::text, $3::bigint, 'admin', $4::text, 'unpaid', $5::text, '{}', '', '',
-    $6::text, $7::smallint, '1', $8::boolean, '', '', '', $9::jsonb,
-    $10::jsonb, ($11::text)::numeric, 0, 0, ($12::text)::numeric, ($13::text)::numeric,
-    ($14::text)::numeric, ($15::text)::numeric, 0, false, $16::text, $17::timestamptz, $17::timestamptz)
+    $6::text, $7::smallint, $6::text, $7::smallint, $8::bigint, '1', $9::boolean, '', '', '', $10::jsonb,
+    $11::jsonb, ($12::text)::numeric, 0, 0, ($13::text)::numeric, ($14::text)::numeric,
+    ($15::text)::numeric, ($16::text)::numeric, 0, false, $17::text, $18::timestamptz, $18::timestamptz)
 RETURNING id
 `
 
@@ -327,6 +302,7 @@ type AdminInsertOrderParams struct {
 	StockState       string
 	Currency         string
 	PriceDecimals    int16
+	ShopTotalMinor   int64
 	PricesIncludeTax bool
 	BillingAddress   []byte
 	ShippingAddress  []byte
@@ -349,6 +325,7 @@ func (q *Queries) AdminInsertOrder(ctx context.Context, arg AdminInsertOrderPara
 		arg.StockState,
 		arg.Currency,
 		arg.PriceDecimals,
+		arg.ShopTotalMinor,
 		arg.PricesIncludeTax,
 		arg.BillingAddress,
 		arg.ShippingAddress,
@@ -367,9 +344,9 @@ func (q *Queries) AdminInsertOrder(ctx context.Context, arg AdminInsertOrderPara
 
 const adminInsertOrderLines = `-- name: AdminInsertOrderLines :many
 INSERT INTO commerce.order_lines(order_id, product_id, variant_id, owner_id, title, variant_title, sku, image_url, quantity, virtual,
-    backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax, taxes_by_rate, refunded_qty, refunded_net, refunded_tax, deducted_qty)
+    backorders, unit_price, subtotal_net, total_net, subtotal_tax, total_tax, taxes_by_rate, deducted_qty)
 SELECT $1, l.product_id, NULLIF(l.variant_id, 0), NULLIF(l.owner_id, 0), l.title, l.variant_title, l.sku, l.image_url,
-       l.quantity, l.virtual, l.backorders, l.unit_price, l.subtotal_net, l.total_net, l.subtotal_tax, l.total_tax, l.taxes_by_rate, 0, 0, 0, l.deducted_qty
+       l.quantity, l.virtual, l.backorders, l.unit_price, l.subtotal_net, l.total_net, l.subtotal_tax, l.total_tax, l.taxes_by_rate, l.deducted_qty
 FROM jsonb_to_recordset($2::jsonb) AS l(position int, product_id bigint, variant_id bigint, owner_id bigint, title text, variant_title text,
     sku text, image_url text, quantity int, virtual boolean, backorders text, unit_price numeric, subtotal_net numeric, total_net numeric,
     subtotal_tax numeric, total_tax numeric, taxes_by_rate jsonb, deducted_qty int)
@@ -488,10 +465,18 @@ func (q *Queries) AdminInsertOrderReceipt(ctx context.Context, arg AdminInsertOr
 }
 
 const adminInsertOrderRefund = `-- name: AdminInsertOrderRefund :one
-INSERT INTO commerce.order_refunds(order_id, kind, reason, amount, tax_amount, refund_shipping, lines, shipping_lines, restocked, created_at)
-VALUES ($1, $2::text, $3::text, ($4::text)::numeric, ($5::text)::numeric,
-    $6::boolean, $7::jsonb, $8::jsonb, $9::boolean, $10::timestamptz)
-RETURNING id
+WITH refund AS (
+ INSERT INTO commerce.order_refunds(order_id, kind, reason, amount, tax_amount, refund_shipping, restocked, created_at)
+ VALUES ($1::bigint, $2::text, $3::text, ($4::text)::numeric, ($5::text)::numeric,
+    $6::boolean, $7::boolean, $8::timestamptz)
+ RETURNING id,order_id
+), allocated AS (
+ INSERT INTO commerce.order_refund_allocations(order_id,refund_id,line_id,shipping_id,quantity,net,tax,taxes_by_rate)
+ SELECT r.order_id,r.id,a.line_id,a.shipping_id,a.quantity,a.net,a.tax,coalesce(a.taxes_by_rate,'{}')
+ FROM refund r CROSS JOIN jsonb_to_recordset($9::jsonb)
+ a(line_id bigint,shipping_id bigint,quantity integer,net numeric,tax numeric,taxes_by_rate jsonb)
+)
+SELECT id FROM refund
 `
 
 type AdminInsertOrderRefundParams struct {
@@ -501,10 +486,9 @@ type AdminInsertOrderRefundParams struct {
 	Amount         string
 	TaxAmount      string
 	RefundShipping bool
-	Lines          []byte
-	ShippingLines  []byte
 	Restocked      bool
 	At             pgtype.Timestamptz
+	Allocations    []byte
 }
 
 func (q *Queries) AdminInsertOrderRefund(ctx context.Context, arg AdminInsertOrderRefundParams) (int64, error) {
@@ -515,10 +499,9 @@ func (q *Queries) AdminInsertOrderRefund(ctx context.Context, arg AdminInsertOrd
 		arg.Amount,
 		arg.TaxAmount,
 		arg.RefundShipping,
-		arg.Lines,
-		arg.ShippingLines,
 		arg.Restocked,
 		arg.At,
+		arg.Allocations,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -526,8 +509,8 @@ func (q *Queries) AdminInsertOrderRefund(ctx context.Context, arg AdminInsertOrd
 }
 
 const adminInsertOrderShippingLines = `-- name: AdminInsertOrderShippingLines :exec
-INSERT INTO commerce.order_shipping_lines(order_id, rate_id, method_title, amount, tax, taxes_by_rate, shipments, refunded_total, refunded_tax)
-SELECT $1, 'manual', l.method_title, l.amount, l.tax, COALESCE(l.taxes_by_rate, '{}'::jsonb), '[]'::jsonb, 0, 0
+INSERT INTO commerce.order_shipping_lines(order_id, rate_id, method_title, amount, tax, taxes_by_rate, shipments)
+SELECT $1, 'manual', l.method_title, l.amount, l.tax, COALESCE(l.taxes_by_rate, '{}'::jsonb), '[]'::jsonb
 FROM jsonb_to_recordset($2::jsonb) AS l(position int, method_title text, amount numeric, tax numeric, taxes_by_rate jsonb)
 ORDER BY l.position
 `
@@ -580,6 +563,20 @@ func (q *Queries) AdminLinkReplacement(ctx context.Context, arg AdminLinkReplace
 	return err
 }
 
+const adminLockInventoryPolicy = `-- name: AdminLockInventoryPolicy :one
+SELECT coalesce((SELECT s.inventory_locked FROM commerce.store_settings s
+                 WHERE s.singleton FOR SHARE OF s),false)::boolean AS locked
+`
+
+// Hold the store's setting through commit. Existing orders are locked first,
+// followed by this singleton and then the affected balances in owner/location order.
+func (q *Queries) AdminLockInventoryPolicy(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, adminLockInventoryPolicy)
+	var locked bool
+	err := row.Scan(&locked)
+	return locked, err
+}
+
 const adminLockOrder = `-- name: AdminLockOrder :one
 SELECT o.id FROM commerce.orders o WHERE o.id = $1 FOR UPDATE
 `
@@ -591,35 +588,16 @@ func (q *Queries) AdminLockOrder(ctx context.Context, id int64) (int64, error) {
 	return id, err
 }
 
-const adminLockStockBalances = `-- name: AdminLockStockBalances :many
-SELECT b.owner_id, b.location_id, b.quantity
-FROM commerce.stock_balances b
-JOIN commerce.stock_locations l ON l.location_id = b.location_id
-WHERE b.owner_id = ANY($1::bigint[]) AND l.active AND l.fulfills_online
-ORDER BY b.owner_id, b.location_id
-FOR UPDATE OF b
+const adminLockRestockBalances = `-- name: AdminLockRestockBalances :exec
+SELECT b.owner_id,b.location_id FROM commerce.stock_balances b
+WHERE b.owner_id = ANY($1::bigint[])
+ORDER BY b.owner_id,b.location_id FOR UPDATE OF b
 `
 
-// The balances an order may draw from or return to, locked in owner and location order (the order checkout
-// locks them in) so two orders cannot deadlock.
-func (q *Queries) AdminLockStockBalances(ctx context.Context, ownerIds []int64) ([]CommerceStockBalance, error) {
-	rows, err := q.db.Query(ctx, adminLockStockBalances, ownerIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CommerceStockBalance{}
-	for rows.Next() {
-		var i CommerceStockBalance
-		if err := rows.Scan(&i.OwnerID, &i.LocationID, &i.Quantity); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// A previously used warehouse may no longer fulfill online orders.
+func (q *Queries) AdminLockRestockBalances(ctx context.Context, ownerIds []int64) error {
+	_, err := q.db.Exec(ctx, adminLockRestockBalances, ownerIds)
+	return err
 }
 
 const adminMarkOrderPaid = `-- name: AdminMarkOrderPaid :execrows
@@ -749,9 +727,9 @@ func (q *Queries) AdminOrderDisputePayments(ctx context.Context, orderID int64) 
 const adminOrderFulfillments = `-- name: AdminOrderFulfillments :many
 SELECT f.order_id, f.id, f.location_id, COALESCE(f.status, '')::text AS status, COALESCE(f.tracking_company, '')::text AS tracking_company,
        COALESCE(f.tracking_number, '')::text AS tracking_number, COALESCE(f.tracking_url, '')::text AS tracking_url,
-       COALESCE(f.items, '[]'::jsonb)::jsonb AS items, f.created_at
+       commerce.shipment_items(f.id)::jsonb AS items, f.created_at
 FROM commerce.order_fulfillments f
-WHERE f.order_id = ANY($1::bigint[])
+WHERE f.order_id = ANY($1::bigint[]) AND f.status IS DISTINCT FROM 'reversed'
 ORDER BY f.order_id, f.created_at, f.id
 `
 
@@ -840,33 +818,39 @@ SELECT coalesce((SELECT jsonb_agg(entry - 'body' ORDER BY n) FROM jsonb_array_el
        COALESCE(l.subtotal_net, 0)::text AS subtotal_net, COALESCE(l.total_net, 0)::text AS total_net,
        COALESCE(l.total_tax, 0)::text AS total_tax, COALESCE(l.taxes_by_rate, '[]'::jsonb)::jsonb AS taxes_by_rate,
        COALESCE(l.refunded_qty, 0)::int AS refunded_qty, COALESCE(l.refunded_net, 0)::text AS refunded_net,
-       COALESCE(l.refunded_tax, 0)::text AS refunded_tax, COALESCE(l.deducted_qty, 0)::int AS deducted_qty
-FROM commerce.order_lines l
+       COALESCE(l.refunded_tax, 0)::text AS refunded_tax, COALESCE(l.deducted_qty, 0)::int AS deducted_qty,
+       COALESCE((SELECT jsonb_object_agg(r.rate, r.tax::text) FROM (
+           SELECT t.key AS rate, sum(t.value::numeric) AS tax
+           FROM commerce.order_refund_allocations a CROSS JOIN LATERAL jsonb_each_text(a.taxes_by_rate) t
+           WHERE a.line_id=l.id GROUP BY t.key
+       ) r), '{}'::jsonb)::jsonb AS refunded_taxes_by_rate
+FROM commerce.order_line_sales l
 WHERE l.order_id = ANY($1::bigint[])
 ORDER BY l.order_id, l.id
 `
 
 type AdminOrderLinesRow struct {
-	Customization []byte
-	OrderID       int64
-	ID            int64
-	ProductID     int64
-	VariantID     int64
-	OwnerID       int64
-	Title         string
-	VariantTitle  string
-	Sku           string
-	ImageUrl      string
-	Quantity      int32
-	Virtual       bool
-	SubtotalNet   string
-	TotalNet      string
-	TotalTax      string
-	TaxesByRate   []byte
-	RefundedQty   int32
-	RefundedNet   string
-	RefundedTax   string
-	DeductedQty   int32
+	Customization       []byte
+	OrderID             int64
+	ID                  int64
+	ProductID           int64
+	VariantID           int64
+	OwnerID             int64
+	Title               string
+	VariantTitle        string
+	Sku                 string
+	ImageUrl            string
+	Quantity            int32
+	Virtual             bool
+	SubtotalNet         string
+	TotalNet            string
+	TotalTax            string
+	TaxesByRate         []byte
+	RefundedQty         int32
+	RefundedNet         string
+	RefundedTax         string
+	DeductedQty         int32
+	RefundedTaxesByRate []byte
 }
 
 func (q *Queries) AdminOrderLines(ctx context.Context, orderIds []int64) ([]AdminOrderLinesRow, error) {
@@ -899,6 +883,7 @@ func (q *Queries) AdminOrderLines(ctx context.Context, orderIds []int64) ([]Admi
 			&i.RefundedNet,
 			&i.RefundedTax,
 			&i.DeductedQty,
+			&i.RefundedTaxesByRate,
 		); err != nil {
 			return nil, err
 		}
@@ -1054,22 +1039,22 @@ func (q *Queries) AdminOrderPlan(ctx context.Context, orderID int64) ([]AdminOrd
 
 const adminOrderProducts = `-- name: AdminOrderProducts :many
 SELECT w.product_id::bigint AS wanted_product_id, w.variant_id::bigint AS wanted_variant_id, p.title, p.product_kind,
-       (COALESCE(cardinality(CASE WHEN dv.override_files THEN dv.files ELSE dp.files || dv.files END),0)>0
-        AND NOT coalesce(dv.multiple,dp.multiple,false))::boolean AS single_download,
+       (COALESCE(cardinality(delivery.files),0)>0
+        AND NOT coalesce(delivery.multiple,false))::boolean AS single_download,
        (v.id IS NOT NULL)::boolean AS variant_found, COALESCE(v.title, '')::text AS variant_title,
        COALESCE(NULLIF(v.sku, ''), p.sku, '')::text AS sku,
        COALESCE(CASE WHEN v.id IS NULL THEN p.regular_price ELSE v.regular_price END::text, '')::text AS regular_price,
        COALESCE(CASE WHEN v.id IS NULL THEN p.sale_price ELSE v.sale_price END::text, '')::text AS sale_price,
-       (CASE WHEN COALESCE(v.manage_stock, false) THEN v.id WHEN COALESCE(p.manage_stock, false) THEN p.id ELSE 0 END)::bigint AS owner_id,
-       COALESCE(CASE WHEN COALESCE(v.manage_stock, false) THEN v.backorders ELSE p.backorders END, 'no')::text AS backorders,
+       coalesce(si.owner_id,0)::bigint AS owner_id,
+       coalesce(si.backorders,'no')::text AS backorders,
        COALESCE(CASE WHEN v.id IS NULL THEN p.virtual ELSE COALESCE(v.virtual, p.virtual) END, false)::boolean AS virtual,
        COALESCE(p.tax_status, 'taxable')::text AS tax_status, COALESCE(p.tax_class, '')::text AS tax_class,
        COALESCE(commerce.media_image(v.image_id)->>'src', commerce.product_cover_url(p.id), '')::text AS image_url
 FROM jsonb_to_recordset($1::jsonb) AS w(product_id bigint, variant_id bigint)
 JOIN commerce.products p ON p.id = w.product_id
 LEFT JOIN commerce.product_variants v ON v.product_id = p.id AND v.id = w.variant_id AND w.variant_id > 0
-LEFT JOIN commerce.digital_offers dp ON dp.product_id=p.id AND dp.variant_id=0
-LEFT JOIN commerce.digital_offers dv ON dv.product_id=p.id AND dv.variant_id=v.id
+LEFT JOIN commerce.sale_inventory si ON si.product_id=p.id AND si.concrete_id=coalesce(v.id,p.id)
+LEFT JOIN commerce.digital_delivery delivery ON delivery.product_id=p.id AND delivery.variant_id=coalesce(v.id,0)
 WHERE p.status <> 'archived'
 `
 
@@ -1159,9 +1144,41 @@ func (q *Queries) AdminOrderReceipt(ctx context.Context, intentKey uuid.UUID) (A
 	return i, err
 }
 
+const adminOrderRefundCapture = `-- name: AdminOrderRefundCapture :many
+SELECT c.original_lines
+FROM commerce.payment_capture_history c
+JOIN commerce.orders o ON o.id=c.woo_order_id AND o.checkout_id::text=c.checkout_id
+    AND o.provider_reference=c.payment_reference AND o.currency=c.currency
+    AND o.price_decimals=c.currency_scale
+WHERE o.id=$1::bigint AND c.original_lines IS NOT NULL
+LIMIT 2
+`
+
+// Prepare a refund only against the capture for this exact order and
+// payment. Never choose a receipt arbitrarily when the link is ambiguous.
+func (q *Queries) AdminOrderRefundCapture(ctx context.Context, orderID int64) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, adminOrderRefundCapture, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := [][]byte{}
+	for rows.Next() {
+		var original_lines []byte
+		if err := rows.Scan(&original_lines); err != nil {
+			return nil, err
+		}
+		items = append(items, original_lines)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adminOrderRefunds = `-- name: AdminOrderRefunds :many
 SELECT r.order_id, r.id, COALESCE(r.kind, '')::text AS kind, COALESCE(r.reason, '')::text AS reason, COALESCE(r.amount, 0)::text AS amount,
-       COALESCE(r.lines, '[]'::jsonb)::jsonb AS lines, (r.ledger_refund_id IS NOT NULL)::boolean AS ledgered, r.created_at
+       (r.ledger_refund_id IS NOT NULL)::boolean AS ledgered, r.created_at
 FROM commerce.order_refunds r
 WHERE r.order_id = ANY($1::bigint[])
 ORDER BY r.order_id, r.created_at, r.id LIMIT 5000
@@ -1173,12 +1190,10 @@ type AdminOrderRefundsRow struct {
 	Kind      string
 	Reason    string
 	Amount    string
-	Lines     []byte
 	Ledgered  bool
 	CreatedAt time.Time
 }
 
-// A refund the payment ledger confirmed carries its command; its lines are the ledger's and are not yet on the order's lines.
 func (q *Queries) AdminOrderRefunds(ctx context.Context, orderIds []int64) ([]AdminOrderRefundsRow, error) {
 	rows, err := q.db.Query(ctx, adminOrderRefunds, orderIds)
 	if err != nil {
@@ -1194,7 +1209,6 @@ func (q *Queries) AdminOrderRefunds(ctx context.Context, orderIds []int64) ([]Ad
 			&i.Kind,
 			&i.Reason,
 			&i.Amount,
-			&i.Lines,
 			&i.Ledgered,
 			&i.CreatedAt,
 		); err != nil {
@@ -1212,7 +1226,7 @@ const adminOrderReturnLines = `-- name: AdminOrderReturnLines :many
 SELECT r.order_id, r.id, COALESCE(r.status, '')::text AS status, COALESCE(r.reason, '')::text AS reason,
        COALESCE(r.replacement_order_id, 0)::bigint AS replacement_order_id, r.created_at,
        COALESCE(l.line_id, 0)::bigint AS line_id, COALESCE(l.authorized_qty, 0)::int AS authorized_qty,
-       COALESCE(l.received_qty, 0)::int AS received_qty, COALESCE(l.restocked_qty, 0)::int AS restocked_qty
+       l.fulfillment_id, COALESCE(l.received_qty, 0)::int AS received_qty, COALESCE(l.restocked_qty, 0)::int AS restocked_qty
 FROM commerce.order_returns r
 LEFT JOIN commerce.order_return_lines l ON l.return_id = r.id
 WHERE r.order_id = ANY($1::bigint[])
@@ -1228,6 +1242,7 @@ type AdminOrderReturnLinesRow struct {
 	CreatedAt          time.Time
 	LineID             int64
 	AuthorizedQty      int32
+	FulfillmentID      pgtype.UUID
 	ReceivedQty        int32
 	RestockedQty       int32
 }
@@ -1251,6 +1266,7 @@ func (q *Queries) AdminOrderReturnLines(ctx context.Context, orderIds []int64) (
 			&i.CreatedAt,
 			&i.LineID,
 			&i.AuthorizedQty,
+			&i.FulfillmentID,
 			&i.ReceivedQty,
 			&i.RestockedQty,
 		); err != nil {
@@ -1314,21 +1330,27 @@ func (q *Queries) AdminOrderSettings(ctx context.Context) (AdminOrderSettingsRow
 const adminOrderShippingLines = `-- name: AdminOrderShippingLines :many
 SELECT s.order_id, s.id, COALESCE(s.method_title, '')::text AS method_title, COALESCE(s.amount, 0)::text AS amount, COALESCE(s.tax, 0)::text AS tax,
        COALESCE(s.refunded_total, 0)::text AS refunded_total, COALESCE(s.refunded_tax, 0)::text AS refunded_tax,
-       COALESCE(s.taxes_by_rate, '{}'::jsonb)::jsonb AS taxes_by_rate
-FROM commerce.order_shipping_lines s
+       COALESCE(s.taxes_by_rate, '{}'::jsonb)::jsonb AS taxes_by_rate,
+       COALESCE((SELECT jsonb_object_agg(r.rate, r.tax::text) FROM (
+           SELECT t.key AS rate, sum(t.value::numeric) AS tax
+           FROM commerce.order_refund_allocations a CROSS JOIN LATERAL jsonb_each_text(a.taxes_by_rate) t
+           WHERE a.shipping_id=s.id GROUP BY t.key
+       ) r), '{}'::jsonb)::jsonb AS refunded_taxes_by_rate
+FROM commerce.order_shipping_sales s
 WHERE s.order_id = ANY($1::bigint[])
 ORDER BY s.order_id, s.id
 `
 
 type AdminOrderShippingLinesRow struct {
-	OrderID       int64
-	ID            int64
-	MethodTitle   string
-	Amount        string
-	Tax           string
-	RefundedTotal string
-	RefundedTax   string
-	TaxesByRate   []byte
+	OrderID             int64
+	ID                  int64
+	MethodTitle         string
+	Amount              string
+	Tax                 string
+	RefundedTotal       string
+	RefundedTax         string
+	TaxesByRate         []byte
+	RefundedTaxesByRate []byte
 }
 
 func (q *Queries) AdminOrderShippingLines(ctx context.Context, orderIds []int64) ([]AdminOrderShippingLinesRow, error) {
@@ -1349,6 +1371,7 @@ func (q *Queries) AdminOrderShippingLines(ctx context.Context, orderIds []int64)
 			&i.RefundedTotal,
 			&i.RefundedTax,
 			&i.TaxesByRate,
+			&i.RefundedTaxesByRate,
 		); err != nil {
 			return nil, err
 		}
@@ -1422,22 +1445,11 @@ WITH shipping AS NOT MATERIALIZED (
     SELECT l.order_id, COALESCE(sum(l.quantity), 0)::int AS item_count,
            (CASE WHEN NOT bool_or(units.required > 0) THEN 'not_required'
                  WHEN NOT bool_or(sent.qty > 0) THEN 'unfulfilled'
-                 WHEN bool_or(units.required + LEAST(received.qty, COALESCE(l.refunded_qty, 0) + ledger.qty) > GREATEST(sent.qty, received.qty) AND NOT l.virtual) THEN 'partially_fulfilled'
+                 WHEN bool_or(units.required + LEAST(received.qty, COALESCE(l.refunded_qty, 0)) > GREATEST(sent.qty, received.qty) AND NOT l.virtual) THEN 'partially_fulfilled'
                  ELSE 'fulfilled' END)::text AS fulfillment
-    FROM commerce.order_lines l
-    -- Manual refunds are already in refunded_qty. Only ledger refunds add units
-    -- here, either keyed by line ID or recorded as a list of allocations.
+    FROM commerce.order_line_sales l
     CROSS JOIN LATERAL (
-        SELECT COALESCE(sum(CASE jsonb_typeof(r.lines)
-            WHEN 'object' THEN (r.lines -> l.id::text ->> 'quantity')::int
-            WHEN 'array' THEN (SELECT sum((a->>'quantity')::int) FROM jsonb_array_elements(r.lines) a
-                               WHERE a->>'line_id' = l.id::text)
-            END), 0) AS qty
-        FROM commerce.order_refunds r
-        WHERE r.order_id = l.order_id AND r.ledger_refund_id IS NOT NULL
-    ) ledger
-    CROSS JOIN LATERAL (
-        SELECT CASE WHEN l.virtual THEN 0 ELSE COALESCE(l.quantity, 0) - COALESCE(l.refunded_qty, 0) - ledger.qty END AS required
+        SELECT CASE WHEN l.virtual THEN 0 ELSE COALESCE(l.quantity, 0) - COALESCE(l.refunded_qty, 0) END AS required
     ) units
     CROSS JOIN LATERAL (
         SELECT COALESCE(sum(rl.received_qty), 0) AS qty
@@ -1445,9 +1457,10 @@ WITH shipping AS NOT MATERIALIZED (
         WHERE r.order_id = l.order_id AND rl.line_id = l.id
     ) received
     CROSS JOIN LATERAL (
-        SELECT COALESCE(sum((i->>'quantity')::int), 0) AS qty
-        FROM commerce.order_fulfillments f CROSS JOIN LATERAL jsonb_array_elements(f.items) i
-        WHERE f.order_id = l.order_id AND i->>'line_id' = l.id::text
+        SELECT COALESCE(sum(f.quantity), 0) AS qty
+        FROM commerce.order_fulfillment_lines f
+        JOIN commerce.order_fulfillments h ON (h.order_id,h.id)=(f.order_id,f.fulfillment_id)
+        WHERE f.order_id=l.order_id AND f.line_id=l.id AND h.status IS DISTINCT FROM 'reversed'
     ) sent
     GROUP BY l.order_id
 ), services AS NOT MATERIALIZED (
@@ -1632,7 +1645,10 @@ func (q *Queries) AdminOrders(ctx context.Context, arg AdminOrdersParams) ([]Adm
 }
 
 const adminOrdersByID = `-- name: AdminOrdersByID :many
-SELECT o.id,o.business_purchase, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
+SELECT o.id,o.business_purchase, o.archived, o.tags,
+       coalesce((SELECT p.command_id::text FROM commerce.stock_restock_pending p
+                 WHERE p.order_id=o.id ORDER BY p.command_id LIMIT 1),'')::text AS restock_pending,
+       COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
        COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.source, '')::text AS source,
        COALESCE(o.order_state, '')::text AS order_state, COALESCE(o.funds_state, '')::text AS funds_state,
        COALESCE(o.stock_state, '')::text AS stock_state, (CASE WHEN EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)
@@ -1660,6 +1676,7 @@ type AdminOrdersByIDRow struct {
 	BusinessPurchase   []byte
 	Archived           bool
 	Tags               []string
+	RestockPending     string
 	Number             string
 	OrderKey           string
 	CheckoutID         pgtype.UUID
@@ -1711,6 +1728,7 @@ func (q *Queries) AdminOrdersByID(ctx context.Context, ids []int64) ([]AdminOrde
 			&i.BusinessPurchase,
 			&i.Archived,
 			&i.Tags,
+			&i.RestockPending,
 			&i.Number,
 			&i.OrderKey,
 			&i.CheckoutID,
@@ -1788,10 +1806,60 @@ func (q *Queries) AdminOwnerStockTotals(ctx context.Context, ownerIds []int64) (
 	return items, nil
 }
 
+const adminPendingRestock = `-- name: AdminPendingRestock :many
+SELECT p.line_id,p.owner_id,p.location_id,p.quantity,
+       EXISTS (SELECT FROM commerce.stock_balances b
+               WHERE b.owner_id=p.owner_id AND b.location_id=p.location_id) AS balance_exists
+FROM commerce.stock_restock_pending p
+WHERE p.order_id=$1 AND p.command_id=$2
+ORDER BY p.line_id,p.owner_id,p.location_id
+`
+
+type AdminPendingRestockParams struct {
+	OrderID   int64
+	CommandID uuid.UUID
+}
+
+type AdminPendingRestockRow struct {
+	LineID        int64
+	OwnerID       int64
+	LocationID    int64
+	Quantity      int32
+	BalanceExists bool
+}
+
+// The order lock serializes staff resolution with automatic reconciliation.
+func (q *Queries) AdminPendingRestock(ctx context.Context, arg AdminPendingRestockParams) ([]AdminPendingRestockRow, error) {
+	rows, err := q.db.Query(ctx, adminPendingRestock, arg.OrderID, arg.CommandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminPendingRestockRow{}
+	for rows.Next() {
+		var i AdminPendingRestockRow
+		if err := rows.Scan(
+			&i.LineID,
+			&i.OwnerID,
+			&i.LocationID,
+			&i.Quantity,
+			&i.BalanceExists,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adminReceiveReturn = `-- name: AdminReceiveReturn :exec
 UPDATE commerce.order_return_lines r SET received_qty = received_qty + l.quantity,
-    restocked_qty = restocked_qty + l.restocked, damaged_qty = damaged_qty + l.quantity - l.restocked
-FROM jsonb_to_recordset($2::jsonb) l(id bigint, quantity int, restocked int)
+    restocked_qty = restocked_qty + l.restocked, damaged_qty = damaged_qty + l.damaged,
+    other_qty=other_qty+l.quantity-l.restocked-l.damaged
+FROM jsonb_to_recordset($2::jsonb) l(id bigint, quantity int, restocked int, damaged int)
 WHERE r.return_id = $1::uuid AND r.line_id = l.id
 `
 
@@ -1802,42 +1870,6 @@ type AdminReceiveReturnParams struct {
 
 func (q *Queries) AdminReceiveReturn(ctx context.Context, arg AdminReceiveReturnParams) error {
 	_, err := q.db.Exec(ctx, adminReceiveReturn, arg.ReturnID, arg.Lines)
-	return err
-}
-
-const adminRefundOrderLines = `-- name: AdminRefundOrderLines :exec
-UPDATE commerce.order_lines l
-SET refunded_qty = COALESCE(l.refunded_qty, 0) + r.quantity, refunded_net = COALESCE(l.refunded_net, 0) + r.net,
-    refunded_tax = COALESCE(l.refunded_tax, 0) + r.tax
-FROM jsonb_to_recordset($2::jsonb) AS r(line_id bigint, quantity int, net numeric, tax numeric)
-WHERE l.order_id = $1 AND l.id = r.line_id
-`
-
-type AdminRefundOrderLinesParams struct {
-	OrderID int64
-	Lines   []byte
-}
-
-// Each refunded line's share, added to what the line already gave back.
-func (q *Queries) AdminRefundOrderLines(ctx context.Context, arg AdminRefundOrderLinesParams) error {
-	_, err := q.db.Exec(ctx, adminRefundOrderLines, arg.OrderID, arg.Lines)
-	return err
-}
-
-const adminRefundShippingLines = `-- name: AdminRefundShippingLines :exec
-UPDATE commerce.order_shipping_lines s
-SET refunded_total = COALESCE(s.refunded_total, 0) + r.net, refunded_tax = COALESCE(s.refunded_tax, 0) + r.tax
-FROM jsonb_to_recordset($2::jsonb) AS r(line_id bigint, net numeric, tax numeric)
-WHERE s.order_id = $1 AND s.id = r.line_id
-`
-
-type AdminRefundShippingLinesParams struct {
-	OrderID int64
-	Lines   []byte
-}
-
-func (q *Queries) AdminRefundShippingLines(ctx context.Context, arg AdminRefundShippingLinesParams) error {
-	_, err := q.db.Exec(ctx, adminRefundShippingLines, arg.OrderID, arg.Lines)
 	return err
 }
 
@@ -1857,6 +1889,51 @@ type AdminReleaseDeductedParams struct {
 func (q *Queries) AdminReleaseDeducted(ctx context.Context, arg AdminReleaseDeductedParams) error {
 	_, err := q.db.Exec(ctx, adminReleaseDeducted, arg.OrderID, arg.Lines)
 	return err
+}
+
+const adminResolvePendingRestock = `-- name: AdminResolvePendingRestock :one
+WITH pending AS MATERIALIZED (
+    SELECT p.id, p.order_id, p.command_id, p.line_id, p.owner_id, p.location_id, p.quantity FROM commerce.stock_restock_pending p
+    WHERE p.order_id=$1 AND p.command_id=$2
+), released AS (
+    UPDATE commerce.order_lines l SET deducted_qty=l.deducted_qty-a.qty
+    FROM (SELECT p.line_id,p.owner_id,sum(p.quantity)::integer AS qty
+          FROM pending p GROUP BY p.line_id,p.owner_id) a
+    WHERE l.order_id=$1 AND l.id=a.line_id AND l.deducted_qty>=a.qty
+      AND (l.owner_id=a.owner_id OR (NOT $3::boolean AND l.owner_id IS NULL))
+    RETURNING l.id
+), resolved AS (
+    UPDATE commerce.order_refunds r SET restocked=$3::boolean
+    WHERE r.order_id=$1 AND r.ledger_refund_id=$2 AND NOT coalesce(r.restocked,false)
+    RETURNING r.id
+), consumed AS (
+    DELETE FROM commerce.stock_restock_pending p WHERE p.id IN (SELECT x.id FROM pending x)
+    RETURNING p.id
+)
+SELECT (SELECT count(*) FROM consumed) AS rows_consumed,
+       (SELECT count(*) FROM released) AS lines_released,
+       (SELECT count(*) FROM resolved) AS refunds_resolved
+`
+
+type AdminResolvePendingRestockParams struct {
+	OrderID   int64
+	CommandID uuid.UUID
+	Post      bool
+}
+
+type AdminResolvePendingRestockRow struct {
+	RowsConsumed    int64
+	LinesReleased   int64
+	RefundsResolved int64
+}
+
+// All counts must match the reviewed command. The caller rolls back any
+// mismatch, including partial balance changes made earlier in this transaction.
+func (q *Queries) AdminResolvePendingRestock(ctx context.Context, arg AdminResolvePendingRestockParams) (AdminResolvePendingRestockRow, error) {
+	row := q.db.QueryRow(ctx, adminResolvePendingRestock, arg.OrderID, arg.CommandID, arg.Post)
+	var i AdminResolvePendingRestockRow
+	err := row.Scan(&i.RowsConsumed, &i.LinesReleased, &i.RefundsResolved)
+	return i, err
 }
 
 const adminRestoreStock = `-- name: AdminRestoreStock :many
@@ -1934,6 +2011,30 @@ func (q *Queries) AdminReturnReceipts(ctx context.Context, orderID int64) ([]Adm
 	return items, nil
 }
 
+const adminReverseFulfillment = `-- name: AdminReverseFulfillment :execrows
+UPDATE commerce.order_fulfillments f SET status='reversed', updated_at=$1::timestamptz
+WHERE f.order_id=$2 AND f.id=$3 AND f.status IS DISTINCT FROM 'reversed'
+AND NOT EXISTS (SELECT FROM commerce.order_return_lines r WHERE (r.order_id,r.fulfillment_id)=(f.order_id,f.id))
+AND NOT EXISTS (SELECT FROM commerce.shipping_labels l WHERE (l.order_id,l.fulfillment_id)=(f.order_id,f.id)
+                AND l.status IN ('requested','purchased','void_requested'))
+`
+
+type AdminReverseFulfillmentParams struct {
+	At      pgtype.Timestamptz
+	OrderID int64
+	ID      uuid.UUID
+}
+
+// The order lock also protects label purchase and return authorization.
+// Preserve all lines, locations and tracking facts for receipts and returns.
+func (q *Queries) AdminReverseFulfillment(ctx context.Context, arg AdminReverseFulfillmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, adminReverseFulfillment, arg.At, arg.OrderID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const adminReviewOrderReceipt = `-- name: AdminReviewOrderReceipt :execrows
 UPDATE commerce.order_operation_receipts
 SET status = 'reviewed', review_note = $1::text, updated_at = now()
@@ -1952,6 +2053,45 @@ func (q *Queries) AdminReviewOrderReceipt(ctx context.Context, arg AdminReviewOr
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const adminSavedOrderNote = `-- name: AdminSavedOrderNote :one
+SELECT n.id, n.created_at, coalesce(n.author_name,'')::text AS author_name,
+       coalesce(n.body,'')::text AS body, coalesce(n.customer_visible,false)::boolean AS customer_visible
+FROM commerce.order_notes n
+WHERE n.order_id = $1 AND n.author_kind = 'staff'
+  AND n.id = CASE WHEN $2::bigint <> 0 THEN $2::bigint ELSE (
+    SELECT e.id FROM commerce.order_notes e WHERE e.order_id = $1 AND e.event_key = $3::text
+  ) END
+`
+
+type AdminSavedOrderNoteParams struct {
+	OrderID  int64
+	NoteID   int64
+	EventKey string
+}
+
+type AdminSavedOrderNoteRow struct {
+	ID              int64
+	CreatedAt       time.Time
+	AuthorName      string
+	Body            string
+	CustomerVisible bool
+}
+
+// The order lock serializes writers. A replay has no new id and must
+// resolve exactly one event, even if the note has left the timeline page.
+func (q *Queries) AdminSavedOrderNote(ctx context.Context, arg AdminSavedOrderNoteParams) (AdminSavedOrderNoteRow, error) {
+	row := q.db.QueryRow(ctx, adminSavedOrderNote, arg.OrderID, arg.NoteID, arg.EventKey)
+	var i AdminSavedOrderNoteRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.AuthorName,
+		&i.Body,
+		&i.CustomerVisible,
+	)
+	return i, err
 }
 
 const adminSetOrderAnnotations = `-- name: AdminSetOrderAnnotations :exec
@@ -2077,39 +2217,6 @@ func (q *Queries) AdminStartReturn(ctx context.Context, arg AdminStartReturnPara
 	return err
 }
 
-const adminStockLocations = `-- name: AdminStockLocations :many
-SELECT l.location_id, l.rank
-FROM commerce.stock_locations l
-WHERE l.active AND l.fulfills_online
-ORDER BY l.rank, l.location_id
-`
-
-type AdminStockLocationsRow struct {
-	LocationID int64
-	Rank       int32
-}
-
-// The store's active locations that fulfil online orders, best rank first.
-func (q *Queries) AdminStockLocations(ctx context.Context) ([]AdminStockLocationsRow, error) {
-	rows, err := q.db.Query(ctx, adminStockLocations)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []AdminStockLocationsRow{}
-	for rows.Next() {
-		var i AdminStockLocationsRow
-		if err := rows.Scan(&i.LocationID, &i.Rank); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const adminTouchOrder = `-- name: AdminTouchOrder :execrows
 UPDATE commerce.orders SET updated_at = $1::timestamptz, version = version + 1
 WHERE id = $2
@@ -2132,12 +2239,13 @@ func (q *Queries) AdminTouchOrder(ctx context.Context, arg AdminTouchOrderParams
 const adminUpdateDraftOrder = `-- name: AdminUpdateDraftOrder :execrows
 UPDATE commerce.orders
 SET business_purchase= $1::jsonb,customer_id = $2::bigint, order_state = $3::text, stock_state = $4::text,
-    currency = $5::text, price_decimals = $6::smallint, prices_include_tax = $7::boolean,
-    billing_address = $8::jsonb, shipping_address = $9::jsonb,
-    subtotal_amount = ($10::text)::numeric, shipping_total = ($11::text)::numeric,
-    shipping_tax = ($12::text)::numeric, tax_total = ($13::text)::numeric, total_amount = ($14::text)::numeric,
-    customer_note = $15::text, updated_at = $16::timestamptz, version = version + 1
-WHERE id = $17 AND order_state = 'checkout-draft' AND (source = 'admin' OR business_purchase<>'{}') AND version = $18::bigint
+    shop_currency = $5::text, shop_price_decimals = $6::smallint, shop_total_minor = $7::bigint, exchange_rate = '1',
+    currency = $5::text, price_decimals = $6::smallint, prices_include_tax = $8::boolean,
+    billing_address = $9::jsonb, shipping_address = $10::jsonb,
+    subtotal_amount = ($11::text)::numeric, shipping_total = ($12::text)::numeric,
+    shipping_tax = ($13::text)::numeric, tax_total = ($14::text)::numeric, total_amount = ($15::text)::numeric,
+    customer_note = $16::text, updated_at = $17::timestamptz, version = version + 1
+WHERE id = $18 AND order_state = 'checkout-draft' AND (source = 'admin' OR business_purchase<>'{}') AND version = $19::bigint
 `
 
 type AdminUpdateDraftOrderParams struct {
@@ -2147,6 +2255,7 @@ type AdminUpdateDraftOrderParams struct {
 	StockState       string
 	Currency         string
 	PriceDecimals    int16
+	ShopTotalMinor   int64
 	PricesIncludeTax bool
 	BillingAddress   []byte
 	ShippingAddress  []byte
@@ -2170,6 +2279,7 @@ func (q *Queries) AdminUpdateDraftOrder(ctx context.Context, arg AdminUpdateDraf
 		arg.StockState,
 		arg.Currency,
 		arg.PriceDecimals,
+		arg.ShopTotalMinor,
 		arg.PricesIncludeTax,
 		arg.BillingAddress,
 		arg.ShippingAddress,
@@ -2182,45 +2292,6 @@ func (q *Queries) AdminUpdateDraftOrder(ctx context.Context, arg AdminUpdateDraf
 		arg.At,
 		arg.ID,
 		arg.ExpectedVersion,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const adminUpdateFulfillment = `-- name: AdminUpdateFulfillment :execrows
-UPDATE commerce.order_fulfillments
-SET location_id = $1::bigint, tracking_company = $2::text, tracking_number = $3::text,
-    tracking_url = $4::text, items = $5::jsonb, notify_customer = $6::boolean,
-    updated_at = $7::timestamptz
-WHERE order_id = $8 AND id = $9
-`
-
-type AdminUpdateFulfillmentParams struct {
-	LocationID      pgtype.Int8
-	TrackingCompany string
-	TrackingNumber  string
-	TrackingUrl     string
-	Items           []byte
-	NotifyCustomer  bool
-	At              pgtype.Timestamptz
-	OrderID         int64
-	ID              uuid.UUID
-}
-
-// A shipment is replaced whole; the day it shipped stays.
-func (q *Queries) AdminUpdateFulfillment(ctx context.Context, arg AdminUpdateFulfillmentParams) (int64, error) {
-	result, err := q.db.Exec(ctx, adminUpdateFulfillment,
-		arg.LocationID,
-		arg.TrackingCompany,
-		arg.TrackingNumber,
-		arg.TrackingUrl,
-		arg.Items,
-		arg.NotifyCustomer,
-		arg.At,
-		arg.OrderID,
-		arg.ID,
 	)
 	if err != nil {
 		return 0, err
@@ -2249,6 +2320,40 @@ func (q *Queries) AdminUpdateOrderContact(ctx context.Context, arg AdminUpdateOr
 		arg.ID,
 	)
 	return err
+}
+
+const adminUpdateShipmentTracking = `-- name: AdminUpdateShipmentTracking :execrows
+UPDATE commerce.order_fulfillments f
+SET tracking_company = $1::text, tracking_number = $2::text,
+    tracking_url = $3::text, notify_customer = $4::boolean,
+    updated_at = $5::timestamptz
+WHERE f.order_id = $6 AND f.id = $7 AND f.status IS DISTINCT FROM 'reversed'
+`
+
+type AdminUpdateShipmentTrackingParams struct {
+	TrackingCompany string
+	TrackingNumber  string
+	TrackingUrl     string
+	NotifyCustomer  bool
+	At              pgtype.Timestamptz
+	OrderID         int64
+	ID              uuid.UUID
+}
+
+func (q *Queries) AdminUpdateShipmentTracking(ctx context.Context, arg AdminUpdateShipmentTrackingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, adminUpdateShipmentTracking,
+		arg.TrackingCompany,
+		arg.TrackingNumber,
+		arg.TrackingUrl,
+		arg.NotifyCustomer,
+		arg.At,
+		arg.OrderID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const orderArtwork = `-- name: OrderArtwork :one

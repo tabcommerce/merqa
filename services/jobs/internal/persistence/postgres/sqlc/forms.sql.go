@@ -51,7 +51,11 @@ func (q *Queries) ExitFormSubmissionsPage(ctx context.Context, id int64) ([][]by
 }
 
 const exitFormsPage = `-- name: ExitFormsPage :many
-SELECT to_jsonb(f)::jsonb AS record FROM commerce.forms f WHERE id>$1 ORDER BY id LIMIT 250
+SELECT (to_jsonb(f)||jsonb_build_object('definition_digest',current_version.definition_digest,'history',coalesce(
+ (SELECT jsonb_agg(to_jsonb(v)-'form_id' ORDER BY v.revision)
+  FROM commerce.form_versions v WHERE v.form_id=f.id AND v.revision<f.revision),'[]'::jsonb)))::jsonb AS record
+ FROM commerce.forms f JOIN commerce.form_versions current_version ON (current_version.form_id,current_version.revision)=(f.id,f.revision)
+ WHERE f.id>$1 ORDER BY f.id LIMIT 250
 `
 
 func (q *Queries) ExitFormsPage(ctx context.Context, id int64) ([][]byte, error) {

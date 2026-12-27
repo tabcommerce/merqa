@@ -3,6 +3,7 @@ package themedata
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -225,6 +226,43 @@ func TestThemeDataIsProjectedFromTheStoresOwnRows(t *testing.T) {
 	}
 }
 
+func TestThemeDataCatalogPrices(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Pool(t)
+	store := pgtest.Store(t, db)
+	c := seed(t, db, store)
+	if _, err := db.Exec(ctx, `INSERT INTO store_markets(markets) VALUES('[
+		{"id":"home","name":"Home","primary":true,"active":true,"currency":"EUR","currency_decimals":2,"rate":"1","rounding":"none","languages":["en_US"]},
+		{"id":"fr","name":"France","parent_id":"home","active":true,"countries":["FR"],"currency":"EUR","currency_decimals":2,"rate":"1","rounding":"none","languages":["fr_FR"],"inheritance":{"catalogs":"custom"}}]');
+		INSERT INTO store_runtime(directory) VALUES('{"markets":[
+			{"id":"home","name":"Home","primary":true,"currency":"EUR","languages":["en_US"],"paths":[{"locale":"en_US","prefix":""}]},
+			{"id":"fr","name":"France","currency":"EUR","languages":["fr_FR"],"paths":[{"locale":"fr_FR","prefix":"/fr"}]}]}')
+			ON CONFLICT(singleton) DO UPDATE SET directory=excluded.directory;
+		INSERT INTO commerce.catalog_settings DEFAULT VALUES;
+		SELECT commerce.replace_catalogs('[{"id":"retail","name":"Retail","currency":"EUR","currency_decimals":2,"selection":"all","market_ids":["fr"]}]')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `WITH price AS (
+		INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor,compare_at_minor)
+		SELECT 'retail',id,950,1190 FROM commerce.sale_items WHERE product_id=$1
+		RETURNING catalog_id,sale_item_id)
+		INSERT INTO commerce.catalog_price_tiers(catalog_id,sale_item_id,minimum_quantity,price_minor)
+		SELECT p.catalog_id,p.sale_item_id,t.qty,t.price FROM price p CROSS JOIN (VALUES (6,790),(3,850)) t(qty,price)`, c.mug); err != nil {
+		t.Fatal(err)
+	}
+
+	s := New(Deps{DB: db, Markets: runtime.New(runtime.Deps{DB: db}).Directory})
+	page, err := s.Page(ctx, store, data.Context{Market: "fr", Locale: "fr_FR"}, data.PageDataRequest{Route: data.Route{Kind: "product", Path: "mug"}})
+	if err != nil || page.Product == nil || len(page.Product.Variants) != 1 {
+		t.Fatalf("catalog preview: %+v %v", page, err)
+	}
+	v := page.Product.Variants[0]
+	want := []data.QuantityPrice{{MinimumQuantity: 3, Price: 850}, {MinimumQuantity: 6, Price: 790}}
+	if v.Price != 950 || v.CompareAtPrice == nil || *v.CompareAtPrice != 1190 || !slices.Equal(v.QuantityPrices, want) {
+		t.Fatalf("catalog preview lost the market prices: %+v", v)
+	}
+}
+
 // A store with an empty catalog answers every projection with empty lists, never an error or sample data.
 func TestThemeDataOfAnEmptyCatalog(t *testing.T) {
 	ctx := t.Context()
@@ -314,5 +352,62 @@ func TestPreviewUnpricedVariants(t *testing.T) {
 	page, err := s.Page(ctx, store, data.Context{}, data.PageDataRequest{Route: data.Route{Kind: "product", Path: "shirt"}})
 	if err != nil || page.Product == nil || len(page.Product.Variants) != 2 || page.Product.InStock || page.Product.PriceMin != 2400 || page.Product.PriceMax != 2400 {
 		t.Fatal(err, page.Product)
+	}
+}
+
+func TestThemeAvailabilitySubtractsPermanentHolds(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Pool(t)
+	store := pgtest.Store(t, db)
+	c := seed(t, db, store)
+	if _, err := db.Exec(ctx, "INSERT INTO commerce.stock_locations(location_id,rank) VALUES(1,1)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE commerce.products SET manage_stock=true WHERE id=$1", c.mug); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE commerce.product_variants SET manage_stock=true WHERE id=$1", c.small); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		"INSERT INTO commerce.stock_owners(owner_id) VALUES($1),($2)",
+		"INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES($1,1,2),($2,1,2)",
+		"INSERT INTO commerce.stock_holds(owner_id,location_id,quantity,expires_at) VALUES($1,1,2,NULL),($2,1,2,NULL)",
+	} {
+		if _, err := db.Exec(ctx, query, c.mug, c.small); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(Deps{DB: db, Markets: runtime.New(runtime.Deps{DB: db}).Directory})
+	for _, slug := range []string{"mug", "shirt"} {
+		page, err := s.Page(ctx, store, data.Context{}, data.PageDataRequest{Route: data.Route{Kind: "product", Path: slug}, PerPage: 24})
+		if err != nil || page.Product == nil || page.Product.InStock {
+			t.Fatalf("%s availability: %+v %v", slug, page.Product, err)
+		}
+	}
+}
+
+func TestThemeAvailabilityIgnoresOfflineHolds(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Pool(t)
+	store := pgtest.Store(t, db)
+	c := seed(t, db, store)
+	if _, err := db.Exec(ctx, "INSERT INTO commerce.stock_locations(location_id,rank,fulfills_online) VALUES(1,1,true),(2,2,false)"); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		"UPDATE commerce.products SET manage_stock=true WHERE id=$1",
+		"INSERT INTO commerce.stock_owners(owner_id) VALUES($1)",
+		"INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES($1,1,1),($1,2,2)",
+		"INSERT INTO commerce.stock_holds(owner_id,location_id,quantity) VALUES($1,2,2)",
+	} {
+		if _, err := db.Exec(ctx, stmt, c.mug); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(Deps{DB: db, Markets: runtime.New(runtime.Deps{DB: db}).Directory})
+	page, err := s.Page(ctx, store, data.Context{}, data.PageDataRequest{Route: data.Route{Kind: "product", Path: "mug"}, PerPage: 24})
+	if err != nil || page.Product == nil || !page.Product.InStock {
+		t.Fatalf("offline hold consumed online stock: %v", err)
 	}
 }

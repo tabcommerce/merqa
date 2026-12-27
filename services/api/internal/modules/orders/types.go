@@ -90,7 +90,7 @@ type OrderRefund struct {
 }
 
 type OrderNote struct {
-	Kind   string            `json:"kind,omitempty" enum:"merchant_created,payment_recorded,shipment_deleted,status_changed,cancelled,shipment_created,shipment_updated,refund_recorded,refund_requested,external_refund,order_placed,refund_settled,dispute_reviewed,payment_captured,stock_reserved,payment_shortfall,awaiting_funds,payment_received,payment_abandoned,payment_failed,payment_method,gift_shortfalls,withdrawal_received"`
+	Kind   string            `json:"kind,omitempty" enum:"merchant_created,payment_recorded,shipment_deleted,shipment_reversed,status_changed,cancelled,shipment_created,shipment_updated,refund_recorded,refund_requested,external_refund,order_placed,refund_settled,dispute_reviewed,payment_captured,stock_reserved,payment_shortfall,awaiting_funds,payment_received,payment_abandoned,payment_failed,payment_method,gift_shortfalls,withdrawal_received"`
 	Params map[string]string `json:"params,omitempty"`
 
 	ID           int64  `json:"id"`

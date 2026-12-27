@@ -178,7 +178,9 @@ func (q *Queries) OpenNamedStockBalance(ctx context.Context, arg OpenNamedStockB
 }
 
 const readNamedStockCommand = `-- name: ReadNamedStockCommand :one
-SELECT digest FROM commerce.stock_commands WHERE command_id=$1
+SELECT CASE WHEN EXISTS(SELECT FROM commerce.stock_owners o WHERE o.inventory_id=c.inventory_id)
+            THEN c.digest ELSE ''::bytea END::bytea AS digest
+FROM commerce.stock_commands c WHERE c.command_id=$1
 `
 
 func (q *Queries) ReadNamedStockCommand(ctx context.Context, commandID uuid.UUID) ([]byte, error) {

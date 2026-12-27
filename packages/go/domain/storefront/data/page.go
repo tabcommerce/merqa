@@ -433,7 +433,7 @@ type PageData struct {
 	SourceCheckoutWords  map[string]string    `json:"-"`
 	FontHandles          map[string][]string  `json:"-"` // Per candidate template, from the same preparation as DataPlan.
 	PriceSnapshotExpired bool                 `json:"price_snapshot_expired,omitempty"`
-	PriceValidUntil      int64                `json:"price_valid_until,omitempty"` // Absolute Woo journal boundary of this price snapshot.
+	PriceValidUntil      int64                `json:"price_valid_until,omitempty"` // Absolute deadline for the price and availability snapshot.
 	Metaobject           *MetaobjectPage      `json:"metaobject"`
 	CustomData           *themerefs.DataGraph `json:"custom_data,omitempty"`
 	CustomBindings       themevalues.Bindings `json:"-"`

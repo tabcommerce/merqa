@@ -79,7 +79,7 @@ func TestStdoutCarriesOnlyZipAndManifestIsComplete(t *testing.T) {
 	if err = json.NewDecoder(header).Decode(&m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Format != "merqa/store-export" || m.Version != 1 || m.Store != id.String() || m.Shop != "sample" || m.Job != "cli-case" || m.Engine == "" || m.Image != "merqa:test" || m.Schema != schemaversion.Head || m.At.IsZero() || len(m.Media) == 0 || len(m.Sealing.Fields) == 0 || m.Sealing.Fingerprints["SEALING_KEY"] == "" || len(m.SHA) != len(z.File)-1 {
+	if m.Format != "merqa/store-export" || m.Version != 2 || m.Store != id.String() || m.Shop != "sample" || m.Job != "cli-case" || m.Engine == "" || m.Image != "merqa:test" || m.Schema != schemaversion.Head || m.At.IsZero() || len(m.Media) == 0 || len(m.Sealing.Fields) == 0 || m.Sealing.Fingerprints["SEALING_KEY"] == "" || len(m.SHA) != len(z.File)-1 {
 		t.Fatal("incomplete export manifest")
 	}
 	for _, f := range z.File {

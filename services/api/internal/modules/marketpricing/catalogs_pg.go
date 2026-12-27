@@ -1,7 +1,9 @@
 package marketpricing
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -10,14 +12,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"tabcommerce.io/api/internal/adminerr"
 	"tabcommerce.io/api/internal/modules/audit"
 	"tabcommerce.io/api/internal/modules/markets"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 )
-
-var ErrCatalogLegacyRoute = errors.New("use the Catalogs editor for this store")
 
 // settingsRow is the store's catalog settings: their version and the catalog definitions.
 type settingsRow struct {
@@ -48,7 +49,10 @@ func lockCatalogSettings(ctx context.Context, q *sqlc.Queries, store uuid.UUID) 
 	if err := q.EnsureNativeCatalogSettings(ctx); err != nil {
 		return settingsRow{}, err
 	}
-	row, err := q.LockNativeCatalogSettings(ctx)
+	if _, err := q.LockNativeCatalogSettings(ctx); err != nil {
+		return settingsRow{}, err
+	}
+	row, err := q.GetNativeCatalogSettings(ctx)
 	return settingsRow{Version: row.Version, Catalogs: row.Catalogs}, err
 }
 
@@ -101,6 +105,13 @@ func (s *Service) savePGCatalogs(ctx context.Context, actor audit.Actor, in Save
 		out = CatalogSettings{Version: version.String(), Catalogs: in.Catalogs}
 		return nil
 	})
+	var dbErr *pgconn.PgError
+	if errors.As(err, &dbErr) && dbErr.ConstraintName == "location_catalog" {
+		return before, CatalogSettings{}, invalidList("Reassign company locations before deleting their catalog.")
+	}
+	if errors.As(err, &dbErr) && (dbErr.Code == "23503" || dbErr.Code == "23502" || dbErr.Code == "23505") {
+		err = invalidList("Choose existing products and variants of the specified parent once.")
+	}
 	return
 }
 
@@ -198,7 +209,7 @@ func readCatalogPrices(ctx context.Context, q *sqlc.Queries, store uuid.UUID, ca
 	}
 	byID := make(map[int64]CatalogPrice, len(rows))
 	for _, row := range rows {
-		p := CatalogPrice{ProductID: row.ConcreteID}
+		p := CatalogPrice{ProductID: row.ConcreteID, SaleItemID: row.SaleItemID, PriceVersion: row.PriceVersion}
 		if row.Price.Valid {
 			p.Price = &row.Price.String
 		}
@@ -258,8 +269,14 @@ func (s *Service) pgCatalogPrices(ctx context.Context, store uuid.UUID, catalog 
 	return
 }
 
-func (s *Service) savePGCatalogPrices(ctx context.Context, store uuid.UUID, catalog, version string, prices []CatalogPrice) (out CatalogPrices, err error) {
-	err = s.catalogWrite(ctx, store, func(q *sqlc.Queries, row settingsRow) error {
+func (s *Service) savePGCatalogPrices(ctx context.Context, a audit.Actor, catalog, version string, key uuid.UUID, prices []CatalogPrice) (out CatalogPrices, err error) {
+	keep := make([]bool, len(prices))
+	for i, p := range prices {
+		keep[i] = p.PreserveCompareAt
+	}
+	intent := []any{"patch", catalog, version, prices, keep}
+	err = s.priceCommand(ctx, a, key, intent, &out, func(q *sqlc.Queries, row settingsRow) error {
+		store := a.StoreID
 		if e := checkCatalogVersion(row, version); e != nil {
 			return e
 		}
@@ -271,22 +288,29 @@ func (s *Service) savePGCatalogPrices(ctx context.Context, store uuid.UUID, cata
 		if i < 0 {
 			return ErrCatalogMissing
 		}
-		requestedIDs := make([]int64, len(prices))
+		ids := make([]uuid.UUID, len(prices))
 		for i, p := range prices {
-			requestedIDs[i] = p.ProductID
+			ids[i] = p.SaleItemID
 		}
-		targets, e := q.NativeCatalogEditorItems(ctx, requestedIDs)
+		targets, e := q.NativeCatalogEditorItems(ctx, ids)
 		if e != nil {
 			return e
 		}
 		if len(targets) != len(prices) {
 			return invalidList("Choose distinct active simple products or published variants.")
 		}
+		numbers := targetNumbers(targets)
+		requestedIDs := make([]int64, len(prices))
+		prices = slices.Clone(prices)
+		for i, p := range prices {
+			requestedIDs[i] = numbers[p.SaleItemID]
+			prices[i].ProductID = requestedIDs[i]
+		}
 		current, e := readCatalogPrices(ctx, q, store, catalog, requestedIDs)
 		if e != nil {
 			return e
 		}
-		if e = writeCatalogPrices(ctx, q, row.Version, settings.Catalogs[i], targets, current.Prices, prices); e != nil {
+		if e = writeCatalogPrices(ctx, q, settings.Catalogs[i], targets, current.Prices, prices); e != nil {
 			return e
 		}
 		out, e = readCatalogPrices(ctx, q, store, catalog, requestedIDs)
@@ -297,7 +321,7 @@ func (s *Service) savePGCatalogPrices(ctx context.Context, store uuid.UUID, cata
 
 // Both direct edits and preview/apply resolve and lock the owners before
 // reading current prices. Only the immutable item key crosses the SQL write boundary.
-func writeCatalogPrices(ctx context.Context, q *sqlc.Queries, version uuid.UUID, catalog Catalog, targets []sqlc.NativeCatalogEditorItemsRow, current, changes []CatalogPrice) error {
+func writeCatalogPrices(ctx context.Context, q *sqlc.Queries, catalog Catalog, targets []sqlc.NativeCatalogEditorItemsRow, current, changes []CatalogPrice) error {
 	type patch struct {
 		SaleItemID     uuid.UUID              `json:"sale_item_id"`
 		Price          *string                `json:"price"`
@@ -320,6 +344,9 @@ func writeCatalogPrices(ctx context.Context, q *sqlc.Queries, version uuid.UUID,
 		}
 		delete(ids, change.ProductID)
 		old := before[change.ProductID]
+		if id != change.SaleItemID || old.SaleItemID != id || old.PriceVersion != change.PriceVersion {
+			return ErrPriceListStale
+		}
 		if change.PreserveCompareAt {
 			change.CompareAtPrice = old.CompareAtPrice
 		}
@@ -343,22 +370,28 @@ func writeCatalogPrices(ctx context.Context, q *sqlc.Queries, version uuid.UUID,
 	if err != nil {
 		return err
 	}
-	_, err = q.PatchNativeCatalogPrices(ctx, sqlc.PatchNativeCatalogPricesParams{ExpectedVersion: version, CatalogID: catalog.ID, Prices: raw})
-	return err
+	if err := q.PatchNativeCatalogPrices(ctx, sqlc.PatchNativeCatalogPricesParams{CatalogID: catalog.ID, Prices: raw}); err != nil {
+		return err
+	}
+	return q.InsertNativeCatalogTiers(ctx, sqlc.InsertNativeCatalogTiersParams{CatalogID: catalog.ID, Prices: raw})
 }
 
 // The catalog editor uses preview/apply even for an inline price edit: the apply must name the preview
 // the merchant saw (optimistic concurrency), and its changed rows are written in the same transaction.
-func (s *Service) pgCatalogPriceList(ctx context.Context, store uuid.UUID, catalog string, in PriceListInput, token string) (out PriceListResult, err error) {
-	if in.List == nil || in.CSV != "" || in.XLSX != nil || slices.Contains(in.List.Fields, PriceFieldPublished) ||
-		slices.ContainsFunc(in.List.Rows, func(r PriceListRow) bool { return r.ProductID < 1 }) {
-		return out, ErrCatalogLegacyRoute
+func (s *Service) pgCatalogPriceList(ctx context.Context, a audit.Actor, catalog string, in PriceListInput, token string) (out PriceListResult, err error) {
+	store := a.StoreID
+	if in.List == nil || in.CSV != "" || in.XLSX != nil || slices.Contains(in.List.Fields, PriceFieldPublished) {
+		return out, invalidList("Supply a structured list of price changes.")
 	}
 	list, err := in.read()
 	if err != nil {
 		return out, err
 	}
-	err = s.catalogWrite(ctx, store, func(q *sqlc.Queries, row settingsRow) error {
+	list.Rows = slices.Clone(list.Rows)
+	apply := func(q *sqlc.Queries, row settingsRow) error {
+		if e := checkCatalogVersion(row, in.ExpectedVersion); e != nil {
+			return e
+		}
 		settings, e := catalogSettings(row)
 		if e != nil {
 			return e
@@ -368,22 +401,33 @@ func (s *Service) pgCatalogPriceList(ctx context.Context, store uuid.UUID, catal
 			return ErrCatalogMissing
 		}
 		def := settings.Catalogs[i]
-		var targets []sqlc.NativeCatalogEditorItemsRow
+		keys := make([]uuid.UUID, len(list.Rows))
+		for i, r := range list.Rows {
+			keys[i] = r.SaleItemID
+		}
+		items, e := q.NativeCatalogEditorItems(ctx, keys)
+		if e != nil {
+			return e
+		}
+		numbers := targetNumbers(items)
+		for i, key := range keys {
+			list.Rows[i].ProductID = numbers[key]
+		}
 		var current []CatalogPrice
 		lookup := func(ctx context.Context, store uuid.UUID, catalog string, ids []int64, _ []string) ([]priceItem, []priceItem, error) {
-			// The items are the store's own products and variants.
-			items, err := q.NativeCatalogEditorItems(ctx, ids)
-			if err != nil {
-				return nil, nil, err
-			}
 			prices, err := readCatalogPrices(ctx, q, store, catalog, ids)
 			if err != nil {
 				return nil, nil, err
 			}
-			targets, current = items, prices.Prices
+			current = prices.Prices
 			byID := make(map[int64]CatalogPrice, len(prices.Prices))
 			for _, p := range prices.Prices {
 				byID[p.ProductID] = p
+			}
+			for _, r := range list.Rows {
+				if p, ok := byID[r.ProductID]; ok && (r.ExpectedPriceVersion != p.PriceVersion || r.SaleItemID != p.SaleItemID) {
+					return nil, nil, ErrPriceListStale
+				}
 			}
 			out := make([]priceItem, 0, len(items))
 			for _, item := range items {
@@ -395,7 +439,7 @@ func (s *Service) pgCatalogPriceList(ctx context.Context, store uuid.UUID, catal
 						return ex.ProductID == parent && slices.Contains(ex.VariantIDs, item.EntityID)
 					})
 				}
-				itemPrice := priceItem{SaleItemID: item.SaleItemID, ProductID: item.EntityID, ParentID: parent, SKU: item.Sku, Product: item.Product, Variant: item.Variant, Type: item.Kind, Included: included, Price: p.Price, CompareAtPrice: p.CompareAtPrice}
+				itemPrice := priceItem{PriceVersion: p.PriceVersion, SaleItemID: item.SaleItemID, ProductID: item.EntityID, ParentID: parent, SKU: item.Sku, Product: item.Product, Variant: item.Variant, Type: item.Kind, Included: included, Price: p.Price, CompareAtPrice: p.CompareAtPrice}
 				if p.QuantityPrices != nil {
 					itemPrice.QuantityPrices = *p.QuantityPrices
 				}
@@ -422,15 +466,124 @@ func (s *Service) pgCatalogPriceList(ctx context.Context, store uuid.UUID, catal
 			}
 		}
 		if len(changed) > 0 {
-			if e := writeCatalogPrices(ctx, q, row.Version, def, targets, current, changed); e != nil {
+			if e := writeCatalogPrices(ctx, q, def, items, current, changed); e != nil {
 				return e
 			}
 		}
 		out.Summary = summarize(out.Rows)
 		return nil
-	})
+	}
+	if token == "" {
+		err = s.catalogWrite(ctx, store, apply)
+	} else {
+		err = s.priceCommand(ctx, a, in.RequestKey, []any{"apply", catalog, in, token}, &out, apply)
+	}
 	if err != nil {
 		return PriceListResult{}, err
 	}
 	return out, nil
+}
+
+func targetNumbers(items []sqlc.NativeCatalogEditorItemsRow) map[uuid.UUID]int64 {
+	ids := make(map[uuid.UUID]int64, len(items))
+	for _, t := range items {
+		ids[t.SaleItemID] = t.EntityID
+	}
+	return ids
+}
+
+// The settings row also serializes first use of a request key. Replay before
+// version checks so a lost response is recoverable after subsequent edits.
+func (s *Service) priceCommand(ctx context.Context, a audit.Actor, key uuid.UUID, intent, out any, apply func(*sqlc.Queries, settingsRow) error) error {
+	if key == uuid.Nil {
+		return invalidList("Supply a request key.")
+	}
+	data, err := json.Marshal([]any{a.UserID, a.IntegrationID, intent})
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256(data)
+	return s.catalogWrite(ctx, a.StoreID, func(q *sqlc.Queries, row settingsRow) error {
+		receipt, err := q.GetCatalogPriceReceipt(ctx, key)
+		if err == nil {
+			if !bytes.Equal(receipt.Intent, digest[:]) {
+				return ErrPriceListStale
+			}
+			return json.Unmarshal(receipt.Response, out)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err := apply(q, row); err != nil {
+			return err
+		}
+		response, err := json.Marshal(out)
+		if err != nil {
+			return err
+		}
+		return q.RecordCatalogPriceReceipt(ctx, sqlc.RecordCatalogPriceReceiptParams{RequestKey: key, Intent: digest[:], Response: response})
+	})
+}
+
+// Resolve the inclusion policy and amounts at one consistent snapshot, then
+// release the database connection before encoding the spreadsheet.
+func (s *Service) ExportCatalogPriceList(ctx context.Context, store uuid.UUID, catalogID, scope, format string) (PriceListExport, error) {
+	if !slices.Contains([]string{"all", "included", "priced"}, scope) || (format != "csv" && format != "xlsx") {
+		return PriceListExport{}, invalidList("Choose a valid export scope and format.")
+	}
+	var def Catalog
+	var items []priceItem
+	err := pgx.BeginTxFunc(ctx, s.deps.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		row, err := q.GetNativeCatalogSettings(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrCatalogMissing
+		}
+		if err != nil {
+			return err
+		}
+		settings, err := catalogSettings(settingsRow{Version: row.Version, Catalogs: row.Catalogs})
+		if err != nil {
+			return err
+		}
+		index := slices.IndexFunc(settings.Catalogs, func(c Catalog) bool { return c.ID == catalogID })
+		if index < 0 {
+			return ErrCatalogMissing
+		}
+		def = settings.Catalogs[index]
+		rows, err := q.NativeCatalogExport(ctx, sqlc.NativeCatalogExportParams{CatalogID: catalogID, Scope: scope})
+		if err != nil {
+			return err
+		}
+		if len(rows) > MaxPriceListRows {
+			return invalidList("Select a smaller scope for this export.")
+		}
+		for _, r := range rows {
+			item := priceItem{ProductID: r.ProductID, ParentID: r.ProductID, Product: r.Product, Variant: r.Variant, SKU: r.Sku, Included: r.Included}
+			if r.VariantID > 0 {
+				item.ProductID = r.VariantID
+			}
+			if r.Price.Valid {
+				item.Price = &r.Price.String
+			}
+			if r.CompareAtPrice.Valid {
+				item.CompareAtPrice = &r.CompareAtPrice.String
+			}
+			if err := json.Unmarshal(r.QuantityPrices, &item.QuantityPrices); err != nil {
+				return err
+			}
+			items = append(items, item)
+		}
+		return nil
+	})
+	if err != nil {
+		return PriceListExport{}, err
+	}
+	out := PriceListExport{Format: format, Filename: catalogID + "." + format, Rows: len(items)}
+	if format == "csv" {
+		out.CSV, err = encodePriceListCSV(def, items)
+	} else {
+		out.XLSX, err = encodePriceListXLSX(def, items)
+	}
+	return out, err
 }

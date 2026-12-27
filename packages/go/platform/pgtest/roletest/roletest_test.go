@@ -137,6 +137,18 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 	db := pgtest.Pool(t)
 	for role, refused := range map[string][]string{
 		"storefront": {
+			"store_brand_media", "theme_media",
+			"swatch_media",
+			"stock_restock_pending", "stock_identities",
+			"order_shipping_sales", "refund_review",
+			"metafield_media",
+			"media_cleanup",
+			"form_versions",
+			"digital_product_offers",
+			"digital_product_files",
+			"digital_item_offers",
+			"digital_item_files",
+			"catalog_price_receipts",
 			"support_wake", "support_records", "support_daily", "support_duty", "support_duty_tokens", "support_waiting",
 			"order_attachments",
 			"discount_code_batches",
@@ -152,9 +164,10 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 			"extension_usage", "exit_archives", "exit_archive_objects", "privacy_erasures",
 			"metaobject_definitions", "custom_field_definitions", "metaobject_entries", "custom_data_commands", "custom_reference_targets", "custom_reference_edges", "custom_text_index",
 			"analytics_session_buckets", "analytics_conversions", "product_feed_id_claims", "recovery_generations", "recovery_sessions", "storefront_redirect_receipts", "storefront_redirect_versions"},
-		"api": {"analytics_conversions", "analytics_pending_sessions", "shared_attachments", "price_intervals",
+		"api": {"stock_identities", "analytics_conversions", "analytics_pending_sessions", "shared_attachments", "price_intervals",
 			"review_public_media", "product_feed_id_claims", "option_swatches", "public_metaobject_types"},
 		"jobs": {
+			"store_brand_media", "theme_media", "metafield_media", "swatch_media",
 			"shared_attachments",
 			"payment_reconciliation_runs", "metafield_filter_values",
 			"review_public_records", "review_public_media", "public_metaobjects", "public_metaobject_edges", "public_metaobject_types", "option_swatches", "public_metaobject_fields", "custom_reference_edges", "custom_text_index",
@@ -198,6 +211,7 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 				p.Refuses("SELECT * FROM commerce." + table)
 			}
 			p.ClassifiesCommerceTables(denied)
+			p.Refuses("UPDATE commerce.stock_movements SET delta=0", "DELETE FROM commerce.stock_movements", "UPDATE commerce.inventory_operation_receipts SET inventory_id=gen_random_uuid()", "DELETE FROM commerce.stock_identities", "UPDATE commerce.stock_owners SET inventory_id=gen_random_uuid()", "DELETE FROM commerce.stock_owners")
 			p.Refuses("TRUNCATE commerce.review_records", "ALTER TABLE commerce.review_records ADD COLUMN leaked int")
 			// The API's owner routes alone create an erasure request; Jobs alone advances it; nobody deletes one.
 			switch role {
@@ -215,10 +229,10 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 					"UPDATE customer_account_bindings SET wishlist='{}'", "UPDATE commerce.recovery_generations SET email=''", "DELETE FROM commerce.recovery_sessions")
 			}
 			if role == "storefront" {
-				if err := p.Run("SELECT s.catalogs,p.price,p.compare_at_price,p.quantity_prices FROM commerce.catalog_settings s CROSS JOIN commerce.catalog_prices p LIMIT 0"); err != nil {
+				if err := p.Run("SELECT commerce.catalog_document(),p.price,p.compare_at_price,p.quantity_prices FROM commerce.catalog_price_values p LIMIT 0"); err != nil {
 					t.Fatal(err)
 				}
-				p.Refuses("UPDATE commerce.catalog_settings SET catalogs='[]'", "DELETE FROM commerce.catalog_prices")
+				p.Refuses("UPDATE commerce.catalog_settings SET version=gen_random_uuid()", "DELETE FROM commerce.catalog_prices")
 				p.Refuses("UPDATE commerce.collection_publications SET published=true", "SELECT revision FROM commerce.collection_publications")
 				// An order decrements a balance; the role neither moves, adds nor removes one, and never reads the ledger back.
 				p.Refuses("SELECT digest FROM commerce.stock_commands", "UPDATE commerce.stock_balances SET location_id=0", "INSERT INTO commerce.stock_balances DEFAULT VALUES", "DELETE FROM commerce.stock_balances", "SELECT 1 FROM commerce.stock_movements")

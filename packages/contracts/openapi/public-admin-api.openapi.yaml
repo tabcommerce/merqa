@@ -727,7 +727,7 @@ components:
           maxLength: 100
           type: string
         idempotency_key:
-          description: Repeating it answers the shipment the first request made
+          description: Repeating the same request answers its active shipment
           maxLength: 100
           minLength: 16
           pattern: ^[A-Za-z0-9_-]+$
@@ -1990,16 +1990,65 @@ components:
       required:
         - expression
       type: object
+    FormField:
+      additionalProperties: false
+      properties:
+        help:
+          maxLength: 300
+          type: string
+        key:
+          pattern: ^[a-z][a-z0-9_]{0,39}$
+          type: string
+        label:
+          maxLength: 100
+          minLength: 1
+          type: string
+        options:
+          items:
+            type: string
+          maxItems: 20
+          type: array
+        placeholder:
+          maxLength: 100
+          type: string
+        required:
+          type: boolean
+        type:
+          enum:
+            - text
+            - textarea
+            - phone
+            - email
+            - select
+            - radio
+            - checkbox
+            - consent
+          type: string
+      required:
+        - key
+        - label
+        - type
+        - required
+      type: object
     FormSubmission:
       additionalProperties: false
       properties:
         created_at:
           format: date-time
           type: string
+        definition_digest:
+          pattern: ^[a-f0-9]{64}$
+          type: string
+        definition_unknown:
+          type: boolean
         email:
           type:
             - string
             - "null"
+        fields:
+          items:
+            $ref: "#/components/schemas/FormField"
+          type: array
         form_id:
           format: int64
           type: integer
@@ -2013,8 +2062,17 @@ components:
         market_id:
           format: int64
           type: integer
+        revision:
+          format: int64
+          type: integer
+        title:
+          type: string
         values: {}
       required:
+        - revision
+        - title
+        - fields
+        - definition_unknown
         - id
         - form_id
         - values
@@ -9798,7 +9856,7 @@ paths:
         - integrations
   /api/public/v1/orders/{order_id}/shipments:
     post:
-      description: "Creates a shipment of the order. For an order with fulfillment_locations, items must be planned at location_id: 422 location_mismatch, or location_required when location_id is omitted and the items span locations. Quantities beyond what a line has pending are refused with 422 quantity_unavailable. A repeat of the same idempotency_key by the same integration or app installation answers the shipment it made (200, created false) and writes nothing. notify_customer records that the customer should hear of the shipment."
+      description: "Creates a shipment of the order. For an order with fulfillment_locations, items must be planned at location_id: 422 location_mismatch, or location_required when location_id is omitted and the items span locations. Quantities beyond what a line has pending are refused with 422 quantity_unavailable. An identical replay by the same writer answers the active shipment (200, created false). A changed request or a replay after reversal returns 409. notify_customer records that the customer should hear of the shipment."
       operationId: integrationCreateOrderShipment
       parameters:
         - in: path
@@ -9888,6 +9946,7 @@ paths:
         - integrations
   /api/public/v1/orders/{order_id}/shipments/{shipment_id}:
     delete:
+      description: Quantities become pending again without sending email. A linked return or active label prevents reversal. The original key stays reserved.
       operationId: integrationDeleteOrderShipment
       parameters:
         - in: path
@@ -9969,7 +10028,7 @@ paths:
           description: Gateway Timeout
       security:
         - integrationToken: []
-      summary: Delete a shipment this integration or app installation created; its quantities become pending again, no customer email
+      summary: Reverse a shipment this integration or app installation created
       tags:
         - integrations
   /api/public/v1/products:

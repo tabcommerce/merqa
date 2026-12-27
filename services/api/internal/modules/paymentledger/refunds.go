@@ -22,7 +22,7 @@ import (
 var ErrRefundConflict = errors.New("refund conflicts with the original receipt, allocation or command")
 
 // Net and Taxes are integer minor units in the original receipt currency. A
-// positive key is an order line; a negative key is the shipping line of that ID.
+// decimal key identifies a product and shipping:<id> identifies delivery.
 type Allocation struct {
 	Quantity int64           `json:"quantity"`
 	Net      int64           `json:"net"`
@@ -33,7 +33,7 @@ type Allocation struct {
 type RefundRequest struct {
 	Store, Actor, Receipt, Command uuid.UUID
 	Currency                       string
-	Lines                          map[int64]Allocation
+	Lines                          map[string]Allocation
 	OrderAmount                    *OrderAmount `json:",omitempty"`
 	Manual                         bool         `json:",omitempty"`
 	ExternalReference              string       // nonempty only for a merchant record of funds already returned
@@ -47,14 +47,15 @@ type RefundBalance struct {
 
 // allocate subtracts each original line/rate independently and caps the sum at
 // the cash still available. Subtracting from a positive limit avoids overflow.
-func allocate(left map[int64]Allocation, claim map[int64]Allocation, limit int64) (int64, error) {
+func allocate(left map[string]Allocation, claim map[string]Allocation, limit int64) (int64, error) {
 	remaining := limit
 	if len(claim) == 0 || len(claim) > 256 {
 		return 0, ErrRefundConflict
 	}
 	for id, line := range claim {
 		row, ok := left[id]
-		if !ok || id == 0 || line.Quantity < 0 || line.Quantity > row.Quantity || line.Net < 0 || line.Net > row.Net || line.Net > remaining || len(line.Taxes) > 32 {
+		_, shipping, err := sourceLine(id)
+		if !ok || err != nil || (shipping && line.Quantity != 0) || line.Quantity < 0 || line.Quantity > row.Quantity || line.Net < 0 || line.Net > row.Net || line.Net > remaining || len(line.Taxes) > 32 {
 			return 0, ErrRefundConflict
 		}
 		remaining -= line.Net
@@ -123,7 +124,7 @@ func ClaimRefund(ctx context.Context, db *pgxpool.Pool, r RefundRequest) (Refund
 		if resolving {
 			return ErrRefundConflict
 		}
-		var left map[int64]Allocation
+		var left map[string]Allocation
 		if cap.Currency != r.Currency || json.Unmarshal(cap.OriginalLines, &left) != nil {
 			return ErrRefundConflict
 		}
@@ -133,7 +134,7 @@ func ClaimRefund(ctx context.Context, db *pgxpool.Pool, r RefundRequest) (Refund
 		}
 		remaining := cap.CapturedMinor
 		for _, prior := range rows {
-			var lines map[int64]Allocation
+			var lines map[string]Allocation
 			if prior.State != "projected" || json.Unmarshal(prior.Lines, &lines) != nil {
 				return ErrRefundConflict
 			}
@@ -144,7 +145,7 @@ func ClaimRefund(ctx context.Context, db *pgxpool.Pool, r RefundRequest) (Refund
 			remaining -= amount
 		}
 		if r.OrderAmount != nil {
-			if len(r.Lines) != 0 {
+			if len(r.Lines) != 0 || len(r.OrderAmount.Expected) == 0 {
 				return ErrRefundConflict
 			}
 			r.Lines, err = splitRefund(left, *r.OrderAmount)

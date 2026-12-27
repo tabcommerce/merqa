@@ -39,6 +39,10 @@ func TestAdminOrderRefundThroughPaymentsAndJobs(t *testing.T) {
 			}
 			s := newSite(t)
 			id, line := s.place(1)
+			var rateID int64
+			if err := s.db.QueryRow(t.Context(), `SELECT id FROM commerce.tax_rates WHERE name='VAT'`).Scan(&rateID); err != nil {
+				t.Fatal(err)
+			}
 			exec := func(sql string, args ...any) {
 				t.Helper()
 				if _, err := s.db.Exec(t.Context(), sql, args...); err != nil {
@@ -48,7 +52,7 @@ func TestAdminOrderRefundThroughPaymentsAndJobs(t *testing.T) {
 			checkout, receipt := uuid.New(), uuid.New()
 			exec(`UPDATE commerce.orders SET checkout_id=$2,provider_reference='pi_capture',funds_state='captured',payment_method=$3 WHERE id=$1`, id, checkout, provider)
 			exec(`INSERT INTO commerce.payment_captures(id,source,checkout_id,quote_revision,attempt_id,provider,mode,merchant,connection_generation,payment_reference,currency,captured_minor,woo_order_id,original_lines,order_version,currency_scale,provider_order)
- VALUES($1,'native',$2,1,1,$3,'test',$4,1,'pi_capture','EUR',2380,$5,$6::jsonb,1,2,CASE WHEN $3='paypal' THEN 'ORDER' END)`, receipt, checkout.String(), provider, "acct_"+strings.ReplaceAll(s.store.String(), "-", ""), id, fmt.Sprintf(`{"%d":{"quantity":1,"net":2000,"taxes":{"7":380}}}`, line))
+ VALUES($1,'native',$2,1,1,$3,'test',$4,1,'pi_capture','EUR',2380,$5,$6::jsonb,1,2,CASE WHEN $3='paypal' THEN 'ORDER' END)`, receipt, checkout.String(), provider, "acct_"+strings.ReplaceAll(s.store.String(), "-", ""), id, fmt.Sprintf(`{"%d":{"quantity":1,"net":2000,"taxes":{"%d":380}}}`, line, rateID))
 			t.Cleanup(func() {
 				for _, table := range []string{"payment_outbox", "payment_refunds", "payment_captures", "payment_grants"} {
 					if _, err := s.db.Exec(context.Background(), "DELETE FROM commerce."+table); err != nil {
@@ -62,13 +66,13 @@ func TestAdminOrderRefundThroughPaymentsAndJobs(t *testing.T) {
 			if provider == "cod" {
 				exec(`INSERT INTO commerce.order_shipping_lines(order_id,method_title,amount,tax) VALUES($1,'Tracked',3,0)`, id)
 				exec(`UPDATE commerce.orders SET total_amount=26.80 WHERE id=$1`, id)
-				exec(`UPDATE commerce.payment_captures SET captured_minor=2680,original_lines=original_lines || (SELECT jsonb_object_agg((-s.id)::text,jsonb_build_object('quantity',0,'net',300,'taxes','{}'::jsonb)) FROM commerce.order_shipping_lines s WHERE s.order_id=$1 AND amount=3) WHERE id=$2`, id, receipt)
+				exec(`UPDATE commerce.payment_captures SET captured_minor=2680,original_lines=original_lines || (SELECT jsonb_object_agg('shipping:'||s.id::text,jsonb_build_object('quantity',0,'net',300,'taxes','{}'::jsonb)) FROM commerce.order_shipping_lines s WHERE s.order_id=$1 AND amount=3) WHERE id=$2`, id, receipt)
 			}
 			detail, _, err := (ledger.ReceiptReader{DB: s.db}).ByOrder(t.Context(), s.store, id, "", 10)
 			if err != nil {
 				t.Fatal(err)
 			}
-			body, _ := json.Marshal(detail.OriginalLines[line])
+			body, _ := json.Marshal(detail.OriginalLines[fmt.Sprint(line)])
 			if !strings.Contains(string(body), `"kind":"product"`) || !strings.Contains(string(body), `"name":`) {
 				t.Fatalf("receipt line: %s", body)
 			}
@@ -167,7 +171,7 @@ func TestAdminOrderRefundThroughPaymentsAndJobs(t *testing.T) {
 					s.want(s.call(s.owner, "POST", fmt.Sprintf("/api/v1/orders/%d/refunds", id), body), 200, "")
 					recheck(true)
 				}
-				if s.count(`SELECT count(*) FROM commerce.order_shipping_lines WHERE order_id=$1 AND refunded_total=3`, id) != 1 {
+				if s.count(`SELECT count(*) FROM commerce.order_shipping_sales WHERE order_id=$1 AND refunded_total=3`, id) != 1 {
 					t.Fatal("shipping balance not exhausted")
 				}
 				amount = "23.53"
@@ -181,7 +185,7 @@ func TestAdminOrderRefundThroughPaymentsAndJobs(t *testing.T) {
 				})
 				jobs.IdleRefundRuntime(t, jobsDB, address, timer)
 				path := fmt.Sprintf("/api/v1/payment-receipts/%s/refunds", receipt)
-				body := fmt.Sprintf(`{"command_id":%q,"kind":"online","currency":"EUR","lines":{"%d":{"quantity":1,"net":2000,"taxes":{"7":380}}}}`, uuid.NewString(), line)
+				body := fmt.Sprintf(`{"command_id":%q,"kind":"online","currency":"EUR","lines":{"%d":{"quantity":1,"net":2000,"taxes":{"%d":380}}}}`, uuid.NewString(), line, rateID)
 				start := time.Now()
 				for range 2 {
 					s.want(s.call(s.owner, "POST", path, body), 200, "")

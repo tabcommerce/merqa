@@ -28,7 +28,7 @@ func TestSitemapAndAlternatesMatchMarketListings(t *testing.T) {
 	shirt := s.Variable("Shirt", "shirt", "Size", "S")
 	variant := s.Variant(shirt, "S", "10", "publish")
 	s.Exec(`UPDATE commerce.product_variants SET regular_price=NULL WHERE id=$1`, variant)
-	s.Exec(`INSERT INTO commerce.catalog_settings(version,catalogs) VALUES(gen_random_uuid(),$1::jsonb)`, fmt.Sprintf(`[{"id":"fr","selection":"all","market_ids":["fr"],"product_ids":[%d],"excluded_variants":[{"product_id":%d,"variant_ids":[%d]}]}]`, hidden, shirt, variant))
+	s.Exec(`WITH seed AS (INSERT INTO commerce.catalog_settings DEFAULT VALUES RETURNING version) SELECT commerce.replace_catalogs($1::jsonb) FROM seed`, fmt.Sprintf(`[{"id":"fr","currency":"EUR","currency_decimals":2,"selection":"all","market_ids":["fr"],"product_ids":[%d],"excluded_variants":[{"product_id":%d,"variant_ids":[%d]}]}]`, hidden, shirt, variant))
 	for _, m := range dir.Markets {
 		sel, _ := markets.Find(dir, m.ID, "")
 		summary, _, err := reader.Sitemap(t.Context(), s.ID, sel, "", 0)
@@ -74,8 +74,7 @@ func TestSelectedCatalogAppliesBeforeSitemapPagination(t *testing.T) {
 	reader := Reader{DB: db}
 	s.Exec(`INSERT INTO commerce.products(title,slug,status,online_store,product_kind,regular_price)
  SELECT 'Tee','tee-'||n,'active',true,'simple',10 FROM generate_series(1,1002) n ORDER BY n`)
-	s.Exec(`INSERT INTO commerce.catalog_settings(version,catalogs)
- SELECT gen_random_uuid(),jsonb_build_array(jsonb_build_object('id','primary','market_ids',jsonb_build_array('us'),'selection','selected','product_ids',jsonb_agg(id)))
+	s.Exec(`INSERT INTO commerce.catalog_settings DEFAULT VALUES; SELECT commerce.replace_catalogs(jsonb_build_array(jsonb_build_object('id','primary','currency','USD','currency_decimals',2,'market_ids',jsonb_build_array('us'),'selection','selected','product_ids',jsonb_agg(id))))
  FROM commerce.products WHERE split_part(slug,'-',2)::int % 2=0`)
 	summary, _, err := reader.Sitemap(t.Context(), s.ID, sel, "", 0)
 	if err != nil || summary.Counts["products"] != 501 {

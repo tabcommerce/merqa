@@ -269,7 +269,10 @@ func (s *Service) writeManifest(ctx context.Context, q *sqlc.Queries, storeID, t
 				}
 			}
 		}
-		return q.UpsertThemeFiles(ctx, sqlc.UpsertThemeFilesParams{ThemeID: themeID, Paths: m.paths, Sha256s: m.sums, Sizes: m.sizes})
+		if err := q.UpsertThemeFiles(ctx, sqlc.UpsertThemeFilesParams{ThemeID: themeID, Paths: m.paths, Sha256s: m.sums, Sizes: m.sizes}); err != nil {
+			return err
+		}
+		return indexThemeDocuments(ctx, q, docs)
 	}
 	if err := s.writeDatabaseBodies(ctx, q, m, docs); err != nil {
 		return err

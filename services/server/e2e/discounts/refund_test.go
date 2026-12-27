@@ -345,7 +345,7 @@ func (d *storeRefunds) Refund(_ context.Context, order string, items map[int64]i
 func (d *storeRefunds) State(_ context.Context, order string) (map[int64]RefundState, error) {
 	rows, err := d.s.db.Query(context.Background(), `SELECT l.id, round((coalesce(l.refunded_net, 0) + coalesce(l.refunded_tax, 0)) * 100)::bigint,
 	        a.discount_id, a.amount_minor, a.refunded_minor
-	        FROM commerce.order_lines l JOIN commerce.order_discount_allocations a ON a.order_line_id = l.id WHERE l.order_id = $1::bigint`, order)
+	        FROM commerce.order_line_sales l JOIN commerce.order_discount_allocations a ON a.order_line_id = l.id WHERE l.order_id = $1::bigint`, order)
 	if err != nil {
 		return nil, err
 	}

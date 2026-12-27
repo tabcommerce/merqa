@@ -25,7 +25,7 @@ func TestNativeRefundProjectionReplaysOnlyTheOriginalReceipt(t *testing.T) {
 	wake := uuid.NewString()
 	f.exec(t, `INSERT INTO commerce.orders(id,checkout_id,provider_reference,version,currency,price_decimals,total_amount,refunded_total) VALUES(51,$1,'payment',7,'EUR',3,1.632,0.544)`, checkout)
 	f.exec(t, `INSERT INTO commerce.discounts(id,title,method,status,starts_at,definition) VALUES(8,'Discount','automatic','active',now(),'{"version":1,"action":{"kind":"fixed","amount_minor":30}}')`)
-	f.exec(t, `INSERT INTO commerce.order_lines(id,order_id,total_net) VALUES(83,51,1.632); INSERT INTO commerce.order_discount_allocations VALUES(83,8,30,0)`)
+	f.exec(t, `INSERT INTO commerce.order_lines(id,order_id,quantity,total_net) VALUES(83,51,3,1.632); INSERT INTO commerce.order_discount_allocations VALUES(83,8,30,0)`)
 	f.exec(t, `INSERT INTO commerce.stock_locations(location_id,rank) VALUES(1,1);
 		INSERT INTO commerce.stock_owners(owner_id) VALUES(7);
 		INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES(7,1,0);
@@ -35,7 +35,7 @@ func TestNativeRefundProjectionReplaysOnlyTheOriginalReceipt(t *testing.T) {
 	f.exec(t, `INSERT INTO commerce.order_operation_receipts(order_id,intent_key,action,status,response)
 		VALUES(51,gen_random_uuid(),'order.refund.request','completed',jsonb_build_object('Command',$1::uuid,'Restock',true))`, cmd)
 	f.exec(t, `INSERT INTO commerce.order_refunds(order_id,id,ledger_refund_id) VALUES(51,100,gen_random_uuid()),(51,9,gen_random_uuid())`)
-	f.exec(t, `INSERT INTO commerce.payment_captures(id,source,checkout_id,quote_revision,attempt_id,provider,mode,merchant,connection_generation,payment_reference,currency,captured_minor) VALUES($1,'native',$2,2,1,'test','test','account',1,'payment','EUR',1632)`, receipt, checkout.String())
+	f.exec(t, `INSERT INTO commerce.payment_captures(id,source,checkout_id,quote_revision,attempt_id,provider,mode,merchant,connection_generation,payment_reference,currency,captured_minor,woo_order_id,order_version,currency_scale) VALUES($1,'native',$2,2,1,'test','test','account',1,'payment','EUR',1632,51,7,3)`, receipt, checkout.String())
 	f.exec(t, `INSERT INTO commerce.payment_refunds(receipt_id,command_id,actor_id,intent_digest,amount_minor,prior_refunded,lines,kind,state,refund_reference,expected_version) VALUES($1,$2,gen_random_uuid(),sha256('intent'),544,544,'{"83":{"quantity":1,"net":544,"taxes":{}},"84":{"quantity":1,"net":0,"taxes":{}}}','external','confirmed','bank',7)`, receipt, cmd)
 	if err := db.QueryRow(ctx, `INSERT INTO commerce.payment_outbox(event_id,business_key,topic,body,state,due_at,job_id,wake_hash) VALUES($1,$2,'payment.recheck','fact','working',now()+interval '60 seconds',4,sha256(convert_to($3,'UTF8'))) RETURNING digest`, ref.EventID, "refund:"+cmd.String(), wake).Scan(&ref.Digest); err != nil {
 		t.Fatal(err)

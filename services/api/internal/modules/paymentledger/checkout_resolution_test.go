@@ -80,7 +80,7 @@ func TestAuditedResolutionRequiresOriginalReceiptAndSurvivesLostNativeReply(t *t
 			if _, err := ClaimResolution(ctx, db, bad); !errors.Is(err, ErrCheckoutConflict) {
 				t.Fatal("competing resolution", err)
 			}
-			if _, err := ClaimRefund(ctx, db, RefundRequest{Store: store, Receipt: r.Receipt, Actor: r.Actor, Command: uuid.New(), Currency: "USD", Lines: map[int64]Allocation{52: {Net: 12}}}); !errors.Is(err, ErrRefundConflict) {
+			if _, err := ClaimRefund(ctx, db, RefundRequest{Store: store, Receipt: r.Receipt, Actor: r.Actor, Command: uuid.New(), Currency: "USD", Lines: map[string]Allocation{"52": {Net: 12}}}); !errors.Is(err, ErrRefundConflict) {
 				t.Fatal("refund raced resolution", err)
 			}
 			calls := 0

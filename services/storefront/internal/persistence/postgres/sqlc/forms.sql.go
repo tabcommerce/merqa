@@ -21,7 +21,7 @@ func (q *Queries) ActiveContactID(ctx context.Context) (int64, error) {
 }
 
 const activeForm = `-- name: ActiveForm :one
-SELECT id,title,fields,success_message FROM commerce.forms WHERE id=$1 AND status='active'
+SELECT id,title,fields,success_message,revision FROM commerce.forms WHERE id=$1 AND status='active'
 `
 
 type ActiveFormRow struct {
@@ -29,6 +29,7 @@ type ActiveFormRow struct {
 	Title          string
 	Fields         []byte
 	SuccessMessage string
+	Revision       int64
 }
 
 func (q *Queries) ActiveForm(ctx context.Context, id int64) (ActiveFormRow, error) {
@@ -39,29 +40,55 @@ func (q *Queries) ActiveForm(ctx context.Context, id int64) (ActiveFormRow, erro
 		&i.Title,
 		&i.Fields,
 		&i.SuccessMessage,
+		&i.Revision,
 	)
 	return i, err
 }
 
 const saveSubmission = `-- name: SaveSubmission :one
-SELECT coalesce(commerce.submit_form($1::bigint,$2::jsonb,$3::jsonb,$4::text,$5::text,$6::text),0)::bigint AS id
+SELECT coalesce(commerce.submit_form($1::bigint,$2::bigint,$3::jsonb,$4::text,$5::text,$6::text),0)::bigint AS id
 `
 
 type SaveSubmissionParams struct {
-	FormID         int64
-	ExpectedFields []byte
-	ValuesJson     []byte
-	Email          string
-	Locale         string
-	ClientKey      string
+	FormID     int64
+	Revision   int64
+	ValuesJson []byte
+	Email      string
+	Locale     string
+	ClientKey  string
 }
 
 func (q *Queries) SaveSubmission(ctx context.Context, arg SaveSubmissionParams) (int64, error) {
 	row := q.db.QueryRow(ctx, saveSubmission,
 		arg.FormID,
-		arg.ExpectedFields,
+		arg.Revision,
 		arg.ValuesJson,
 		arg.Email,
+		arg.Locale,
+		arg.ClientKey,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const submissionReceipt = `-- name: SubmissionReceipt :one
+SELECT coalesce(commerce.form_receipt($1::bigint,$2::bigint,$3::jsonb,$4::text,$5::text),0)::bigint AS id
+`
+
+type SubmissionReceiptParams struct {
+	FormID     int64
+	Revision   int64
+	ValuesJson []byte
+	Locale     string
+	ClientKey  string
+}
+
+func (q *Queries) SubmissionReceipt(ctx context.Context, arg SubmissionReceiptParams) (int64, error) {
+	row := q.db.QueryRow(ctx, submissionReceipt,
+		arg.FormID,
+		arg.Revision,
+		arg.ValuesJson,
 		arg.Locale,
 		arg.ClientKey,
 	)

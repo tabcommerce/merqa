@@ -17,7 +17,14 @@ SELECT (SELECT count(*) FROM eligible) AS total, coalesce(jsonb_agg(
          SELECT coalesce(jsonb_agg(to_jsonb(ref) ORDER BY ref.kind,ref.id),'[]') FROM (
             SELECT x.id,'product' AS kind,x.title FROM commerce.product_media pm
             JOIN commerce.products x ON x.id=pm.product_id WHERE pm.media_id=p.id
-            UNION ALL SELECT e.id,e.kind,e.title FROM commerce.content_entries e WHERE e.image_id=p.id AND e.kind IN ('page','article')
+            UNION ALL SELECT e.id,e.kind,e.title FROM commerce.content_entries e WHERE e.image_id=p.id
+            UNION ALL SELECT c.id,'collection',c.title FROM commerce.collections c WHERE c.image_id=p.id
+            UNION ALL SELECT b.id,'brand',b.name FROM commerce.product_brands b WHERE b.image_id=p.id
+            UNION ALL SELECT 0,'brand_settings',b.field FROM commerce.store_brand_media b WHERE b.media_id=p.id
+            UNION ALL SELECT 0,'theme','' WHERE EXISTS (SELECT FROM commerce.theme_media t WHERE t.media_id=p.id)
+            UNION ALL SELECT 0,'private','' WHERE EXISTS (
+               SELECT FROM commerce.swatch_media sm WHERE sm.media_id=p.id
+               UNION ALL SELECT FROM commerce.metafield_media mm WHERE mm.media_id=p.id)
 ) ref
 )) ORDER BY p.pos),'[]'::jsonb)::jsonb AS items FROM page p;
 
@@ -59,3 +66,52 @@ SELECT coalesce(f.mime_type,'')::text AS mime_type, coalesce(f.storage_key,'')::
 FROM commerce.media_files f
 WHERE f.sha256 = sqlc.arg(sha256)::bytea AND f.filename = sqlc.arg(filename)::text
 ORDER BY f.id LIMIT 1;
+
+-- name: ReserveMediaOperation :execrows
+INSERT INTO commerce.media_cleanup AS c(storage_key,storage_revision,backend,generation,operation,lease,lease_until)
+VALUES (@storage_key::text,@storage_revision::uuid,@backend::text,@generation::uuid,@operation::text,@generation::uuid,
+ CASE WHEN @operation::text='upload' THEN now()+interval '5 minutes' ELSE now() END)
+ON CONFLICT(storage_key) DO NOTHING;
+
+-- name: ClaimMediaCleanup :one
+UPDATE commerce.media_cleanup SET lease = @lease::uuid,lease_until=now()+interval '5 minutes',attempts=attempts+1
+WHERE generation = @generation::uuid AND review_reason='' AND lease_until<=now() AND (@manual::boolean OR retry_at<=now())
+RETURNING *;
+
+-- name: NextMediaCleanup :many
+SELECT generation FROM commerce.media_cleanup WHERE review_reason='' AND lease_until<=now() AND retry_at<=now() ORDER BY retry_at LIMIT 10;
+
+-- name: FinishMediaOperation :execrows
+DELETE FROM commerce.media_cleanup WHERE generation = @generation::uuid AND lease = @lease::uuid;
+
+-- name: FailMediaCleanup :exec
+UPDATE commerce.media_cleanup SET lease_until=now(), retry_at=now()+interval '1 minute'*(1<<least(attempts,10))
+WHERE generation = @generation::uuid AND lease = @lease::uuid;
+
+-- name: PendingMediaCleanup :one
+SELECT EXISTS (SELECT FROM commerce.media_cleanup WHERE generation = @generation::uuid);
+
+-- name: PendingThemeMedia :many
+SELECT DISTINCT f.sha256,f.size FROM commerce.theme_media m JOIN public.theme_files f USING(theme_id,path)
+WHERE m.media_id IS NULL ORDER BY f.sha256 LIMIT 16;
+
+-- name: ResolveThemeMedia :exec
+SELECT commerce.resolve_theme_media(doc) FROM unnest(@bodies::bytea[]) AS files(doc);
+
+-- name: RequireMediaCleanupReview :execrows
+UPDATE commerce.media_cleanup SET review_reason = @reason::text,lease_until=now()
+WHERE generation = @generation::uuid AND lease = @lease::uuid AND review_reason='';
+
+-- name: ListMediaCleanupReviews :many
+SELECT * FROM commerce.media_cleanup
+WHERE review_reason<>'' AND generation > @after_id::uuid ORDER BY generation LIMIT 100;
+
+-- name: GetMediaCleanupReview :one
+SELECT * FROM commerce.media_cleanup WHERE generation = @generation::uuid AND lease = @lease::uuid AND review_reason<>'';
+
+-- name: RequeueMediaCleanup :execrows
+UPDATE commerce.media_cleanup SET review_reason='',attempts=0,retry_at=now(),lease_until=now()
+WHERE generation = @generation::uuid AND lease = @lease::uuid AND review_reason<>'';
+
+-- name: RetainMediaCleanup :execrows
+DELETE FROM commerce.media_cleanup WHERE generation = @generation::uuid AND lease = @lease::uuid AND review_reason<>'';

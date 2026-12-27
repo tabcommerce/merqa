@@ -128,12 +128,13 @@ func Save(ctx context.Context, tx pgx.Tx, product int64, a *DigitalAssignment) e
 			return ErrInvalid
 		}
 		seen[o.VariantID] = true
-		ids := map[string]bool{}
+		ids := map[uuid.UUID]bool{}
 		for _, f := range o.Files {
-			if _, err := uuid.Parse(f.ID); err != nil || ids[f.ID] {
+			id, err := uuid.Parse(f.ID)
+			if err != nil || ids[id] {
 				return ErrInvalid
 			}
-			ids[f.ID] = true
+			ids[id] = true
 		}
 	}
 	q := filedb.New(tx)

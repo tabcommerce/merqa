@@ -49,15 +49,15 @@ The payment link of an Admin-created order, or of an exchange replacement, is a 
 
 ## Return lifecycle
 
-`POST …/returns` authorizes bounded item quantities under the current version. A return has an identity, quantities, a reason and receipts. Active authorizations cannot overlap beyond the quantity remaining after refunds and other active returns. Creating or approving a return neither refunds money nor restocks inventory.
+`POST …/returns` authorizes bounded item quantities under the current version. A return has an identity, quantities, a reason and receipts. Active authorizations cannot overlap beyond the quantity remaining after refunds and other active returns. Creating or approving a return neither refunds money nor restocks inventory. Each line can supply the public `shipment_id`. If omitted, exactly one shipment must cover the requested quantity after prior returns. Otherwise authorization returns 409 `return_unavailable`. Use separate authorizations to return units from different shipments of the same order line. A linked shipment must retain its warehouse and enough units to cover its returns.
 
 `POST …/returns/{return_id}/receive` records explicit received quantities and per-line restock decisions.
 
 - Partial receipt keeps the return open; all authorized quantities received makes it `received`.
-- Restocking credits stock once per durable receipt intent, along the order's plan. A receipt restocks at most the line's remaining deduction and is never refused for that: an order that never deducted stock (imported, or stock tracking enabled after payment), or whose units a refund already restocked, records the receipt with nothing restocked. Untracked products are received without a fabricated stock adjustment. Damaged or non-restocked items stay out of available stock.
+- A receipt credits the original shipment’s warehouse once, up to the remaining stock deduction. Missing balances or an unknown source for a requested stock credit require review and roll back the entire receipt. Each received unit is counted exactly once as restocked, damaged or other. Units without an outstanding deduction, including untracked items, count as other.
 - The operations snapshot exposes each line's `restockable` units (the remaining deduction for tracked stock, else 0) so the receipt dialog can say ahead of time what can go back to stock; the return line's `restocked` count records what did.
 - Once a receipt has recorded an item's stock disposition, later refund restocking for that item is refused: refund the money with restock disabled. Every received quantity, restocked or damaged, leaves the order's remaining deduction (clamped at 0), so the order never holds a deduction for units already back with the merchant; cancellation returns only the still-deducted quantities.
-- Receipt stock, dispositions and completion commit together.
+- Receipt stock, dispositions and completion commit together. Each new receipt exposes `dispositions` alongside the requested `lines`. Each result records the order line ID, the shipment ID when known, the credited warehouse’s `location_id` when restocked, and counts for `received`, `restocked`, `damaged` and `other`. Historical receipts without evidence omit the breakdown.
 - Closing a return explicitly waives unreceived quantities while keeping received and restocked history. Cancellation is allowed before receipt. A return record never implies provider money moved.
 - Item receipts reduce the original order's remaining shipment allowance while preserving existing fulfillment quantities for tracking edits.
 - In the service workspace, an authorized or partially received return appears as approved, a received or closed one as completed, a cancelled one as declined. The task queue filters by received quantity before pagination.
@@ -70,7 +70,7 @@ The payment link of an Admin-created order, or of an exchange replacement, is a 
 
 ## Item and shipping refunds
 
-For receipt-backed orders, an amount alone is allocated to remaining item and shipping balances by largest remainder in integer minor units, then across each line’s net and tax rates. A manual refund can have an empty external reference. The confirmed order projection applies requested stock returns exactly once. Pending and failed commands leave stock untouched.
+For receipt-backed orders, an amount alone is allocated to remaining item and shipping balances by largest remainder in integer minor units, then across each line’s net and tax rates. A manual refund can have an empty external reference. The confirmed order projection applies requested stock returns exactly once. Pending and failed commands leave stock untouched. If a confirmed refund cannot credit every required warehouse balance, the financial result remains final and the complete stock adjustment stays pending. The operations snapshot reports the command key with action `refund.restock` and status `review`. Until the warehouse balances are repaired, receipt and competing stock restorations return 409 `stock_unavailable`. The worker retries the stock adjustment after repair without calling the payment provider again.
 
 The Admin refund input accepts `refund_shipping` (default false). It requests all remaining original shipping and shipping tax, allocated to the order's shipping lines, never an amount-only substitute.
 
@@ -79,6 +79,19 @@ The Admin refund input accepts `refund_shipping` (default false). It requests al
 - Refund lines are derived from the order's original values. Cumulative quantities, including duplicate line ids, are validated inside the refund serialization. A completed same-key request returns its receipt without another refund or restock.
 - A confirmed rejection permits a fresh refund key after correction. Transport failures, server failures and unresolved claims keep the outcome uncertain and require reconciliation.
 - An online refund goes through the ledger `refund-apply` command and the original payment provider. When the order was paid by a method with no API refund, the engine records an offline refund and the merchant returns the funds separately.
+
+The stock lock rejects manual inventory changes with 409 `merqa_inventory_locked`. A money-only refund remains available. A confirmed provider refund keeps its financial posting and queues any requested stock adjustment until the lock is released. Both automatic and manual recovery respect this lock.
+
+### Resolve a pending refund restock
+
+`GET …/operations` exposes the pending command’s `key` and `lines`. Each line identifies the original order line, stock owner, warehouse, quantity and whether the corresponding balance still exists.
+
+`POST /api/v1/orders/{order_id}/refund-restocks/resolve` requires both `orders.write` and `products.write`. Send the pending key as `command_id`, a separate UUID as `key`, the order’s `expected_version`, a `decision` and a nonblank `reason` of up to 1,000 characters.
+
+- Choose `post` after verifying all original warehouse balances. The command credits exactly the outstanding units at their original locations. A missing balance or changed deduction rolls back the entire command.
+- Choose `write_off` after confirming that the units cannot be restored. This releases the outstanding deductions without creating stock or movements. The refund remains marked as unstocked.
+- The decision, quantities, staff identity and reason are recorded with the operation receipt. A private note records the decision and reason. Both decisions leave the confirmed payment and refund amounts intact.
+- Staff and automatic recovery share the order lock. A repeated key with the same request returns the recorded result. A changed request under that key, a stale version or a command already resolved elsewhere returns 409.
 
 ## Cancel order
 

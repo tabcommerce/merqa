@@ -1,9 +1,9 @@
 -- The commerce report, read from the store's own orders. An order counts on the shop day it was created,
 -- while it is processing, completed or refunded: a pending, on-hold, failed or cancelled order is not a sale.
 -- Eligibility depends on order state, independent of the payment gateway.
--- Amounts are decimals in the order's currency. An order in another currency than the shop's is divided by
--- the rate recorded on it (order currency units per shop unit); each amount of each order is rounded once,
--- in shop minor units, before anything is summed. shop_zone is a PostgreSQL zone name.
+-- The order and each posted refund own their accounting amounts. Never use
+-- today's exchange rate to reinterpret a historical shop amount. Unknown
+-- accounting currencies are shown separately in original currency.
 
 -- name: AnalyticsShopClock :one
 -- The shop's calendar day and clock hour at one instant.
@@ -22,32 +22,28 @@ ORDER BY 1, 2;
 -- name: AnalyticsOrderFacts :many
 -- Order counts and sales per shop day, and per clock hour when by_hour is set (hour is 0 otherwise).
 -- The wider UTC range only narrows the scan; the day filter uses the zone at each order's instant.
--- unconverted counts orders in another currency that carry no usable rate: their amounts are in no sum.
+-- The main series contains the current accounting unit only.
 WITH eligible AS (
     SELECT o.created_at AT TIME ZONE sqlc.arg(shop_zone)::text AS local_at,
-           CASE WHEN o.currency IS NULL OR o.currency = sqlc.arg(currency)::text THEN 1::numeric
-                WHEN o.exchange_rate ~ '^[0-9]+(\.[0-9]+)?$' THEN nullif(o.exchange_rate::numeric, 0) END AS rate,
-           coalesce(o.total_amount, 0) AS total, coalesce(o.shipping_total, 0) AS shipping,
-           coalesce(o.tax_total, 0) AS tax, coalesce(o.discount_total, 0) AS discount,
-           coalesce(o.refunded_total, 0) AS refund, coalesce(r.tax, 0) AS refund_tax
+           coalesce(o.shop_total_minor,0) AS total, coalesce(o.shop_shipping_minor,0) AS shipping,
+           coalesce(o.shop_tax_minor,0) AS tax, coalesce(o.shop_discount_minor,0) AS discount,
+           coalesce(o.shop_refunded_minor,0) AS refund, coalesce(r.tax,0) AS refund_tax
     FROM commerce.orders o
-    LEFT JOIN (SELECT f.order_id, sum(f.tax_amount) AS tax FROM commerce.order_refunds f
+    LEFT JOIN (SELECT f.order_id, sum(f.shop_tax_minor) AS tax FROM commerce.order_refunds f
                 GROUP BY f.order_id) r ON r.order_id = o.id
     WHERE o.order_state IN ('processing', 'completed', 'refunded')
+      AND o.shop_currency=sqlc.arg(currency)::text AND o.shop_price_decimals=sqlc.arg(decimals)::int
       AND o.created_at >= timezone('UTC', (sqlc.arg(start_day)::text::date - 1)::timestamp)
       AND o.created_at < timezone('UTC', (sqlc.arg(end_day)::text::date + 2)::timestamp)
 ), converted AS (
-    SELECT e.local_at::date AS day, date_part('hour', e.local_at)::int AS hour, e.rate IS NULL AS unconverted,
-           round(e.total * m.factor / e.rate) AS total, round(e.shipping * m.factor / e.rate) AS shipping,
-           round(e.tax * m.factor / e.rate) AS tax, round(e.discount * m.factor / e.rate) AS discount,
-           round(e.refund * m.factor / e.rate) AS refund, round((e.refund - e.refund_tax) * m.factor / e.rate) AS returns
-    FROM eligible e CROSS JOIN (SELECT power(10::numeric, sqlc.arg(decimals)::int) AS factor) m
+    SELECT e.local_at::date AS day, date_part('hour', e.local_at)::int AS hour,
+           e.total,e.shipping,e.tax,e.discount,e.refund,e.refund-e.refund_tax AS returns
+    FROM eligible e
     WHERE e.local_at::date BETWEEN sqlc.arg(start_day)::text::date AND sqlc.arg(end_day)::text::date
 )
 SELECT to_char(c.day, 'YYYY-MM-DD')::text AS day,
        (CASE WHEN sqlc.arg(by_hour)::boolean THEN c.hour ELSE 0 END)::int AS hour,
        (count(*))::bigint AS orders,
-       (count(*) FILTER (WHERE c.unconverted))::bigint AS unconverted,
        coalesce(sum(c.total - c.refund), 0)::bigint AS sales,
        coalesce(sum(c.total), 0)::bigint AS sales_before_refunds,
        coalesce(sum(c.refund), 0)::bigint AS refunds,
@@ -60,14 +56,61 @@ FROM converted c
 GROUP BY 1, 2
 ORDER BY 1, 2;
 
+-- name: AnalyticsOtherCurrencies :many
+-- Missing accounting evidence remains a subtotal of the original tender.
+-- No current store setting participates in this conversion.
+WITH other AS (
+ SELECT (o.created_at AT TIME ZONE sqlc.arg(shop_zone)::text)::date AS day,
+        coalesce(o.shop_currency,o.currency,'') AS unit,
+        coalesce(o.shop_price_decimals,o.price_decimals,6)::int AS places,
+        o.shop_currency IS NULL AS unknown_basis,
+        coalesce(o.total_amount,0) AS total,o.shop_total_minor,coalesce(o.refunded_total,0) AS refund,
+        o.shop_refunded_minor
+ FROM commerce.orders o
+ WHERE o.order_state IN ('processing','completed','refunded')
+   AND (o.shop_currency IS DISTINCT FROM sqlc.arg(currency)::text OR o.shop_price_decimals IS DISTINCT FROM sqlc.arg(decimals)::int)
+   AND o.created_at >= timezone('UTC',(sqlc.arg(start_day)::text::date-1)::timestamp)
+   AND o.created_at < timezone('UTC',(sqlc.arg(end_day)::text::date+2)::timestamp)
+)
+SELECT (a.day>=sqlc.arg(current_start)::text::date)::boolean AS in_current,
+       a.unit::text AS currency,a.places::int AS decimals,a.unknown_basis::boolean AS unknown_basis,
+       count(*)::bigint AS orders,
+       sum(CASE WHEN a.unknown_basis THEN round(a.total*power(10::numeric,a.places))
+                ELSE coalesce(a.shop_total_minor,0) END)::bigint AS gross,
+       sum(CASE WHEN a.unknown_basis THEN round(a.refund*power(10::numeric,a.places))
+                ELSE coalesce(a.shop_refunded_minor,0) END)::bigint AS refunds
+FROM other a WHERE a.day BETWEEN sqlc.arg(start_day)::text::date AND sqlc.arg(end_day)::text::date
+GROUP BY 1,2,3,4 ORDER BY 1,2,3,4;
+
+-- name: AnalyticsRefundsByDate :many
+-- A posting counts once, whatever its allocations or the order's current status.
+-- Cumulative rounding already happened under the order lock at posting.
+WITH posted AS (
+    SELECT (f.created_at AT TIME ZONE sqlc.arg(shop_zone)::text)::date AS day,
+           coalesce(o.shop_currency,o.currency,'') AS unit,
+           coalesce(o.shop_price_decimals,o.price_decimals,6)::int AS places,
+           o.shop_currency IS NULL AS unknown_basis,
+           CASE WHEN o.shop_currency IS NULL
+                THEN round(coalesce(f.amount,0)*power(10::numeric,coalesce(o.price_decimals,6)))
+                ELSE coalesce(f.shop_amount_minor,0) END AS amount
+    FROM commerce.order_refunds f JOIN commerce.orders o ON o.id=f.order_id
+    WHERE f.created_at >= timezone('UTC', (sqlc.arg(start_day)::text::date - 1)::timestamp)
+      AND f.created_at < timezone('UTC', (sqlc.arg(end_day)::text::date + 2)::timestamp)
+)
+SELECT to_char(p.day, 'YYYY-MM-DD')::text AS day, p.unit::text AS currency, p.places::int AS decimals,
+       p.unknown_basis::boolean AS unknown_basis, sum(p.amount)::bigint AS amount, count(*)::bigint AS receipts
+FROM posted p
+WHERE p.day BETWEEN sqlc.arg(start_day)::text::date AND sqlc.arg(end_day)::text::date
+GROUP BY 1, 2, 3, 4
+ORDER BY 1, 2, 3, 4;
+
 -- name: AnalyticsCustomerCohorts :one
 -- Who ordered in each period: a customer whose first counted order falls in the period is new, one who
--- ordered before it is returning. A customer is the order's billing email, else its account; an order
--- with neither is counted as unknown. No identity leaves the query.
+-- ordered before it is returning. The linked profile survives address
+-- changes. Never infer an erased link from a billing address.
 WITH eligible AS (
     SELECT (o.created_at AT TIME ZONE sqlc.arg(shop_zone)::text)::date AS day,
-           CASE WHEN btrim(coalesce(o.billing_address->>'email', '')) <> '' THEN 'email:' || lower(btrim(o.billing_address->>'email'))
-                WHEN o.customer_id > 0 THEN 'user:' || o.customer_id::text END AS customer
+           o.customer_id AS customer
     FROM commerce.orders o
     WHERE o.order_state IN ('processing', 'completed', 'refunded')
       AND o.created_at < timezone('UTC', (sqlc.arg(end_day)::text::date + 2)::timestamp)
@@ -98,21 +141,22 @@ FROM cohorts c CROSS JOIN unknown u;
 WITH grouped AS (
     SELECT coalesce(l.product_id, 0)::bigint AS product_id, coalesce(l.variant_id, 0)::bigint AS variant_id,
            coalesce(max(concat_ws(' - ', nullif(l.title, ''), nullif(l.variant_title, '')) COLLATE "C"), '')::text AS name,
-           sum(coalesce(l.quantity, 0) - coalesce(l.refunded_qty, 0))::float8 AS quantity,
-           sum(round((coalesce(l.total_net, 0) + coalesce(l.total_tax, 0) - coalesce(l.refunded_net, 0) - coalesce(l.refunded_tax, 0))
-                     * power(10::numeric, sqlc.arg(decimals)::int) / o.rate))::bigint AS sales
+           sum(coalesce(l.quantity,0) - coalesce(a.qty,0))::float8 AS quantity,
+           sum(coalesce(l.shop_total_net_minor,0) + coalesce(l.shop_total_tax_minor,0) - coalesce(a.refunds,0))::bigint AS sales
     FROM (
-        SELECT s.id,
-               CASE WHEN s.currency IS NULL OR s.currency = sqlc.arg(currency)::text THEN 1::numeric
-                    WHEN s.exchange_rate ~ '^[0-9]+(\.[0-9]+)?$' THEN nullif(s.exchange_rate::numeric, 0) END AS rate
+        SELECT s.id
         FROM commerce.orders s
         WHERE s.order_state IN ('processing', 'completed', 'refunded')
+          AND s.shop_currency=sqlc.arg(currency)::text AND s.shop_price_decimals=sqlc.arg(decimals)::int
           AND s.created_at >= timezone('UTC', (sqlc.arg(start_day)::text::date - 1)::timestamp)
           AND s.created_at < timezone('UTC', (sqlc.arg(end_day)::text::date + 2)::timestamp)
           AND (s.created_at AT TIME ZONE sqlc.arg(shop_zone)::text)::date BETWEEN sqlc.arg(start_day)::text::date AND sqlc.arg(end_day)::text::date
     ) o
-    JOIN commerce.order_lines l ON l.order_id = o.id
-    WHERE o.rate IS NOT NULL
+    JOIN commerce.order_lines l ON l.order_id=o.id
+    LEFT JOIN LATERAL (
+       SELECT sum(r.quantity) AS qty,sum(r.shop_net_minor+r.shop_tax_minor) AS refunds
+       FROM commerce.order_refund_allocations r WHERE r.order_id=l.order_id AND r.line_id=l.id
+    ) a ON true
     GROUP BY 1, 2
 )
 SELECT grouped.*, sum(grouped.sales) OVER ()::bigint AS product_sales_total

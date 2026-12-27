@@ -114,10 +114,10 @@ func (h *harness) order(store uuid.UUID, o order) int64 {
 	}
 	pool := map[uuid.UUID]*pgxpool.Pool{h.store: h.db, h.other: h.peerDB}[store]
 	var id int64
-	if err := pool.QueryRow(h.ctx, `INSERT INTO commerce.orders(number,customer_id,source,order_state,funds_state,currency,price_decimals,exchange_rate,
+	if err := pool.QueryRow(h.ctx, `INSERT INTO commerce.orders(number,customer_id,source,order_state,funds_state,currency,price_decimals,exchange_rate,shop_currency,shop_price_decimals,
 		billing_address,shipping_address,total_amount,refunded_total,paid_at,created_at)
 		VALUES('N-'||nextval('commerce.orders_id_seq'),$1,'storefront',CASE WHEN $2::timestamptz IS NULL THEN 'pending' ELSE 'processing' END,
-		CASE WHEN $2::timestamptz IS NULL THEN 'unpaid' ELSE 'captured' END,$3,2,$4,
+		CASE WHEN $2::timestamptz IS NULL THEN 'unpaid' ELSE 'captured' END,$3,2,$4,CASE WHEN $4::text<>'' THEN 'USD' END,CASE WHEN $4::text<>'' THEN 2 END,
 		jsonb_build_object('email',$5::text,'first_name','Order','last_name','Name','phone','555','city','Lyon','country',$6::text,'address_1','1 Rue'),
 		jsonb_build_object('first_name','Ship','city','Paris','country',$6::text),$7::numeric,$8::numeric,$2,$9::timestamptz) RETURNING id`, customer, paid, o.currency, o.rate, o.email, o.country, o.total, o.refunded, o.at).Scan(&id); err != nil {
 		h.t.Fatal(err)

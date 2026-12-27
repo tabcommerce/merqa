@@ -8,6 +8,7 @@ package sqlc
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -116,10 +117,8 @@ WITH patches AS (
     RETURNING v.id
 ), removed AS (
     DELETE FROM commerce.product_variants v WHERE v.product_id = $2 AND v.id = ANY($3::bigint[])
-      AND NOT EXISTS (SELECT FROM commerce.stock_holds h WHERE h.owner_id=v.id AND (h.expires_at IS NULL OR h.expires_at>now()))
+      AND NOT commerce.stock_committed(v.id)
     RETURNING v.id
-), balances AS (
-    DELETE FROM commerce.stock_owners o WHERE o.owner_id IN (SELECT id FROM removed)
 )
 SELECT coalesce((SELECT array_agg(id) FROM saved),'{}'::bigint[])::bigint[] AS saved_ids,
     coalesce((SELECT array_agg(id) FROM removed),'{}'::bigint[])::bigint[] AS deleted_ids
@@ -318,22 +317,24 @@ WITH items AS (
     SELECT $2,title,pos,data->>'sku',nullif(data->>'regular_price','')::numeric,nullif(data->>'sale_price','')::numeric,
            data ? 'stock_quantity', CASE WHEN (data->>'stock_quantity')::int<=0 THEN 'outofstock' ELSE 'instock' END,
            nullif((data->>'image_id')::bigint,0)
-    FROM candidates c WHERE (SELECT count(*) FROM commerce.product_variants v WHERE v.product_id = $2)+(SELECT count(*) FROM candidates)<=2048 AND NOT EXISTS (SELECT FROM candidates other WHERE c.selected=other.selected AND other.pos<c.pos) RETURNING id,position
+    FROM candidates c WHERE (SELECT count(*) FROM commerce.product_variants v WHERE v.product_id = $2)+(SELECT count(*) FROM candidates)<=2048 AND NOT EXISTS (SELECT FROM candidates other WHERE c.selected=other.selected AND other.pos<c.pos) RETURNING id,position,title
 ), links AS (
     INSERT INTO commerce.variant_option_values
     SELECT i.id,x.option_id,x.id FROM inserted i JOIN candidates c ON c.pos=i.position
     CROSS JOIN LATERAL jsonb_array_elements_text(c.selected) a
     JOIN commerce.product_option_values x ON x.id=a::bigint
 ), opened AS (
-    SELECT i.id,(c.data->>'stock_quantity')::int AS quantity FROM inserted i JOIN candidates c ON c.pos=i.position WHERE c.data ? 'stock_quantity'
+    SELECT i.id,i.title,(c.data->>'stock_quantity')::int AS quantity FROM inserted i JOIN candidates c ON c.pos=i.position WHERE c.data ? 'stock_quantity'
 ), owners AS (
-    INSERT INTO commerce.stock_owners(owner_id) SELECT id FROM opened RETURNING owner_id
+    INSERT INTO commerce.stock_owners(owner_id) SELECT id FROM opened RETURNING owner_id,inventory_id
 ), balances AS (
     INSERT INTO commerce.stock_balances(owner_id,location_id,quantity)
     SELECT o.id,CASE WHEN o.quantity<0 THEN 0 ELSE $3::bigint END,o.quantity FROM opened o JOIN owners s ON s.owner_id=o.id
 ), movements AS (
-    INSERT INTO commerce.stock_movements(owner_id,location_id,before_balance,after_balance,owner_total,delta,reason,reference_kind)
-    SELECT id,CASE WHEN quantity<0 THEN 0 ELSE $3::bigint END,0,quantity,quantity,quantity,'opening','admin' FROM opened
+    INSERT INTO commerce.stock_movements(owner_id,location_id,before_balance,after_balance,owner_total,delta,reason,reference_kind,inventory_id,owner_title)
+    SELECT o.id,CASE WHEN quantity<0 THEN 0 ELSE $3::bigint END,0,quantity,quantity,quantity,'opening','admin',s.inventory_id,
+           concat_ws(' - ',p.title,nullif(o.title,''))
+    FROM opened o JOIN owners s ON s.owner_id=o.id JOIN commerce.products p ON p.id= $2
 )
 SELECT i.id, (o.id IS NOT NULL)::boolean AS stocked FROM inserted i LEFT JOIN opened o ON o.id=i.id
 `
@@ -386,10 +387,7 @@ WITH family AS MATERIALIZED (
     SELECT p.id FROM commerce.products p WHERE p.id = $1
     UNION ALL SELECT v.id FROM commerce.product_variants v WHERE v.product_id = $1
 ), allowed AS (
-    SELECT NOT EXISTS(SELECT FROM commerce.stock_holds h WHERE h.owner_id IN(SELECT id FROM family)
-        AND (h.expires_at IS NULL OR h.expires_at>now())) AS ok
-), owners AS (
-    DELETE FROM commerce.stock_owners o WHERE o.owner_id IN (SELECT id FROM family) AND (SELECT ok FROM allowed)
+    SELECT NOT EXISTS(SELECT FROM family f WHERE commerce.stock_committed(f.id)) AS ok
 ), deleted AS (
     DELETE FROM commerce.products p WHERE p.id = $1 AND p.version = $2 AND (SELECT ok FROM allowed) RETURNING p.id
 )
@@ -877,23 +875,17 @@ WITH candidates AS (
     -- Only list summaries use derived availability. Never write aggregates back via the product editor.
     -- Sibling variants drawing on the parent share one balance.
     SELECT DISTINCT p.id AS product_id,
-        CASE WHEN v.manage_stock THEN v.id WHEN p.manage_stock THEN p.id END AS owner_id,
-        CASE WHEN v.manage_stock OR p.manage_stock THEN NULL ELSE coalesce(v.stock_status,p.stock_status,'instock') END AS untracked,
-        CASE WHEN v.manage_stock THEN v.backorders WHEN p.manage_stock THEN p.backorders END AS policy
+        si.owner_id,
+        CASE WHEN si.owner_id IS NULL THEN coalesce(v.stock_status,p.stock_status,'instock') END AS untracked,
+        CASE WHEN si.owner_id IS NOT NULL THEN si.backorders END AS policy
     FROM candidates p JOIN commerce.product_variants v ON v.product_id=p.id AND v.status='publish'
+    JOIN commerce.sale_inventory si ON si.product_id=v.product_id AND si.variant_id=v.id
     WHERE $12::boolean AND p.product_kind='variable'
     UNION ALL
     SELECT p.id,p.id,NULL,p.backorders FROM candidates p
     WHERE $12 AND p.product_kind='simple' AND p.manage_stock
 ), available AS (
-    SELECT o.product_id, o.owner_id, o.untracked, o.policy, CASE WHEN o.owner_id IS NOT NULL THEN greatest(0,
-        coalesce((SELECT sum(greatest(0,b.quantity-coalesce((SELECT sum(h.quantity)
-                      FROM commerce.stock_holds h WHERE h.owner_id=b.owner_id AND h.location_id=b.location_id
-                        AND (h.expires_at IS NULL OR h.expires_at>now())),0)))
-                  FROM commerce.stock_balances b JOIN commerce.stock_locations l USING(location_id)
-                  WHERE b.owner_id=o.owner_id AND l.location_id>0 AND l.active AND l.fulfills_online),0)
-        - coalesce((SELECT sum(h.quantity) FROM commerce.stock_holds h WHERE h.owner_id=o.owner_id AND coalesce(h.location_id,0)=0
-                    AND (h.expires_at IS NULL OR h.expires_at>now())),0)) END AS qty
+    SELECT o.product_id, o.owner_id, o.untracked, o.policy, CASE WHEN o.owner_id IS NOT NULL THEN commerce.online_stock(o.owner_id) END AS qty
     FROM owners o
 ), summaries AS (
     SELECT product_id, CASE WHEN bool_or(qty>0 OR untracked='instock') THEN 'instock'
@@ -916,7 +908,7 @@ WITH candidates AS (
     -- Units sold as the sales report counts them: eligible orders, less what was refunded.
     -- Only products read by ID carry them; a list row has no such field.
     SELECT l.product_id,sum(coalesce(l.quantity,0)-coalesce(l.refunded_qty,0)) AS units
-    FROM commerce.order_lines l JOIN commerce.orders o ON o.id=l.order_id
+    FROM commerce.order_line_sales l JOIN commerce.orders o ON o.id=l.order_id
     WHERE ($1<>0 OR $5) AND l.product_id IN (SELECT id FROM page)
       AND o.order_state IN ('processing','completed','refunded')
     GROUP BY l.product_id
@@ -1072,7 +1064,7 @@ const readNativeVariations = `-- name: ReadNativeVariations :one
 SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
     'id',v.id,'status',v.status,'sku',v.sku,'regular_price',trim_scale(v.regular_price)::text,
     'sale_price',trim_scale(v.sale_price)::text,'price',trim_scale(coalesce(v.sale_price,v.regular_price))::text,
-    'manage_stock',coalesce(v.manage_stock,false),'stock_managed_by_parent',NOT coalesce(v.manage_stock,false) AND coalesce(p.manage_stock,false),
+    'manage_stock',coalesce(v.manage_stock,false),'stock_managed_by_parent',coalesce(si.owner_id=p.id,false),
     'stock_status',coalesce(v.stock_status,'instock'),'backorders',coalesce(v.backorders,'no'),'virtual',coalesce(v.virtual,false),
     'weight',trim_scale(v.weight)::text,'dimensions',jsonb_build_object('length',trim_scale(v.length)::text,'width',trim_scale(v.width)::text,'height',trim_scale(v.height)::text),
     'selected_options',(SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -1080,11 +1072,11 @@ SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
         FROM commerce.variant_option_values sel JOIN commerce.product_options o ON o.id=sel.option_id
         JOIN commerce.product_option_values x ON x.id=sel.option_value_id WHERE sel.variant_id=v.id),
     'image',commerce.media_image(v.image_id),'date_modified',v.updated_at,
-    'stock_quantity',CASE WHEN v.manage_stock THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b
-        WHERE b.owner_id=v.id) END,
+    'stock_quantity',CASE WHEN si.owner_id IS NOT NULL THEN (SELECT sum(b.quantity) FROM commerce.stock_balances b WHERE b.owner_id=si.owner_id) END,
     'unit_measurement',v.metadata->'unit_measurement','delivery_periods',v.metadata->'delivery_periods'
 ) ORDER BY v.position NULLS LAST,v.id)
-FROM commerce.product_variants v WHERE v.product_id=p.id
+FROM commerce.product_variants v JOIN commerce.sale_inventory si ON si.product_id=v.product_id AND si.variant_id=v.id
+WHERE v.product_id=p.id
   AND (coalesce(cardinality($1::bigint[]),0)=0 OR v.id = ANY($1::bigint[]))), '[]'::jsonb)::jsonb AS items, jsonb_build_object('unit_measurement',p.metadata->'unit_measurement','delivery_periods',p.metadata->'delivery_periods')::jsonb AS parent_defaults
 FROM commerce.products p WHERE p.id = $2
 `
@@ -1275,6 +1267,29 @@ func (q *Queries) ReplaceProductMedia(ctx context.Context, arg ReplaceProductMed
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const resolveInventoryVariant = `-- name: ResolveInventoryVariant :one
+SELECT si.sale_item_id::uuid AS sale_item_id,coalesce(si.owner_id,0)::bigint AS owner_id
+FROM commerce.sale_inventory si
+WHERE si.product_id = $1::bigint AND si.variant_id = $2::bigint
+`
+
+type ResolveInventoryVariantParams struct {
+	ProductID int64
+	VariantID int64
+}
+
+type ResolveInventoryVariantRow struct {
+	SaleItemID uuid.UUID
+	OwnerID    int64
+}
+
+func (q *Queries) ResolveInventoryVariant(ctx context.Context, arg ResolveInventoryVariantParams) (ResolveInventoryVariantRow, error) {
+	row := q.db.QueryRow(ctx, resolveInventoryVariant, arg.ProductID, arg.VariantID)
+	var i ResolveInventoryVariantRow
+	err := row.Scan(&i.SaleItemID, &i.OwnerID)
+	return i, err
 }
 
 const saveManualCollectionSources = `-- name: SaveManualCollectionSources :execrows

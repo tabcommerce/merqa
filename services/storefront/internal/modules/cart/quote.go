@@ -287,6 +287,8 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 	}
 	left := map[int64]int64{}
 	singles := make(map[int64]bool)
+	availableLines := sellable[:0]
+	quantities := make([]pricing.CatalogQuantity, 0, len(sellable))
 	for _, p := range sellable {
 		if p.row.Virtual && p.row.Digital && !p.row.Multiple {
 			if p.Quantity > 1 || singles[p.ID] {
@@ -315,6 +317,7 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 				for _, location := range candidates {
 					available += stocks[p.owner].NamedAvailable(location)
 				}
+				available = min(available, stocks[p.owner].NativeAvailable())
 			}
 			if stocks[p.owner].Unassigned() > 0 && available < p.Quantity {
 				if destination.Country != "" {
@@ -349,7 +352,17 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 			}
 			left[p.owner] = available - p.Quantity
 		}
-		offer, err := market.Price(p.row.ProductID, p.row.VariantID, p.row.RegularPrice, p.row.SalePrice, p.Quantity)
+		availableLines = append(availableLines, p)
+		quantities = append(quantities, pricing.CatalogQuantity{ConcreteID: p.ID, Quantity: p.Quantity})
+	}
+	// One quote has one market and buyer catalog. Count each concrete item's
+	// paid units across customizations after stock limits and before gifts.
+	paid, err := pricing.CatalogPaidQuantities(quantities)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range availableLines {
+		offer, err := market.Price(p.row.ProductID, p.row.VariantID, p.row.RegularPrice, p.row.SalePrice, paid[p.ID])
 		if err != nil {
 			return nil, err
 		}
@@ -361,7 +374,7 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 		}
 		p.unit, p.compare = offer.Unit, offer.CompareAt
 		if in.purchase != nil {
-			regular, err := market.Price(p.row.ProductID, p.row.VariantID, p.row.RegularPrice, "", p.Quantity)
+			regular, err := market.Price(p.row.ProductID, p.row.VariantID, p.row.RegularPrice, "", paid[p.ID])
 			if err != nil {
 				return nil, err
 			}
@@ -596,7 +609,7 @@ func loadDiscountRules(ctx context.Context, q *sqlc.Queries, in quoteInput, out 
 	for i, code := range in.state.Codes {
 		codes[i] = strings.ToLower(code)
 	}
-	published, err := q.NativeDiscountRules(ctx, sqlc.NativeDiscountRulesParams{At: pgtype.Timestamptz{Time: in.now, Valid: true}, CustomerKey: discountCustomer(in.customer.ID, address(in.state.Billing, "email")), MarketPath: path, Codes: codes, Currency: out.market.Money.Currency})
+	published, err := q.NativeDiscountRules(ctx, sqlc.NativeDiscountRulesParams{At: pgtype.Timestamptz{Time: in.now, Valid: true}, BuyerID: in.customer.ID, BillingEmail: address(in.state.Billing, "email"), MarketPath: path, Codes: codes, Currency: out.market.Money.Currency})
 	if err != nil {
 		return discountRules{}, err
 	}

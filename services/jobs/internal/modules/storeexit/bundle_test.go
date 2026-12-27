@@ -82,27 +82,42 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 		exec(`INSERT INTO commerce.media_files(id,filename) VALUES (1, 'sample.jpg')`)
 		exec(`INSERT INTO commerce.customers(id,first_name) VALUES (1, 'Teresa')`)
 		exec(`INSERT INTO commerce.customer_addresses(id,customer_id,city) VALUES (1, 1, 'Paris')`)
-		exec(`INSERT INTO commerce.stock_movements(id,delta) VALUES (1, 10)`)
 		exec(`INSERT INTO commerce.stock_documents(id,kind) VALUES (1, 'purchase_order')`)
 		exec(`INSERT INTO commerce.stock_document_lines(document_id,owner_id,ordered_qty) VALUES (1, 1, 10)`)
-		exec(`INSERT INTO commerce.orders(id,number,total_amount,order_state) VALUES (1, 'Order 1', 12.22,'processing')`)
-		exec(`INSERT INTO commerce.order_lines(id,order_id,quantity) VALUES (1, 1, 2)`)
+		exec(`INSERT INTO commerce.orders(id,number,total_amount,order_state,currency,price_decimals,shop_currency,shop_price_decimals,exchange_rate,shop_total_minor,refunded_total)
+ VALUES (1, 'Order 1', 12.22,'processing','USD',2,'EUR',2,'2',611,2.50)`)
+		exec(`INSERT INTO commerce.order_lines(id,order_id,quantity,unit_price,subtotal_net,total_net,total_tax) VALUES (1, 1, 2, 5.5, 11, 10, 1)`)
 		exec(`INSERT INTO commerce.order_shipping_lines(id,order_id,amount) VALUES (1, 1, 1.22)`)
-		exec(`INSERT INTO commerce.order_discounts(id,order_id,code) VALUES (1, 1, 'discount')`)
-		exec(`INSERT INTO commerce.order_fulfillment_plans(order_id,position,line_id) VALUES (1, 1, 1)`)
+		exec(`INSERT INTO commerce.order_discounts(id,order_id,code,discount_amount,discount_tax) VALUES (1, 1, 'discount', 1, 0.10)`)
+		exec(`INSERT INTO commerce.order_fulfillment_plans(order_id,position,line_id,quantity) VALUES (1, 1, 1, 2)`)
 		exec(`INSERT INTO commerce.order_fulfillments(id,order_id,status) VALUES ($1, 1, 'fulfilled')`, store)
+		exec(`INSERT INTO commerce.order_fulfillment_lines(order_id,fulfillment_id,line_id,quantity,position) VALUES (1,$1,1,1,1)`, store)
 		exec(`INSERT INTO commerce.order_returns(id,order_id,status) VALUES ($1, 1, 'received')`, store)
-		exec(`INSERT INTO commerce.order_refunds(id,order_id,amount) VALUES (1, 1, 2.50)`)
+		exec(`INSERT INTO commerce.order_refunds(id,order_id,amount,tax_amount) VALUES (1, 1, 2.50,0.25)`)
+		exec(`INSERT INTO commerce.order_refund_allocations(id,order_id,refund_id,line_id,quantity,net,tax) VALUES(1,1,1,1,1,2.25,0.25)`)
 		exec(`INSERT INTO commerce.order_notes(id,order_id,body) VALUES (1, 1, 'Ready')`)
-		exec(`INSERT INTO commerce.order_return_lines(return_id,line_id,received_qty) VALUES ($1, 1, 1)`, store)
+		exec(`INSERT INTO commerce.order_return_lines(order_id,fulfillment_id,return_id,line_id,authorized_qty,received_qty,other_qty) VALUES (1,$1,$1,1,1,1,1)`, store)
 		exec(`INSERT INTO commerce.stock_locations(location_id,rank) VALUES (7, 1)`)
+		exec(`INSERT INTO commerce.stock_owners(owner_id) VALUES (9)`)
+		exec(`INSERT INTO commerce.stock_movements(id,owner_id,delta) VALUES (1,9,10)`)
+		exec(`DELETE FROM commerce.stock_owners WHERE owner_id=9`)
 		exec(`INSERT INTO commerce.stock_owners(owner_id) VALUES (9)`)
 		exec(`INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES (9, 7, 30)`)
 		exec(`INSERT INTO commerce.stock_commands(command_id,owner_id,location_id,expected_version,expected_stock,delta,digest,state) VALUES (gen_random_uuid(), 9, 7, gen_random_uuid(), 30, -5, sha256('delta'), 'recount')`)
 		exec(`INSERT INTO commerce.discounts(title,method,status,starts_at,definition) VALUES ('Demo','automatic','draft',now(),'{"version":1,"action":{"kind":"free_shipping"}}')`)
-		exec(`INSERT INTO commerce.catalog_settings DEFAULT VALUES`)
+		exec(`INSERT INTO commerce.catalog_settings DEFAULT VALUES; INSERT INTO commerce.catalogs VALUES('spring','EUR',2,1,'{}')`)
 		exec(`INSERT INTO commerce.products(id,title,slug,status,product_kind) SELECT n,'Item',n::text,'active','simple' FROM generate_series(2,257) n`)
-		exec(`INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price) SELECT 'spring',id,'12.30' FROM commerce.sale_items`)
+		exec(`INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor,compare_at_minor)
+			SELECT 'spring',id,1230,1480 FROM commerce.sale_items`)
+		// Three breaks per item put the 256-row page boundary inside a ladder.
+		exec(`INSERT INTO commerce.catalog_price_tiers(catalog_id,sale_item_id,minimum_quantity,price_minor)
+			SELECT 'spring',i.id,t.qty,t.price FROM commerce.sale_items i
+			CROSS JOIN (VALUES(3,1175),(10,1050),(20,950)) t(qty,price)`)
+		exec(`INSERT INTO commerce.catalog_price_receipts(request_key,intent,response)
+			SELECT gen_random_uuid(),sha256(uuid_send(p.price_version)),
+				jsonb_build_object('catalog',p.catalog_id,'prices',jsonb_build_array(
+					(to_jsonb(p)-'catalog_id')||jsonb_build_object('product_id',i.product_id)))
+			FROM commerce.catalog_price_values p JOIN commerce.sale_items i ON i.id=p.sale_item_id`)
 		exec(`INSERT INTO commerce.collection_publications(term_id,published) VALUES (17, true)`)
 		exec(`INSERT INTO store_payment_connections(provider,live,status) VALUES ('stripe', false, 'disconnected')`)
 		exec(`INSERT INTO commerce.price_intervals(concrete_id,market,currency,scale,starts_at,ends_at,tax_basis,unit_minor) VALUES (7, 'primary', 'EUR', 2, now(), now()+interval '1 hour', sha256('tax'), 1200)`)
@@ -236,6 +251,56 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 		}
 		dst := pgtest.PristinePool(t)
 		t.Setenv("ASSETS_DIR", filepath.Join(t.TempDir(), "assets"))
+		t.Run("reject altered shop refund even with matching digests", func(t *testing.T) {
+			bad := manifest(original)
+			for i := range bad.Members {
+				member := &bad.Members[i]
+				if member.Name != "native-commerce.json" {
+					continue
+				}
+				if len(member.Parts) != 1 {
+					t.Fatal("expected a single volume in this fixture")
+				}
+				path := filepath.Join(original.Directory, member.Parts[0].Name)
+				body, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				changed := bytes.Replace(body, []byte(`"shop_net_minor":113`), []byte(`"shop_net_minor":999`), 1)
+				if bytes.Equal(body, changed) {
+					t.Fatal("missing accounting refund in fixture")
+				}
+				member.SHA256 = digest(changed)
+				member.Parts[0].SHA256, bad.Digests[member.Name] = member.SHA256, member.SHA256
+				raw, err := json.Marshal(bad)
+				if err != nil {
+					t.Fatal(err)
+				}
+				write := func(file string, content []byte) {
+					t.Helper()
+					if err := os.WriteFile(file, content, 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				metaPath := filepath.Join(original.Directory, "manifest.json")
+				meta, err := os.ReadFile(metaPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer write(path, body)
+				defer write(metaPath, meta)
+				write(path, changed)
+				write(metaPath, raw)
+				err = RestoreBundle(WithRestoreKeys(full, storageKey, storageKey.Public()), dst, a,
+					Bundle{original.Directory, digest(raw)}, filepath.Join(t.TempDir(), "rejected"))
+				var problem *MemberError
+				if !errors.As(err, &problem) || problem.Member != member.Name || !strings.Contains(problem.Reason, "read back differently") {
+					t.Fatalf("expected the accounting read-back check to reject a changed posting: %v", err)
+				}
+				return
+			}
+			t.Fatal("missing native commerce member")
+		})
 		objects := filepath.Join(t.TempDir(), "restored")
 		if err = RestoreBundle(WithRestoreKeys(full, storageKey, storageKey.Public()), dst, a, original, objects); err != nil {
 			t.Fatal(err)
@@ -325,14 +390,14 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 	wantRows["form-submissions.json"] = 0
 	wantRows["marketing-subscriptions.json"] = 0
 	wantRows["klaviyo-settings.json"] = 0
-	wantRows["inventory.json"] = 4
-	wantRows["native-commerce.json"] = 31 + 256
+	wantRows["inventory.json"] = 5
+	wantRows["native-commerce.json"] = 33 + 256
 	wantRows["discounts.json"] = 1
 	wantRows["discount-codes.json"] = 0
 	wantRows["discount-usage.json"] = 0
 	wantRows["discount-redemptions.json"] = 0
 	wantRows["order-discount-allocations.json"] = 0
-	wantRows["catalogs.json"] = 259 + 257
+	wantRows["catalogs.json"] = 3 + 257*(1+1+3+1) // settings, catalog, publication, then items, prices, tiers and receipts
 	wantRows["price-history.json"] = 1
 	wantRows["payments.json"] = 5
 	wantRows["payment-reconciliation-findings.json"] = 0
@@ -587,6 +652,29 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 	if err := restore(a, bundle); err != nil {
 		t.Fatal(err)
 	}
+	var moneyFacts bool
+	if err := target.QueryRow(ctx, `SELECT o.shop_total_minor=611 AND o.shop_refunded_minor=125
+		AND l.shop_unit_price_minor=275 AND l.shop_subtotal_net_minor=550 AND l.shop_total_net_minor=500 AND l.shop_total_tax_minor=50
+		AND s.shop_amount_minor=61 AND d.shop_discount_minor=50 AND d.shop_discount_tax_minor=5
+		AND r.shop_amount_minor=125 AND r.shop_tax_minor=13 AND a.shop_net_minor=113 AND a.shop_tax_minor=13
+		FROM commerce.orders o JOIN commerce.order_lines l ON l.order_id=o.id
+		JOIN commerce.order_shipping_lines s ON s.order_id=o.id JOIN commerce.order_discounts d ON d.order_id=o.id
+		JOIN commerce.order_refunds r ON r.order_id=o.id JOIN commerce.order_refund_allocations a ON a.refund_id=r.id
+		WHERE o.id=1`).Scan(&moneyFacts); err != nil || !moneyFacts {
+		t.Fatalf("restored order lost its frozen component amounts: %v", err)
+	}
+	var catalogFacts bool
+	if err := target.QueryRow(ctx, `SELECT count(*)=257 AND count(DISTINCT p.sale_item_id)=257
+		FROM commerce.catalog_price_values p JOIN commerce.catalog_price_receipts r
+		ON r.response#>>'{prices,0,price_version}'=p.price_version::text
+		WHERE p.price='12.30' AND p.compare_at_price='14.80'
+			AND p.quantity_prices='[{"minimum_quantity":3,"price":"11.75"},{"minimum_quantity":10,"price":"10.50"},{"minimum_quantity":20,"price":"9.50"}]'::jsonb
+			AND r.intent=sha256(uuid_send(p.price_version))
+			AND r.response->>'catalog'='spring'
+			AND r.response#>>'{prices,0,sale_item_id}'=p.sale_item_id::text
+			AND r.response#>'{prices,0,quantity_prices}'=p.quantity_prices`).Scan(&catalogFacts); err != nil || !catalogFacts {
+		t.Fatalf("catalog tiers or price command receipts changed across pages: %v", err)
+	}
 	var historicalOnly bool
 	if err := target.QueryRow(ctx, `SELECT count(*)=5 AND NOT EXISTS (SELECT FROM commerce.checkout_attempts)
 	    AND NOT EXISTS (SELECT FROM commerce.checkout_commands)
@@ -702,7 +790,7 @@ func TestRestoreNativeFieldUsesPrivateInitialRevision(t *testing.T) {
 	db := pgtest.Pool(t)
 	store := pgtest.Store(t, db)
 	const created = "2026-10-01T11:12:13.456789Z"
-	member := fmt.Sprintf("[\n"+`{"kind":"native_field","fact":{"external_app_id":null,"merchant_editable":false,"id":1,"owner":"shop","namespace":"custom","key":"label","name":"Label","type":"single_line_text_field","list":false,"filterable":false,"position":null,"public_read":false,"revision":1,"updated":%[1]q,"created":%[1]q}}`+"\n]\n", created)
+	member := fmt.Sprintf("[\n"+`{"kind":"native_field","fact":{"copy_to_order":false,"targets":[],"choices":[],"external_app_id":null,"merchant_editable":false,"id":1,"owner":"shop","namespace":"custom","key":"label","name":"Label","type":"single_line_text_field","list":false,"filterable":false,"position":null,"public_read":false,"revision":1,"updated":%[1]q,"created":%[1]q}}`+"\n]\n", created)
 	if err := restoreCustomData(ctx, exitrestore.New(db), store, time.Now(), strings.NewReader(member), 1); err != nil {
 		t.Fatal(err)
 	}

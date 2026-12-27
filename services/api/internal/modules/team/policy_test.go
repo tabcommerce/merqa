@@ -50,6 +50,7 @@ func TestRolePermissions(t *testing.T) {
 	for _, tc := range []struct{ op, kind, owner, want string }{
 		{"customDataFieldsReindex", "", "", "definitions.write"},
 		{"listThemeCatalog", "", "", "themes.read"}, {"getThemeCatalogCover", "", "", "themes.read"},
+		{"resolveOrderRefundRestock", "", "", "orders.write"},
 		{"refundOrder", "", "", "orders.refund"}, {"trashProduct", "", "", "products.delete"},
 		{"getOrderEmailDeliverability", "", "", "settings.manage"}, {"getShipping", "", "", "settings.manage"}, {"changeShipping", "", "", "settings.manage"},
 		{"setProductInventory", "", "", "products.write"}, {"updateInventorySettings", "", "", "settings.manage"},

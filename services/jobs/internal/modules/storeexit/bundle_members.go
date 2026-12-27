@@ -34,16 +34,16 @@ var bundleCodecs = []bundleCodec{
 	{"feed-rules.json", "feed_id_rules", writeFeedRules, restoreFeedRules},
 	{"tracking-settings.json", "google_tag_containers,meta_conversion_settings,site_verification_tags", writeTrackingSettings, restoreTrackingSettings},
 	{"media-storage.json", "media_storage_settings", writeMediaStorage, restoreMediaStorage},
-	{"inventory.json", "commerce.stock_locations,commerce.stock_owners,commerce.stock_balances,commerce.stock_commands", writeInventory, restoreInventory},
+	{"inventory.json", "commerce.stock_locations,commerce.stock_identities,commerce.stock_owners,commerce.stock_balances,commerce.stock_commands", writeInventory, restoreInventory},
 	{"discounts.json", "commerce.discounts", writeDiscountDefinitions, restoreDiscountDefinitions},
 	{"discount-codes.json", "commerce.discount_codes", writeDiscountCodes, restoreDiscountCodes},
-	{"catalogs.json", "commerce.catalog_settings,commerce.sale_items,commerce.catalog_prices,commerce.collection_publications", writeCatalogs, restoreCatalogs},
+	{"catalogs.json", "commerce.catalog_settings,commerce.catalogs,commerce.catalog_products,commerce.catalog_markets,commerce.catalog_exclusions,commerce.catalog_price_tiers,commerce.sale_items,commerce.catalog_prices,commerce.catalog_price_receipts,commerce.collection_publications", writeCatalogs, restoreCatalogs},
 	{"price-history.json", "commerce.price_intervals", writePriceHistory, restorePriceHistory},
 	{"payments.json", "store_payment_connections,commerce.payment_capture_history,commerce.payment_refund_history,commerce.payment_captures,commerce.payment_refunds,commerce.checkout_attempts,commerce.checkout_commands,commerce.checkout_cart_commits,exit_payment_facts", writePayments, restorePayments},
-	{"native-commerce.json", "commerce.store_settings,commerce.tax_rates,commerce.products,commerce.product_media,commerce.product_options,commerce.product_option_values,commerce.product_variants,commerce.variant_option_values,commerce.product_brands,commerce.product_brand_links,commerce.product_tags,commerce.product_tag_links,commerce.collections,commerce.collection_products,commerce.content_entries,commerce.menus,commerce.media_files,commerce.customers,commerce.customer_addresses,commerce.stock_movements,commerce.stock_documents,commerce.stock_document_lines,commerce.orders,commerce.order_lines,commerce.order_shipping_lines,commerce.order_discounts,commerce.order_fulfillment_plans,commerce.order_fulfillments,commerce.order_returns,commerce.order_refunds,commerce.order_notes,commerce.withdrawal_receipts,commerce.order_return_lines,commerce.order_attachments,commerce.digital_files,commerce.digital_offers,commerce.download_grants,commerce.download_events,commerce.purchase_plans,commerce.purchase_plan_versions,commerce.purchase_contracts,commerce.recurring_authorizations,commerce.purchase_cycles,commerce.purchase_events,commerce.support_conversations,commerce.support_files,commerce.support_messages,commerce.support_origins,commerce.support_records,commerce.support_daily,commerce.support_capacity,commerce.support_duty", writeNativeCommerce, restoreNativeCommerce},
+	{"native-commerce.json", "commerce.store_settings,commerce.tax_rates,commerce.products,commerce.product_media,commerce.product_options,commerce.product_option_values,commerce.product_variants,commerce.variant_option_values,commerce.product_brands,commerce.product_brand_links,commerce.product_tags,commerce.product_tag_links,commerce.collections,commerce.collection_products,commerce.content_entries,commerce.menus,commerce.media_files,commerce.customers,commerce.customer_addresses,commerce.stock_movements,commerce.stock_documents,commerce.stock_document_lines,commerce.orders,commerce.stock_holds,commerce.order_lines,commerce.order_shipping_lines,commerce.order_discounts,commerce.order_fulfillment_plans,commerce.stock_restock_pending,commerce.order_fulfillments,commerce.order_fulfillment_lines,commerce.order_returns,commerce.order_refunds,commerce.order_refund_allocations,commerce.order_notes,commerce.withdrawal_receipts,commerce.order_return_lines,commerce.order_attachments,commerce.digital_files,commerce.digital_product_offers,commerce.digital_item_offers,commerce.digital_product_files,commerce.digital_item_files,commerce.download_grants,commerce.download_events,commerce.purchase_plans,commerce.purchase_plan_versions,commerce.purchase_contracts,commerce.recurring_authorizations,commerce.purchase_cycles,commerce.purchase_events,commerce.support_conversations,commerce.support_files,commerce.support_messages,commerce.support_origins,commerce.support_records,commerce.support_daily,commerce.support_capacity,commerce.support_duty", writeNativeCommerce, restoreNativeCommerce},
 	{"marketing-subscriptions.json", "marketing_subscriptions", writeMarketingSubscriptions, restoreMarketingSubscriptions},
 	{"klaviyo-settings.json", "klaviyo_settings", writeKlaviyo, restoreKlaviyo},
-	{"forms.json", "commerce.forms", writeForms, restoreForms},
+	{"forms.json", "commerce.forms,commerce.form_versions", writeForms, restoreForms},
 	{"form-submissions.json", "commerce.form_submissions", writeFormSubmissions, restoreFormSubmissions},
 
 	{"shipping-labels.json", "commerce.shipping_labels", writeShippingLabels, restoreShippingLabels},
@@ -293,6 +293,10 @@ func restoreRecovery(ctx context.Context, q *exitrestore.Queries, id uuid.UUID, 
 }
 
 func restoreRows[T any](r io.Reader, want int64, valid func(T) bool, insert func([]byte, int) error) error {
+	return restoreGroupedRows(r, want, valid, nil, insert)
+}
+
+func restoreGroupedRows[T any](r io.Reader, want int64, valid func(T) bool, group func(T) string, insert func([]byte, int) error) error {
 	if _, check := r.(checkOnly); check {
 		insert = func([]byte, int) error { return nil }
 	}
@@ -353,6 +357,11 @@ func restoreRows[T any](r io.Reader, want int64, valid func(T) bool, insert func
 		wire, _ := json.Marshal(row)
 		if !bytes.Equal(wire, line) {
 			return rowError(number, "the row is not written in canonical form")
+		}
+		if group != nil && len(batch) > 0 && group(batch[0]) != group(row) {
+			if err := flush(); err != nil {
+				return err
+			}
 		}
 		count++
 		batch = append(batch, row)
@@ -547,7 +556,20 @@ func writeDiscountRedemptions(ctx context.Context, q *sqlc.Queries, _ uuid.UUID,
 	return writeDiscountSection(ctx, q, "discount_redemptions", w)
 }
 func restoreDiscountRedemptions(ctx context.Context, q *exitrestore.Queries, _ uuid.UUID, _ time.Time, r io.Reader, n int64) error {
-	return restoreDiscountSection(ctx, q, "discount_redemptions", r, n)
+	if err := restoreDiscountSection(ctx, q, "discount_redemptions", r, n); err != nil {
+		return err
+	}
+	if _, check := r.(checkOnly); check {
+		return nil
+	}
+	ok, err := q.DiscountUsageReconciles(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok.Valid || !ok.Bool {
+		return ErrInvalidBundle
+	}
+	return nil
 }
 
 func writeOrderDiscountAllocations(ctx context.Context, q *sqlc.Queries, _ uuid.UUID, _ time.Time, w io.Writer) (int64, error) {

@@ -6,6 +6,8 @@ The store owns customer profiles in `commerce.customers`. A profile exists indep
 
 A placed guest order with a valid billing email creates or reuses a customer in the same transaction. Active checkout recovery, confirmed subscriptions and account sign-in also establish profiles. The normalized email identifies the profile within the store. Orders keep a separate `guest_checkout` flag for receipt access. A profile association never authenticates the shopper. The directory reads profiles and groups orders by customer ID. The `registered` flag reflects an account binding.
 
+A profile’s [discount subject](discounts.md#usage-limits) is internal and remains stable across changes to contact details. Discount matching never creates a session, grants access to an address book or order, or authorizes purchases for a company.
+
 Customer URLs use an opaque identifier derived from the normalized email. Use the required `metafield_owner_id` string from the customer summary or detail to read and write fields, including before first login. Profile writes never change historical order addresses, totals or associations.
 
 `GET/PUT /api/v1/customers/{customer_id}/profile` reads or conditionally replaces first_name, last_name, phone, billing and shipping addresses with expected_version. Version covers only the editable profile. Identical desired intent is replayable; different stale writes return 409. Inputs are bounded, country codes validated, and account roles/credentials/email are never accepted as writable fields. Authorization requires customers.read or customers.write.

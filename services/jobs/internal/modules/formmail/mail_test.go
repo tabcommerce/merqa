@@ -28,7 +28,7 @@ func TestNotificationSentAtMostOncePerSubmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const insert = `SELECT commerce.submit_form(9,'[]','{}','','en','')`
+	const insert = `SELECT commerce.submit_form(9,1,'{}','','en','')`
 	var id int64
 	tx, err := db.Begin(ctx)
 	if err != nil {
@@ -76,7 +76,7 @@ INSERT INTO email_suppressions(address,reason) VALUES ('gone@example.com','bounc
 		t.Fatal(err)
 	}
 	var id int64
-	if err := db.QueryRow(ctx, `SELECT commerce.submit_form(9,'[]','{}','','en','')`).Scan(&id); err != nil {
+	if err := db.QueryRow(ctx, `SELECT commerce.submit_form(9,1,'{}','','en','')`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	if err := worker.deliver(ctx, sqlc.New(db), id, email.Config{Provider: "smtp", From: "shop@example.com"}); err != nil || mock.calls != 1 {

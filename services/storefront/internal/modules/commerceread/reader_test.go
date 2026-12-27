@@ -253,7 +253,8 @@ func TestDigitalCatalogSummary(t *testing.T) {
 	id := s.Product("Course", "course", "10")
 	s.Exec("INSERT INTO store_markets(markets) VALUES ($1::jsonb)", twoMarkets)
 	s.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','<book>.pdf',2048,repeat('0',64))")
-	s.Exec("INSERT INTO commerce.digital_offers(product_id,files,max_downloads,lifetime_days) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}',3,7)", id)
+	s.Exec("INSERT INTO commerce.digital_product_offers(product_id,max_downloads,lifetime_days) VALUES($1,3,7)", id)
+	s.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", id)
 	reader := Reader{DB: db}
 	page, err := reader.Page(t.Context(), s.ID, data.Context{Market: "us", Locale: "en_US"}, data.PageDataRequest{Route: data.Route{Kind: "product", Path: "course"}, RequestPath: "/products/course"})
 	if err != nil {
@@ -280,8 +281,9 @@ func TestDigitalVariantControls(t *testing.T) {
 	b := s.Variant(id, "Bundle", "30", "publish")
 	s.Exec("UPDATE commerce.product_variants SET virtual=true WHERE product_id=$1", id)
 	s.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
-	s.Exec("INSERT INTO commerce.digital_offers(product_id,files) VALUES ($1,'{aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa}')", id)
-	s.Exec("INSERT INTO commerce.digital_offers(product_id,variant_id,files,multiple) VALUES ($1,$2,'{}',true)", id, b)
+	s.Exec("INSERT INTO commerce.digital_product_offers(product_id) VALUES($1)", id)
+	s.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", id)
+	s.Exec("INSERT INTO commerce.digital_item_offers(sale_item_id,variant_id,multiple) SELECT id,variant_id,true FROM commerce.sale_items WHERE product_id=$1 AND variant_id=$2", id, b)
 	reader := Reader{DB: s.DB}
 	page, err := reader.Page(t.Context(), s.ID, data.Context{Market: "us", Locale: "en_US"}, data.PageDataRequest{Route: data.Route{Kind: "product", Path: "guide"}, RequestPath: "/products/guide"})
 	if err != nil {
@@ -293,5 +295,21 @@ func TestDigitalVariantControls(t *testing.T) {
 		if drop["file_only"] != true || selected["single_download"] != single {
 			t.Errorf("variant %d: file_only=%v single=%v", v, drop["file_only"], selected["single_download"])
 		}
+	}
+}
+
+func TestPageExpiresWhenStockHoldLapses(t *testing.T) {
+	db := pgtest.Pool(t)
+	s := nativefixture.New(t, db)
+	s.Exec(`INSERT INTO store_markets(markets) VALUES ($1::jsonb)`, twoMarkets)
+	s.Exec(`INSERT INTO commerce.stock_holds(quantity,expires_at) VALUES (1,NULL),(1,now()-interval '1 minute'),(1,now()+interval '2 hours')`)
+	want := s.ID64(`INSERT INTO commerce.stock_holds(quantity,expires_at) VALUES (1,now()+interval '1 minute')
+	RETURNING floor(extract(epoch from expires_at))::bigint`)
+	page, err := (Reader{DB: db}).Page(t.Context(), s.ID, data.Context{Market: "us", Locale: "en_US"}, data.PageDataRequest{Route: data.Route{Kind: "index"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.PriceValidUntil != want {
+		t.Fatalf("page expiry %d, want %d", page.PriceValidUntil, want)
 	}
 }

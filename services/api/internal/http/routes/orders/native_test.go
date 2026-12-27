@@ -169,6 +169,7 @@ func TestOrderRoutesRefuseUnauthenticatedRequests(t *testing.T) {
 	shipment := fmt.Sprintf(`{"items":[{"line_item_id":%d,"quantity":1}],"carrier":"DHL","tracking_number":"T1","tracking_url":"","notify_customer":false}`, line)
 	operation := fmt.Sprintf(`{"key":%q,"expected_version":%q}`, key, version)
 	routes := map[string]string{
+		"POST /api/v1/orders/{order_id}/refund-restocks/resolve":               fmt.Sprintf(`{"key":%q,"command_id":%q,"expected_version":%q,"decision":"post","reason":"Verified warehouse stock"}`, key, uuid.NewString(), version),
 		"GET /api/v1/orders/{order_id}/lines/{line_id}/artwork/{index}":        "",
 		"GET /api/v1/orders/{order_id}/attachments":                            "",
 		"POST /api/v1/orders/{order_id}/attachments":                           "",
@@ -389,6 +390,8 @@ func TestOrderRoutesOnNativeTables(t *testing.T) {
 	if got := order["shipments"].([]any)[0].(map[string]any); got["tracking_number"] != "T4" || order["fulfillment_status"] != "fulfilled" {
 		t.Fatalf("replaced shipment: %v %v", order["fulfillment_status"], got)
 	}
+	s.want(s.call(s.owner, "DELETE", path+"/shipments/"+shipment, ""), 404, "shipment_not_found")
+	shipment = strconv.FormatInt(int64(order["shipments"].([]any)[0].(map[string]any)["id"].(float64)), 10)
 	s.want(s.call(s.owner, "PUT", path+"/shipments/999", ship(1, "T5")), 404, "shipment_not_found")
 	s.want(s.call(s.owner, "DELETE", path+"/shipments/999", ""), 404, "shipment_not_found")
 	if order = s.want(s.call(s.owner, "DELETE", path+"/shipments/"+shipment, ""), 200, "").data(); len(order["shipments"].([]any)) != 0 || order["fulfillment_status"] != "no_fulfillments" {

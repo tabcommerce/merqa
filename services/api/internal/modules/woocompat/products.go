@@ -113,7 +113,7 @@ func (s *Service) WriteProduct(ctx context.Context, a audit.Actor, id, vid int64
 			continue
 		}
 		if p.Quantity != nil {
-			if !v.ManageStock {
+			if !v.ManageStock && !v.StockManagedByParent {
 				return nil, stockDisabled()
 			}
 			if _, err = s.Products.SetInventoryWithReceipt(ctx, a, id, vid, quantityOrZero(v.StockQuantity), *p.Quantity, request); err != nil {

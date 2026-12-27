@@ -79,6 +79,8 @@ func LoadBuyerMarket(ctx context.Context, q *Queries, shop NativeShopRow, id str
 	var defs []struct {
 		ID        string   `json:"id"`
 		Selection string   `json:"selection"`
+		Currency  string   `json:"currency"`
+		Decimals  *int     `json:"currency_decimals"`
 		Markets   []string `json:"market_ids"`
 		Products  []int64  `json:"product_ids"`
 		Excluded  []struct {
@@ -107,7 +109,11 @@ func LoadBuyerMarket(ctx context.Context, q *Queries, shop NativeShopRow, id str
 			} else if node.InheritCatalogs || node.Direct != nil || !slices.Contains(c.Markets, m.ID) {
 				continue
 			}
-			direct := &pricing.AssignedCatalog{ID: c.ID, Selection: c.Selection, ProductIDs: c.Products, Source: money(byID, m, shop), Prices: map[int64]pricing.CatalogItemPrice{}}
+			source := money(byID, m, shop)
+			if c.Currency != source.Currency || c.Decimals == nil || *c.Decimals != source.Decimals {
+				return Market{}, nil, ErrUnavailable
+			}
+			direct := &pricing.AssignedCatalog{ID: c.ID, Selection: c.Selection, ProductIDs: c.Products, Source: source, Prices: map[int64]pricing.CatalogItemPrice{}}
 			if a := c.Adjustment.String(); a != "" && a != "0" {
 				direct.AdjustmentPercent = a
 			}
@@ -164,7 +170,7 @@ func money(byID map[string]MarketRow, m MarketRow, shop NativeShopRow) pricing.C
 	if out.Currency == "" {
 		out.Currency = shop.Currency
 	}
-	if out.Rate == "" {
+	if out.Rate == "" && out.Currency == shop.Currency {
 		out.Rate = "1"
 	}
 	if out.Rounding == "" {
@@ -178,7 +184,7 @@ func money(byID map[string]MarketRow, m MarketRow, shop NativeShopRow) pricing.C
 // Price.Visible means the buyer can get a quote. Catalog exclusions still win.
 func (m Market) StorefrontPrice(product, variant int64, regular, sale string) (Price, bool, error) {
 	if variant == 0 || regular != "" || sale != "" {
-		price, err := m.Price(product, variant, regular, sale, 1)
+		price, err := m.price(product, variant, regular, sale, 1, true)
 		return price, price.Visible, err
 	}
 	if m.stack == nil {
@@ -189,49 +195,88 @@ func (m Market) StorefrontPrice(product, variant int64, regular, sale string) (P
 	return Price{}, listed, err
 }
 
+func (m Market) offerInput(product, variant int64, shopPrice string, paid int64) (pricing.CatalogOfferInput, error) {
+	in := pricing.CatalogOfferInput{Market: m.Money, ShopPrice: shopPrice, PaidQuantity: paid, Catalogs: []pricing.CatalogCandidate{}}
+	if m.stack != nil {
+		stack, err := pricing.ResolveCatalogStack(m.stack, m.ID, product, variant)
+		if err != nil {
+			return pricing.CatalogOfferInput{}, err
+		}
+		in.Catalogs = stack
+	}
+	return in, nil
+}
+
 // Offer is what one unit costs in this market, in its minor units. Not
 // visible: the market's catalogs leave the item out.
 func (m Market) Offer(product, variant int64, shopPrice string, paid int64) (pricing.CatalogOffer, error) {
-	stack := []pricing.CatalogCandidate{}
-	if m.stack != nil {
-		var err error
-		if stack, err = pricing.ResolveCatalogStack(m.stack, m.ID, product, variant); err != nil {
-			return pricing.CatalogOffer{}, err
-		}
-		if stack == nil {
-			stack = []pricing.CatalogCandidate{}
-		}
+	in, err := m.offerInput(product, variant, shopPrice, paid)
+	if err != nil {
+		return pricing.CatalogOffer{}, err
 	}
-	return pricing.ResolveCatalogOffer(pricing.CatalogOfferInput{Market: m.Money, ShopPrice: shopPrice, Catalogs: stack, PaidQuantity: paid})
+	return pricing.ResolveCatalogOffer(in)
 }
 
-// Price is a unit's offer and, when it is reduced, the price it is reduced from.
+// Price is an offer in destination minor units. Product pages also request
+// the quantity breaks for the same selected catalog.
 type Price struct {
 	Visible   bool
 	Unit      int64
 	CompareAt *int64
 	CatalogID string
+	Tiers     []QuantityPrice
+}
+
+type QuantityPrice struct {
+	MinimumQuantity int64
+	Unit            int64
 }
 
 // Price resolves the shop's regular and sale price of one concrete item. An
 // item without a price is not sold.
 func (m Market) Price(product, variant int64, regular, sale string, paid int64) (Price, error) {
+	return m.price(product, variant, regular, sale, paid, false)
+}
+
+func (m Market) price(product, variant int64, regular, sale string, paid int64, showTiers bool) (Price, error) {
 	current := SellingPrice(regular, sale)
 	if current == "" {
 		return Price{}, nil
 	}
-	offer, err := m.Offer(product, variant, current, paid)
+	in, err := m.offerInput(product, variant, current, paid)
+	if err != nil {
+		return Price{}, err
+	}
+	offer, err := pricing.ResolveCatalogOffer(in)
 	if err != nil || !offer.Visible {
 		return Price{}, err
 	}
 	out := Price{Visible: true, Unit: offer.UnitMinor, CatalogID: offer.CatalogID}
-	if current != regular && regular != "" {
-		was, err := m.Offer(product, variant, regular, 0)
-		if err != nil {
-			return Price{}, err
-		}
-		if was.UnitMinor > out.Unit {
-			out.CompareAt = &was.UnitMinor
+	if current == regular {
+		regular = ""
+	}
+	out.CompareAt, err = in.CompareAt(offer, regular)
+	if err != nil {
+		return Price{}, err
+	}
+	if showTiers && offer.CatalogID != "" {
+		for _, c := range in.Catalogs {
+			if c.ID != offer.CatalogID {
+				continue
+			}
+			// The base offer validated the whole ladder. Resolve each break
+			// against the same base without re-scanning all earlier breaks.
+			in.Catalogs = []pricing.CatalogCandidate{c}
+			for i, tier := range c.Tiers {
+				in.Catalogs[0].Tiers = c.Tiers[i : i+1]
+				in.PaidQuantity = tier.MinimumQuantity
+				atBreak, err := pricing.ResolveCatalogOffer(in)
+				if err != nil {
+					return Price{}, err
+				}
+				out.Tiers = append(out.Tiers, QuantityPrice{MinimumQuantity: tier.MinimumQuantity, Unit: atBreak.UnitMinor})
+			}
+			break
 		}
 	}
 	return out, nil

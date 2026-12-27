@@ -262,7 +262,12 @@ func TestTransferMissingOwnerRollsBack(t *testing.T) {
 	lines := []StockMutationLine{{a, 3}, {b, 2}}
 	d := f.draft(Mutation{Kind: "transfer", SourceID: 1, DestinationID: 2, Lines: lines})
 	d = f.advance(d, "dispatch", "in_transit")
-	f.exec("DELETE FROM commerce.products WHERE id=$1", b)
+	if _, err := f.root.Exec(t.Context(), "DELETE FROM commerce.products WHERE id=$1", b); err == nil {
+		t.Fatal("deleted product with outstanding transfer")
+	}
+	// A pre-existing broken reference must still roll back a mixed receipt.
+	f.exec("UPDATE commerce.stock_document_lines SET owner_id=987654 WHERE document_id=$1 AND owner_id=$2", d.ID, b)
+	lines[1].ProductID = 987654
 	if _, err := f.request("document.transition", d.ID, uuid.NewString(), Mutation{Transition: "receive", ExpectedVersion: d.Version, Lines: lines}); err == nil {
 		t.Fatal("received deleted product")
 	}

@@ -126,6 +126,8 @@ func TestJobsRoleRunsEveryQueryAndNothingElse(t *testing.T) {
 	p.Refuses("UPDATE schema_migrations SET dirty=false", "DELETE FROM schema_migrations", "INSERT INTO schema_migrations(version,dirty) VALUES(99,false)")
 
 	p.Refuses(
+		`INSERT INTO commerce.stock_holds(id,created_at) VALUES(gen_random_uuid(),now())`,
+		`UPDATE commerce.stock_holds SET expires_at=NULL`,
 		`UPDATE consent_daily SET shown=0`, `DELETE FROM consent_daily`, `INSERT INTO consent_daily DEFAULT VALUES`,
 		`SELECT objects_used FROM theme_write_limits`, `UPDATE theme_write_limits SET active=false`,
 		`SELECT token FROM custom_domains`, `UPDATE custom_domains SET token='new'`,

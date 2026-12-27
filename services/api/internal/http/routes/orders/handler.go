@@ -94,13 +94,13 @@ func (h *Handler) Register(api huma.API) {
 	}, h.addShipment)
 	huma.Register(api, huma.Operation{
 		OperationID: "updateOrderShipment", Method: http.MethodPut, Path: "/api/v1/orders/{order_id}/shipments/{shipment_id}",
-		Summary: "Replace a shipment's lines and tracking", Description: shipments + " Empty tracking fields clear them.",
-		Tags: tags, Errors: errs,
+		Summary: "Update tracking or correct a shipment", Description: shipments + " Empty tracking fields clear them. Changing lines, quantities or location reverses the original and creates a new shipment. Linked returns and active labels block reversal.",
+		Tags: tags, Errors: append(errs, http.StatusConflict),
 	}, h.updateShipment)
 	huma.Register(api, huma.Operation{
 		OperationID: "deleteOrderShipment", Method: http.MethodDelete, Path: "/api/v1/orders/{order_id}/shipments/{shipment_id}",
-		Summary: "Delete a shipment", Description: "Its quantities become pending again; no customer email.",
-		Tags: tags, Errors: errs,
+		Summary: "Reverse a shipment", Description: "The original facts are preserved. Quantities become pending again without sending email. Linked returns and active labels block reversal.",
+		Tags: tags, Errors: append(errs, http.StatusConflict),
 	}, h.deleteShipment)
 }
 

@@ -81,7 +81,11 @@
             previousValues = serialized
           }
           const proof = await window.MerqaChallenge.take('form')
-          const result = await fetch(url + '/submissions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({values, proof, idempotency_key: key, website: form.querySelector('[data-honeypot]').value, locale: document.documentElement.lang})})
+          const result = await fetch(url + '/submissions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({revision: data.revision, values, proof, idempotency_key: key, website: form.querySelector('[data-honeypot]').value, locale: document.documentElement.lang})})
+          if (result.status === 409) {
+            status.textContent = root.dataset.refresh || 'This form has changed. Refresh the page and try again.'
+            return
+          }
           if (!result.ok) throw new Error()
           form.hidden = true
           status.textContent = data.success_message || root.dataset.success
