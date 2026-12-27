@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"tabcommerce.io/platform/pgtest"
+	"tabcommerce.io/platform/schemaversion"
 )
 
 // recorder collects what a check reports instead of failing the test, so the test can require
@@ -135,12 +136,17 @@ func TestCommerceQueryNeedsItsOwnGrant(t *testing.T) {
 
 func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 	db := pgtest.Pool(t)
+	// Bind the role test binary to the schema head. A reused test DSN
+	// alone cannot invalidate Go's cached result after a migration.
+	if err := schemaversion.Check(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
 	for role, refused := range map[string][]string{
 		"storefront": {
 			"store_brand_media", "theme_media",
 			"swatch_media",
 			"stock_restock_pending", "stock_identities",
-			"order_shipping_sales", "refund_review",
+			"order_line_fulfillment", "order_shipping_sales", "refund_review",
 			"metafield_media",
 			"media_cleanup",
 			"form_versions",
