@@ -168,6 +168,10 @@ func TestCatalogPricesIncludeAutomaticPricesInRequestOrder(t *testing.T) {
 		VALUES ($1,'[{"id":"retail","currency_decimals":2}]')`, version); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,status,product_kind)
+	SELECT n,'Item',n::text,'active','simple' FROM generate_series(7,9) n`); err != nil {
+		t.Fatal(err)
+	}
 	const path = "/api/v1/catalogs/retail/prices"
 	put := func(prices string) *httptest.ResponseRecorder {
 		return do(router, store, "PUT", path, `{"expected_version":"`+version.String()+`","prices":`+prices+`}`)
@@ -223,7 +227,7 @@ func TestCatalogPricesIncludeAutomaticPricesInRequestOrder(t *testing.T) {
 		assertPrices(t, put("["+fixed9+","+clear7+"]"), "["+fixed9+","+auto7+"]")
 		assertPrices(t, do(router, store, "GET", path+"?product_ids=7,9", ""), "["+auto7+","+fixed9+"]")
 		var stored []int64
-		if err := db.QueryRow(ctx, `SELECT array_agg(concrete_id ORDER BY concrete_id) FROM commerce.catalog_prices
+		if err := db.QueryRow(ctx, `SELECT array_agg(s.product_id ORDER BY s.product_id) FROM commerce.catalog_prices p JOIN commerce.sale_items s ON s.id=p.sale_item_id
 			WHERE catalog_id='retail'`).Scan(&stored); err != nil || !reflect.DeepEqual(stored, []int64{9}) {
 			t.Fatalf("stored IDs after clearing 7: %v (%v)", stored, err)
 		}
@@ -337,7 +341,8 @@ func TestMarketSaveDetachesDirectCatalogs(t *testing.T) {
 	if _, err := peerDB.Exec(ctx, insert, version, definitions); err != nil {
 		t.Fatal(err)
 	}
-	exec(`INSERT INTO commerce.catalog_prices(catalog_id,concrete_id,price) VALUES('solo',7,'2.25')`)
+	exec(`INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES(7,'Item','item','active','simple')`)
+	exec(`INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price) SELECT 'solo',id,'2.25' FROM commerce.sale_items WHERE product_id=7`)
 	save := func(v, rows string) {
 		t.Helper()
 		res := do(router, store, "PUT", "/api/v1/markets", `{"expected_version":"`+v+`","markets":[`+rows+`]}`)
@@ -365,7 +370,7 @@ func TestMarketSaveDetachesDirectCatalogs(t *testing.T) {
 		t.Fatal("reintroducing a market rewrote the catalog")
 	}
 	var price string
-	if err := db.QueryRow(ctx, `SELECT price FROM commerce.catalog_prices WHERE catalog_id='solo' AND concrete_id=7`).Scan(&price); err != nil || price != "2.25" {
+	if err := db.QueryRow(ctx, `SELECT price FROM commerce.catalog_prices p JOIN commerce.sale_items s ON s.id=p.sale_item_id WHERE catalog_id='solo' AND product_id=7`).Scan(&price); err != nil || price != "2.25" {
 		t.Fatalf("detached catalog price: %q, %v", price, err)
 	}
 }

@@ -1,10 +1,14 @@
 # Catalog price lists
 
-> **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
+## Ownership and write boundaries
 
-A catalog's fixed prices, compare-at prices and quantity (tier) prices live in the merchant's Woo as post meta on simple products and variations (`Catalogs.php`, `CatalogTiers.php`). The platform stores none of them. A **price list** is how Admin changes many of them at once. CSV and Excel (.xlsx) import and the product bulk sheet's catalog price columns build the same price list and go through the same validation, preview and apply in the API markets module (`services/api/internal/ee/modules/markets/pricelist*.go`). Catalogs are a paid-edition feature (EE).
+PostgreSQL owns catalog prices. Each active price references one catalog and one sale item. The sale item identifies the default offer of a simple product or a particular variant of its parent. A variable parent has no price of its own. A SKU helps locate an item and may change. It cannot carry a price across a deletion or a change of ownership.
 
-On markets with lowest-prior-price disclosure enabled, the entered compare-at amount requests a comparison. Shoppers see a strike only against the qualifying historical amount. Bulk removal of an unassigned catalog’s price metadata can make earlier FX intervals unverifiable. The Bridge then suppresses affected-window comparisons in non-primary markets. [Catalog pricing](catalog-pricing.md)
+The editor, direct patches and batch apply resolve the same active products and published variants. A missing, ambiguous or non-priceable target invalidates the entire write, including clears. An unknown numeric ID cannot reserve a price for a future insert. A price change leaves base prices and historical order lines untouched. Woo REST v3 edits base prices through the product service and has no authority to change a market or company catalog.
+
+The native command boundary for the model cutover requires a catalog ID and settings version, a request key, and one distinct sale item ID per change. Supply a row version for an edit or an explicit expectation of absence for a create. Check the whole batch in one transaction. A stale version or changed intent under the same request key is a conflict. A replay of the same intent returns the recorded outcome. These requirements apply to the editor, API and tools that invoke it. Transport schemas are published in OpenAPI as each endpoint switches.
+
+On markets with lowest-prior-price disclosure enabled, the entered compare-at amount requests a comparison. Shoppers see a strike only against the qualifying historical amount. Bulk removal of an unassigned catalog’s price metadata can make earlier FX intervals unverifiable. The storefront then suppresses affected-window comparisons in non-primary markets. [Catalog pricing](catalog-pricing.md)
 
 ## Shape
 
@@ -19,8 +23,8 @@ On markets with lowest-prior-price disclosure enabled, the entered compare-at am
 ```
 
 - `fields` lists what the price list changes: `price`, `compare_at_price`, `quantity_prices` and `published`. A field not listed keeps its current value for every row. A listed field with `null` (or `[]` for `quantity_prices`) clears that value: no fixed price means the catalog's automatic conversion applies again.
-- `published` (with `published` in `fields`) includes (`true`) or excludes (`false`) the row's item in the catalog: a simple product as a whole, a variation only itself. A row without it keeps the item as it is. A product left with no variant is excluded; including a variant of an excluded product brings the product back with its other variants excluded (Bridge `admin/catalogs/availability`).
-- A row identifies one priceable item: a simple or external product, or a variation. `product_id` wins; `sku` is used when `product_id` is 0. A SKU names only the item that owns it (a variation without its own SKU is not found by its parent's), compared case-insensitively like Woo's lookup. A variable parent, grouped product or unknown item is a row error.
+- Catalog inclusion is separate from a price override. An excluded item can keep an override without becoming purchasable.
+- Resolve spreadsheet identifiers before writing. A simple product maps to its default item. A variant must belong to the selected parent. Ambiguous matches are row errors.
 - At most 5,000 rows.
 
 ## Validation (one rule set)
@@ -32,22 +36,24 @@ Per row, against the target catalog:
 | Amounts are digits with at most the catalog's `currency_decimals` decimals, up to 12 integer digits. No currency symbols, thousands separators or signs. `0` is valid. | yes |
 | At most 20 quantity tiers. Each tier has a whole minimum quantity from 2 to 999, strictly increasing, and a unit price that is not higher than the previous tier's. | yes |
 | In CSV, each `Quantity Break N` / `Price Break N` pair is filled together or left blank together. | yes |
-| A row has an ID or a SKU; the same item appears once. A SKU matching more than one item is ambiguous. A SKU used to identify a row has at most 100 characters (the Bridge lookup bound). | yes |
+| A row has an ID or a SKU; the same item appears once. A SKU matching more than one item is ambiguous. A SKU used to identify a row has at most 100 characters. | yes |
 | The `Catalog Title` cell, when present and not blank, names the target catalog (title or ID). | yes |
 | `Published` is `TRUE`, `FALSE` (any case) or blank. | yes |
 | The row changes a price and the item is (or ends up) outside the catalog. Prices are kept but customers of the catalog's markets cannot buy it. | warning |
 | The compare-at price is not higher than the fixed price. | warning |
-| ID and SKU are both given and the SKU differs from Woo's (spreadsheets rewrite SKUs); the ID is used. | warning |
+| ID and SKU are both given and the SKU differs from the item's (spreadsheets rewrite SKUs); the ID is used. | warning |
 
-Bridge validates every write again (`prices/save`); the module's rules are the user-facing path.
+Validate the first quantity break against the final fixed price, including any unchanged fields. When the fixed price is cleared, automatic conversion applies and the breaks still have to be nonincreasing.
 
 ## Preview and apply
 
-1. `POST /api/v1/catalogs/{catalog_id}/prices/preview` with exactly one of `{ "csv": "…" }`, `{ "xlsx": "<base64 workbook>" }` or `{ "list": { fields, rows } }`. The module reads the catalog, resolves identifiers with one Bridge lookup per 500 identifiers, merges unlisted fields from the current values, and returns each row's `status` (`ready`, `unchanged`, `invalid`), issues, warnings, before and after values, and a `token` covering the catalog version and every row's before/after values. Nothing is written.
-2. `POST /api/v1/catalogs/{catalog_id}/prices/apply` with the same body plus `preview_token`. The module re-runs the preview. Any invalid row answers 422; a different token (Woo values or catalog settings changed) answers 409. Both write nothing. Otherwise only rows whose values change are written, ≤100 per Bridge `prices/save` call with the catalog version as `expected_version`, then every inclusion change in one Bridge `availability` call against the same version (price writes do not change it). Each call is atomic; across calls partial success is possible. When a price batch stops, the inclusion changes are not attempted (`skipped`).
-3. Row outcomes after apply: `saved` (batch confirmed), `unchanged`, `failed` (batch refused, message given), `unknown` (Woo did not answer, or answered with a gateway or PHP error page instead of a Bridge response; preview again to see), `skipped` (not attempted after an earlier failure). Writes set absolute values, so previewing and applying the same list again is safe and writes only what is still different.
+1. Preview resolves the catalog and its items, merges omitted fields and reports each row as ready, unchanged or invalid. It changes no prices.
+2. Apply repeats resolution and validation under the catalog lock. The preview belongs to one catalog and its resolved items. A stale preview returns 409. An invalid batch returns 422. Neither case writes a subset.
+3. Persist the changed rows together. Clearing every override removes the price row. Read the committed result through the same item mapping used by checkout and feeds.
 
-One audit entry `catalog_prices.import` records the source (`csv` or `bulk`), row counts and outcome counts, not the price values.
+## File format
+
+The following rules describe the interchange codecs. They do not imply that every input source is enabled on the native editor endpoint.
 
 ## CSV file
 
@@ -56,8 +62,8 @@ UTF-8, comma-separated, header row. Exports start with a UTF-8 byte-order mark a
 | Column | Meaning |
 |---|---|
 | `Catalog Title` | Optional. When a cell is not blank it must match the target catalog's title or ID. Guards against importing another catalog's file. |
-| `ID` | Woo ID of the simple product or variation. |
-| `SKU` | Woo SKU. Used when `ID` is blank. |
+| `ID` | Resource ID of the simple product or variation. |
+| `SKU` | Item SKU. Used when `ID` is blank. |
 | `Product`, `Variant` | Informational (export writes the product title and the variation's attributes). Ignored on import. |
 | `Published` | `TRUE` includes the item in the catalog, `FALSE` excludes it (a variant row only that variant). Blank keeps it. Export writes every row's current value. Shopify reads this column from a product's first row only; here every row counts, so a Shopify file (value on the first row, others blank) imports the same way for simple products. |
 | `Fixed Price` | Catalog price in the catalog currency. Blank clears it (automatic conversion). |
@@ -100,7 +106,7 @@ Admin edits catalog prices in the product bulk sheet. The catalog page shows pri
 Both are unavailable while the catalog is new or has unsaved settings.
 
 Each catalog adds a column group to the sheet: Price, Compare-at price and Quantity prices, in the catalog currency.
-- **Where the cells apply.** On simple and external products and on variations. A variable product's row writes all of its variants.
+- **Where the cells apply.** A simple product has one target. Expand any bulk action on a variable product into explicit variant targets before preview.
 - **Empty cells.** An empty fixed price shows the calculated price in grey.
 - **Quantity prices.** They read and copy as `10+ 16.50, 20+ 15.00`. A popover editor is also available.
 - **Adjust prices.** This toolbar action changes the selected price cells by a percentage. Each cell changes from its own value, or from its calculated price when it is empty, rounded half-up to the catalog's decimals.

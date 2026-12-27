@@ -5,8 +5,8 @@ SELECT m.version AS market_version, m.markets,
        coalesce(s.version,'00000000-0000-0000-0000-000000000000'::uuid)::uuid AS catalog_version,
        coalesce(s.catalogs,'[]'::jsonb)::jsonb AS catalogs,
        coalesce((SELECT jsonb_object_agg(items.catalog_id,items.prices) FROM (
-                 SELECT p.catalog_id,jsonb_object_agg(p.concrete_id,jsonb_build_object('price',p.price,'compare_at_price',p.compare_at_price,'tiers',p.quantity_prices)) AS prices
-                 FROM commerce.catalog_prices p WHERE p.concrete_id=ANY(sqlc.arg(concrete_ids)::bigint[]) GROUP BY p.catalog_id) items),'{}')::jsonb AS item_prices
+                 SELECT p.catalog_id,jsonb_object_agg(coalesce(si.variant_id,si.product_id),jsonb_build_object('price',p.price,'compare_at_price',p.compare_at_price,'tiers',p.quantity_prices)) AS prices
+                 FROM commerce.catalog_prices p JOIN commerce.sale_items si ON si.id=p.sale_item_id WHERE coalesce(si.variant_id,si.product_id)=ANY(sqlc.arg(concrete_ids)::bigint[]) GROUP BY p.catalog_id) items),'{}')::jsonb AS item_prices
 FROM store_markets m LEFT JOIN commerce.catalog_settings s ON true
 ;
 

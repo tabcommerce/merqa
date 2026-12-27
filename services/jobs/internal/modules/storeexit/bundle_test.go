@@ -101,7 +101,8 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 		exec(`INSERT INTO commerce.stock_commands(command_id,owner_id,location_id,expected_version,expected_stock,delta,digest,state) VALUES (gen_random_uuid(), 9, 7, gen_random_uuid(), 30, -5, sha256('delta'), 'recount')`)
 		exec(`INSERT INTO commerce.discounts(title,method,status,starts_at,definition) VALUES ('Demo','automatic','draft',now(),'{"version":1,"action":{"kind":"free_shipping"}}')`)
 		exec(`INSERT INTO commerce.catalog_settings DEFAULT VALUES`)
-		exec(`INSERT INTO commerce.catalog_prices(catalog_id,concrete_id,price) SELECT 'spring', n, '12.30' FROM generate_series(1,257) n`)
+		exec(`INSERT INTO commerce.products(id,title,slug,status,product_kind) SELECT n,'Item',n::text,'active','simple' FROM generate_series(2,257) n`)
+		exec(`INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price) SELECT 'spring',id,'12.30' FROM commerce.sale_items`)
 		exec(`INSERT INTO commerce.collection_publications(term_id,published) VALUES (17, true)`)
 		exec(`INSERT INTO store_payment_connections(provider,live,status) VALUES ('stripe', false, 'disconnected')`)
 		exec(`INSERT INTO commerce.price_intervals(concrete_id,market,currency,scale,starts_at,ends_at,tax_basis,unit_minor) VALUES (7, 'primary', 'EUR', 2, now(), now()+interval '1 hour', sha256('tax'), 1200)`)
@@ -325,13 +326,13 @@ func TestExitBundlePristineRoundTrip(t *testing.T) {
 	wantRows["marketing-subscriptions.json"] = 0
 	wantRows["klaviyo-settings.json"] = 0
 	wantRows["inventory.json"] = 4
-	wantRows["native-commerce.json"] = 31
+	wantRows["native-commerce.json"] = 31 + 256
 	wantRows["discounts.json"] = 1
 	wantRows["discount-codes.json"] = 0
 	wantRows["discount-usage.json"] = 0
 	wantRows["discount-redemptions.json"] = 0
 	wantRows["order-discount-allocations.json"] = 0
-	wantRows["catalogs.json"] = 259
+	wantRows["catalogs.json"] = 259 + 257
 	wantRows["price-history.json"] = 1
 	wantRows["payments.json"] = 5
 	wantRows["payment-reconciliation-findings.json"] = 0

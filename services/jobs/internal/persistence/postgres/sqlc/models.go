@@ -149,10 +149,10 @@ type CommerceAnalyticsSessionBucket struct {
 type CommerceCatalogPrice struct {
 	Singleton      bool
 	CatalogID      string
-	ConcreteID     int64
 	Price          pgtype.Text
 	CompareAtPrice pgtype.Text
 	QuantityPrices []byte
+	SaleItemID     uuid.UUID
 }
 
 type CommerceCatalogSetting struct {
@@ -1620,6 +1620,13 @@ type CommerceReviewRecord struct {
 	Version         int64
 	MerchantReply   bool
 	DraftExpiresAt  pgtype.Timestamptz
+}
+
+type CommerceSaleItem struct {
+	ID          uuid.UUID
+	ProductID   int64
+	VariantID   pgtype.Int8
+	ProductKind pgtype.Text
 }
 
 type CommerceSharedAttachment struct {

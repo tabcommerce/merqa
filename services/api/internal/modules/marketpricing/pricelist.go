@@ -118,6 +118,7 @@ type PriceListOutcome struct {
 	IncludedBefore bool
 	IncludedAfter  *bool
 	// What applying the row writes.
+	saleItemID                      string
 	priceChange, availabilityChange bool
 }
 

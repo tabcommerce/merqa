@@ -72,9 +72,16 @@ WITH records AS (
     WHERE r.section = 'catalog_settings'
     RETURNING 1
 ),
+sale_items AS (
+    INSERT INTO commerce.sale_items(id, product_id, variant_id)
+    SELECT v.id, v.product_id, v.variant_id
+    FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.sale_items,r.fact) v
+    WHERE r.section = 'sale_items'
+    RETURNING 1
+),
 catalog_prices AS (
-    INSERT INTO commerce.catalog_prices(catalog_id, concrete_id, price, compare_at_price, quantity_prices)
-    SELECT v.catalog_id, v.concrete_id, v.price, v.compare_at_price, v.quantity_prices
+    INSERT INTO commerce.catalog_prices(catalog_id, sale_item_id, price, compare_at_price, quantity_prices)
+    SELECT v.catalog_id, v.sale_item_id, v.price, v.compare_at_price, v.quantity_prices
     FROM records r CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.catalog_prices,r.fact) v
     WHERE r.section = 'catalog_prices'
     RETURNING 1
@@ -86,7 +93,7 @@ collection_publications AS (
     WHERE r.section = 'collection_publications'
     RETURNING 1
 )
-SELECT ((SELECT count(*) FROM catalog_settings) + (SELECT count(*) FROM catalog_prices) + (SELECT count(*) FROM collection_publications))::bigint;
+SELECT ((SELECT count(*) FROM catalog_settings) + (SELECT count(*) FROM sale_items) + (SELECT count(*) FROM catalog_prices) + (SELECT count(*) FROM collection_publications))::bigint;
 
 -- name: RestoreExitPriceHistory :one
 WITH records AS (

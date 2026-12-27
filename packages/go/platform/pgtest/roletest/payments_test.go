@@ -60,6 +60,7 @@ var nativeMasterTables = []string{
 	"variant_option_values",
 	"metafield_filter_values",
 	"product_media",
+	"sale_items",
 	"product_variants",
 	"product_brands",
 	"product_brand_links",

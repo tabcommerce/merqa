@@ -54,6 +54,7 @@ GRANT SELECT(order_id,template,accepted_at,test) ON :"schema".notification_deliv
 
 GRANT USAGE ON SCHEMA commerce TO :"role";
 GRANT SELECT ON commerce.catalog_settings TO :"role";
+GRANT SELECT ON commerce.sale_items TO :"role";
 GRANT SELECT ON commerce.catalog_prices TO :"role";
 GRANT SELECT(version,markets,fx) ON :"schema".store_markets TO :"role";
 GRANT SELECT(id,market_id,position,title,free_over,rates,delivery,carriers,enabled) ON :"schema".shipping_options TO :"role";

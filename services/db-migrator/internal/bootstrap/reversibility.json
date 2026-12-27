@@ -42,6 +42,7 @@
   "41": {"down": true, "down_loses": ["Unreferenced purchase plans, versions and store controls. Downgrade refuses existing contracts, scopes and deliveries."]},
   "42": {"down": true, "down_loses": ["Links between product option values and metaobject entries."]},
   "43": {"down": true, "note": "Downgrade refuses stored checkout wording."},
+  "73": {"down": true, "down_loses": ["Sale item UUIDs. Prices revert to the original product and variant numbers."]},
   "72": {"down": true, "note": "Refuses downgrade when company purchasing, business orders or copy mappings are in use."},
   "71": {"down": true, "note": "Refuses downgrade with company records or incompatible metafield definitions or documents."},
   "70": {"down": true, "down_loses": ["Guest checkout markers on orders. Customer profiles and order associations are preserved."]},

@@ -17,7 +17,7 @@ func TestContentCommitsEnqueuePurge(t *testing.T) {
 		"INSERT INTO commerce.products(title,slug,status,product_kind) VALUES('Shirt','shirt','active','simple')",
 		"INSERT INTO commerce.collections(mode) VALUES('manual')",
 		"INSERT INTO commerce.content_entries(kind,status) VALUES('page','publish')",
-		"INSERT INTO commerce.catalog_prices(catalog_id,concrete_id,price) VALUES('base',1,'20')",
+		"INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price) SELECT 'base',id,'20' FROM commerce.sale_items WHERE product_id=1",
 		"INSERT INTO themes(name,role) VALUES('Live','main')",
 		"INSERT INTO store_markets(markets) VALUES ('[]')",
 		"UPDATE store_markets SET markets='[{}]'",

@@ -64,7 +64,7 @@ func restoreInventory(ctx context.Context, q *exitrestore.Queries, store uuid.UU
 }
 
 func writeCatalogs(ctx context.Context, q *sqlc.Queries, store uuid.UUID, _ time.Time, w io.Writer) (int64, error) {
-	return writeCommerceSections(w, []string{"catalog_settings", "catalog_prices", "collection_publications"}, func(section string, after json.RawMessage) ([]commerceRow, error) {
+	return writeCommerceSections(w, []string{"catalog_settings", "sale_items", "catalog_prices", "collection_publications"}, func(section string, after json.RawMessage) ([]commerceRow, error) {
 		rows, err := q.ExitCatalogsPage(ctx, sqlc.ExitCatalogsPageParams{Section: section, AfterKey: after})
 		page := make([]commerceRow, len(rows))
 		for i, r := range rows {

@@ -19,7 +19,7 @@ func TestNativeCommerceRoundTrip(t *testing.T) {
 	ctx := t.Context()
 	store, other := pgtest.Store(t, db), pgtest.Store(t, db)
 	{
-		if _, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,status,product_kind,regular_price) SELECT n, 'Résumé', n::text, 'active', 'simple', 19.123456 FROM generate_series(1000,1256) n`); err != nil {
+		if _, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,status,product_kind,regular_price) SELECT n, 'Résumé', n::text, 'active', CASE WHEN n=1256 THEN 'variable' ELSE 'simple' END, 19.123456 FROM generate_series(1000,1256) n`); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.Exec(ctx, `INSERT INTO commerce.media_files(id,url,alt_text,mime_type) VALUES(20,'/hat','Black','image/png');
@@ -83,7 +83,7 @@ func TestRestorePreservesSharedProductAndVariantSequence(t *testing.T) {
 	db := pgtest.PristinePool(t)
 	ctx := t.Context()
 	store := pgtest.Store(t, db)
-	if _, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES (10, 'Test', 'test', 'active', 'simple')`); err != nil {
+	if _, err := db.Exec(ctx, `INSERT INTO commerce.products(id,title,slug,status,product_kind) VALUES (10, 'Test', 'test', 'active', 'variable')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, `INSERT INTO commerce.product_variants(id,product_id) VALUES (11, 10)`); err != nil {

@@ -21,13 +21,21 @@ ORDER BY t.version LIMIT 256
 )
 UNION ALL
 (
-SELECT jsonb_build_array(t.catalog_id, t.concrete_id) AS row_key, row_number() OVER (ORDER BY t.catalog_id, t.concrete_id) AS position, jsonb_build_object(
-       'catalog_id', t.catalog_id, 'concrete_id', t.concrete_id,
+SELECT jsonb_build_array(t.id) AS row_key, row_number() OVER (ORDER BY t.id) AS position,
+       jsonb_build_object('id',t.id,'product_id',t.product_id,'variant_id',t.variant_id) AS fact
+FROM commerce.sale_items t
+WHERE $1::text = 'sale_items' AND ($2::jsonb IS NULL OR t.id > ($2::jsonb->>0)::uuid)
+ORDER BY t.id LIMIT 256
+)
+UNION ALL
+(
+SELECT jsonb_build_array(t.catalog_id, t.sale_item_id) AS row_key, row_number() OVER (ORDER BY t.catalog_id, t.sale_item_id) AS position, jsonb_build_object(
+       'catalog_id', t.catalog_id, 'sale_item_id', t.sale_item_id,
        'price', t.price, 'compare_at_price', t.compare_at_price, 'quantity_prices', t.quantity_prices) AS fact
 FROM commerce.catalog_prices t
 WHERE $1::text = 'catalog_prices'
-  AND ($2::jsonb IS NULL OR (t.catalog_id, t.concrete_id) > (($2::jsonb->>0)::text, ($2::jsonb->>1)::bigint))
-ORDER BY t.catalog_id, t.concrete_id LIMIT 256
+  AND ($2::jsonb IS NULL OR (t.catalog_id, t.sale_item_id) > (($2::jsonb->>0)::text, ($2::jsonb->>1)::uuid))
+ORDER BY t.catalog_id, t.sale_item_id LIMIT 256
 )
 UNION ALL
 (

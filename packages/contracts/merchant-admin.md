@@ -159,8 +159,9 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.stock_owners` | `inventory.json` | Woo owner ID, verified source, version, and unresolved physical count flag. | `inventory.json` |
 | `commerce.stock_balances` | `inventory.json` | Named balances only, including dormant origins. | `inventory.json` |
 | `commerce.stock_commands` | `inventory.json` | Command IDs, immutable intent, version, signed delta, source and recovery state; restore before resuming operations. | `inventory.json` |
-| `commerce.catalog_settings` | `catalogs.json` | settings — origin_key, version, catalogs (EE catalog definitions including market_ids). Preserve retired origins as separate namespaces. | `catalogs.json` |
-| `commerce.catalog_prices` | `catalogs.json` | prices — origin_key, catalog_id, concrete_id, price, compare_at_price, quantity_prices; decimal strings in the catalog currency. | `catalogs.json` |
+| `commerce.catalog_settings` | `catalogs.json` | Catalog settings version and definitions, including market assignments. | `catalogs.json` |
+| `commerce.sale_items` | `catalogs.json` | Stable UUID, product ID and optional variant ID. Restore before prices and owners in the same transaction. Owner foreign keys are deferred. | `catalogs.json` |
+| `commerce.catalog_prices` | `catalogs.json` | Catalog ID, sale item UUID, price, compare-at price and quantity breaks in the catalog currency. | `catalogs.json` |
 | `commerce.price_intervals` | `price-history.json` | All verified origins: concrete ID, market, currency, scale, covered start/end, public unit amount in minor units and display tax basis digest. Preserve gaps; not rebuildable from today's prices. | `price-history.json` |
 | `commerce.collection_publications` | `catalogs.json` | collection publication decisions — origin_key, term_id, published, revision. Woo owns the native slug; a URL alone cannot grant publication. | `catalogs.json` |
 | `commerce.checkout_attempts` | `payments.json` | Frozen quote, inventory identity, named-location allocation phase, consent decision, provider and native order references, lifecycle and abandonment deadline. Runtime reconciliation checkpoints contain executable lease state and stay local. | `instance-commerce-checkout_attempts.json` |

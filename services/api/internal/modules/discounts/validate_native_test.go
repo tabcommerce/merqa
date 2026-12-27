@@ -25,7 +25,7 @@ func TestDiscountValidationUsesNativeCatalog(t *testing.T) {
 		{db, `INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES(7,'Mug','mug','simple','active'),(8,'Shirt','shirt','variable','draft')`},
 		{db, `INSERT INTO commerce.product_variants(id,product_id) VALUES(9,8)`},
 		{db, `INSERT INTO commerce.collections(id,title,mode) VALUES(37,'Mugs','manual'),(38,'Shirts','manual')`},
-		{peerDB, `INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES(70,'Theirs','theirs','simple','active')`},
+		{peerDB, `INSERT INTO commerce.products(id,title,slug,product_kind,status) VALUES(70,'Theirs','theirs','variable','active')`},
 		{peerDB, `INSERT INTO commerce.product_variants(id,product_id) VALUES(72,70)`},
 		{peerDB, `INSERT INTO commerce.collections(id,title,mode) VALUES(71,'Theirs','manual')`},
 	} {

@@ -18,6 +18,7 @@ import (
 
 // priceItem is a product or variant a price list names, with its catalog prices.
 type priceItem struct {
+	SaleItemID     uuid.UUID              `json:"-"`
 	ProductID      int64                  `json:"product_id"`
 	ParentID       int64                  `json:"parent_id"`
 	SKU            string                 `json:"sku"`
@@ -131,6 +132,18 @@ func mergedPrice(current CatalogPrice, row PriceListRow, fields map[string]bool,
 	return out
 }
 
+func firstBreakIssue(p CatalogPrice, decimals int) string {
+	if p.Price == nil || p.QuantityPrices == nil || len(*p.QuantityPrices) == 0 {
+		return ""
+	}
+	base, ok := minorUnits(*p.Price, decimals)
+	first, valid := minorUnits((*p.QuantityPrices)[0].Price, decimals)
+	if ok && valid && first > base {
+		return "The first quantity price cannot exceed the fixed price."
+	}
+	return ""
+}
+
 func previewPriceList(ctx context.Context, store uuid.UUID, version string, catalog Catalog, list PriceList, lookup func(context.Context, uuid.UUID, string, []int64, []string) ([]priceItem, []priceItem, error)) (PriceListResult, error) {
 	fields := map[string]bool{}
 	for _, f := range list.Fields {
@@ -188,6 +201,7 @@ func previewPriceList(ctx context.Context, store uuid.UUID, version string, cata
 			}
 		}
 		if item != nil {
+			out.saleItemID = item.SaleItemID.String()
 			out.ProductID, out.SKU, out.Product, out.Variant = item.ProductID, item.SKU, item.Product, item.Variant
 			switch {
 			case item.Type == "variable":
@@ -220,6 +234,9 @@ func previewPriceList(ctx context.Context, store uuid.UUID, version string, cata
 			if len(out.Issues) == 0 {
 				current := normalizedPrice(before, catalog.CurrencyDecimals)
 				after := mergedPrice(current, row, fields, catalog.CurrencyDecimals)
+				if issue := firstBreakIssue(after, catalog.CurrencyDecimals); issue != "" {
+					out.Issues = append(out.Issues, issue)
+				}
 				out.After, out.IncludedAfter = &after, &included
 				out.priceChange, out.availabilityChange = !reflect.DeepEqual(current, after), included != item.Included
 				if !out.priceChange && !out.availabilityChange {
@@ -244,7 +261,7 @@ func previewPriceList(ctx context.Context, store uuid.UUID, version string, cata
 	}
 	res.Summary = summarize(res.Rows)
 	res.Valid = res.Summary.Invalid == 0
-	res.Token = priceListToken(version, res.Rows)
+	res.Token = priceListToken(version+"\n"+catalog.ID, res.Rows)
 	return res, nil
 }
 
@@ -266,17 +283,18 @@ func summarize(rows []PriceListOutcome) PriceListSummary {
 // catalog version and every row's current and resulting values.
 func priceListToken(version string, rows []PriceListOutcome) string {
 	type entry struct {
-		Line      int           `json:"l"`
-		ProductID int64         `json:"p"`
-		Status    string        `json:"s"`
-		Before    *CatalogPrice `json:"b"`
-		After     *CatalogPrice `json:"a"`
-		InBefore  bool          `json:"ib"`
-		InAfter   *bool         `json:"ia"`
+		SaleItemID string        `json:"item"`
+		Line       int           `json:"l"`
+		ProductID  int64         `json:"p"`
+		Status     string        `json:"s"`
+		Before     *CatalogPrice `json:"b"`
+		After      *CatalogPrice `json:"a"`
+		InBefore   bool          `json:"ib"`
+		InAfter    *bool         `json:"ia"`
 	}
 	entries := make([]entry, len(rows))
 	for i, r := range rows {
-		entries[i] = entry{r.Line, r.ProductID, r.Status, r.Before, r.After, r.IncludedBefore, r.IncludedAfter}
+		entries[i] = entry{r.saleItemID, r.Line, r.ProductID, r.Status, r.Before, r.After, r.IncludedBefore, r.IncludedAfter}
 	}
 	body, _ := json.Marshal(entries)
 	sum := sha256.Sum256(append([]byte(version+"\n"), body...))

@@ -94,7 +94,7 @@ For export membership and exclusions see the [migration bundle contract](package
 | Meta conversions | `meta_conversion_settings`, `meta_conversion_deliveries`, `meta_funnel_events`, `meta_funnel_receipts`, `meta_funnel_daily` |
 | Imports | `migrator_runs`, `commerce.migrator_receipts` |
 | Inventory locations and balances | `commerce.stock_locations`, `commerce.stock_owners`, `commerce.stock_balances`, `commerce.stock_commands` |
-| Catalog prices | `commerce.catalog_settings`, `commerce.catalog_prices`, `commerce.price_intervals` |
+| Catalog prices | `commerce.sale_items`, `commerce.catalog_settings`, `commerce.catalog_prices`, `commerce.price_intervals` |
 | Collection publication | `commerce.collection_publications` |
 | Checkout | `commerce.checkout_attempts`, `commerce.checkout_commands`, `commerce.checkout_cart_commits`, `commerce.recovery_sessions`, `commerce.recovery_generations` |
 | Physical replenishment | `commerce.purchase_settings`, `commerce.purchase_plans`, `commerce.purchase_plan_versions`, `commerce.purchase_contracts`, `commerce.recurring_authorizations`, `commerce.purchase_cycles`, `commerce.purchase_events` |

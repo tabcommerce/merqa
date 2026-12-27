@@ -154,6 +154,7 @@ GRANT SELECT ON commerce.payment_capture_history, commerce.payment_refund_histor
 GRANT SELECT ON commerce.translation_search_texts TO :"role";
 
 GRANT SELECT, INSERT(singleton), UPDATE(version,catalogs) ON commerce.catalog_settings TO :"role";
+GRANT SELECT ON commerce.sale_items TO :"role";
 GRANT SELECT, INSERT, UPDATE(price,compare_at_price,quantity_prices), DELETE ON commerce.catalog_prices TO :"role";
 GRANT SELECT, INSERT, UPDATE(revision,published) ON commerce.collection_publications TO :"role";
 
