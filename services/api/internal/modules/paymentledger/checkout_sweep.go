@@ -28,7 +28,9 @@ func (d CheckoutDriver) RegisterServicing(s *wake.Scheduler) error {
 		}
 		for _, r := range rows {
 			cursor = ledgerdb.DueCheckoutServiceParams{AfterCheckout: r.CheckoutID, AfterRevision: r.QuoteRevision, AfterAttempt: r.AttemptID}
-			_, _ = d.Step(ctx, CheckoutKey{r.Identity, r.CheckoutID, r.QuoteRevision, r.AttemptID})
+			turn := d
+			turn.serviceVersion = r.Version
+			_, _ = turn.Step(ctx, CheckoutKey{r.Identity, r.CheckoutID, r.QuoteRevision, r.AttemptID})
 		}
 		if len(rows) > 0 {
 			return time.Now().Add(5 * time.Second), nil

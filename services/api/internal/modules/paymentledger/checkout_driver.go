@@ -32,6 +32,7 @@ type CheckoutKey struct {
 type FrozenCheckout = ledger.FrozenCheckout
 type CheckoutDispatch struct {
 	renewalClaim      *ledgerdb.PurchasePaymentRow
+	releasedWallet    bool
 	jobsVerifyKey     ed25519.PublicKey
 	retry             *ledger.PurchaseRetry
 	renewal           *ledgerdb.PurchaseDispatchesRow
@@ -81,6 +82,7 @@ type CheckoutDriver struct {
 	Admission        ledger.CheckoutAdmission
 	AdmissionExpires time.Time
 	servicing        bool
+	serviceVersion   int64
 	resume           bool
 	buyerAction      **ledger.BuyerAction
 	DB               *pgxpool.Pool
@@ -165,6 +167,15 @@ func (d CheckoutDriver) claim(ctx context.Context, key CheckoutKey) (out Checkou
 		}
 		axes = l.Axes()
 		op := l.Next(clock.Time)
+		// Only the servicing scan can reopen a released attempt, and only
+		// for a read of its original payment. Fence concurrent sweepers and
+		// stale selections at the same row lock used to journal the read.
+		if axes.Stock == ledger.Released && (axes.Funds == ledger.Cancelled || axes.Funds == ledger.Failed) && (op == ledger.Done || op == ledger.ProviderState) {
+			if !d.servicing || d.serviceVersion != r.Version || !r.ProviderRef.Valid || !r.WooOrderID.Valid {
+				return nil
+			}
+			op = ledger.ProviderState
+		}
 		if op == ledger.Charge && r.Funds == string(ledger.Unpaid) && !r.ProviderRef.Valid {
 			err := currentCheckoutPolicy(ctx, q, key)
 			if err != nil && !errors.Is(err, ledger.ErrCheckoutPolicyChanged) {
@@ -281,7 +292,9 @@ func (d CheckoutDriver) claim(ctx context.Context, key CheckoutKey) (out Checkou
 				return err
 			}
 		}
-		out = CheckoutDispatch{renewalClaim: renewalClaim, jobsVerifyKey: d.JobsVerifyKey, retry: d.Retry, renewal: d.renewal, Buyer: d.buyerAction != nil, CommandCreated: created.Time, CheckoutKey: key, Lease: lease, Work: work, Frozen: f, Inventory: r.InventoryIdentity, Generation: r.Generation, NativeOrder: r.WooOrderID.Int64, NativeVersion: r.OrderVersion.Int64, Reference: reference,
+		out = CheckoutDispatch{
+			releasedWallet: r.Provider == "paypal" && axes.Stock == ledger.Released && axes.Funds == ledger.Cancelled,
+			renewalClaim:   renewalClaim, jobsVerifyKey: d.JobsVerifyKey, retry: d.Retry, renewal: d.renewal, Buyer: d.buyerAction != nil, CommandCreated: created.Time, CheckoutKey: key, Lease: lease, Work: work, Frozen: f, Inventory: r.InventoryIdentity, Generation: r.Generation, NativeOrder: r.WooOrderID.Int64, NativeVersion: r.OrderVersion.Int64, Reference: reference,
 			Payment: provider.Attempt{Merchant: provider.Merchant{Store: r.Identity.String(), Source: r.Source, Provider: r.Provider, Mode: r.Mode, Account: r.Merchant, Generation: r.ConnectionGeneration}, Checkout: key.Checkout, Revision: key.Revision, Number: key.Attempt, Amount: provider.Money{Minor: f.Minor, Currency: f.Quote.Currency}}}
 		return nil
 	})

@@ -102,6 +102,11 @@ func walletCheckout(ctx context.Context, j CheckoutDispatch, p CheckoutProvider,
 			o, err = w.Abandon(ctx, j.Payment, ref)
 		} else {
 			o, err = w.CheckoutOrder(ctx, j.Payment, ref)
+			// As in Abandon, an approval without a capture is still an
+			// abandoned wallet. It must never authorize another capture.
+			if j.releasedWallet && (o.State == provider.WalletApproved || o.State == provider.RequiresAction) {
+				o.State = provider.Canceled
+			}
 		}
 	default:
 		return out, provider.ErrInvalid

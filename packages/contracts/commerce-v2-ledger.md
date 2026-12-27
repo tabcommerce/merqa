@@ -77,6 +77,12 @@ All mutations serialize the commands of one purchase before touching its resourc
 2. **no mid-payment expiry.** An attempt's expiry alone never releases a reservation. `processing` and an accepted asynchronous payment are money already moving: keep the hold (or the `on_hold` deduction) until the terminal webhook or requery. An attempt still in `requires_action` at its expiry, including a PayPal order the buyer has not approved or approved but not captured, is abandoned: ask the provider to cancel before renewing the hold again, so a renewal that keeps failing cannot postpone it. Only a confirmed cancellation releases; a payment that beat the cancel settles as paid; while the answer is unknown, keep renewing the hold and ask again. If the provider answers that the attempt is still open and cannot be cancelled yet, the buyer can still pay: a renewal that is due then goes first, once, and the cancel is asked again after it.
 3. **PayPal pre-capture hold renew.** Before a server-side capture, recheck and renew the reservation. A failed renewal cannot authorize a capture.
 
+### Late capture after release
+
+The direct payment service has no provider callback. For a released, cancelled or failed attempt with an original provider reference, order and usable original grant, servicing schedules authenticated reads after one minute, one hour, 24 hours and seven days from the release receipt. The safety sweep picks up due reads when the shop is idle. A successful read covers all elapsed checkpoints. The automatic scan looks back eight days, so a prolonged outage or a later discrepancy requires separate reconciliation. A buyer retry cannot request this check. A lost reply keeps the original read command. No read authorizes a charge, a wallet capture or a second release.
+
+A confirmed late capture records its receipt and runs the normal settlement projection. An already cancelled order stays blocked for review. When inventory and discount quota are both unavailable, preserve both holds and the payment reference. A provider approval alone cannot reopen a cancelled wallet.
+
 ## Price and inventory gate
 
 - The frozen quote is the source of every order amount. It preserves each line's net amount and its taxes by rate **before and after** discounts, at the precision the pricing engine computes in, before any rounding of a cart bucket. The selected delivery, the summed tax and the payable are each stored as computed; rounding a line or adding displayed lines never reconstructs them.

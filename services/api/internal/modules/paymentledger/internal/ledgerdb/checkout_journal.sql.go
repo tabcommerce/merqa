@@ -145,10 +145,31 @@ func (q *Queries) CheckoutWalletParent(ctx context.Context, arg CheckoutWalletPa
 }
 
 const dueCheckoutService = `-- name: DueCheckoutService :many
-SELECT (SELECT store_id FROM public.store_identity)::uuid AS identity, checkout_id, quote_revision, attempt_id FROM commerce.checkout_attempts
+SELECT (SELECT store_id FROM public.store_identity)::uuid AS identity, checkout_id, quote_revision, attempt_id,version FROM commerce.checkout_attempts a
 WHERE (checkout_id,quote_revision,attempt_id) > ($1::text,$2::bigint,$3::bigint)
   AND ((funds IN ('processing','requires_action')) OR (funds='captured' AND projection NOT IN ('paid','mismatch') AND stock<>'stock_shortfall')
     OR (funds IN ('failed','cancelled') AND stock NOT IN ('none','released'))
+    -- Direct credentials have no callback. A later authenticated read can
+    -- still prove capture after the native reservation was released. Coalesce
+    -- missed checkpoints into one read. The scheduler's safety sweep also
+    -- visits these after quiescence, without keeping the fast timer alive.
+    OR (funds IN ('failed','cancelled') AND stock='released' AND provider_ref IS NOT NULL AND woo_order_id IS NOT NULL
+      AND EXISTS (SELECT FROM commerce.payment_grants g WHERE g.sealed IS NOT NULL AND
+        (g.provider,g.mode,g.generation,g.source,g.merchant)=(a.provider,a.mode,a.connection_generation,a.source,a.merchant))
+      AND EXISTS (
+        SELECT FROM commerce.checkout_commands c
+        WHERE (c.checkout_id,c.quote_revision,c.attempt_id)=(a.checkout_id,a.quote_revision,a.attempt_id)
+          AND c.operation IN ('release','settle_failed') AND c.state='completed'
+          AND c.completed_at BETWEEN now()-interval '8 days' AND now()-interval '1 minute'
+          AND NOT EXISTS (
+            SELECT FROM commerce.checkout_commands p
+            WHERE (p.checkout_id,p.quote_revision,p.attempt_id)=(c.checkout_id,c.quote_revision,c.attempt_id)
+              AND p.operation='provider_state' AND p.state='completed'
+              AND p.completed_at >= c.completed_at + CASE
+                WHEN c.completed_at<=now()-interval '7 days' THEN interval '7 days'
+                WHEN c.completed_at<=now()-interval '24 hours' THEN interval '24 hours'
+                WHEN c.completed_at<=now()-interval '1 hour' THEN interval '1 hour'
+                ELSE interval '1 minute' END)))
     OR (funds='unpaid' AND (version>1 OR created_at + interval '15 minutes'<=clock_timestamp())))
 ORDER BY checkout_id,quote_revision,attempt_id LIMIT 16
 `
@@ -164,6 +185,7 @@ type DueCheckoutServiceRow struct {
 	CheckoutID    string
 	QuoteRevision int64
 	AttemptID     int64
+	Version       int64
 }
 
 // Rotate across unresolved original identities. The per-attempt CAS lease is
@@ -182,6 +204,7 @@ func (q *Queries) DueCheckoutService(ctx context.Context, arg DueCheckoutService
 			&i.CheckoutID,
 			&i.QuoteRevision,
 			&i.AttemptID,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
