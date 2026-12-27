@@ -423,3 +423,28 @@ func TestPrivateSupportAndDownloadInventory(t *testing.T) {
 		delete(payloads, item.ArchivePath())
 	}
 }
+
+func TestRetryInstallingSupportAttachment(t *testing.T) {
+	ctx := t.Context()
+	assets := supportDisk(t)
+	t.Setenv("MERQA_MANAGED_MEDIA", "1")
+	t.Setenv("MERQA_SUPPORT_STORAGE", "private-disk")
+	store, file := uuid.New(), uuid.New()
+	install := func(body []byte) error {
+		m := MediaFile{Key: "support/" + store.String() + "/" + file.String(), SHA256: fmt.Sprintf("%x", sha256.Sum256(body)), Size: int64(len(body))}
+		return (Library{}).Install(ctx, store, m, body)
+	}
+	data := []byte("original")
+	for range 2 {
+		if err := install(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := install([]byte("conflict")); !errors.Is(err, ErrInvalidBundle) {
+		t.Fatalf("expected a conflict, got %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(assets+".private", "support", store.String(), file.String()))
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatal("changed original", err)
+	}
+}

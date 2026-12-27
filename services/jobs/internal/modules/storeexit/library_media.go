@@ -167,7 +167,20 @@ func (l Library) Install(ctx context.Context, id uuid.UUID, m MediaFile, body []
 		if e != nil {
 			return e
 		}
-		return store.Put(ctx, uuid.MustParse(path.Base(m.Key)), body)
+		fileID := uuid.MustParse(path.Base(m.Key))
+		// A completed copy can outlive the staging database after a crash.
+		// Disk uploads are exclusive. Reuse only the exact authenticated body.
+		if err := store.Put(ctx, fileID, body); !errors.Is(err, os.ErrExist) {
+			return err
+		}
+		prior, err := store.Get(ctx, fileID)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(prior, body) {
+			return ErrInvalidBundle
+		}
+		return nil
 	}
 	if strings.HasPrefix(m.Key, "downloads/") {
 		return downloads.InstallObject(uuid.MustParse(strings.Split(m.Key, "/")[1]), m.SHA256, m.Size, bytes.NewReader(body))
