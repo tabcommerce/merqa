@@ -103,3 +103,22 @@ WHERE c.catalog_id= @catalog_id::text AND p.status='active' AND (i.variant_id IS
  AND (@scope::text<>'priced' OR a.price IS NOT NULL OR a.compare_at_price IS NOT NULL OR a.quantity_prices<>'[]')
 )
 SELECT * FROM rows WHERE @scope::text<>'included' OR included ORDER BY product_id,variant_id LIMIT 5001;
+
+-- name: NativeCatalogFileItems :many
+-- Resolve spreadsheet identifiers in one read snapshot. Two matches suffice
+-- to reject an ambiguous SKU even in a store with many duplicate values.
+WITH candidates AS (
+ SELECT i.id AS sale_item_id,coalesce(i.variant_id,i.product_id)::bigint AS entity_id,
+        i.product_id AS parent_id,
+        coalesce(CASE WHEN i.variant_id IS NULL THEN p.sku ELSE v.sku END,'')::text AS sku,
+        p.title::text AS product,coalesce(v.title,'')::text AS variant,
+        CASE WHEN i.variant_id IS NULL THEN 'simple' ELSE 'variation' END::text AS kind
+ FROM commerce.sale_items i JOIN commerce.products p ON p.id=i.product_id
+ LEFT JOIN commerce.product_variants v ON v.id=i.variant_id AND v.product_id=i.product_id
+ WHERE p.status='active' AND (i.variant_id IS NULL OR v.status='publish')
+), matches AS (
+ SELECT c.*,row_number() OVER (PARTITION BY lower(btrim(c.sku)) ORDER BY c.entity_id) AS occurrence
+ FROM candidates c WHERE c.entity_id=ANY(@ids::bigint[]) OR lower(btrim(c.sku))=ANY(@skus::text[])
+)
+SELECT sale_item_id,entity_id,parent_id,sku,product,variant,kind
+FROM matches WHERE entity_id=ANY(@ids::bigint[]) OR occurrence<=2;

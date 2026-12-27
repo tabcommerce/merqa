@@ -432,18 +432,7 @@ func (s *Service) pgCatalogPriceList(ctx context.Context, a audit.Actor, catalog
 			out := make([]priceItem, 0, len(items))
 			for _, item := range items {
 				p := byID[item.EntityID]
-				parent := item.ParentID
-				included := slices.Contains(def.ProductIDs, parent) == (def.Selection == "selected")
-				if included && item.Kind == "variation" {
-					included = !slices.ContainsFunc(def.ExcludedVariants, func(ex CatalogVariantExclusion) bool {
-						return ex.ProductID == parent && slices.Contains(ex.VariantIDs, item.EntityID)
-					})
-				}
-				itemPrice := priceItem{PriceVersion: p.PriceVersion, SaleItemID: item.SaleItemID, ProductID: item.EntityID, ParentID: parent, SKU: item.Sku, Product: item.Product, Variant: item.Variant, Type: item.Kind, Included: included, Price: p.Price, CompareAtPrice: p.CompareAtPrice}
-				if p.QuantityPrices != nil {
-					itemPrice.QuantityPrices = *p.QuantityPrices
-				}
-				out = append(out, itemPrice)
+				out = append(out, editorPriceItem(def, item, p))
 			}
 			return out, nil, nil
 		}
@@ -469,6 +458,29 @@ func (s *Service) pgCatalogPriceList(ctx context.Context, a audit.Actor, catalog
 			if e := writeCatalogPrices(ctx, q, def, items, current, changed); e != nil {
 				return e
 			}
+			// Return the versions committed by this command, including clears.
+			// Replay uses the stored receipt, not the versions of a later edit.
+			ids := make([]int64, len(changed))
+			for i, price := range changed {
+				ids[i] = price.ProductID
+			}
+			saved, e := readCatalogPrices(ctx, q, store, catalog, ids)
+			if e != nil {
+				return e
+			}
+			versions := make(map[uuid.UUID]string, len(saved.Prices))
+			for _, price := range saved.Prices {
+				versions[price.SaleItemID] = price.PriceVersion
+			}
+			for i := range out.Rows {
+				if out.Rows[i].priceChange {
+					after := out.Rows[i].After
+					after.PriceVersion = versions[after.SaleItemID]
+					if after.PriceVersion == "" || after.PriceVersion == "absent" {
+						return ErrPriceListStale
+					}
+				}
+			}
 		}
 		out.Summary = summarize(out.Rows)
 		return nil
@@ -482,6 +494,21 @@ func (s *Service) pgCatalogPriceList(ctx context.Context, a audit.Actor, catalog
 		return PriceListResult{}, err
 	}
 	return out, nil
+}
+
+func editorPriceItem(def Catalog, item sqlc.NativeCatalogEditorItemsRow, p CatalogPrice) priceItem {
+	parent := item.ParentID
+	included := slices.Contains(def.ProductIDs, parent) == (def.Selection == "selected")
+	if included && item.Kind == "variation" {
+		included = !slices.ContainsFunc(def.ExcludedVariants, func(ex CatalogVariantExclusion) bool {
+			return ex.ProductID == parent && slices.Contains(ex.VariantIDs, item.EntityID)
+		})
+	}
+	itemPrice := priceItem{PriceVersion: p.PriceVersion, SaleItemID: item.SaleItemID, ProductID: item.EntityID, ParentID: parent, SKU: item.Sku, Product: item.Product, Variant: item.Variant, Type: item.Kind, Included: included, Price: p.Price, CompareAtPrice: p.CompareAtPrice}
+	if p.QuantityPrices != nil {
+		itemPrice.QuantityPrices = *p.QuantityPrices
+	}
+	return itemPrice
 }
 
 func targetNumbers(items []sqlc.NativeCatalogEditorItemsRow) map[uuid.UUID]int64 {

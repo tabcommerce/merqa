@@ -268,6 +268,69 @@ func (q *Queries) NativeCatalogExport(ctx context.Context, arg NativeCatalogExpo
 	return items, nil
 }
 
+const nativeCatalogFileItems = `-- name: NativeCatalogFileItems :many
+WITH candidates AS (
+ SELECT i.id AS sale_item_id,coalesce(i.variant_id,i.product_id)::bigint AS entity_id,
+        i.product_id AS parent_id,
+        coalesce(CASE WHEN i.variant_id IS NULL THEN p.sku ELSE v.sku END,'')::text AS sku,
+        p.title::text AS product,coalesce(v.title,'')::text AS variant,
+        CASE WHEN i.variant_id IS NULL THEN 'simple' ELSE 'variation' END::text AS kind
+ FROM commerce.sale_items i JOIN commerce.products p ON p.id=i.product_id
+ LEFT JOIN commerce.product_variants v ON v.id=i.variant_id AND v.product_id=i.product_id
+ WHERE p.status='active' AND (i.variant_id IS NULL OR v.status='publish')
+), matches AS (
+ SELECT c.sale_item_id, c.entity_id, c.parent_id, c.sku, c.product, c.variant, c.kind,row_number() OVER (PARTITION BY lower(btrim(c.sku)) ORDER BY c.entity_id) AS occurrence
+ FROM candidates c WHERE c.entity_id=ANY($1::bigint[]) OR lower(btrim(c.sku))=ANY($2::text[])
+)
+SELECT sale_item_id,entity_id,parent_id,sku,product,variant,kind
+FROM matches WHERE entity_id=ANY($1::bigint[]) OR occurrence<=2
+`
+
+type NativeCatalogFileItemsParams struct {
+	Ids  []int64
+	Skus []string
+}
+
+type NativeCatalogFileItemsRow struct {
+	SaleItemID uuid.UUID
+	EntityID   int64
+	ParentID   int64
+	Sku        string
+	Product    string
+	Variant    string
+	Kind       string
+}
+
+// Resolve spreadsheet identifiers in one read snapshot. Two matches suffice
+// to reject an ambiguous SKU even in a store with many duplicate values.
+func (q *Queries) NativeCatalogFileItems(ctx context.Context, arg NativeCatalogFileItemsParams) ([]NativeCatalogFileItemsRow, error) {
+	rows, err := q.db.Query(ctx, nativeCatalogFileItems, arg.Ids, arg.Skus)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NativeCatalogFileItemsRow{}
+	for rows.Next() {
+		var i NativeCatalogFileItemsRow
+		if err := rows.Scan(
+			&i.SaleItemID,
+			&i.EntityID,
+			&i.ParentID,
+			&i.Sku,
+			&i.Product,
+			&i.Variant,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const patchNativeCatalogPrices = `-- name: PatchNativeCatalogPrices :exec
 WITH written AS (
  INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor,compare_at_minor)

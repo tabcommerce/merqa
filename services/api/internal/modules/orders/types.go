@@ -199,6 +199,7 @@ type Order struct {
 	Number               string                `json:"number"`
 	Status               string                `json:"status"`
 	Currency             string                `json:"currency"`
+	CurrencyScale        int                   `json:"currency_scale" doc:"Decimal places frozen on the original order, including zero for whole-unit currencies."`
 	CurrencySymbol       string                `json:"currency_symbol"`
 	PricesIncludeTax     bool                  `json:"prices_include_tax" doc:"The customer reads the order with tax in its amounts: the basis the cart was shown on, or the one the store shows a cart on for an order the merchant wrote. Amounts here stay net with their tax beside them."`
 	CustomerID           int64                 `json:"customer_id" doc:"Customer profile ID, or zero without a linked profile"`

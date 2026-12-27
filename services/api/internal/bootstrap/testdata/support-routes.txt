@@ -19,6 +19,7 @@ edit PUT /api/v1/catalogs/{catalog_id}/prices
 deny POST /api/v1/catalogs/{catalog_id}/prices/apply
 deny GET /api/v1/catalogs/{catalog_id}/prices/export
 deny POST /api/v1/catalogs/{catalog_id}/prices/preview
+deny POST /api/v1/catalogs/{catalog_id}/prices/resolve
 view GET /api/v1/checkout-fields
 deny PUT /api/v1/checkout-fields
 view GET /api/v1/checkout/content

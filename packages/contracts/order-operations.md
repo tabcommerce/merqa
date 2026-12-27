@@ -1,5 +1,7 @@
 # Order editing, payment collection, returns, exchanges, refunds and cancellation
 
+The Admin order detail exposes `currency_scale`, the number of decimal places frozen at purchase. Use it for order balances and manual refunds, including a scale of zero. Ledger refunds use the original receipt scale.
+
 Orders, their lines, returns, refunds and fulfillments are native master data in the engine's PostgreSQL. An operation here never treats a status change as a payment, a refund or a stock receipt: money facts belong to the ledger ([commerce-v2-ledger.md](commerce-v2-ledger.md)) and stock moves along the order's fulfillment plan ([inventory-operations.md](inventory-operations.md)). Baseline rules: [README.md](README.md) "Standalone baseline".
 
 ## Durable writes and uncertain outcomes

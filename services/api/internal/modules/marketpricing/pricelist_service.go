@@ -295,7 +295,8 @@ func priceListToken(version string, rows []PriceListOutcome) string {
 	}
 	entries := make([]entry, len(rows))
 	for i, r := range rows {
-		entries[i] = entry{r.saleItemID, r.Line, r.ProductID, r.Status, r.Before, r.After, r.IncludedBefore, r.IncludedAfter}
+		// File lines are for display only. Apply receives the same ordered rows as a structured list.
+		entries[i] = entry{r.saleItemID, i + 1, r.ProductID, r.Status, r.Before, r.After, r.IncludedBefore, r.IncludedAfter}
 	}
 	body, _ := json.Marshal(entries)
 	sum := sha256.Sum256(append([]byte(version+"\n"), body...))

@@ -65,6 +65,8 @@ Validate the first quantity break against the final fixed price, including any u
 
 CSV and Excel exports are available on the catalog. The file rules below describe the interchange codecs. The native preview and apply endpoints accept structured lists only. Publication changes belong to catalog membership.
 
+Send one file in a POST to `/api/v1/catalogs/{catalog_id}/prices/resolve`, with `expected_version` and either `csv` (UTF-8 text) or `xlsx` (base64). This read-only import step requires `markets.write` and resolves IDs and SKUs against one snapshot of active sale items. The response contains `preview` with file line numbers and, only for a valid preview, `source` containing a structured list with sale item identities, row versions and the same settings version. Confirm by posting that source with `preview_token` from the preview and a fresh `request_key` to the apply endpoint. Reuse the entire command after a timeout. Apply returns the committed row versions as of that command. A row or settings conflict requires another preview.
+
 ## CSV file
 
 UTF-8, comma-separated, header row. Exports start with a UTF-8 byte-order mark and the marker line `#merqa-catalog-prices-v1` (a spreadsheet may pad it with commas; that is accepted). At most 2 MiB and 5,000 rows.
@@ -75,7 +77,7 @@ UTF-8, comma-separated, header row. Exports start with a UTF-8 byte-order mark a
 | `ID` | Resource ID of the simple product or variation. |
 | `SKU` | Item SKU. Used when `ID` is blank. |
 | `Product`, `Variant` | Informational (export writes the product title and the variation's attributes). Ignored on import. |
-| `Published` | `TRUE` includes the item in the catalog, `FALSE` excludes it (a variant row only that variant). Blank keeps it. Export writes every row's current value. Shopify reads this column from a product's first row only; here every row counts, so a Shopify file (value on the first row, others blank) imports the same way for simple products. |
+| `Published` | Optional check of current catalog membership. A blank value skips the check. TRUE and FALSE must match current membership. Use the catalog editor to change availability. |
 | `Fixed Price` | Catalog price in the catalog currency. Blank clears it (automatic conversion). |
 | `Compare At` | Compare-at price. Blank clears it. |
 | `Quantity Break N`, `Price Break N` (N = 1–20) | Tier N: minimum quantity and unit price. When any break column is present, the row's tiers are replaced by its filled pairs in N order; all blank clears the tiers. |

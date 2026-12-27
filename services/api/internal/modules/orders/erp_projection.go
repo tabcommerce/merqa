@@ -78,7 +78,7 @@ func (s *Service) ERPOrders(ctx context.Context, in ERPQuery) (ERPPage, error) {
 		for _, r := range heads {
 			d := int(r.PriceDecimals)
 			decimals[r.ID] = d
-			byID[r.ID] = &Order{ID: r.ID, Number: r.Number, Status: r.OrderState, Currency: r.Currency, CustomerID: r.CustomerID, CustomerNote: r.CustomerNote, Total: amount(r.TotalAmount, d), TotalTax: amount(r.TaxTotal, d), ShippingTotal: amount(r.ShippingTotal, d), DiscountTotal: amount(r.DiscountTotal, d), PaymentMethod: r.PaymentMethod, PaymentMethodTitle: r.PaymentMethodTitle, Billing: address(r.BillingAddress), Shipping: address(r.ShippingAddress), DateCreated: gmt(r.CreatedAt), DateModified: gmt(r.UpdatedAt), LineItems: []LineItem{}}
+			byID[r.ID] = &Order{ID: r.ID, Number: r.Number, Status: r.OrderState, Currency: r.Currency, CurrencyScale: d, CustomerID: r.CustomerID, CustomerNote: r.CustomerNote, Total: amount(r.TotalAmount, d), TotalTax: amount(r.TaxTotal, d), ShippingTotal: amount(r.ShippingTotal, d), DiscountTotal: amount(r.DiscountTotal, d), PaymentMethod: r.PaymentMethod, PaymentMethodTitle: r.PaymentMethodTitle, Billing: address(r.BillingAddress), Shipping: address(r.ShippingAddress), DateCreated: gmt(r.CreatedAt), DateModified: gmt(r.UpdatedAt), LineItems: []LineItem{}}
 		}
 		for _, l := range lines {
 			o := byID[l.OrderID]

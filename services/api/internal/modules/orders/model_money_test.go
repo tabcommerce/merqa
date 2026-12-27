@@ -1,6 +1,7 @@
 package orders
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/google/uuid"
@@ -186,5 +187,23 @@ func TestRefundCaptureOwnsRemainingComponents(t *testing.T) {
 	posted.rates = []byte(`{"10":"0.11"}`)
 	if _, err := capture.remaining(9, false, 2, original, posted); err == nil {
 		t.Fatal("refund spent tax from another rate")
+	}
+}
+
+func TestOrderDetailIncludesFrozenCurrencyScale(t *testing.T) {
+	s := newShop(t)
+	for _, scale := range []int{0, 3} {
+		var id int64
+		s.scan(`INSERT INTO commerce.orders(number,source,order_state,funds_state,currency,price_decimals,total_amount) VALUES($1,'checkout','completed','paid','EUR',$2,10) RETURNING id`, []any{uuid.NewString(), scale}, &id)
+		raw, err := json.Marshal(s.order(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var view struct {
+			Scale *int `json:"currency_scale"`
+		}
+		if err = json.Unmarshal(raw, &view); err != nil || view.Scale == nil || *view.Scale != scale {
+			t.Fatalf("missing or wrong order currency scale, want %d: %v", scale, err)
+		}
 	}
 }
