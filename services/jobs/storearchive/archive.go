@@ -3,9 +3,7 @@ package storearchive
 
 import (
 	"archive/zip"
-	"bytes"
 	"context"
-	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,7 +13,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -25,28 +22,16 @@ import (
 	"tabcommerce.io/jobs/internal/modules/storerestore"
 	"tabcommerce.io/jobs/internal/persistence/postgres/exitrestore"
 	"tabcommerce.io/platform/assetstore"
+	"tabcommerce.io/platform/exportzip"
+	"tabcommerce.io/platform/schemaversion"
 	"tabcommerce.io/platform/sealedbox"
 	"tabcommerce.io/platform/storeidentity"
 )
 
 const FormatVersion = storeexit.FormatVersion
 
-var ErrCorrupt = errors.New("invalid archive or sealing key")
+var ErrCorrupt = exportzip.ErrCorrupt
 var ErrNonempty = storeexit.ErrNonempty
-
-func memberPath(part string) string {
-	if strings.HasPrefix(part, "reviews.zip.part-") || strings.HasPrefix(part, "saved-themes.zip.part-") {
-		return "media/" + part
-	}
-	return part
-}
-
-func signature(key, raw []byte) []byte {
-	mac := hmac.New(sha256.New, key)
-	fmt.Fprintf(mac, "merqa/store-export/v%d\x00", FormatVersion)
-	mac.Write(raw)
-	return mac.Sum(nil)
-}
 
 func Export(ctx context.Context, db *pgxpool.Pool, expected, path, job, shop string, key []byte) error {
 	data, err := storeexit.ExportEnvironment(job, shop)
@@ -84,7 +69,7 @@ func Export(ctx context.Context, db *pgxpool.Pool, expected, path, job, shop str
 	z := zip.NewWriter(out)
 	for _, entry := range entries {
 		name := entry.Name()
-		member := memberPath(name)
+		member := exportzip.MemberPath(name)
 		if name == "manifest.json" {
 			member = "bundle.json"
 		}
@@ -131,15 +116,15 @@ func Export(ctx context.Context, db *pgxpool.Pool, expected, path, job, shop str
 			}
 		}
 	}
+	header, mac, err := exportzip.Header(raw, key)
+	if err != nil {
+		return err
+	}
 	w, err := z.CreateHeader(&zip.FileHeader{Name: "manifest.mac", Method: zip.Store})
 	if err != nil {
 		return err
 	}
-	if _, err = w.Write(signature(key, raw)); err != nil {
-		return err
-	}
-	header, err := headerBytes(raw, key)
-	if err != nil {
+	if _, err = w.Write(mac); err != nil {
 		return err
 	}
 	w, err = z.CreateHeader(&zip.FileHeader{Name: "manifest.json", Method: zip.Store})
@@ -167,64 +152,32 @@ func Restore(ctx context.Context, db *pgxpool.Pool, expected, path string, sourc
 		return ErrCorrupt
 	}
 	defer z.Close()
-	files := make(map[string]*zip.File, len(z.File))
-	for _, f := range z.File {
-		if files[f.Name] != nil || f.Method != zip.Store || !f.Mode().IsRegular() || f.CompressedSize64 != f.UncompressedSize64 {
-			return ErrCorrupt
-		}
-		files[f.Name] = f
-	}
-	read := func(name string, max uint64) ([]byte, error) {
-		f := files[name]
-		if f == nil || f.UncompressedSize64 > max {
-			return nil, ErrCorrupt
-		}
-		r, err := f.Open()
-		if err != nil {
-			return nil, ErrCorrupt
-		}
-		defer r.Close()
-		b, err := io.ReadAll(io.LimitReader(r, int64(max)+1))
-		if err != nil || uint64(len(b)) > max {
-			return nil, ErrCorrupt
-		}
-		return b, nil
-	}
-	raw, err := read("bundle.json", 4<<20)
+	dir, err := os.MkdirTemp("", "store-restore-")
 	if err != nil {
 		return err
 	}
-	mac, err := read("manifest.mac", sha256.Size)
-	if err != nil || !hmac.Equal(signature(key, raw), mac) {
-		return ErrCorrupt
-	}
-	header, err := read("manifest.json", 8<<20)
+	defer os.RemoveAll(dir)
+	meta, raw, err := exportzip.Verify(&z.Reader, key, func(name string, index int, body []byte) error {
+		if index < 0 {
+			return os.WriteFile(filepath.Join(dir, filepath.Base(name)), body, 0600)
+		}
+		if index == 0 {
+			if err := os.Mkdir(filepath.Join(dir, "library"), 0700); err != nil {
+				return err
+			}
+		}
+		return os.WriteFile(filepath.Join(dir, "library", fmt.Sprint(index)), body, 0600)
+	})
 	if err != nil {
 		return err
 	}
-	want, err := headerBytes(raw, key)
-	if err != nil || !bytes.Equal(want, header) {
+	if meta.Version != FormatVersion || meta.Schema != schemaversion.Head {
 		return ErrCorrupt
-	}
-	delete(files, "bundle.json")
-	delete(files, "manifest.json")
-	delete(files, "manifest.mac")
-	type volume struct {
-		Name   string
-		Bytes  int64
-		SHA256 string
-	}
-	type member struct {
-		Name  string
-		Parts []volume
 	}
 	var manifest struct {
-		Media    []storeexit.MediaFile `json:"media"`
-		Store    uuid.UUID             `json:"store_id"`
-		Job      string                `json:"job"`
-		Members  []member
-		Instance []member
-		Sealing  map[string]string `json:"sealing"`
+		Store   uuid.UUID         `json:"store_id"`
+		Job     string            `json:"job"`
+		Sealing map[string]string `json:"sealing"`
 	}
 	if json.Unmarshal(raw, &manifest) != nil || manifest.Store == uuid.Nil {
 		return ErrCorrupt
@@ -264,50 +217,8 @@ func Restore(ctx context.Context, db *pgxpool.Pool, expected, path string, sourc
 			return storeidentity.ErrIdentity
 		}
 	}
-	dir, err := os.MkdirTemp("", "store-restore-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(dir)
 	if err = os.WriteFile(filepath.Join(dir, "manifest.json"), raw, 0600); err != nil {
 		return err
-	}
-	for _, member := range append(manifest.Members, manifest.Instance...) {
-		for i, part := range member.Parts {
-			if part.Name != fmt.Sprintf("%s.part-%06d", member.Name, i+1) || !filepath.IsLocal(part.Name) || filepath.Base(part.Name) != part.Name || part.Bytes < 0 || part.Bytes > 8<<20 {
-				return ErrCorrupt
-			}
-			name := memberPath(part.Name)
-			b, err := read(name, uint64(part.Bytes))
-			if err != nil || int64(len(b)) != part.Bytes || fmt.Sprintf("%x", sha256.Sum256(b)) != part.SHA256 {
-				return ErrCorrupt
-			}
-			delete(files, name)
-			if err = os.WriteFile(filepath.Join(dir, part.Name), b, 0600); err != nil {
-				return err
-			}
-		}
-	}
-	if len(manifest.Media) > 0 {
-		if err = os.Mkdir(filepath.Join(dir, "library"), 0700); err != nil {
-			return err
-		}
-		for i, item := range manifest.Media {
-			if !item.Valid(manifest.Store) {
-				return ErrCorrupt
-			}
-			body, err := read(item.ArchivePath(), uint64(item.Size))
-			if err != nil || int64(len(body)) != item.Size || fmt.Sprintf("%x", sha256.Sum256(body)) != item.SHA256 {
-				return ErrCorrupt
-			}
-			delete(files, item.ArchivePath())
-			if err = os.WriteFile(filepath.Join(dir, "library", fmt.Sprint(i)), body, 0600); err != nil {
-				return err
-			}
-		}
-	}
-	if len(files) != 0 {
-		return ErrCorrupt
 	}
 	digest := sha256.Sum256(raw)
 	receipt := hex.EncodeToString(digest[:])

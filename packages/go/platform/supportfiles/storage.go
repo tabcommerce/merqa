@@ -41,12 +41,25 @@ func open(assetsDir string, storeID uuid.UUID, transport http.RoundTripper) (*St
 	}
 	region := os.Getenv("SUPPORT_S3_REGION")
 	configured := region != "" || r.Endpoint != "" || r.Bucket != "" || r.AccessKeyID != "" || r.SecretAccessKey != ""
-	if os.Getenv("MERQA_MANAGED_MEDIA") == "1" {
-		theme := assetstore.ThemeObjectConfigFromEnv()
-		if configured || !theme.Primary() || theme.Directory != "" {
-			return nil, errors.New("managed support attachments require the primary private R2 bucket")
+	managed := os.Getenv("MERQA_MANAGED_MEDIA") == "1"
+	theme := assetstore.ThemeObjectConfigFromEnv()
+	primaryBucket := theme.Primary() && theme.Directory == ""
+	switch os.Getenv("MERQA_SUPPORT_STORAGE") {
+	case "private-disk":
+		if configured || managed && primaryBucket {
+			return nil, errors.New("private-disk support storage conflicts with SUPPORT_S3_* or a managed primary R2 bucket")
 		}
-		r, region, configured = theme.R2, "auto", true
+		// Archive commands pass the raw environment value. Match the service configs.
+		assetsDir = strings.TrimSpace(assetsDir)
+	case "":
+		if managed {
+			if configured || !primaryBucket {
+				return nil, errors.New("managed support attachments require the primary private R2 bucket")
+			}
+			r, region, configured = theme.R2, "auto", true
+		}
+	default:
+		return nil, errors.New("MERQA_SUPPORT_STORAGE must be empty or private-disk")
 	}
 	if configured {
 		for _, key := range []string{"MEDIA_R2_PUBLIC_BUCKET", "MEDIA_R2_STAGING_BUCKET", "R2_BUCKET", "REVIEW_R2_BUCKET"} {

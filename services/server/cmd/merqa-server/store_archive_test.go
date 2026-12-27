@@ -1,9 +1,6 @@
 package main
 
 import (
-	"tabcommerce.io/domain/downloads"
-	"tabcommerce.io/jobs/storearchive"
-
 	"archive/zip"
 	"bytes"
 	"context"
@@ -11,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"net/url"
 	"os"
@@ -22,10 +21,16 @@ import (
 
 	"github.com/google/uuid"
 
+	"tabcommerce.io/domain/downloads"
+	"tabcommerce.io/domain/support"
+	"tabcommerce.io/jobs/storearchive"
+	"tabcommerce.io/platform/exportzip"
 	"tabcommerce.io/platform/pgtest"
 	"tabcommerce.io/platform/pgtest/roletest"
+	"tabcommerce.io/platform/schemaversion"
 	"tabcommerce.io/platform/sealedbox"
 	"tabcommerce.io/platform/storeidentity"
+	"tabcommerce.io/platform/supportfiles"
 )
 
 func TestStoreArchiveRoundTrip(t *testing.T) {
@@ -37,6 +42,22 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("ASSETS_DIR", filepath.Join(t.TempDir(), "assets"))
+	if exportzip.MaxSchema != schemaversion.Head || exportzip.MaxDownloadBytes != downloads.MaxBytes || exportzip.MaxSupportBytes != supportfiles.MaxBytes {
+		t.Fatal("archive protocol limits need review")
+	}
+	t.Setenv("MERQA_MANAGED_MEDIA", "1")
+	t.Setenv("MERQA_SUPPORT_STORAGE", "private-disk")
+	t.Setenv("ENGINE_IMAGE", "example:1")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	var photo bytes.Buffer
+	if err := png.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	thread, err := support.New(src, os.Getenv("ASSETS_DIR")).Send(t.Context(), uuid.NewString(), support.Command{IdempotencyKey: "receipt", Name: "receipt.png", Data: photo.Bytes()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attachment := thread.Messages[0].File.ID
 	fileID := uuid.MustParse("ffffffff-ffff-4fff-8fff-ffffffffffff")
 	payload := []byte{0, 255, 32, 92}
 	sum := fmt.Sprintf("%x", sha256.Sum256(payload))
@@ -60,11 +81,26 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 	t.Setenv("SEALING_KEY", key.Encode())
 	t.Setenv("MERQA_STORE_ID", id.String())
 	t.Setenv("POSTGRES_DSN", src.Config().ConnString())
-	if err := commands["export"](t.Context(), []string{"--out", path}); err != nil {
+	if err := commands["export"](t.Context(), []string{"--out", path, "--job", "daily", "--slug", "example"}); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ASSETS_DIR", filepath.Join(t.TempDir(), "assets"))
 	t.Setenv("POSTGRES_DSN", dst.Config().ConnString())
+	verify := func(name string) error {
+		z, err := zip.OpenReader(name)
+		if err != nil {
+			return err
+		}
+		defer z.Close()
+		meta, _, err := exportzip.Verify(&z.Reader, []byte(key.Encode()), nil)
+		if err == nil && (meta.Store != id.String() || meta.Job != "daily" || meta.Shop != "example" || meta.Image != "example:1") {
+			t.Fatalf("source binding: %+v", meta)
+		}
+		return err
+	}
+	if err := verify(path); err != nil {
+		t.Fatal(err)
+	}
 	restore := func() error { return commands["restore"](t.Context(), []string{"--in", path}) }
 	if err := commands["restore"](t.Context(), nil); !errors.Is(err, storeidentity.ErrArgument) {
 		t.Fatalf("missing argument: %v", err)
@@ -80,6 +116,9 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 	t.Setenv("SEALING_KEY", key.Encode())
 	damaged := filepath.Join(t.TempDir(), "changed-media.zip")
 	corruptMediaPart(t, path, damaged)
+	if err := verify(damaged); !errors.Is(err, exportzip.ErrCorrupt) {
+		t.Fatalf("damaged ZIP: %v", err)
+	}
 	if err := commands["restore"](t.Context(), []string{"--in", damaged}); archiveStatus(err) != 5 {
 		t.Fatalf("changed media: %v", err)
 	}
@@ -113,6 +152,10 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 	}
 	if err := storearchive.Open(t.Context(), dst, id.String(), false); err != nil {
 		t.Fatal(err)
+	}
+	file, err := support.New(dst, os.Getenv("ASSETS_DIR")).File(t.Context(), thread.Conversation.ID, attachment)
+	if err != nil || !bytes.Equal(file.Data, photo.Bytes()) {
+		t.Fatalf("restored attachment: %v", err)
 	}
 	restored, err := downloads.OpenObject(fileID, sum, 4)
 	if err != nil {
@@ -157,7 +200,7 @@ func corruptMediaPart(t *testing.T, src, dst string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !changed && strings.HasPrefix(f.Name, "media/") && len(data) > 0 {
+		if !changed && strings.HasPrefix(f.Name, "private/") && len(data) > 0 {
 			data[0] ^= 1
 			changed = true
 		}

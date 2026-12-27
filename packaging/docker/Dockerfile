@@ -11,7 +11,8 @@ RUN case "$MERQA_DIRECTORY_KEYS" in *[[:space:]]*) echo 'Whitespace in MERQA_DIR
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 RUN apt-get update && apt-get install -y --no-install-recommends qpdf=11.3.0-1+deb12u1 libjpeg-turbo-progs=1:2.1.5-2 imagemagick-6.q16=8:6.9.11.60+dfsg-1.6+deb12u16 chromium-headless-shell fonts-liberation curl ca-certificates && rm -rf /var/lib/apt/lists/* \
-    && install -d -o 10001 -g 10001 /var/lib/merqa /var/lib/merqa/assets
+    && install -d -o 10001 -g 10001 /var/lib/merqa /var/lib/merqa/assets /app/assets \
+    && install -d -m 0700 -o 10001 -g 10001 /var/lib/merqa/assets.private /app/assets.private
 WORKDIR /opt/merqa
 COPY --from=server /bin/merqa-server /usr/local/bin/
 COPY components/merqa-render /usr/local/bin/

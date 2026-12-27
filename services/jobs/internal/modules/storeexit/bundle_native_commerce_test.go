@@ -3,12 +3,18 @@ package storeexit
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"tabcommerce.io/domain/support"
 	"tabcommerce.io/jobs/internal/persistence/postgres/exitrestore"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/pgtest"
@@ -245,6 +251,77 @@ func TestSupportRestoreTarget(t *testing.T) {
 	}
 }
 
+func supportDisk(t *testing.T) string {
+	t.Helper()
+	for _, name := range []string{"MERQA_SUPPORT_STORAGE", "MERQA_MANAGED_MEDIA", "THEME_OBJECT_MODE", "SUPPORT_S3_ENDPOINT", "SUPPORT_S3_REGION", "SUPPORT_S3_BUCKET", "SUPPORT_S3_ACCESS_KEY_ID", "SUPPORT_S3_SECRET_ACCESS_KEY"} {
+		t.Setenv(name, "")
+	}
+	assets := filepath.Join(t.TempDir(), "assets")
+	t.Setenv("ASSETS_DIR", assets)
+	return assets
+}
+
+func TestManagedPrivateDiskSupportArchive(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.PristinePool(t)
+	store := pgtest.Store(t, db)
+	assets := supportDisk(t)
+	t.Setenv("MERQA_MANAGED_MEDIA", "1")
+	t.Setenv("MERQA_SUPPORT_STORAGE", "private-disk")
+	var photo bytes.Buffer
+	if err := png.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	visitor := uuid.NewString()
+	inbox := support.New(db, assets)
+	thread, err := inbox.Send(ctx, visitor, support.Command{IdempotencyKey: "receipt", Name: "receipt.png", Data: photo.Bytes()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := thread.Messages[0].File.ID
+	file, err := inbox.Download(ctx, visitor, id)
+	if err != nil || !bytes.Equal(file.Data, photo.Bytes()) {
+		t.Fatalf("download: %v", err)
+	}
+	var items []MediaFile
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		var err error
+		items, err = mediaInventory(ctx, tx, store, time.Now().UTC())
+		return err
+	}); err != nil || len(items) != 1 || items[0].ArchivePath() != "private/support/"+store.String()+"/"+id.String() {
+		t.Fatalf("inventory: %v %v", items, err)
+	}
+	lib := Library{}
+	var exported bytes.Buffer
+	if err := lib.CopyVerified(ctx, store, items[0], &exported); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "assets")
+	// Web and worker configuration trims ASSETS_DIR before opening storage.
+	t.Setenv("ASSETS_DIR", target+" ")
+	if err := lib.Install(ctx, store, items[0], exported.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	restored := support.New(db, target)
+	file, err = restored.File(ctx, thread.Conversation.ID, id)
+	if err != nil || !bytes.Equal(file.Data, photo.Bytes()) {
+		t.Fatalf("restored attachment: %v", err)
+	}
+	path := filepath.Join(target+".private", "support", store.String(), id.String())
+	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, photo.Bytes()) {
+		t.Fatalf("private file before cleanup: %v", err)
+	}
+	if err := restored.Erase(ctx, visitor); err != nil {
+		t.Fatal(err)
+	}
+	if err := restored.Cleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("private file after cleanup: %v", err)
+	}
+}
+
 func TestSupportArchive(t *testing.T) {
 	ctx := t.Context()
 	db := pgtest.PristinePool(t)
@@ -266,10 +343,7 @@ func TestSupportArchive(t *testing.T) {
 	if err != nil || n != 8 || !bytes.Contains(out.Bytes(), []byte("receipt")) || bytes.Contains(out.Bytes(), []byte("visitor_hash")) {
 		t.Fatalf("archive: %d %v", n, err)
 	}
-	for _, name := range []string{"MERQA_MANAGED_MEDIA", "SUPPORT_S3_ENDPOINT", "SUPPORT_S3_REGION", "SUPPORT_S3_BUCKET", "SUPPORT_S3_ACCESS_KEY_ID", "SUPPORT_S3_SECRET_ACCESS_KEY"} {
-		t.Setenv(name, "")
-	}
-	t.Setenv("ASSETS_DIR", t.TempDir())
+	supportDisk(t)
 	var items []MediaFile
 	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		var err error
@@ -307,10 +381,7 @@ func TestPrivateSupportAndDownloadInventory(t *testing.T) {
 	db := pgtest.PristinePool(t)
 	store := pgtest.Store(t, db)
 	id := uuid.New()
-	for _, name := range []string{"MERQA_MANAGED_MEDIA", "SUPPORT_S3_ENDPOINT", "SUPPORT_S3_REGION", "SUPPORT_S3_BUCKET", "SUPPORT_S3_ACCESS_KEY_ID", "SUPPORT_S3_SECRET_ACCESS_KEY"} {
-		t.Setenv(name, "")
-	}
-	t.Setenv("ASSETS_DIR", t.TempDir()+"/assets")
+	supportDisk(t)
 	if _, err := db.Exec(ctx, `WITH c AS (
  INSERT INTO commerce.support_conversations(visitor_hash,version,needs_reply) VALUES (sha256('guest'),1,true) RETURNING id),
  f AS (INSERT INTO commerce.support_files(id,mime,size_bytes,sha256,expires_at) VALUES ($1,'application/pdf',4,sha256('chat'),now()+interval '1 day') RETURNING id),

@@ -8,11 +8,13 @@ Merqa stores attachment bytes separately from PostgreSQL. The database holds the
 
 ## Disk storage
 
-Leave all five `SUPPORT_S3_*` settings empty to use the persistent directory `<ASSETS_DIR>.private/support/<store UUID>/`. For example, the Docker image uses `/var/lib/merqa/assets.private/support/`. Mount the parent data volume across restarts and allow the store process to create private files. When running roles separately, give the API, storefront and jobs the same storage settings and access to the same volume. Monitor free disk space.
+Disk storage uses `<ASSETS_DIR>.private/support/<store UUID>/`. For example, the Docker image uses `/var/lib/merqa/assets.private/support/`. Mount the parent data volume across restarts and allow the store process to create private files. Give the API, storefront, worker and export and restore commands the same settings and access to the same volume. Monitor free disk space.
+
+Leave all five `SUPPORT_S3_*` settings empty. With unmanaged media this selects disk by default. With `MERQA_MANAGED_MEDIA=1`, the default requires the primary private R2 bucket. To keep attachments on a persistent volume instead, set `MERQA_SUPPORT_STORAGE=private-disk` and supply `ASSETS_DIR`. This leaves managed media enabled. Do not combine this setting with a managed primary R2 bucket or any `SUPPORT_S3_*` value. Any other nonempty value of `MERQA_SUPPORT_STORAGE` blocks attachment operations.
 
 ## Private object storage
 
-Set all five variables in the server environment. Docker Compose installations can set them in [the installation environment file](configuration.md#docker-compose) and recreate the store container.
+For unmanaged media, leave `MERQA_SUPPORT_STORAGE` unset and set all five variables in the server environment. Docker Compose installations can set them in [the installation environment file](configuration.md#docker-compose) and recreate the store container.
 
 | Variable | Value |
 | --- | --- |
@@ -22,7 +24,7 @@ Set all five variables in the server environment. Docker Compose installations c
 | `SUPPORT_S3_ACCESS_KEY_ID` | Access key scoped to the store's support prefix |
 | `SUPPORT_S3_SECRET_ACCESS_KEY` | Matching secret, available only to the server |
 
-The server signs path-style requests. Grant get, put and delete access to `support/<store UUID>/*`. Keep this prefix separate from public media and staging cleanup rules. Incomplete configuration and remote failures block attachment operations. Merqa never retries those operations on disk. Managed stores require the private R2 backend.
+The server signs path-style requests. Grant get, put and delete access to `support/<store UUID>/*`. Keep this prefix separate from public media and staging cleanup rules. Incomplete configuration and remote failures block attachment operations. Merqa never retries those operations on disk.
 
 Changing storage settings alone does not copy files. Before switching, stop writes, copy the store prefix with the same file IDs, verify the files against the database checksums and change all roles together. Back up the private files alongside the matching database. Account for object version history and backup retention when deleting expired files.
 

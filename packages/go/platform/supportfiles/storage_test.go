@@ -15,7 +15,7 @@ import (
 
 func resetStorage(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{"MERQA_MANAGED_MEDIA", "THEME_OBJECT_MODE", "THEME_OBJECT_DIR", "MEDIA_R2_PUBLIC_BUCKET", "MEDIA_R2_STAGING_BUCKET", "R2_BUCKET", "REVIEW_R2_BUCKET", "SUPPORT_S3_REGION"} {
+	for _, name := range []string{"MERQA_SUPPORT_STORAGE", "MERQA_MANAGED_MEDIA", "THEME_OBJECT_MODE", "THEME_OBJECT_DIR", "MEDIA_R2_PUBLIC_BUCKET", "MEDIA_R2_STAGING_BUCKET", "R2_BUCKET", "REVIEW_R2_BUCKET", "SUPPORT_S3_REGION"} {
 		t.Setenv(name, "")
 	}
 	for _, prefix := range []string{"THEME_OBJECT_R2_", "SUPPORT_S3_"} {
@@ -31,7 +31,7 @@ func TestSupportStorage(t *testing.T) {
 	assets := filepath.Join(t.TempDir(), "assets")
 	storeID, id := uuid.New(), uuid.New()
 	body := []byte("prepared content")
-	t.Run("persistent private disk", func(t *testing.T) {
+	testDisk := func(t *testing.T) {
 		s, err := Open(assets, storeID)
 		if err != nil {
 			t.Fatal(err)
@@ -71,6 +71,19 @@ func TestSupportStorage(t *testing.T) {
 		if _, err := s.Get(ctx, id); err == nil {
 			t.Fatal("deleted file still readable")
 		}
+	}
+	t.Run("persistent private disk", testDisk)
+	t.Run("managed private disk", func(t *testing.T) {
+		t.Setenv("MERQA_MANAGED_MEDIA", "1")
+		t.Setenv("MERQA_SUPPORT_STORAGE", "private-disk")
+		testDisk(t)
+		if _, err := Open("", storeID); err == nil {
+			t.Fatal("managed disk accepted missing assets directory")
+		}
+		t.Setenv("SUPPORT_S3_REGION", "auto")
+		if _, err := Open(assets, storeID); err == nil {
+			t.Fatal("managed disk ignored partial S3 configuration")
+		}
 	})
 	t.Run("do not follow private directory aliases", func(t *testing.T) {
 		assets := filepath.Join(t.TempDir(), "public")
@@ -94,6 +107,11 @@ func TestSupportStorage(t *testing.T) {
 		}
 	})
 	t.Run("no fallback", func(t *testing.T) {
+		t.Setenv("MERQA_SUPPORT_STORAGE", "disk")
+		if _, err := Open(assets, storeID); err == nil {
+			t.Fatal("unknown storage mode fell back to disk")
+		}
+		t.Setenv("MERQA_SUPPORT_STORAGE", "")
 		if _, err := Open(assets, uuid.Nil); err == nil {
 			t.Fatal("accepted nil store ID")
 		}
@@ -169,6 +187,13 @@ func TestSupportStorage(t *testing.T) {
 			if entries, err := os.ReadDir(dir); err != nil || len(entries) > 0 {
 				t.Fatal("used local fallback")
 			}
+			for _, mode := range []string{"private-disk", "unknown"} {
+				t.Setenv("MERQA_SUPPORT_STORAGE", mode)
+				if _, err := Open(assets, storeID); err == nil {
+					t.Errorf("accepted %q with %s", mode, name)
+				}
+			}
+			t.Setenv("MERQA_SUPPORT_STORAGE", "")
 			t.Setenv("MEDIA_R2_PUBLIC_BUCKET", "private")
 			if _, err := Open(assets, storeID); err == nil {
 				t.Fatal("selected public bucket")

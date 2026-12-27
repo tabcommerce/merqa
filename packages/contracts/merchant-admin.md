@@ -537,6 +537,21 @@ A Bot can only act on pending work in bot mode. Changes to an existing request o
 writes return conflict. Attachments are private downloads. Text expires after 90 days by default and
 attachments after 30 days. No model inference or external transcript indexing is required.
 
+### Private attachment storage
+
+The API, storefront, cleanup worker, export and restore use the same
+[attachment storage settings](../../docs/self-hosting/support-files.md).
+With `MERQA_SUPPORT_STORAGE` unset or empty, managed media
+(`MERQA_MANAGED_MEDIA=1`) requires the primary private R2 bucket. Other
+installations use private disk by default or a complete `SUPPORT_S3_*` configuration.
+
+Set `MERQA_SUPPORT_STORAGE=private-disk` to use
+`<ASSETS_DIR>.private/support/<store UUID>/<file UUID>` even with managed media.
+The store UUID comes from the store identity. This setting leaves public media
+management unchanged. Unknown values, a missing assets directory in disk mode,
+or combining explicit disk storage with any `SUPPORT_S3_*` setting or a managed
+primary R2 bucket block attachment operations. Storage errors never switch backends.
+
 ### Support duty
 
 Owner access uses `integrations.manage`. Read `GET /api/v1/support/duty` to obtain the automation pause flag, independent version, waiting and overdue counts, the oldest 50 waiting threads and monitored bot credentials. A successful pending scan with both support scopes records sync at most once every 15 seconds. Subscribing also starts monitoring. No successful scan for 15 minutes means stale. A scan cannot confirm a reply. Token expiry within ten minutes triggers a warning. A conversation is overdue after 15 minutes without a reply, even after takeover. The worker records incidents and can queue [signed alerts](application-events.md#support-alerts).

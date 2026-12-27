@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"tabcommerce.io/platform/exportzip"
 	"tabcommerce.io/platform/pgtest"
 	"tabcommerce.io/platform/schemaversion"
 	"tabcommerce.io/platform/sealedbox"
@@ -54,6 +55,10 @@ func TestStdoutCarriesOnlyZipAndManifestIsComplete(t *testing.T) {
 	z, err := zip.NewReader(bytes.NewReader(out), int64(len(out)))
 	if err != nil {
 		t.Fatal(err)
+	}
+	meta, _, err := exportzip.Verify(z, []byte(key.Encode()), nil)
+	if err != nil || meta.Store != id.String() || meta.Image != "merqa:test" || meta.Shop != "sample" || meta.Job != "cli-case" {
+		t.Fatalf("offline verification: %+v %v", meta, err)
 	}
 	header, err := z.Open("manifest.json")
 	if err != nil {

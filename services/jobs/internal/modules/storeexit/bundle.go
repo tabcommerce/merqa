@@ -25,6 +25,7 @@ import (
 	"tabcommerce.io/jobs/internal/modules/reviews"
 	"tabcommerce.io/jobs/internal/persistence/postgres/exitrestore"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
+	"tabcommerce.io/platform/exportzip"
 	"tabcommerce.io/platform/schemaversion"
 )
 
@@ -74,7 +75,7 @@ type bundleMember struct {
 }
 
 const bundleFormat = "merqa/store-export"
-const FormatVersion = 2
+const FormatVersion = exportzip.Version
 const partBytes = 8 << 20
 const maxManifest = 4 << 20
 
