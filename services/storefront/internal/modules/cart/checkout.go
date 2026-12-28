@@ -191,6 +191,10 @@ func (qt *quote) digitalOnly() bool {
 	return true
 }
 
+func (qt *quote) allowsPaymentMethod(id string) bool {
+	return id != "cod" || !qt.digitalOnly()
+}
+
 // A provider may require a full billing address. For store-settled file
 // orders keep the location fields for tax and omit name and street.
 func (qt *quote) checkout(prefix string, methods []storeapi.PaymentMethod) storeapi.Checkout {
@@ -211,7 +215,9 @@ func (qt *quote) checkout(prefix string, methods []storeapi.PaymentMethod) store
 		out.NeedsPayment = false
 	}
 	for _, m := range methods {
-		out.PaymentMethods = append(out.PaymentMethods, m.ID)
+		if qt.allowsPaymentMethod(m.ID) {
+			out.PaymentMethods = append(out.PaymentMethods, m.ID)
+		}
 	}
 	if !qt.needsShipping || len(qt.lines) == 0 {
 		return out
@@ -545,7 +551,7 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 				return err
 			}
 			i := slices.IndexFunc(methods, func(m storeapi.PaymentMethod) bool { return m.ID == in.PaymentMethod })
-			if i < 0 {
+			if i < 0 || !qt.allowsPaymentMethod(in.PaymentMethod) {
 				return errMethodUnavailable
 			}
 			method = methods[i]

@@ -1,5 +1,12 @@
 package pricing
 
+import "cmp"
+
+// Bundle parts identify a specific sellable item. Simple products have no variant.
+func (l DiscountLine) bundleID() int64 {
+	return cmp.Or(l.Variant, l.ProductID)
+}
+
 func (s *actionState) bundle(a CartAction, eligible []int64, e *actionEffect) error {
 	if len(a.Components) == 0 || a.AmountMinor < 0 || a.AmountMinor > maxPromotionMinor {
 		return ErrDefinition
@@ -13,7 +20,7 @@ func (s *actionState) bundle(a CartAction, eligible []int64, e *actionEffect) er
 		seen[c.Variant] = true
 		var count int64
 		for i, n := range eligible {
-			if s.Cart.Lines[i].Variant == c.Variant {
+			if s.Cart.Lines[i].bundleID() == c.Variant {
 				count += n
 			}
 		}
@@ -22,7 +29,7 @@ func (s *actionState) bundle(a CartAction, eligible []int64, e *actionEffect) er
 	for _, c := range a.Components {
 		need := sets * c.Quantity
 		for i, n := range eligible {
-			if s.Cart.Lines[i].Variant == c.Variant {
+			if s.Cart.Lines[i].bundleID() == c.Variant {
 				e.take[i] = min(n, need)
 				need -= e.take[i]
 			}

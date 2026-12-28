@@ -31,7 +31,7 @@ func TestDigitalAcknowledgementAtCheckout(t *testing.T) {
 	if err != nil || !co.DigitalOnly || co.NeedsShipping || len(co.Acknowledgements) != 1 {
 		t.Fatalf("digital checkout %+v %v", co, err)
 	}
-	input := storeapi.SubmitInput{BillingAddress: home, PaymentMethod: "cod", ExpectedTotal: co.Cart.Total}
+	input := storeapi.SubmitInput{BillingAddress: home, PaymentMethod: "bacs", ExpectedTotal: co.Cart.Total}
 	if _, _, err = c.cart.Submit(ctx, v, input); err == nil {
 		t.Fatal("missing consent accepted")
 	}

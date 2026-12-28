@@ -212,3 +212,37 @@ func TestScopedVolumePricingAtCheckout(t *testing.T) {
 		t.Fatal("missing volume allocation")
 	}
 }
+
+func TestSimpleProductBundleCodeThroughCheckout(t *testing.T) {
+	s := newShop(t)
+	a := s.Product("Bottle", "bottle", "38")
+	b := s.Product("Pebble", "pebble", "44")
+	rule := s.DiscountRule("PAIR", "Pair", fmt.Sprintf(`{"version":2,"action":{"kind":"bundle","components":[{"variant":%d,"quantity":1},{"variant":%d,"quantity":1}],"amount_minor":6900}}`, a, b))
+	_, token := s.add(t, "", a, 1)
+	apply := func() error {
+		_, _, err := s.svc.Cart(t.Context(), s.visit(token), Change{ApplyCode: "PAIR"})
+		return err
+	}
+	if apply() == nil {
+		t.Fatal("accepted an incomplete bundle")
+	}
+	s.add(t, token, b, 1)
+	s.Exec("UPDATE commerce.discounts SET status='draft' WHERE id=$1", rule)
+	if apply() == nil {
+		t.Fatal("accepted a draft code")
+	}
+	s.Exec("UPDATE commerce.discounts SET status='active' WHERE id=$1", rule)
+	if err := apply(); err != nil {
+		t.Fatal(err)
+	}
+	q := s.addressed(t, token).Cart
+	if q.DiscountTotal != 1300 || q.Total != 6900+500 {
+		t.Fatalf("discount %d, total with shipping %d", q.DiscountTotal, q.Total)
+	}
+	if _, err := s.submit(t, s.visit(token), q.Total, "cod"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Count("SELECT sum(amount_minor) FROM commerce.order_discount_allocations WHERE discount_id=$1", rule); got != 1300 {
+		t.Fatalf("recorded discount %d", got)
+	}
+}

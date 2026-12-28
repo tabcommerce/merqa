@@ -153,7 +153,18 @@
   };
   const glyphs = document.querySelector?.('[data-cart-icons]')?.content;
   const icon = name => glyphs?.querySelector(`[data-icon="${name}"] svg`)?.cloneNode(true) || '';
+  let confirmation;
+  function clearConfirmation() {
+    if (!confirmation) return;
+    const {note, row, dialog} = confirmation;
+    note.hidden = true;
+    note.querySelector('[data-cart-added-text]').textContent = '';
+    row?.removeAttribute('data-added');
+    dialog.removeEventListener('close', clearConfirmation);
+    confirmation = null;
+  }
   const draw = data => {
+    if (confirmation && !data.items.some(item => item.key === confirmation.key)) clearConfirmation();
     document.querySelectorAll('[data-cart-count]').forEach(el => {el.textContent = String(data.items.reduce((n,item) => n + item.quantity, 0)); el.hidden = !data.items.length;});
     if (!root) return;
     const focus = document.activeElement?.dataset.cartKey ? document.activeElement.dataset : ((!drawer || drawer.open) && (!document.activeElement || document.activeElement === document.body) ? pendingFocus : null);
@@ -333,14 +344,16 @@
     });
   }
   for(const name of ['scroll','resize','merqa:consent-space'])window.addEventListener(name,place,{passive:true});
-  // What was just added: said beside the drawer's title, its line marked and in view, until the drawer closes.
+  // What was just added: said beside the drawer's title, its line marked and in view, until removed or closed.
   function confirmAdd(id, had) {
     const note=root?.querySelector('[data-cart-added]'), item=cart.state.data?.items.find(i=>String(i.id)===String(id)&&i.quantity>(had.get(i.key)||0));
-    if(!note)return;
+    clearConfirmation();
+    if(!note || !item)return;
     note.hidden=false;note.querySelector('[data-cart-added-text]').textContent=labels.added;
-    const row=item && [...root.querySelectorAll('.line')].find(el=>el.dataset.key===item.key);
+    const row=[...root.querySelectorAll('.line')].find(el=>el.dataset.key===item.key);
     if(row){row.dataset.added='';row.scrollIntoView({block:'nearest'});}
-    drawer.addEventListener('close',()=>{note.hidden=true;note.querySelector('[data-cart-added-text]').textContent='';row?.removeAttribute('data-added');},{once:true});
+    confirmation = {key: item.key, note, row, dialog: drawer};
+    drawer.addEventListener('close', clearConfirmation);
   }
   document.addEventListener('click',async event=>{
     const reload=event.target.closest('[data-cart-reload]');

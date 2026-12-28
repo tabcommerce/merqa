@@ -198,3 +198,24 @@ func TestVolumePricingCountsOnlySelectedItems(t *testing.T) {
 		})
 	}
 }
+
+func TestSimulationPricesCompleteSimpleProductBundles(t *testing.T) {
+	s := simulationService(t)
+	_, err := s.deps.DB.Exec(t.Context(), `INSERT INTO commerce.products(id,title,slug,product_kind,status,online_store) VALUES
+	(710,'Bottle','bottle','simple','active',true),(711,'Pebble','pebble','simple','active',true)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := SimulationRule{ID: 1, Revision: 1, Method: "code", Definition: pricing.Definition{Version: 2, Action: pricing.Action{
+		Kind: "bundle", AmountMinor: 6900, Components: []pricing.BundleComponent{{Variant: 710, Quantity: 1}, {Variant: 711, Quantity: 1}},
+	}}}
+	for _, tc := range []struct{ a, b, sets int64 }{{1, 1, 1}, {3, 2, 2}} {
+		cart := SimulationCart{Currency: "USD", ShippingMinor: new(int64), Lines: []SimulationLine{
+			{ProductID: 710, Quantity: tc.a, BaseMinor: 3800 * tc.a}, {ProductID: 711, Quantity: tc.b, BaseMinor: 4400 * tc.b},
+		}}
+		q, err := s.Simulate(t.Context(), "", cart, []SimulationRule{rule})
+		if err != nil || q.TotalMinor != 1300*tc.sets || q.Outcomes[0].AffectedQuantity != 2*tc.sets {
+			t.Fatalf("got %+v (%v), want %d sets", q, err, tc.sets)
+		}
+	}
+}

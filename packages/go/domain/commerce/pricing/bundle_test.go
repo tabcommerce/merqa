@@ -17,3 +17,16 @@ func TestBundleFixedPriceAcrossSets(t *testing.T) {
 		}
 	}
 }
+
+func TestBundleMatchesOnlyTheSelectedSellableItem(t *testing.T) {
+	cart := DiscountSnapshot{Currency: "USD", Lines: []DiscountLine{
+		{ProductID: 1, Variant: 2, Quantity: 1, BaseMinor: 3800},
+		{ProductID: 3, Quantity: 1, BaseMinor: 4400},
+	}}
+	for _, id := range []int64{1, 2, 4} {
+		q := quoteActions(t, cart, CartAction{Kind: "bundle", Components: []BundleComponent{{id, 1}, {3, 1}}, AmountMinor: 6900})
+		if (len(q.Allocations) == 1) != (id == 2) {
+			t.Fatalf("component %d: %+v", id, q)
+		}
+	}
+}

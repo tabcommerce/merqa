@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5/pgconn"
 	"maps"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -597,13 +598,39 @@ func TestVariantOfferParity(t *testing.T) {
 	}
 }
 
-func TestSingleFileCart(t *testing.T) {
+func singleFileShop(t *testing.T) (shop, int64) {
+	t.Helper()
 	s := newShop(t)
 	id := s.Product("Book", "book", "19")
 	s.Exec("UPDATE commerce.products SET virtual=true WHERE id=$1", id)
 	s.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
 	s.Exec("INSERT INTO commerce.digital_product_offers(product_id) VALUES($1)", id)
 	s.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", id)
+	return s, id
+}
+
+func TestDigitalCheckoutExcludesCashOnDelivery(t *testing.T) {
+	s, id := singleFileShop(t)
+	_, token := s.add(t, "", id, 1)
+	checkout := s.addressed(t, token)
+	if !checkout.DigitalOnly || slices.Contains(checkout.PaymentMethods, "cod") || !slices.Contains(checkout.PaymentMethods, "bacs") {
+		t.Errorf("digital methods: %v", checkout.PaymentMethods)
+	}
+	if _, err := s.submit(t, s.visit(token), checkout.Cart.Total, "cod"); refused(err) != "payment_method_unavailable" {
+		t.Fatalf("cash on delivery for a download: %v", err)
+	}
+	if s.Count("SELECT count(*) FROM commerce.orders") != 0 {
+		t.Fatal("order created for an unavailable method")
+	}
+	s.add(t, token, s.Product("Print", "print", "12"), 1)
+	mixed := s.addressed(t, token)
+	if mixed.DigitalOnly || !slices.Contains(mixed.PaymentMethods, "cod") {
+		t.Fatalf("mixed methods: %v", mixed.PaymentMethods)
+	}
+}
+
+func TestSingleFileCart(t *testing.T) {
+	s, id := singleFileShop(t)
 	reject := func(token string, c Change) {
 		t.Helper()
 		if _, _, err := s.svc.Cart(t.Context(), s.visit(token), c); refused(err) != "invalid_quantity" {

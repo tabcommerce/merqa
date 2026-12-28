@@ -28,8 +28,8 @@ An empty `variants` list admits all paid lines. For counted items, IDs share
 the catalog sequence. A product ID includes all its variants or the simple
 product itself. A variant ID includes only that variant. A line matching
 both is counted once. Explicit product lookups also resolve published
-variant IDs to their parent name, variant title and SKU. Bundles specify their component
-variants. Monetary actions apply to remaining balances only.
+variant IDs to their parent name, variant title and SKU. Each bundle component uses the exact variant ID or, for a simple
+product without variants, its product ID. Monetary actions apply to remaining balances only.
 
 | Kind | Parameters and examples |
 |---|---|

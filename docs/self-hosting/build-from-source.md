@@ -11,12 +11,13 @@ Read the version on the store with `sudo cat /opt/merqa/current/VERSION`. In a c
 ```sh
 git switch --detach "$tag"
 git describe --tags --exact-match
+directory_keys=${MERQA_DIRECTORY_KEYS-$(cat packaging/native/directory-keys.pub)}
 CGO_ENABLED=0 go build -trimpath -buildvcs=false \
-  -ldflags "-X tabcommerce.io/platform/renderworker.build=$(git rev-parse HEAD)" \
+  -ldflags "-X tabcommerce.io/platform/renderworker.build=$(git rev-parse HEAD) -X tabcommerce.io/api/internal/modules/externalapps.directoryKeyList=$directory_keys" \
   -o ./merqa-server ./services/server/cmd/merqa-server
 ```
 
-If you customize the source, make and test those changes on the matching tag before building. Keep any external app directory verification keys configured for your build.
+If you customize the source, make and test those changes on the matching tag before building. Native builds include the official app and theme directory verification keys. To replace them, set [MERQA_DIRECTORY_KEYS](../../packages/contracts/external-apps.md#102-verification) at build time. An explicitly empty value disables trust in all directory signers. Browsing also requires a configured [directory URL](configuration.md).
 
 ## Replace the program
 

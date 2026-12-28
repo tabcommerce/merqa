@@ -4,7 +4,9 @@ set -euo pipefail
 archiver=tar
 if command -v gtar >/dev/null; then archiver=gtar; fi
 version=${1:-$(node -p "require('./packaging/artifacts.lock.json').artifacts['admin-dist'].version")}
-[[ $version =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && ${MERQA_DIRECTORY_KEYS:-} != *[[:space:]]* ]]
+# Preserve a builder's explicit override, including an empty list for offline builds.
+directory_keys=${MERQA_DIRECTORY_KEYS-$(cat packaging/native/directory-keys.pub)}
+[[ $version =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && $directory_keys != *[[:space:]]* ]]
 out=${2:-dist}
 mkdir -p "$out"
 stage=$(mktemp -d)
@@ -27,7 +29,7 @@ for target in linux-amd64 linux-arm64 darwin-arm64; do
   components="$stage/components-$target"
   node packaging/stage-components.mjs "$target" "$components"
   GOOS=${target%-*} GOARCH=${target#*-} CGO_ENABLED=0 go build -trimpath -buildvcs=false \
-    -ldflags "-s -w -X tabcommerce.io/platform/renderworker.build=$stamp -X tabcommerce.io/platform/renderworker.release=$version -X tabcommerce.io/api/internal/modules/externalapps.directoryKeyList=${MERQA_DIRECTORY_KEYS:-}" \
+    -ldflags "-s -w -X tabcommerce.io/platform/renderworker.build=$stamp -X tabcommerce.io/platform/renderworker.release=$version -X tabcommerce.io/api/internal/modules/externalapps.directoryKeyList=$directory_keys" \
     -o "$components/merqa-server" ./services/server/cmd/merqa-server
   (cd "$components"; sha256sum merqa-server >merqa-server.sha256)
   file=merqa-$version-$target.tar.xz

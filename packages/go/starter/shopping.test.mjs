@@ -49,9 +49,10 @@ test('failed reconciliation keeps writes blocked until an authoritative read suc
   await m.write('cart/items','POST',{id:1,quantity:1});assert.equal(calls,2);
   available=true;await m.read();assert.equal(m.state.needsRead,false);assert.equal(m.state.data.total,0);
 });
-function cartFixture() {
-  let change;
-  const document={activeElement:null,documentElement:{lang:'en'},body:{dataset:{}},addEventListener(){}};
+function cartFixture(drawer = null) {
+  let change, click;
+  const state = {busy:false};
+  const document={activeElement:null,documentElement:{lang:'en'},body:{dataset:{}},addEventListener(type,fn){if(type==='click' && !click)click=fn;}};
   class Element {
     dataset={};children=[];isConnected=true;hidden=false;
     set disabled(value){this.off=value;if(value&&document.activeElement===this)document.activeElement=null;}
@@ -66,14 +67,29 @@ function cartFixture() {
   const controls=()=>{const out=[];const walk=el=>{if(el?.dataset?.cartKey)out.push(el);(el?.children||[]).forEach(c=>typeof c==='object'&&walk(c));};items.children.forEach(walk);return out;};
   root.querySelector=s=>s==='[data-cart-items]'?items:(nodes.has(s)?nodes.get(s):(nodes.set(s,new Element()),nodes.get(s)));
   root.querySelectorAll=s=>s==='[data-cart-key]'?controls():s==='[data-cart-checkout]'?[checkout]:[];
-  document.querySelector=s=>s==='[data-cart]'?root:null;
+  document.querySelector=s=>s==='[data-cart]'?root:s==='[data-cart-drawer]'?drawer:null;
   document.querySelectorAll=s=>s.includes('[data-cart] input')?controls().filter(()=>!s.includes(':not([data-cart-key])')):[];
   document.createElement=()=>new Element();document.createElementNS=()=>new Element();
-  const window={addEventListener(){},MerqaShopping:{...model(),cart(options){change=options.change;return {state:{busy:false},read(){}};}}};
+  const window={addEventListener(){},MerqaShopping:{...model(),cart(options){change=next=>{Object.assign(state,next);options.change(state);};return {state,read(){},write:async()=>{change({data:data(1)});return true;}};}},MerqaDialogs:{open(){}}};
   runInNewContext(readFileSync(new URL('./theme/assets/cart.js',import.meta.url),'utf8'),{window,document,URLSearchParams,URL,Intl,location:{href:'http://shop.test/'}});
-  const data=quantity=>({items:[{key:'a',title:'Shirt',quantity,total:quantity*100}],discounts:[],currency:'USD',currency_decimals:2,total:quantity*100});
-  return {change,document,root,controls,checkout,data,Element};
+  const data=quantity=>({items:[{key:'a',id:42,title:'Shirt',quantity,total:quantity*100}],discounts:[],currency:'USD',currency_decimals:2,total:quantity*100});
+  return {change,document,root,controls,checkout,data,Element,click};
 }
+
+test('the drawer clears the add confirmation when the added line disappears', async () => {
+  const {change,root,click,data}=cartFixture({open:true,addEventListener(){},removeEventListener(){}});
+  const note=root.querySelector('[data-cart-added]'), text={};
+  note.hidden=true;note.querySelector=()=>text;
+  const product={querySelector:()=>({value:'1',checkValidity:()=>true})};
+  const add={dataset:{variantId:'42'},setAttribute(){},removeAttribute(){},closest:s=>s==='[data-product]'?product:null};
+  for(const items of [[],[{...data(1).items[0],key:'other'}]]){
+    await click({target:{closest:s=>s==='[data-add-to-cart]'?add:null},preventDefault(){}});
+    assert.equal(note.hidden,false);
+    change({busy:false,data:{...data(1),items}});
+    assert.equal(note.hidden,true);
+    assert.equal(text.textContent,'');
+  }
+});
 
 test('cart shipping messages follow the current cart when physical goods are added or removed', () => {
   const {change,document,root,data,Element}=cartFixture();

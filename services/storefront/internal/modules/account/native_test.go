@@ -42,7 +42,7 @@ func newCenter(t *testing.T) *center {
 	c.Exec(`UPDATE commerce.store_settings SET checkout_settings='{"checkout":{"registration_account":"yes"}}'`)
 	c.Markets(nativefixture.USMarket)
 	c.FlatShipping("us", "Standard", "5")
-	c.Gateways("cod")
+	c.Gateways("cod", "bacs")
 	c.native = &Native{DB: db, Key: key, Deliver: func(_ context.Context, _ CustomerScope, locale, email, code string) error {
 		c.codes[email], c.locales[email] = code, locale
 		return nil
@@ -95,7 +95,7 @@ func (c *center) signIn(t *testing.T, email string) *storeapi.SignIn {
 	return in
 }
 
-// buy places a cash-on-delivery order of quantity units as the session's customer.
+// buy places an offline order of quantity units as the session's customer.
 func (c *center) buy(t *testing.T, session, email string, product int64, quantity int) *storeapi.Result {
 	t.Helper()
 	ctx := t.Context()
@@ -110,7 +110,11 @@ func (c *center) buy(t *testing.T, session, email string, product int64, quantit
 	if err != nil {
 		t.Fatalf("address: %v", err)
 	}
-	out, _, err := c.cart.Submit(ctx, v, storeapi.SubmitInput{BillingAddress: home, ShippingAddress: home, PaymentMethod: "cod", ExpectedTotal: checkout.Cart.Total})
+	method := "cod"
+	if checkout.DigitalOnly {
+		method = "bacs"
+	}
+	out, _, err := c.cart.Submit(ctx, v, storeapi.SubmitInput{BillingAddress: home, ShippingAddress: home, PaymentMethod: method, ExpectedTotal: checkout.Cart.Total})
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}
