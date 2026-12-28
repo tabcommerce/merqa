@@ -122,6 +122,22 @@ func TestCommerceReportRoutes(t *testing.T) {
 	if extra.Currency != "EUR" || !extra.Unknown || extra.Sales != 500 || extra.Orders != 1 {
 		t.Fatal(extra)
 	}
+	// The unknown EUR order counts, but only the USD sale contributes to AOV.
+	current := result.Data.Current
+	if current.Totals.Orders != 2 || current.Daily[0].Orders != 2 || current.Attribution.Sources[0].Orders != 2 {
+		t.Fatalf("missing order in mixed units: %s", rec.Body)
+	}
+	rec = reportRequest(r, "/api/v1/analytics/commerce?start=2026-10-01&end=2026-10-01", "valid", store.String())
+	var single struct{ Data CommerceReport }
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &single) != nil || len(single.Data.Current.Hourly) != 24 {
+		t.Fatalf("hourly report: %d %s", rec.Code, rec.Body)
+	}
+	for _, avg := range []*int64{current.Totals.AverageOrderValue, current.Daily[0].AverageOrderValue,
+		current.Attribution.Sources[0].AverageOrderValue, single.Data.Current.Hourly[3].AverageOrderValue} {
+		if avg == nil || *avg != 1200 {
+			t.Fatalf("unexpected mixed currency average: %v", avg)
+		}
+	}
 	// A later posting appears in the next period, leaving net sales on Oct 1.
 	if _, err := db.Exec(t.Context(), `UPDATE commerce.orders SET refunded_total=1 WHERE id=1;
  INSERT INTO commerce.order_refunds(order_id,ledger_refund_id,amount,created_at) VALUES (1,gen_random_uuid(),1,'2026-10-08T00:00Z')`); err != nil {

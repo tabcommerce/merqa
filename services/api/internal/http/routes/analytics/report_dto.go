@@ -22,9 +22,10 @@ type CommerceParts struct {
 }
 
 type CommerceDay struct {
-	Date   string `json:"date"`
-	Sales  int64  `json:"sales"`
-	Orders int64  `json:"orders"`
+	AverageOrderValue *int64 `json:"average_order_value" required:"false" nullable:"true" doc:"Average in shop minor units across orders included in sales. Null if none qualify."`
+	Date              string `json:"date"`
+	Sales             int64  `json:"sales"`
+	Orders            int64  `json:"orders"`
 	CommerceParts
 }
 
@@ -66,9 +67,10 @@ type CommercePeriod struct {
 }
 
 type CommerceHour struct {
-	Hour   int    `json:"hour" minimum:"0" maximum:"23"`
-	Sales  *int64 `json:"sales"`
-	Orders *int64 `json:"orders"`
+	AverageOrderValue *int64 `json:"average_order_value" required:"false" nullable:"true" doc:"Average in shop minor units across orders included in sales. Null if none qualify."`
+	Hour              int    `json:"hour" minimum:"0" maximum:"23"`
+	Sales             *int64 `json:"sales"`
+	Orders            *int64 `json:"orders"`
 	CommerceParts
 }
 
@@ -158,7 +160,8 @@ type AttributionReport struct {
 	Campaigns        []AttributionRow `json:"campaigns"`
 }
 type AttributionRow struct {
-	Key    string `json:"key"`
-	Orders int64  `json:"orders"`
-	Sales  int64  `json:"sales"`
+	AverageOrderValue *int64 `json:"average_order_value" required:"false" nullable:"true" doc:"Average in shop minor units across orders included in sales. Null if none qualify."`
+	Key               string `json:"key"`
+	Orders            int64  `json:"orders"`
+	Sales             int64  `json:"sales"`
 }

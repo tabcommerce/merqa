@@ -80,9 +80,10 @@ type CommerceParts struct {
 }
 
 type CommerceDay struct {
-	Date   string `json:"date"`
-	Sales  int64  `json:"sales"`
-	Orders int64  `json:"orders"`
+	AverageOrderValue *int64 `json:"average_order_value"`
+	Date              string `json:"date"`
+	Sales             int64  `json:"sales"`
+	Orders            int64  `json:"orders"`
 	CommerceParts
 }
 
@@ -129,9 +130,10 @@ type CommercePeriod struct {
 }
 
 type CommerceHour struct {
-	Hour   int    `json:"hour"`
-	Sales  *int64 `json:"sales"`
-	Orders *int64 `json:"orders"`
+	AverageOrderValue *int64 `json:"average_order_value"`
+	Hour              int    `json:"hour"`
+	Sales             *int64 `json:"sales"`
+	Orders            *int64 `json:"orders"`
 	CommerceParts
 }
 
@@ -226,9 +228,10 @@ type AttributionReport struct {
 	Campaigns        []AttributionRow `json:"campaigns"`
 }
 type AttributionRow struct {
-	Key    string `json:"key"`
-	Orders int64  `json:"orders"`
-	Sales  int64  `json:"sales"`
+	AverageOrderValue *int64 `json:"average_order_value"`
+	Key               string `json:"key"`
+	Orders            int64  `json:"orders"`
+	Sales             int64  `json:"sales"`
 }
 
 // SalesPeriod excludes session, attribution and inventory information. The owner

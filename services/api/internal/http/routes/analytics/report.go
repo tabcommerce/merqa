@@ -61,10 +61,10 @@ func periodDTO(in module.CommercePeriod) CommercePeriod {
 		out.Attribution = &AttributionReport{Model: a.Model, WindowDays: a.WindowDays, AttributedOrders: a.AttributedOrders, UnknownOrders: a.UnknownOrders, Channels: rows(a.Channels), Sources: rows(a.Sources), Campaigns: rows(a.Campaigns)}
 	}
 	for _, day := range in.Daily {
-		out.Daily = append(out.Daily, CommerceDay{Date: day.Date, Sales: day.Sales, Orders: day.Orders, CommerceParts: CommerceParts(day.CommerceParts)})
+		out.Daily = append(out.Daily, CommerceDay{Date: day.Date, Sales: day.Sales, Orders: day.Orders, AverageOrderValue: day.AverageOrderValue, CommerceParts: CommerceParts(day.CommerceParts)})
 	}
 	for _, h := range in.Hourly {
-		out.Hourly = append(out.Hourly, CommerceHour{Hour: h.Hour, Sales: h.Sales, Orders: h.Orders, CommerceParts: CommerceParts(h.CommerceParts)})
+		out.Hourly = append(out.Hourly, CommerceHour{Hour: h.Hour, Sales: h.Sales, Orders: h.Orders, AverageOrderValue: h.AverageOrderValue, CommerceParts: CommerceParts(h.CommerceParts)})
 	}
 	return out
 }

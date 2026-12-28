@@ -23,7 +23,9 @@ func TestFrozenShopCurrency(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := New(Deps{DB: db, Now: at(t, "2026-01-20T12:00:00Z")}).CommerceReport(ctx, store, ReportInput{Start: "2026-01-10", End: "2026-01-10"})
-	if err != nil || r.Current.Totals.Sales != 700 || r.Current.Totals.Orders != 1 || len(r.Current.CurrencyGroups) != 2 {
+	if err != nil || r.Current.Totals.Sales != 700 || r.Current.Totals.Orders != 3 || len(r.Current.CurrencyGroups) != 2 ||
+		r.Current.Totals.AverageOrderValue == nil || *r.Current.Totals.AverageOrderValue != 700 ||
+		r.Current.Daily[0].Orders != 3 || *r.Current.Hourly[12].Orders != 3 || r.Current.Attribution.UnknownOrders != 3 {
 		t.Fatalf("%s %v", dump(r.Current), err)
 	}
 	for _, g := range r.Current.CurrencyGroups {
@@ -165,5 +167,29 @@ func TestCustomerCohortsFollowOrderProfiles(t *testing.T) {
 	}
 	if r.Current.Customers != (CommerceCustomers{New: 1, Returning: 1, UnknownOrders: 1}) {
 		t.Fatalf("profile cohorts: %+v", r.Current.Customers)
+	}
+}
+
+func TestEligibleOrdersWithoutShopMoney(t *testing.T) {
+	db := pgtest.Pool(t)
+	ctx := t.Context()
+	store := pgtest.Store(t, db)
+	shopSettings(t, db, store, "UTC")
+	_, err := db.Exec(ctx, `INSERT INTO commerce.orders(order_state,payment_method,currency,price_decimals,total_amount,created_at) VALUES
+ ('processing','merqa_test','USD',2,12,'2026-01-10T12:00Z'),
+ ('refunded','stripe','USD',2,20,'2026-01-10T13:00Z'),
+ ('cancelled','stripe','USD',2,14,'2026-01-10T13:00Z'),
+ ('completed','stripe','USD',2,7,'2026-01-09T08:00Z')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := New(Deps{DB: db, Now: at(t, "2026-01-20T12:00:00Z")}).CommerceReport(ctx, store, ReportInput{Start: "2026-01-10", End: "2026-01-10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Current.Totals.Orders != 2 || r.Previous.Totals.Orders != 1 || r.Current.Totals.Sales != 0 ||
+		r.Current.Totals.AverageOrderValue != nil || len(r.Current.CurrencyGroups) != 1 ||
+		r.Current.CurrencyGroups[0] != (CommerceCurrencyGroup{Currency: "USD", Decimals: 2, Unknown: true, Orders: 2, Sales: 3200}) {
+		t.Fatalf("current %+v, groups %+v, previous %+v", r.Current.Totals, r.Current.CurrencyGroups, r.Previous.Totals)
 	}
 }

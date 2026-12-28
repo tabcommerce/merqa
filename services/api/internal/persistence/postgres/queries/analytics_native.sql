@@ -22,9 +22,10 @@ ORDER BY 1, 2;
 -- name: AnalyticsOrderFacts :many
 -- Order counts and sales per shop day, and per clock hour when by_hour is set (hour is 0 otherwise).
 -- The wider UTC range only narrows the scan; the day filter uses the zone at each order's instant.
--- The main series contains the current accounting unit only.
+-- Count every eligible order. Money and the AOV denominator share one unit filter.
 WITH eligible AS (
     SELECT o.created_at AT TIME ZONE sqlc.arg(shop_zone)::text AS local_at,
+           (o.shop_currency=sqlc.arg(currency)::text AND o.shop_price_decimals=sqlc.arg(decimals)::int) AS in_unit,
            coalesce(o.shop_total_minor,0) AS total, coalesce(o.shop_shipping_minor,0) AS shipping,
            coalesce(o.shop_tax_minor,0) AS tax, coalesce(o.shop_discount_minor,0) AS discount,
            coalesce(o.shop_refunded_minor,0) AS refund, coalesce(r.tax,0) AS refund_tax
@@ -32,26 +33,26 @@ WITH eligible AS (
     LEFT JOIN (SELECT f.order_id, sum(f.shop_tax_minor) AS tax FROM commerce.order_refunds f
                 GROUP BY f.order_id) r ON r.order_id = o.id
     WHERE o.order_state IN ('processing', 'completed', 'refunded')
-      AND o.shop_currency=sqlc.arg(currency)::text AND o.shop_price_decimals=sqlc.arg(decimals)::int
       AND o.created_at >= timezone('UTC', (sqlc.arg(start_day)::text::date - 1)::timestamp)
       AND o.created_at < timezone('UTC', (sqlc.arg(end_day)::text::date + 2)::timestamp)
 ), converted AS (
     SELECT e.local_at::date AS day, date_part('hour', e.local_at)::int AS hour,
-           e.total,e.shipping,e.tax,e.discount,e.refund,e.refund-e.refund_tax AS returns
+           e.in_unit,e.total,e.shipping,e.tax,e.discount,e.refund,e.refund-e.refund_tax AS returns
     FROM eligible e
     WHERE e.local_at::date BETWEEN sqlc.arg(start_day)::text::date AND sqlc.arg(end_day)::text::date
 )
 SELECT to_char(c.day, 'YYYY-MM-DD')::text AS day,
        (CASE WHEN sqlc.arg(by_hour)::boolean THEN c.hour ELSE 0 END)::int AS hour,
        (count(*))::bigint AS orders,
-       coalesce(sum(c.total - c.refund), 0)::bigint AS sales,
-       coalesce(sum(c.total), 0)::bigint AS sales_before_refunds,
-       coalesce(sum(c.refund), 0)::bigint AS refunds,
-       coalesce(sum(c.total - c.shipping - c.tax + c.discount), 0)::bigint AS gross_sales,
-       coalesce(sum(c.discount), 0)::bigint AS discounts,
-       coalesce(sum(c.returns), 0)::bigint AS returns,
-       coalesce(sum(c.shipping), 0)::bigint AS shipping,
-       coalesce(sum(c.tax - c.refund + c.returns), 0)::bigint AS taxes
+       count(*) FILTER (WHERE c.in_unit)::bigint AS sales_orders,
+       coalesce(sum(c.total - c.refund) FILTER (WHERE c.in_unit), 0)::bigint AS sales,
+       coalesce(sum(c.total) FILTER (WHERE c.in_unit), 0)::bigint AS sales_before_refunds,
+       coalesce(sum(c.refund) FILTER (WHERE c.in_unit), 0)::bigint AS refunds,
+       coalesce(sum(c.total - c.shipping - c.tax + c.discount) FILTER (WHERE c.in_unit), 0)::bigint AS gross_sales,
+       coalesce(sum(c.discount) FILTER (WHERE c.in_unit), 0)::bigint AS discounts,
+       coalesce(sum(c.returns) FILTER (WHERE c.in_unit), 0)::bigint AS returns,
+       coalesce(sum(c.shipping) FILTER (WHERE c.in_unit), 0)::bigint AS shipping,
+       coalesce(sum(c.tax - c.refund + c.returns) FILTER (WHERE c.in_unit), 0)::bigint AS taxes
 FROM converted c
 GROUP BY 1, 2
 ORDER BY 1, 2;

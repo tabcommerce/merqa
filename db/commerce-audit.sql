@@ -454,7 +454,7 @@ $checks$,false,false,'') COLUMNS mismatches bigint) x
 SELECT jsonb_build_object(
  'version',j.version,'dirty',j.dirty,
  'recognized',coalesce((SELECT count(*)=1 FROM journal) AND NOT j.dirty AND
-     (j.version IN (59,60) OR j.version BETWEEN 71 AND 88) AND s.gallery=(j.version>=60)
+     (j.version IN (59,60) OR j.version BETWEEN 71 AND 89) AND s.gallery=(j.version>=60)
      AND s.annotations=(j.version>=61) AND s.sales=(j.version>=73)
      AND s.allocations=(j.version>=76) AND s.inventory=(j.version>=82)
      AND s.component_money=(j.version>=83)

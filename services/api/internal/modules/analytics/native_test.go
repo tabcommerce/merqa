@@ -167,29 +167,29 @@ func TestAnalyticsReadsNativeOrders(t *testing.T) {
 	parts := func(gross, discounts, returns, shipping, taxes int64) CommerceParts {
 		return CommerceParts{GrossSales: n(gross), Discounts: n(discounts), Returns: n(returns), Shipping: n(shipping), Taxes: n(taxes)}
 	}
-	unknown := func(orders, sales int64) *AttributionReport {
+	unknown := func(orders, sales, average int64) *AttributionReport {
 		return &AttributionReport{Model: "last_non_direct", WindowDays: 30, UnknownOrders: orders,
-			Channels:  []AttributionRow{{Key: "unknown", Orders: orders, Sales: sales}},
-			Sources:   []AttributionRow{{Key: "(unknown)", Orders: orders, Sales: sales}},
-			Campaigns: []AttributionRow{{Key: "(unknown)", Orders: orders, Sales: sales}}}
+			Channels:  []AttributionRow{{Key: "unknown", Orders: orders, Sales: sales, AverageOrderValue: n(average)}},
+			Sources:   []AttributionRow{{Key: "(unknown)", Orders: orders, Sales: sales, AverageOrderValue: n(average)}},
+			Campaigns: []AttributionRow{{Key: "(unknown)", Orders: orders, Sales: sales, AverageOrderValue: n(average)}}}
 	}
 	current := CommercePeriod{Start: "2026-01-10", End: "2026-01-11",
 		Totals: CommerceTotals{Sales: 22451, SalesBeforeRefunds: 23551, Refunds: 1100, Orders: 4, AverageOrderValue: n(5613), CommerceParts: parts(22701, 1000, 1000, 500, 1250)},
 		Daily: []CommerceDay{
-			{Date: "2026-01-10", Sales: 10450, Orders: 1, CommerceParts: parts(10000, 1000, 0, 500, 950)},
-			{Date: "2026-01-11", Sales: 12001, Orders: 3, CommerceParts: parts(12701, 0, 1000, 0, 300)},
+			{Date: "2026-01-10", AverageOrderValue: n(10450), Sales: 10450, Orders: 1, CommerceParts: parts(10000, 1000, 0, 500, 950)},
+			{Date: "2026-01-11", AverageOrderValue: n(4000), Sales: 12001, Orders: 3, CommerceParts: parts(12701, 0, 1000, 0, 300)},
 		},
 		// Ann ordered before the period, Bob's and Gus's first orders are in it, the EUR order names nobody.
 		Customers:   CommerceCustomers{New: 2, Returning: 1, UnknownOrders: 1},
-		Attribution: unknown(4, 22451)}
+		Attribution: unknown(4, 22451, 5613)}
 	previous := CommercePeriod{Start: "2026-01-08", End: "2026-01-09",
 		Totals: CommerceTotals{Sales: 2000, SalesBeforeRefunds: 2000, Orders: 1, AverageOrderValue: n(2000), CommerceParts: parts(2000, 0, 0, 0, 0)},
 		Daily: []CommerceDay{
 			{Date: "2026-01-08", CommerceParts: parts(0, 0, 0, 0, 0)},
-			{Date: "2026-01-09", Sales: 2000, Orders: 1, CommerceParts: parts(2000, 0, 0, 0, 0)},
+			{Date: "2026-01-09", AverageOrderValue: n(2000), Sales: 2000, Orders: 1, CommerceParts: parts(2000, 0, 0, 0, 0)},
 		},
 		Customers:   CommerceCustomers{New: 1},
-		Attribution: unknown(1, 2000)}
+		Attribution: unknown(1, 2000, 2000)}
 	if !reflect.DeepEqual(got.Current, current) {
 		t.Errorf("current period\n got %s\nwant %s", dump(got.Current), dump(current))
 	}

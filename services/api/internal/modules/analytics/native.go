@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"math/big"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -38,6 +36,21 @@ func accumulate(parts CommerceParts, sales, orders *int64, r sqlc.AnalyticsOrder
 		}
 	}
 	return nil
+}
+
+// Round the signed ratio to the nearest minor unit, with ties away from zero.
+func averageOrderValue(sales, orders int64) *int64 {
+	if orders == 0 {
+		return nil
+	}
+	value, remainder := sales/orders, sales%orders
+	half := orders/2 + orders%2
+	if remainder >= half {
+		value++
+	} else if remainder <= -half {
+		value--
+	}
+	return &value
 }
 
 // newPeriod has every shop day of start..end, at zero.
@@ -152,6 +165,7 @@ func (s *Service) orderReport(ctx context.Context, store uuid.UUID, in ReportInp
 				Date: r.Day, Currency: r.Currency, Decimals: int(r.Decimals), Unknown: r.UnknownBasis, Amount: r.Amount, Count: r.Receipts,
 			})
 		}
+		salesOrders := [2][]int64{make([]int64, days), make([]int64, days)}
 		for _, r := range facts {
 			i := period(r.Day)
 			p := periods[i]
@@ -165,26 +179,26 @@ func (s *Service) orderReport(ctx context.Context, store uuid.UUID, in ReportInp
 			}
 			t, d := &p.Totals, &p.Daily[offset]
 			if accumulate(t.CommerceParts, &t.Sales, &t.Orders, r) != nil || accumulate(d.CommerceParts, &d.Sales, &d.Orders, r) != nil ||
-				add(&t.Refunds, r.Refunds) != nil || add(&t.SalesBeforeRefunds, r.SalesBeforeRefunds) != nil {
+				add(&salesOrders[i][offset], r.SalesOrders) != nil || add(&t.Refunds, r.Refunds) != nil || add(&t.SalesBeforeRefunds, r.SalesBeforeRefunds) != nil {
 				return errFacts
 			}
 			if len(p.Hourly) > 0 {
 				h := &p.Hourly[r.Hour]
 				h.open()
+				h.AverageOrderValue = averageOrderValue(r.Sales, r.SalesOrders)
 				if err := accumulate(h.CommerceParts, h.Sales, h.Orders, r); err != nil {
 					return err
 				}
 			}
 		}
-		for _, p := range periods {
+		for i, p := range periods {
 			t := &p.Totals
-			if t.Orders != 0 {
-				n, err := strconv.ParseInt(big.NewRat(t.Sales, t.Orders).FloatString(0), 10, 64)
-				if err != nil {
-					return errFacts
-				}
-				t.AverageOrderValue = &n
+			var count int64
+			for j, orders := range salesOrders[i] {
+				p.Daily[j].AverageOrderValue = averageOrderValue(p.Daily[j].Sales, orders)
+				count += orders // A subset of the overflow-checked total order count.
 			}
+			t.AverageOrderValue = averageOrderValue(t.Sales, count)
 			p.Attribution = unknownAttribution(*t)
 		}
 
@@ -228,9 +242,9 @@ func unknownAttribution(t CommerceTotals) *AttributionReport {
 	a := &AttributionReport{Model: "last_non_direct", WindowDays: 30, UnknownOrders: t.Orders,
 		Channels: []AttributionRow{}, Sources: []AttributionRow{}, Campaigns: []AttributionRow{}}
 	if t.Orders > 0 {
-		a.Channels = append(a.Channels, AttributionRow{Key: "unknown", Orders: t.Orders, Sales: t.Sales})
-		a.Sources = append(a.Sources, AttributionRow{Key: "(unknown)", Orders: t.Orders, Sales: t.Sales})
-		a.Campaigns = append(a.Campaigns, AttributionRow{Key: "(unknown)", Orders: t.Orders, Sales: t.Sales})
+		a.Channels = append(a.Channels, AttributionRow{Key: "unknown", Orders: t.Orders, Sales: t.Sales, AverageOrderValue: t.AverageOrderValue})
+		a.Sources = append(a.Sources, AttributionRow{Key: "(unknown)", Orders: t.Orders, Sales: t.Sales, AverageOrderValue: t.AverageOrderValue})
+		a.Campaigns = append(a.Campaigns, AttributionRow{Key: "(unknown)", Orders: t.Orders, Sales: t.Sales, AverageOrderValue: t.AverageOrderValue})
 	}
 	return a
 }

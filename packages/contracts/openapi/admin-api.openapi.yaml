@@ -560,6 +560,12 @@ components:
     AttributionRow:
       additionalProperties: false
       properties:
+        average_order_value:
+          description: Average in shop minor units across orders included in sales. Null if none qualify.
+          format: int64
+          type:
+            - integer
+            - "null"
         key:
           type: string
         orders:
@@ -4669,6 +4675,12 @@ components:
     CommerceDay:
       additionalProperties: false
       properties:
+        average_order_value:
+          description: Average in shop minor units across orders included in sales. Null if none qualify.
+          format: int64
+          type:
+            - integer
+            - "null"
         date:
           type: string
         discounts:
@@ -4746,6 +4758,12 @@ components:
     CommerceHour:
       additionalProperties: false
       properties:
+        average_order_value:
+          description: Average in shop minor units across orders included in sales. Null if none qualify.
+          format: int64
+          type:
+            - integer
+            - "null"
         discounts:
           description: Order discounts, excluding tax
           format: int64
