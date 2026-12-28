@@ -14,7 +14,9 @@ WHERE o.shop_currency IS NULL AND o.currency ~ '^[A-Z]{3}$'
     (o.source='admin' AND o.checkout_id IS NULL AND o.market_id='')
     OR (o.source='storefront' AND o.checkout_id IS NOT NULL AND (
       o.market_id=''
-      OR (o.market_id<>'' AND CASE WHEN s.singleton THEN
+      -- Unrelated settings can exist before either money field is set.
+      -- A partial or conflicting override still blocks market fallback.
+      OR (o.market_id<>'' AND CASE WHEN s.currency IS NOT NULL OR s.price_decimals IS NOT NULL THEN
           (s.currency,s.price_decimals)=(o.currency,o.price_decimals)
         ELSE m.markets @> jsonb_build_array(jsonb_build_object(
           'id',o.market_id,'primary',true,'currency',o.currency,'currency_decimals',o.price_decimals))

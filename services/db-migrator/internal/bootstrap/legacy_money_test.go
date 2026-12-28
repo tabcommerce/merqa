@@ -62,3 +62,21 @@ SELECT shop_refunded_minor=1500 AND (SELECT sum(shop_amount_minor)=1500 FROM com
 FROM commerce.orders WHERE id=1`)
 	commerceAudit(t, db, true)
 }
+
+func TestLegacyMoneyWithUnsetStoreCurrency(t *testing.T) {
+	db, dir, _ := upgradeDB(t)
+	t.Setenv("MIGRATIONS_DIR", through(t, dir, 75))
+	up(t)
+	run(t, db, `
+INSERT INTO public.store_markets(markets,updated_at) VALUES
+ ('[{"id":"home","primary":true,"currency":"USD","currency_decimals":2},{"id":"away","primary":false}]','2026-01-01');
+INSERT INTO commerce.store_settings(currency,price_decimals,created_at,updated_at)
+ VALUES (NULL,NULL,'2026-01-02','2026-01-02');
+INSERT INTO commerce.orders(id,source,market_id,checkout_id,order_state,currency,price_decimals,exchange_rate,total_amount,created_at)
+VALUES (1,'storefront','home',gen_random_uuid(),'processing','USD',2,'1',19,'2026-01-03'),
+       (2,'storefront','away',gen_random_uuid(),'processing','USD',2,'1',19,'2026-01-03');`)
+	t.Setenv("MIGRATIONS_DIR", dir)
+	up(t)
+	holds(t, db, "unset currency settings leave primary market evidence usable", `
+SELECT array_agg(shop_total_minor ORDER BY id) = ARRAY[1900,NULL]::bigint[] FROM commerce.orders`)
+}
