@@ -93,7 +93,7 @@ func (s *Service) reclaim(ctx context.Context) error {
 	for slot := int32(0); slot < 2; slot++ {
 		visit, cancel := context.WithTimeout(ctx, 10*time.Second)
 		var round reclaimRound
-		err := s.withSession(visit, func(q *sqlc.Queries) error { return s.reclaimSlot(visit, q, slot, &round) })
+		err := s.reclaimSlot(visit, s.Queries, slot, &round)
 		cancel()
 		s.log().Info("feed reclaim round", "lane", slot, "processed", round.processed, "succeeded", round.succeeded,
 			"deferred", round.deferred, "failed", round.processed-round.succeeded-round.deferred, "delete_attempts", round.deleteAttempts,
@@ -104,24 +104,12 @@ func (s *Service) reclaim(ctx context.Context) error {
 }
 
 func (s *Service) reclaimSlot(ctx context.Context, q *sqlc.Queries, slot int32, round *reclaimRound) error {
-	rows, err := q.ListFeedReclaims(ctx, slot)
+	rows, err := q.ClaimFeedReclaims(ctx, slot)
 	if err != nil {
 		return err
 	}
 	if len(rows) == 0 {
 		return nil
-	}
-	objects := make([]uuid.UUID, len(rows))
-	for i, row := range rows {
-		objects[i] = row.ObjectID
-	}
-	held, err := q.LockAvailableFeedObjects(ctx, objects)
-	if err != nil {
-		return err
-	}
-	locked := make(map[uuid.UUID]bool, len(held))
-	for _, id := range held {
-		locked[id] = true
 	}
 	var done, failed []uuid.UUID
 	var result error
@@ -130,12 +118,7 @@ func (s *Service) reclaimSlot(ctx context.Context, q *sqlc.Queries, slot int32, 
 			break
 		}
 		round.processed++
-		if !locked[row.ObjectID] {
-			round.deferred++
-			failed = append(failed, row.Ticket)
-			continue
-		}
-		// A previous DELETE may have outlived the session. Never issue another using a batch snapshot.
+		// Recheck the current ticket after any previous slow DELETE.
 		referenced, err := q.FeedReclaimReferenced(ctx, sqlc.FeedReclaimReferencedParams{Ticket: row.Ticket, ObjectID: row.ObjectID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			round.deferred++

@@ -12,6 +12,50 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimFeedReclaims = `-- name: ClaimFeedReclaims :many
+WITH due AS MATERIALIZED (
+ SELECT ticket,attempted_at FROM product_feed_reclaims
+ WHERE get_byte(uuid_send(object_id),0) % 2 = $1::int
+ AND attempted_at<=clock_timestamp()
+ ORDER BY attempted_at,ticket LIMIT 64 FOR UPDATE SKIP LOCKED
+), claimed AS (
+ UPDATE product_feed_reclaims AS r
+ SET ticket=uuidv7(), attempted_at=clock_timestamp()+interval '30 seconds'
+ FROM due WHERE r.ticket=due.ticket
+ AND pg_try_advisory_xact_lock(704131994,hashtext(r.object_id::text))
+ RETURNING r.object_id,r.file_hash,r.ticket,due.attempted_at AS prior
+)
+SELECT object_id,file_hash,ticket FROM claimed ORDER BY prior,ticket
+`
+
+type ClaimFeedReclaimsRow struct {
+	ObjectID uuid.UUID
+	FileHash string
+	Ticket   uuid.UUID
+}
+
+// An uncommitted publication either holds the version lock or has
+// consumed the ticket. Rotate due tickets before releasing the connection.
+func (q *Queries) ClaimFeedReclaims(ctx context.Context, slot int32) ([]ClaimFeedReclaimsRow, error) {
+	rows, err := q.db.Query(ctx, claimFeedReclaims, slot)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimFeedReclaimsRow{}
+	for rows.Next() {
+		var i ClaimFeedReclaimsRow
+		if err := rows.Scan(&i.ObjectID, &i.FileHash, &i.Ticket); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearFeedSessionLocks = `-- name: ClearFeedSessionLocks :exec
 SELECT pg_advisory_unlock_all()
 `
@@ -253,30 +297,6 @@ func (q *Queries) LockAvailableFeedObjects(ctx context.Context, objectIds []uuid
 	return items, nil
 }
 
-const publishFeedCopies = `-- name: PublishFeedCopies :exec
-UPDATE product_feed_links AS f
-SET file_hash=p.file_hash, object_id=p.object_id, file_size=p.file_size, source_site = $1, items=p.items,
-    published_source_id=NULL, published_key=NULL, generated_at=p.generated_at, error_code='',
-    validated_at=CASE WHEN p.confirmed THEN now()
-        WHEN f.file_hash=p.file_hash AND f.validated_at IS NOT NULL AND f.generated_at>=p.generated_at THEN f.validated_at
-        WHEN f.file_hash=p.file_hash THEN greatest(f.validated_at,least(now(),p.generated_at))
-        ELSE least(now(),p.generated_at) END
-FROM jsonb_to_recordset($2::jsonb) AS p(link_id uuid,object_id uuid,file_hash text,file_size bigint,
-    items integer,generated_at timestamptz,confirmed boolean)
-WHERE f.id=p.link_id
-`
-
-type PublishFeedCopiesParams struct {
-	SourceSite string
-	Copies     []byte
-}
-
-// One statement switches every ready link after the immutable files have been staged.
-func (q *Queries) PublishFeedCopies(ctx context.Context, arg PublishFeedCopiesParams) error {
-	_, err := q.db.Exec(ctx, publishFeedCopies, arg.SourceSite, arg.Copies)
-	return err
-}
-
 const setFeedCopyErrors = `-- name: SetFeedCopyErrors :exec
 UPDATE product_feed_links AS f SET error_code=e.value
 FROM jsonb_each_text($1::jsonb) AS e WHERE f.id=e.key::uuid
@@ -284,18 +304,6 @@ FROM jsonb_each_text($1::jsonb) AS e WHERE f.id=e.key::uuid
 
 func (q *Queries) SetFeedCopyErrors(ctx context.Context, errors []byte) error {
 	_, err := q.db.Exec(ctx, setFeedCopyErrors, errors)
-	return err
-}
-
-const trackFeedUploads = `-- name: TrackFeedUploads :exec
-INSERT INTO product_feed_reclaims(object_id,file_hash)
-SELECT p.object_id, p.file_hash
-FROM jsonb_to_recordset($1::jsonb) AS p(object_id uuid,file_hash text)
-ON CONFLICT (object_id,file_hash) DO UPDATE SET ticket=gen_random_uuid()
-`
-
-func (q *Queries) TrackFeedUploads(ctx context.Context, versions []byte) error {
-	_, err := q.db.Exec(ctx, trackFeedUploads, versions)
 	return err
 }
 

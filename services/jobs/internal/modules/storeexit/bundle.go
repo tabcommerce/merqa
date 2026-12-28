@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tabcommerce.io/jobs/internal/modules/reviews"
@@ -45,6 +46,7 @@ type RestoreReport struct {
 	DiscardedWebhooks       int64             `json:"discarded_webhooks"`
 }
 type bundleManifest struct {
+	PaymentDispatch   string           `json:"payment_dispatch_sha256,omitempty"`
 	Sequences         map[string]int64 `json:"sequences,omitempty"`
 	Instance          []bundleMember   `json:"instance,omitempty"`
 	DiscardedMail     int64            `json:"discarded_mail"`
@@ -103,7 +105,7 @@ func ReexportRestoredBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UU
 	if err != nil {
 		return Bundle{}, err
 	}
-	b, err := writeBundleProfile(WithExportMetadata(ctx, m.ExportMetadata), db, store, privateRoot, m.PartBytes, m.Cutoff, privateReviewDir(restoredObjects), offlineThemeSource(restoredObjects))
+	b, err := writeBundleProfile(WithExportMetadata(ctx, m.ExportMetadata), db, store, privateRoot, m.PartBytes, m.Cutoff, privateReviewDir(restoredObjects), offlineThemeSource(restoredObjects), m.PaymentDispatch)
 	if err != nil {
 		return Bundle{}, err
 	}
@@ -121,10 +123,28 @@ func writeBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, root st
 	if len(themes) == 1 {
 		source = themes[0]
 	}
-	return writeBundleProfile(ctx, db, store, root, limit, cutoff, objects, source)
+	return writeBundleProfile(ctx, db, store, root, limit, cutoff, objects, source, "")
 }
 
-func writeBundleProfile(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, root string, limit int64, cutoff time.Time, objects reviews.ExitObjectReader, source ThemeSource) (Bundle, error) {
+func paymentDispatchDigest(ctx context.Context, q *exitrestore.Queries) (string, error) {
+	h := sha256.New()
+	var cursor pgtype.UUID
+	for {
+		page, err := q.ExitPaymentDispatch(ctx, cursor)
+		if err != nil {
+			return "", err
+		}
+		if len(page) == 0 {
+			return hex.EncodeToString(h.Sum(nil)), nil
+		}
+		for _, row := range page {
+			h.Write(row.RowDigest)
+		}
+		cursor = pgtype.UUID{Bytes: page[len(page)-1].EventID, Valid: true}
+	}
+}
+
+func writeBundleProfile(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, root string, limit int64, cutoff time.Time, objects reviews.ExitObjectReader, source ThemeSource, originalDispatch string) (Bundle, error) {
 	if store == uuid.Nil || limit < 1 || limit > partBytes || objects == nil {
 		return Bundle{}, ErrInvalidBundle
 	}
@@ -195,6 +215,15 @@ func writeBundleProfile(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, 
 			m.Members = append(m.Members, bundleMember{bundleFile: bundleFile{Name: codec.name}, Rows: rows, Relation: codec.relation})
 		}
 		if full, _ := ctx.Value(instanceModeKey{}).(bool); full {
+			// Only the source transaction sees ephemeral dispatch state. An
+			// offline re-export keeps the authenticated original commitment.
+			m.PaymentDispatch = originalDispatch
+			if cutoff.IsZero() {
+				m.PaymentDispatch, e = paymentDispatchDigest(ctx, exitrestore.New(tx))
+				if e != nil {
+					return e
+				}
+			}
 			if e = checkPaymentRecipient(ctx, tx, metadata); e != nil {
 				return e
 			}

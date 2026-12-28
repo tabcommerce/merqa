@@ -64,6 +64,12 @@ History keeps the latest 50 revisions and protects live, preview, upload and
 publication references. See [theme storage](../../packages/contracts/theme-catalog.md).
 
 Product feeds retry after 2, 4, 8 and then 15 minutes. Success clears the delay.
+For each immutable feed version, generation consumes its unexpired upload ticket
+in the publication transaction. Collection rotates due tickets to a 30-second
+delete lease and rechecks links before releasing the database connection.
+Only the new ticket can acknowledge a DELETE. A lost acknowledgement expires
+for retry. Generated files always use fresh physical keys unless an unchanged
+link still references the version.
 
 ### Native Meta Purchase delivery
 

@@ -12,19 +12,6 @@ ORDER BY s.last_run_at ASC NULLS FIRST, c.store_id;
 SELECT id,destination,market_id,language,coalesce(object_id,id)::uuid AS object_id,file_hash,file_size
 FROM product_feed_links;
 
--- name: PublishFeedCopies :exec
--- One statement switches every ready link after the immutable files have been staged.
-UPDATE product_feed_links AS f
-SET file_hash=p.file_hash, object_id=p.object_id, file_size=p.file_size, source_site = @source_site, items=p.items,
-    published_source_id=NULL, published_key=NULL, generated_at=p.generated_at, error_code='',
-    validated_at=CASE WHEN p.confirmed THEN now()
-        WHEN f.file_hash=p.file_hash AND f.validated_at IS NOT NULL AND f.generated_at>=p.generated_at THEN f.validated_at
-        WHEN f.file_hash=p.file_hash THEN greatest(f.validated_at,least(now(),p.generated_at))
-        ELSE least(now(),p.generated_at) END
-FROM jsonb_to_recordset(@copies::jsonb) AS p(link_id uuid,object_id uuid,file_hash text,file_size bigint,
-    items integer,generated_at timestamptz,confirmed boolean)
-WHERE f.id=p.link_id;
-
 -- name: SetFeedCopyErrors :exec
 UPDATE product_feed_links AS f SET error_code=e.value
 FROM jsonb_each_text(@errors::jsonb) AS e WHERE f.id=e.key::uuid;
@@ -40,11 +27,22 @@ SELECT CASE WHEN pg_try_advisory_lock(704131993, 0) THEN 0
 -- name: UnlockFeedSlot :exec
 SELECT pg_advisory_unlock(704131993, @slot::int);
 
--- name: TrackFeedUploads :exec
-INSERT INTO product_feed_reclaims(object_id,file_hash)
-SELECT p.object_id, p.file_hash
-FROM jsonb_to_recordset(@versions::jsonb) AS p(object_id uuid,file_hash text)
-ON CONFLICT (object_id,file_hash) DO UPDATE SET ticket=gen_random_uuid();
+-- name: ClaimFeedReclaims :many
+-- An uncommitted publication either holds the version lock or has
+-- consumed the ticket. Rotate due tickets before releasing the connection.
+WITH due AS MATERIALIZED (
+ SELECT ticket,attempted_at FROM product_feed_reclaims
+ WHERE get_byte(uuid_send(object_id),0) % 2 = @slot::int
+ AND attempted_at<=clock_timestamp()
+ ORDER BY attempted_at,ticket LIMIT 64 FOR UPDATE SKIP LOCKED
+), claimed AS (
+ UPDATE product_feed_reclaims AS r
+ SET ticket=uuidv7(), attempted_at=clock_timestamp()+interval '30 seconds'
+ FROM due WHERE r.ticket=due.ticket
+ AND pg_try_advisory_xact_lock(704131994,hashtext(r.object_id::text))
+ RETURNING r.object_id,r.file_hash,r.ticket,due.attempted_at AS prior
+)
+SELECT object_id,file_hash,ticket FROM claimed ORDER BY prior,ticket;
 
 -- name: ListFeedReclaims :many
 SELECT r.object_id,r.file_hash,r.ticket

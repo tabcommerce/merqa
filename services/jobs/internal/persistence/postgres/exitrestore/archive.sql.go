@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const archiveHasSealedPayments = `-- name: ArchiveHasSealedPayments :one
@@ -261,6 +262,40 @@ INSERT INTO commerce.cdn_purge_outbox DEFAULT VALUES
 func (q *Queries) EnqueueRestorePurge(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, enqueueRestorePurge)
 	return err
+}
+
+const exitPaymentDispatch = `-- name: ExitPaymentDispatch :many
+SELECT o.event_id AS event_id,sha256(convert_to(jsonb_build_array(o,r)::text,'UTF8'))::bytea AS row_digest
+FROM commerce.payment_outbox o LEFT JOIN commerce.payment_outbox_receipts r USING(event_id)
+WHERE $1::uuid IS NULL OR o.event_id>$1::uuid
+ORDER BY o.event_id LIMIT 512
+`
+
+type ExitPaymentDispatchRow struct {
+	EventID   uuid.UUID
+	RowDigest []byte
+}
+
+// Commit to the source queue and receipts in the export snapshot without
+// exporting runnable jobs. The receipt key has a single allowed consumer.
+func (q *Queries) ExitPaymentDispatch(ctx context.Context, afterEvent pgtype.UUID) ([]ExitPaymentDispatchRow, error) {
+	rows, err := q.db.Query(ctx, exitPaymentDispatch, afterEvent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExitPaymentDispatchRow
+	for rows.Next() {
+		var i ExitPaymentDispatchRow
+		if err := rows.Scan(&i.EventID, &i.RowDigest); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const notifyRestorePurge = `-- name: NotifyRestorePurge :exec

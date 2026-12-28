@@ -14,13 +14,14 @@ import (
 
 const consumeFeedReservations = `-- name: ConsumeFeedReservations :execrows
 WITH reserved AS MATERIALIZED (
- SELECT ticket,object_id FROM product_feed_reclaims WHERE ticket=ANY($1::uuid[]) AND attempted_at>clock_timestamp()
+ SELECT ticket,object_id FROM product_feed_reclaims WHERE uuid_extract_version(ticket)=4 AND ticket=ANY($1::uuid[]) AND attempted_at>clock_timestamp()
 )
 DELETE FROM product_feed_reclaims r USING reserved v
 WHERE r.ticket=v.ticket AND r.attempted_at>clock_timestamp()
  AND pg_try_advisory_xact_lock(704131994,hashtext(v.object_id::text))
 `
 
+// Only random v4 upload tickets can publish. GC rotates them to v7.
 // GC uses the same advisory namespace. A publication started before its lease
 // expires can still be uncommitted when GC begins reading the old ticket.
 func (q *Queries) ConsumeFeedReservations(ctx context.Context, tickets []uuid.UUID) (int64, error) {

@@ -2,6 +2,8 @@ package storeexit
 
 import (
 	"bytes"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -60,6 +62,7 @@ func TestExportRestoreExportIsStable(t *testing.T) {
 	id := pgtest.Store(t, src)
 	if _, err = src.Exec(ctx, `INSERT INTO store_markets(markets) VALUES('[]');
  INSERT INTO shipping_options(market_id,position,enabled,title,rates) VALUES('primary',1,true,'Standard','[]');
+ INSERT INTO commerce.payment_outbox(event_id,topic,business_key,body,state) SELECT gen_random_uuid(),'order.paid','finished:'||n,'{}','done' FROM generate_series(1,513) n;
  ALTER SEQUENCE public.shipping_options_id_seq RESTART WITH 500`); err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +70,13 @@ func TestExportRestoreExportIsStable(t *testing.T) {
 	source, err := WriteBundle(ctx, src, id, t.TempDir(), read)
 	if err != nil {
 		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(source.Directory, "manifest.json"))
+	var manifest struct {
+		Dispatch string `json:"payment_dispatch_sha256"`
+	}
+	if err != nil || json.Unmarshal(raw, &manifest) != nil || len(manifest.Dispatch) != 64 || manifest.Dispatch == digest(nil) {
+		t.Fatal("missing snapshot dispatch evidence", err)
 	}
 	dest := filepath.Join(t.TempDir(), "objects")
 	if err = RestoreBundle(WithRestoreKeys(ctx, key, key.Public()), dst, id, source, dest); err != nil {

@@ -17,10 +17,11 @@ VALUES(sqlc.arg(object_id), sqlc.arg(file_hash), clock_timestamp()+interval '12 
 RETURNING ticket;
 
 -- name: ConsumeFeedReservations :execrows
+-- Only random v4 upload tickets can publish. GC rotates them to v7.
 -- GC uses the same advisory namespace. A publication started before its lease
 -- expires can still be uncommitted when GC begins reading the old ticket.
 WITH reserved AS MATERIALIZED (
- SELECT ticket,object_id FROM product_feed_reclaims WHERE ticket=ANY(sqlc.arg(tickets)::uuid[]) AND attempted_at>clock_timestamp()
+ SELECT ticket,object_id FROM product_feed_reclaims WHERE uuid_extract_version(ticket)=4 AND ticket=ANY(sqlc.arg(tickets)::uuid[]) AND attempted_at>clock_timestamp()
 )
 DELETE FROM product_feed_reclaims r USING reserved v
 WHERE r.ticket=v.ticket AND r.attempted_at>clock_timestamp()

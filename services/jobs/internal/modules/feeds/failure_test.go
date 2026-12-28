@@ -2,7 +2,6 @@ package feeds
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -11,14 +10,11 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/assetstore"
 )
 
-func (f *reclaimFixture) loseSession(object uuid.UUID) error {
-	var killed bool
-	return f.db.QueryRow(context.Background(), `SELECT pg_terminate_backend(pid,1000) FROM pg_locks
- WHERE locktype='advisory' AND classid=704131994 AND objid=hashtext($1::text)::oid AND granted`, object.String()).Scan(&killed)
-}
 func (f *reclaimFixture) fakeR2(handler http.HandlerFunc) {
 	server := httptest.NewTLSServer(handler)
 	f.t.Cleanup(server.Close)
@@ -27,21 +23,38 @@ func (f *reclaimFixture) fakeR2(handler http.HandlerFunc) {
 func TestFeedLostCollectorSessionStopsBeforeNextDelete(t *testing.T) {
 	f := newReclaimFixture(t)
 	f.unlink()
-	second := uuid.New()
-	f.exec(`INSERT INTO product_feed_reclaims(object_id,file_hash,attempted_at) VALUES ($1, $2, now()+interval '1 second')`, second, f.digest)
+	cfg := f.db.Config()
+	cfg.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	f.svc.DB = pool
+	f.svc.Queries = sqlc.New(pool)
+	var pid int
+	if err := pool.QueryRow(t.Context(), "select pg_backend_pid()").Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	second := f.object
+	second[15] ^= 1
+	f.exec(`INSERT INTO product_feed_reclaims(object_id,file_hash,attempted_at) VALUES ($1, $2, clock_timestamp())`, second, f.digest)
 	var deletes int
 	f.fakeR2(func(w http.ResponseWriter, r *http.Request) {
 		deletes++
 		if deletes == 1 {
-			if err := f.loseSession(f.object); err != nil {
-				t.Error(err)
+			if pool.Stat().AcquiredConns() != 0 {
+				t.Error("collector retained session")
 			}
+			f.exec("SELECT pg_terminate_backend($1,1000)", pid)
 			f.addLink("meta", uuid.New())
 			f.exec(`UPDATE product_feed_links SET object_id=$1`, second)
 		}
 		w.WriteHeader(204)
 	})
-	if err := f.svc.reclaim(t.Context()); err == nil || deletes != 1 {
+	// The pool can reconnect transparently. Either way, re-evaluate each ticket.
+	_ = f.svc.reclaim(t.Context())
+	if err := f.svc.reclaim(t.Context()); err != nil || deletes != 1 {
 		t.Fatal("collector issued stale DELETE", deletes, err)
 	}
 }
@@ -86,8 +99,9 @@ func TestFeedReclaimRoundMetrics(t *testing.T) {
 func TestFeedCollectorSeesReferenceAddedAfterListing(t *testing.T) {
 	f := newReclaimFixture(t)
 	f.unlink()
-	second := uuid.New()
-	f.exec(`INSERT INTO product_feed_reclaims(object_id,file_hash,attempted_at) VALUES ($1, $2, now()+interval '1 second')`, second, f.digest)
+	second := f.object
+	second[15] ^= 1
+	f.exec(`INSERT INTO product_feed_reclaims(object_id,file_hash,attempted_at) VALUES ($1, $2, clock_timestamp())`, second, f.digest)
 	var calls int
 	f.fakeR2(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -100,4 +114,58 @@ func TestFeedCollectorSeesReferenceAddedAfterListing(t *testing.T) {
 	if err := f.svc.reclaim(t.Context()); err != nil || calls != 1 {
 		t.Fatal("stale reference check", calls, err)
 	}
+}
+
+func TestFeedDeleteOutsideDatabase(t *testing.T) {
+	f := newReclaimFixture(t)
+	f.unlink()
+	var old uuid.UUID
+	if err := f.db.QueryRow(t.Context(), "SELECT ticket FROM product_feed_reclaims").Scan(&old); err != nil {
+		t.Fatal(err)
+	}
+	f.fakeR2(func(w http.ResponseWriter, r *http.Request) {
+		var locks int
+		if err := f.db.QueryRow(r.Context(), `SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND classid=704131994 AND objid=hashtext($1::text)::oid AND granted`, f.object.String()).Scan(&locks); err != nil || locks != 0 {
+			t.Errorf("DELETE with object locks: %d %v", locks, err)
+		}
+		if n, err := f.svc.Queries.ConsumeFeedReservations(r.Context(), []uuid.UUID{old}); err != nil || n != 0 {
+			t.Errorf("stale publisher: %d %v", n, err)
+		}
+		if rows, err := f.svc.Queries.ListFeedReclaims(r.Context(), feedSlot(f.object)); err != nil || len(rows) != 0 {
+			t.Errorf("claim still available: %v %v", rows, err)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	if err := f.svc.reclaim(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFeedDeleteLeaseExpiresAfterLostAck(t *testing.T) {
+	f := newReclaimFixture(t)
+	f.unlink()
+	ctx := t.Context()
+	q := f.svc.Queries
+	rows, err := q.ListFeedReclaims(ctx, feedSlot(f.object))
+	if err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+	row := rows[0]
+	claims, err := q.ClaimFeedReclaims(ctx, feedSlot(f.object))
+	if err != nil || len(claims) != 1 || claims[0].Ticket == row.Ticket {
+		t.Fatal(claims, err)
+	}
+	claim := claims[0]
+	if n, err := q.ConsumeFeedReservations(ctx, []uuid.UUID{row.Ticket, claim.Ticket}); err != nil || n != 0 {
+		t.Fatal("delete lease became publishable", n, err)
+	}
+	if err := f.svc.Objects.DeleteFeed(ctx, row.ObjectID, row.FileHash); err != nil {
+		t.Fatal(err)
+	}
+	// Crash after deleting the object, before recording the result.
+	f.exec("UPDATE product_feed_reclaims SET attempted_at=now() WHERE ticket=$1", claim.Ticket)
+	if err := f.svc.reclaim(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.removed()
 }

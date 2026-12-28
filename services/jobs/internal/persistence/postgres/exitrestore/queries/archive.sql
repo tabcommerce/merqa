@@ -116,3 +116,11 @@ WITH holds AS (
  FROM events ORDER BY business_key RETURNING business_key
 )
 SELECT business_key FROM rebuilt ORDER BY business_key;
+
+-- name: ExitPaymentDispatch :many
+-- Commit to the source queue and receipts in the export snapshot without
+-- exporting runnable jobs. The receipt key has a single allowed consumer.
+SELECT o.event_id AS event_id,sha256(convert_to(jsonb_build_array(o,r)::text,'UTF8'))::bytea AS row_digest
+FROM commerce.payment_outbox o LEFT JOIN commerce.payment_outbox_receipts r USING(event_id)
+WHERE sqlc.narg(after_event)::uuid IS NULL OR o.event_id>sqlc.narg(after_event)::uuid
+ORDER BY o.event_id LIMIT 512;

@@ -3,7 +3,6 @@ package feeds
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -107,15 +106,9 @@ func TestFeedDeleteFailsThenRetries(t *testing.T) {
 }
 func TestFeedSwapCrashReclaims(t *testing.T) {
 	f := newReclaimFixture(t)
-	raw, err := json.Marshal([]publication{{LinkID: f.link, ObjectID: f.object, FileHash: fmt.Sprintf("%x", sha256.Sum256([]byte("new"))), GeneratedAt: time.Now()}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = f.svc.Queries.PublishFeedCopies(context.Background(), sqlc.PublishFeedCopiesParams{Copies: raw, SourceSite: "https://woo.example"}); err != nil {
-		t.Fatal(err)
-	}
+	f.exec("UPDATE product_feed_links SET file_hash=$1 WHERE id=$2", fmt.Sprintf("%x", sha256.Sum256([]byte("new"))), f.link)
 	// Stop immediately after the actual publication statement, losing the visit's in-memory candidates.
-	if err = f.sweep(); err != nil {
+	if err := f.sweep(); err != nil {
 		t.Fatal(err)
 	}
 	f.removed()
@@ -175,7 +168,7 @@ func TestFeedStaleAcknowledgementKeepsFinalUnlink(t *testing.T) {
 	if err = f.svc.Queries.FinishFeedReclaims(ctx, sqlc.FinishFeedReclaimsParams{Finished: []uuid.UUID{rows[0].Ticket}}); err != nil {
 		t.Fatal(err)
 	}
-	if err = f.sweep(); err != nil {
+	if err := f.sweep(); err != nil {
 		t.Fatal(err)
 	}
 	f.removed()
