@@ -55,16 +55,20 @@ func (s *Service) approveCompanyQuote(ctx context.Context, q *sqlc.Queries, draf
 		return nil, errStale()
 	}
 	ids := make([]int64, len(draft.lines))
+	reserve := sqlc.AdminReserveCompanyLinesParams{OrderID: draft.ID}
 	for i, line := range draft.lines {
 		ids[i] = line.ID
-		if deducted[i] == 0 {
-			continue
+		if qty := deducted[i]; qty != 0 {
+			reserve.LineIds = append(reserve.LineIds, line.ID)
+			reserve.Quantities = append(reserve.Quantities, int32(qty))
 		}
-		n, err = q.AdminReserveCompanyLine(ctx, sqlc.AdminReserveCompanyLineParams{ID: line.ID, OrderID: draft.ID, Quantity: int32(deducted[i])})
+	}
+	if len(reserve.LineIds) > 0 {
+		n, err = q.AdminReserveCompanyLines(ctx, reserve)
 		if err != nil {
 			return nil, err
 		}
-		if n != 1 {
+		if n != int64(len(reserve.LineIds)) {
 			return nil, errStale()
 		}
 	}

@@ -701,6 +701,7 @@ func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]st
 	}
 	var options []storeapi.BuyerLocation
 	var picked *business.BusinessPurchase
+	var selectedPolicy business.LocationPolicy
 	for _, r := range rows {
 		var policy business.LocationPolicy
 		if err := json.Unmarshal(r.Purchasing, &policy); err != nil {
@@ -744,14 +745,17 @@ func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]st
 			}
 			in.state.Billing = billing
 		}
+		selectedPolicy = policy
+	}
+	if picked != nil {
 		var origin string
-		if policy.ReverseCharge {
+		if selectedPolicy.ReverseCharge {
 			origin, err = q.CatalogStock().OnlineOrigin(ctx)
 			if err != nil {
 				return nil, nil, err
 			}
 		}
-		policy.ApplyPolicy(picked, origin, address(in.state.Shipping, "country"))
+		selectedPolicy.ApplyPolicy(picked, origin, address(in.state.Shipping, "country"))
 	}
 	if picked == nil && in.state.LocationID != "" {
 		if in.lockStock || in.state.Buyer == 0 {

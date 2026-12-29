@@ -16,6 +16,8 @@ UPDATE commerce.orders SET order_state = @new_state::text, stock_state = @stock_
 WHERE id = @id AND version = @expected::bigint AND order_state = 'checkout-draft'
     AND source = 'storefront' AND funds_state = 'unpaid' AND paid_at IS NULL;
 
--- name: AdminReserveCompanyLine :execrows
-UPDATE commerce.order_lines SET deducted_qty = @quantity::integer
-WHERE id = @id AND order_id = @order_id AND COALESCE(deducted_qty,0)=0;
+-- name: AdminReserveCompanyLines :execrows
+UPDATE commerce.order_lines AS line SET deducted_qty = reserved.qty
+FROM (SELECT unnest(@line_ids::bigint[]) AS line_id, unnest(@quantities::integer[]) AS qty) reserved
+WHERE line.id = reserved.line_id AND line.order_id = @order_id::bigint
+  AND COALESCE(line.deducted_qty,0) = 0;

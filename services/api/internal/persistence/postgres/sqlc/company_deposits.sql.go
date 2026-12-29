@@ -73,19 +73,21 @@ func (q *Queries) AdminRecordCompanyDeposit(ctx context.Context, arg AdminRecord
 	return result.RowsAffected(), nil
 }
 
-const adminReserveCompanyLine = `-- name: AdminReserveCompanyLine :execrows
-UPDATE commerce.order_lines SET deducted_qty = $1::integer
-WHERE id = $2 AND order_id = $3 AND COALESCE(deducted_qty,0)=0
+const adminReserveCompanyLines = `-- name: AdminReserveCompanyLines :execrows
+UPDATE commerce.order_lines AS line SET deducted_qty = reserved.qty
+FROM (SELECT unnest($2::bigint[]) AS line_id, unnest($3::integer[]) AS qty) reserved
+WHERE line.id = reserved.line_id AND line.order_id = $1::bigint
+  AND COALESCE(line.deducted_qty,0) = 0
 `
 
-type AdminReserveCompanyLineParams struct {
-	Quantity int32
-	ID       int64
-	OrderID  int64
+type AdminReserveCompanyLinesParams struct {
+	OrderID    int64
+	LineIds    []int64
+	Quantities []int32
 }
 
-func (q *Queries) AdminReserveCompanyLine(ctx context.Context, arg AdminReserveCompanyLineParams) (int64, error) {
-	result, err := q.db.Exec(ctx, adminReserveCompanyLine, arg.Quantity, arg.ID, arg.OrderID)
+func (q *Queries) AdminReserveCompanyLines(ctx context.Context, arg AdminReserveCompanyLinesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, adminReserveCompanyLines, arg.OrderID, arg.LineIds, arg.Quantities)
 	if err != nil {
 		return 0, err
 	}

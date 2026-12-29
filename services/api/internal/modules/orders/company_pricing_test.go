@@ -47,15 +47,17 @@ func TestCompanyDraftTaxAndDeposit(t *testing.T) {
 
 func TestCompanyApprovalKeepsDiscountedDeposit(t *testing.T) {
 	s := newShop(t)
+	capID := s.product("Cap", "6", true, false)
+	s.stock(capID, 12, 5)
 	s.exec(`INSERT INTO commerce.customers(id,email) VALUES(20,'buyer@example.test');
  INSERT INTO commerce.company_records(id,parent_id,name,purchasing) VALUES (88,NULL,'Acme','{}'),(89,88,'HQ','{"buyers":{"20":"ordering"},"terms":30,"review":true,"flexible":true,"address":{},"tax_exempt":true,"deposit_percent":25}')`)
-	in := ManualInput{Key: uuid.NewString(), Order: ManualOrder{Status: "checkout-draft", CustomerID: 20, LocationID: "89", Billing: german, Shipping: german, LineItems: []ManualLine{{ProductID: s.shirt, Quantity: 1}}}}
+	in := ManualInput{Key: uuid.NewString(), Order: ManualOrder{Status: "checkout-draft", CustomerID: 20, LocationID: "89", Billing: german, Shipping: german, LineItems: []ManualLine{{ProductID: s.shirt, Quantity: 1}, {ProductID: capID, Quantity: 2}}}}
 	saved, err := s.svc.SaveManual(t.Context(), s.actor, in)
 	if err != nil || saved.Status != "saved" {
 		t.Fatal(saved, err)
 	}
-	s.exec(`UPDATE commerce.orders SET source='storefront',payment_method='company_terms',discount_total=2,total_amount=18,shop_total_minor=1800,business_purchase=business_purchase || '{"deposit_amount":"4.50","balance_amount":"13.50"}'::jsonb WHERE id=$1`, saved.ID)
-	s.exec(`UPDATE commerce.order_lines SET total_net=18 WHERE order_id=$1`, saved.ID)
+	s.exec(`UPDATE commerce.orders SET source='storefront',payment_method='company_terms',discount_total=2,total_amount=30,shop_total_minor=3000,business_purchase=business_purchase || '{"deposit_amount":"7.50","balance_amount":"22.50"}'::jsonb WHERE id=$1`, saved.ID)
+	s.exec(`UPDATE commerce.order_lines SET total_net=18 WHERE order_id=$1 AND product_id=$2`, saved.ID, s.shirt)
 	draft, err := s.svc.ManualDraft(t.Context(), s.actor.StoreID, saved.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +68,11 @@ func TestCompanyApprovalKeepsDiscountedDeposit(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	o := s.order(out.ID)
-	if o.Business == nil || o.Business.DepositAmount != "4.50" || o.Business.BalanceAmount != "13.50" || o.Total != "18.00" || o.DiscountTotal != "2.00" || o.LineItems[0].Total != "18.00" || s.balance(s.shirt, 12) != 7 {
+	if o.Business == nil || o.Business.DepositAmount != "7.50" || o.Business.BalanceAmount != "22.50" || o.Total != "30.00" || o.DiscountTotal != "2.00" || o.LineItems[0].Total != "18.00" || s.balance(s.shirt, 12) != 7 {
 		t.Fatalf("approval changed the offer %+v %s %s", o.Business, o.Total, o.DiscountTotal)
+	}
+	if s.balance(capID, 12) != 3 || s.count(`SELECT count(*) FROM commerce.order_lines WHERE order_id=$1
+ AND ((product_id=$2 AND deducted_qty=1) OR (product_id=$3 AND deducted_qty=2))`, out.ID, s.shirt, capID) != 2 {
+		t.Fatal("approval did not reserve the quoted quantities for both items")
 	}
 }
