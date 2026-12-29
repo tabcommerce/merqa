@@ -5129,6 +5129,25 @@ components:
         - expected_schema_revision
         - idempotency_key
       type: object
+    CompanyOrderSummary:
+      additionalProperties: false
+      properties:
+        currency:
+          type: string
+        draft_orders:
+          format: int64
+          type: integer
+        total_orders:
+          format: int64
+          type: integer
+        total_sales:
+          type: string
+      required:
+        - total_orders
+        - draft_orders
+        - total_sales
+        - currency
+      type: object
     CompanyPage:
       additionalProperties: false
       properties:
@@ -5210,6 +5229,10 @@ components:
           type: string
         note:
           type: string
+        order_summary:
+          $ref: "#/components/schemas/CompanyOrderSummary"
+        ordering_approved:
+          type: boolean
         parent:
           type: string
         purchasing:
@@ -5219,6 +5242,7 @@ components:
         tax_id:
           type: string
       required:
+        - ordering_approved
         - location_count
         - contact_count
         - id

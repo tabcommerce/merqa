@@ -454,10 +454,12 @@ func (h *Handler) CompanySave(ctx context.Context, in *CompanySaveInput) (*outpu
 
 func (h *Handler) CompanyList(ctx context.Context, in *customdata.CompanyQuery) (*output[customdata.CompanyPage], error) {
 	var result customdata.CompanyPage
-	store, err := identity.Store(ctx)
+	access, err := identity.Access(ctx)
 	if err != nil {
 		return nil, err
 	}
-	err = h.service.Read(ctx, store, "companies/list", in, &result)
+	// The directory requires customers.read. Order totals require a separate grant.
+	in.IncludeOrders = access.Can("orders.read")
+	err = h.service.Read(ctx, access.StoreID, "companies/list", in, &result)
 	return reply(result, err)
 }

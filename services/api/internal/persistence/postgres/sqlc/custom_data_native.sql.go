@@ -131,6 +131,69 @@ func (q *Queries) CompanyHasOrders(ctx context.Context, ids []string) (bool, err
 	return present, err
 }
 
+const companyOrderSummaries = `-- name: CompanyOrderSummaries :many
+WITH purchases AS (
+ SELECT c.id,o.id AS order_id,o.order_state,
+        o.paid_at IS NOT NULL AND o.order_state IS DISTINCT FROM 'checkout-draft' AS paid,
+        CASE WHEN o.shop_currency= $2::text AND o.shop_price_decimals= $1::integer
+                  AND (o.shop_refunded_minor IS NOT NULL OR coalesce(o.refunded_total,0)=0)
+             THEN o.shop_total_minor::numeric-coalesce(o.shop_refunded_minor,0) END AS net_minor
+ FROM commerce.company_records c
+ LEFT JOIN commerce.company_records l
+   ON (c.parent_id IS NULL AND l.parent_id=c.id) OR (c.parent_id IS NOT NULL AND l.id=c.id)
+ LEFT JOIN commerce.orders o ON o.business_purchase ? 'location_id' AND o.business_purchase->>'location_id'=l.id::text
+ WHERE c.id=ANY($3::bigint[])
+)
+SELECT p.id,
+ count(p.order_id) FILTER (WHERE p.order_state IS DISTINCT FROM 'checkout-draft')::bigint AS total_orders,
+ count(p.order_id) FILTER (WHERE p.order_state='checkout-draft')::bigint AS draft_orders,
+ CASE WHEN bool_or(p.paid AND p.net_minor IS NULL) THEN ''
+      ELSE coalesce(round(sum(p.net_minor) FILTER (WHERE p.paid) / power(10::numeric, $1::integer),
+                          $1::integer)::text,'0')
+ END::text AS total_sales
+FROM purchases p GROUP BY p.id ORDER BY p.id
+`
+
+type CompanyOrderSummariesParams struct {
+	PriceDecimals int32
+	Currency      string
+	Ids           []int64
+}
+
+type CompanyOrderSummariesRow struct {
+	ID          int64
+	TotalOrders int64
+	DraftOrders int64
+	TotalSales  string
+}
+
+// Use the location saved on the order, regardless of current buyer grants.
+// A paid order without comparable shop money makes the whole sum unknown.
+func (q *Queries) CompanyOrderSummaries(ctx context.Context, arg CompanyOrderSummariesParams) ([]CompanyOrderSummariesRow, error) {
+	rows, err := q.db.Query(ctx, companyOrderSummaries, arg.PriceDecimals, arg.Currency, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CompanyOrderSummariesRow{}
+	for rows.Next() {
+		var i CompanyOrderSummariesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TotalOrders,
+			&i.DraftOrders,
+			&i.TotalSales,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createAppField = `-- name: CreateAppField :one
 INSERT INTO commerce.native_field_definitions(external_app_id,namespace,owner_type,key,name,value_type,is_list,merchant_editable)
 VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8)
@@ -371,7 +434,14 @@ SELECT c.id,c.name,c.purchasing,c.external_id,c.note,c.tax_id,c.billing_address,
      UNION
      SELECT jsonb_object_keys(l.purchasing->'buyers') FROM commerce.company_records l WHERE l.parent_id=c.id
    ) contacts
- ) END::bigint AS contact_count
+ ) END::bigint AS contact_count,
+ EXISTS (
+   SELECT FROM commerce.company_records l
+   CROSS JOIN LATERAL jsonb_each_text(l.purchasing->'buyers') a(buyer_id,permission)
+   JOIN commerce.customers b ON b.id=a.buyer_id::bigint
+   WHERE ((c.parent_id IS NULL AND l.parent_id=c.id) OR (c.parent_id IS NOT NULL AND l.id=c.id))
+     AND a.permission IN ('ordering','admin') AND b.email<>''
+ )::boolean AS ordering_approved
 FROM commerce.company_records c
 LEFT JOIN commerce.customers m ON m.id=c.main_contact_id
 CROSS JOIN LATERAL (
@@ -412,6 +482,7 @@ type ListCompanyRecordsRow struct {
 	BuyerEmails      []byte
 	LocationCount    int64
 	ContactCount     int64
+	OrderingApproved bool
 }
 
 func (q *Queries) ListCompanyRecords(ctx context.Context, arg ListCompanyRecordsParams) ([]ListCompanyRecordsRow, error) {
@@ -446,6 +517,7 @@ func (q *Queries) ListCompanyRecords(ctx context.Context, arg ListCompanyRecords
 			&i.BuyerEmails,
 			&i.LocationCount,
 			&i.ContactCount,
+			&i.OrderingApproved,
 		); err != nil {
 			return nil, err
 		}

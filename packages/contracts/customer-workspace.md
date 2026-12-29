@@ -45,6 +45,14 @@ Results are ordered by ID. When `has_more` is true, pass the last of the 50 IDs
 as `after`. Company counts include distinct location buyers and the main contact.
 A main contact alone has no purchasing rights. Only a customer's current profile
 ID can be assigned. Contact names and emails come from the customer directory.
+`ordering_approved` means at least one buyer can order at the location or one
+of the company's locations.
+
+Only readers with `orders.read` receive `order_summary`. Orders belong to the
+location recorded at purchase, even after contact changes. `total_orders`
+excludes drafts, which are counted in `draft_orders`. `total_sales` is the
+decimal sum of paid orders less refunds in the shop's `currency`. An empty
+string means that a historical shop amount cannot be determined.
 
 `POST /api/v1/custom-data/companies` requires `customers.write`, an idempotency key,
 the expected schema revision and the record revision (ID and revision "0" for

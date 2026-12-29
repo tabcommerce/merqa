@@ -33,6 +33,8 @@ func companyWriteError(err error, initial bool) error {
 // Companies and their locations have separate identities. A location always has
 // a company parent. Renaming a record cannot move it or change its field owner.
 type CompanyRecord struct {
+	OrderingApproved bool                        `json:"ordering_approved"`
+	OrderSummary     *CompanyOrderSummary        `json:"order_summary,omitempty"`
 	ExternalID       string                      `json:"external_id,omitempty"`
 	Note             string                      `json:"note,omitempty"`
 	TaxID            string                      `json:"tax_id,omitempty"`
@@ -50,16 +52,23 @@ type CompanyRecord struct {
 	Name             string                      `json:"name"`
 	Revision         string                      `json:"revision"`
 }
+type CompanyOrderSummary struct {
+	TotalOrders int64  `json:"total_orders"`
+	DraftOrders int64  `json:"draft_orders"`
+	TotalSales  string `json:"total_sales"`
+	Currency    string `json:"currency"`
+}
 type CompanyPage struct {
 	Nodes   []CompanyRecord `json:"nodes"`
 	HasMore bool            `json:"has_more"`
 }
 type CompanyQuery struct {
-	Buyer  string `query:"buyer" default:"0" pattern:"^(0|[1-9][0-9]{0,18})$"`
-	Parent string `query:"parent" default:"0" pattern:"^(0|[1-9][0-9]{0,18})$"`
-	OnlyID string `query:"id" default:"0" pattern:"^(0|[1-9][0-9]{0,18})$"`
-	After  string `query:"after" default:"0" pattern:"^(0|[1-9][0-9]{0,18})$"`
-	Query  string `query:"q" maxLength:"160"`
+	IncludeOrders bool   `json:"-"`
+	Buyer         string `query:"buyer" default:"0" pattern:"^(0|[1-9][0-9]{0,18})$"`
+	Parent        string `query:"parent" default:"0" pattern:"^(0|[1-9][0-9]{0,18})$"`
+	OnlyID        string `query:"id" default:"0" pattern:"^(0|[1-9][0-9]{0,18})$"`
+	After         string `query:"after" default:"0" pattern:"^(0|[1-9][0-9]{0,18})$"`
+	Query         string `query:"q" maxLength:"160"`
 }
 
 // Pointers distinguish a partial update from explicitly clearing a value.
@@ -99,13 +108,25 @@ func companyRecords(ctx context.Context, q *sqlc.Queries, in CompanyQuery) (Comp
 		return CompanyPage{}, ErrInvalidEntry
 	}
 	rows, err := q.ListCompanyRecords(ctx, p)
+	if err != nil {
+		return CompanyPage{}, err
+	}
 	out := CompanyPage{Nodes: []CompanyRecord{}, HasMore: len(rows) > 50}
-	for _, r := range rows[:min(50, len(rows))] {
+	rows = rows[:min(50, len(rows))]
+	var summaries map[int64]*CompanyOrderSummary
+	if in.IncludeOrders && len(rows) > 0 {
+		summaries, err = companyOrderSummaries(ctx, q, rows)
+		if err != nil {
+			return CompanyPage{}, err
+		}
+	}
+	for _, r := range rows {
 		record := CompanyRecord{
 			ID: number(r.ID), Parent: number(r.Parent), Name: r.Name, Revision: number(r.Revision),
 			ExternalID: r.ExternalID, Note: r.Note, TaxID: r.TaxID,
 			MainContactID: r.MainContactID, MainContactName: r.MainContactName, MainContactEmail: r.MainContactEmail,
 			LocationCount: r.LocationCount, ContactCount: r.ContactCount,
+			OrderingApproved: r.OrderingApproved, OrderSummary: summaries[r.ID],
 		}
 		if err := json.Unmarshal(r.BuyerNames, &record.BuyerNames); err != nil {
 			return CompanyPage{}, err
@@ -125,7 +146,27 @@ func companyRecords(ctx context.Context, q *sqlc.Queries, in CompanyQuery) (Comp
 		}
 		out.Nodes = append(out.Nodes, record)
 	}
-	return out, err
+	return out, nil
+}
+
+func companyOrderSummaries(ctx context.Context, q *sqlc.Queries, rows []sqlc.ListCompanyRecordsRow) (map[int64]*CompanyOrderSummary, error) {
+	shop, err := q.CatalogStock().NativeShop(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	summaries, err := q.CompanyOrderSummaries(ctx, sqlc.CompanyOrderSummariesParams{Ids: ids, Currency: shop.Currency, PriceDecimals: shop.PriceDecimals})
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]*CompanyOrderSummary, len(summaries))
+	for _, s := range summaries {
+		byID[s.ID] = &CompanyOrderSummary{TotalOrders: s.TotalOrders, DraftOrders: s.DraftOrders, TotalSales: s.TotalSales, Currency: shop.Currency}
+	}
+	return byID, nil
 }
 
 func (w Metaobjects) saveCompany(ctx context.Context, store uuid.UUID, body json.RawMessage) error {
