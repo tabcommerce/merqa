@@ -30,7 +30,7 @@ var (
 
 type WorkspaceFilters struct {
 	Q           string `json:"q,omitempty" maxLength:"200"`
-	Payment     string `json:"payment,omitempty" enum:"unpaid,pending,paid,partially_refunded,refunded,failed"`
+	Payment     string `json:"payment,omitempty" enum:"unpaid,pending,partially_paid,paid,partially_refunded,refunded,failed"`
 	Fulfillment string `json:"fulfillment,omitempty" enum:"unfulfilled,partially_fulfilled,fulfilled,not_required,unavailable"`
 	Service     string `json:"service,omitempty" enum:"none,requested,approved,completed,declined"`
 	Tag         string `json:"tag,omitempty" maxLength:"40"`
@@ -280,6 +280,8 @@ func paymentState(o *record) string {
 		return "paid"
 	case o.FundsState == "partially_refunded" || o.FundsState == "refunded":
 		return o.FundsState
+	case o.paymentActions().held:
+		return "partially_paid"
 	case o.OrderState == "on-hold":
 		return "pending"
 	}

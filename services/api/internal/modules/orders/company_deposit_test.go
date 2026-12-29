@@ -26,6 +26,18 @@ func TestCompanyDepositSettlement(t *testing.T) {
 		}
 		return o
 	}
+	assertPayment := func(want string) {
+		t.Helper()
+		annotations, err := s.svc.Annotations(ctx, s.actor.StoreID, id)
+		if err != nil || annotations.Payment != want {
+			t.Fatalf("annotations payment %s, want %s: %v", annotations.Payment, want, err)
+		}
+		page, err := s.svc.Workspace(ctx, s.actor.StoreID, WorkspaceQuery{Payment: want, Page: 1, PerPage: 10})
+		if err != nil || len(page.Items) != 1 || page.Items[0].Payment != want {
+			t.Fatalf("workspace payment %s: %+v %v", want, page.Items, err)
+		}
+	}
+	assertPayment("unpaid")
 	initial := ops()
 	if !initial.CanReceiveDeposit || initial.CanReturnDeposit || initial.CanMarkPaid || initial.Total != "23.80" {
 		t.Fatal(initial)
@@ -57,6 +69,7 @@ func TestCompanyDepositSettlement(t *testing.T) {
 	if conversions() != 0 {
 		t.Fatal("deposit prematurely completed the purchase conversion")
 	}
+	assertPayment("partially_paid")
 	held := ops()
 	if held.CanCancel || held.CanReceiveDeposit || !held.CanReturnDeposit || !held.CanMarkPaid || held.CanRefund || held.Version == initial.Version {
 		t.Fatal(held)
@@ -75,6 +88,7 @@ func TestCompanyDepositSettlement(t *testing.T) {
 		t.Fatal("refused cancellation changed the order")
 	}
 	s.paid(id)
+	assertPayment("paid")
 	if conversions() != 1 {
 		t.Fatal("settlement must complete the conversion once")
 	}

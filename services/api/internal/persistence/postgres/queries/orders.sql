@@ -57,6 +57,7 @@ WITH shipping AS NOT MATERIALIZED (
            (CASE WHEN o.order_state = 'failed' THEN 'failed'
                  WHEN o.funds_state IN ('paid', 'captured') THEN 'paid'
                  WHEN o.funds_state IN ('partially_refunded', 'refunded') THEN o.funds_state
+                 WHEN o.funds_state = 'unpaid' AND o.business_purchase->>'deposit_received' = 'true' THEN 'partially_paid'
                  WHEN o.order_state = 'on-hold' THEN 'pending'
                  ELSE 'unpaid' END))
       AND (sqlc.arg(fulfillment)::text = '' OR sqlc.arg(fulfillment)::text =
@@ -86,6 +87,7 @@ SELECT o.id, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number,
        (CASE WHEN o.order_state = 'failed' THEN 'failed'
              WHEN o.funds_state IN ('paid', 'captured') THEN 'paid'
              WHEN o.funds_state IN ('partially_refunded', 'refunded') THEN o.funds_state
+             WHEN o.funds_state = 'unpaid' AND o.business_purchase->>'deposit_received' = 'true' THEN 'partially_paid'
              WHEN o.order_state = 'on-hold' THEN 'pending'
              ELSE 'unpaid' END)::text AS payment,
        COALESCE(sh.fulfillment, 'not_required')::text AS fulfillment,

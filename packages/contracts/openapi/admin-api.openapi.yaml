@@ -26191,6 +26191,7 @@ components:
           enum:
             - unpaid
             - pending
+            - partially_paid
             - paid
             - partially_refunded
             - refunded
@@ -43941,6 +43942,7 @@ paths:
             enum:
               - unpaid
               - pending
+              - partially_paid
               - paid
               - partially_refunded
               - refunded

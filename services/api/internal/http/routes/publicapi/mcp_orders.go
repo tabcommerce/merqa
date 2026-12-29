@@ -156,7 +156,7 @@ func (h *Handler) mcpOrders(tools map[string]mcpTool) {
 
 type orderQueueArgs struct {
 	MCPSearchArgs
-	Payment     string `json:"payment,omitempty" enum:"unpaid,pending,paid,partially_refunded,refunded,failed"`
+	Payment     string `json:"payment,omitempty" enum:"unpaid,pending,partially_paid,paid,partially_refunded,refunded,failed"`
 	Fulfillment string `json:"fulfillment,omitempty" enum:"unfulfilled,partially_fulfilled,fulfilled,not_required"`
 	After       string `json:"after,omitempty" format:"date"`
 	Before      string `json:"before,omitempty" format:"date"`

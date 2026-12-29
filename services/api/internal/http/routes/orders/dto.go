@@ -141,7 +141,7 @@ type workspaceInput struct {
 	Page                        int    `query:"page" minimum:"1" maximum:"100000" default:"1"`
 	PerPage                     int    `query:"per_page" minimum:"1" maximum:"100" default:"25"`
 	Q                           string `query:"q" maxLength:"200"`
-	Payment                     string `query:"payment" enum:"unpaid,pending,paid,partially_refunded,refunded,failed"`
+	Payment                     string `query:"payment" enum:"unpaid,pending,partially_paid,paid,partially_refunded,refunded,failed"`
 	Fulfillment                 string `query:"fulfillment" enum:"unfulfilled,partially_fulfilled,fulfilled,not_required,unavailable"`
 	Service                     string `query:"service" enum:"none,requested,approved,completed,declined"`
 	Tag                         string `query:"tag" maxLength:"40"`

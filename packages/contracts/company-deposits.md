@@ -18,7 +18,9 @@ merchant has already completed outside Merqa. It never calls a payment provider.
 - `can_return_deposit` allows a member with both `orders.write` and
   `orders.refund` to record the return of the entire deposit before settlement.
   Return a held deposit before cancelling the order.
-- The total stays unchanged and the order remains unpaid until the merchant
+- The order workspace displays `partially_paid` and supports the same payment
+  filter while the deposit is held. The total stays unchanged. The internal
+  funds state stays unpaid until the merchant
   receives the balance and confirms it with `POST …/mark-paid`. Only then
   does the order emit `order.paid`. After settlement use the regular
   [order refund operations](order-operations.md) for the full payment.
