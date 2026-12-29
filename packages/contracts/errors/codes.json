@@ -210,6 +210,11 @@
     "service": "api"
   },
   {
+    "code": "company_external_id_in_use",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "condition_required",
     "status": 422,
     "service": "api"
