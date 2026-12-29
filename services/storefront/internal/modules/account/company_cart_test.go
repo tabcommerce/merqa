@@ -37,8 +37,16 @@ func TestCompanyCartFollowsBuyerSession(t *testing.T) {
 		}
 		return got
 	}
-	if empty := read(); len(empty.Locations) != 0 || empty.LocationID != "" {
-		t.Fatal("empty cart exposed the directory")
+	for _, session := range []string{"", other.Session} {
+		v.Customer = session
+		if got := read(); len(got.Locations) != 0 || got.LocationID != "" {
+			t.Fatal("empty cart exposed the directory to an unauthorized visitor")
+		}
+	}
+	v.Customer = buyer.Session
+	empty := read()
+	if empty.LocationID != "" || len(empty.Locations) != 1 || empty.Locations[0].ID != "91" {
+		t.Fatal("buyer cannot choose an authorized catalog before adding a product")
 	}
 	retail, token, err := c.cart.Cart(ctx, v, cart.Change{Add: item, Quantity: 1})
 	if err != nil {
@@ -47,6 +55,9 @@ func TestCompanyCartFollowsBuyerSession(t *testing.T) {
 	v.Token = token
 	if retail.LocationID != "" || len(retail.Locations) != 1 || retail.Subtotal != 1000 || retail.TaxTotal != 100 {
 		t.Fatalf("personal quote: %+v", retail)
+	}
+	if !reflect.DeepEqual(empty.Locations, retail.Locations) {
+		t.Fatal("the first product changed the buyer's location choices")
 	}
 	raw, err := json.Marshal(retail.Locations[0])
 	var fields map[string]any
