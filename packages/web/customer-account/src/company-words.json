@@ -1,7 +1,7 @@
 {
   "ar": {
     "company_locations": "مواقع الشركة",
-    "company_locations_help": "يمكنك الطلب لصالح هذه المواقع. اختر أحدها في سلة التسوق أو عند الدفع. لا تغيّر هذه الصفحة أي شيء.",
+    "company_locations_help": "اختر الموقع في سلة التسوق أو عند الدفع، وليس هنا.",
     "company_role_ordering": "يمكنك تقديم الطلبات",
     "company_role_admin": "يمكنك تقديم الطلبات والاطلاع على جميع طلبات هذا الموقع",
     "company_needs_review": "تحتاج الطلبات إلى موافقة",
@@ -10,7 +10,7 @@
   },
   "cs": {
     "company_locations": "Pobočky společnosti",
-    "company_locations_help": "Pro tyto pobočky můžete objednávat. Pobočku zvolíte v košíku nebo u pokladny, tato stránka nic nemění.",
+    "company_locations_help": "Pobočku zvolíte v košíku nebo u pokladny, ne zde.",
     "company_role_ordering": "Můžete objednávat",
     "company_role_admin": "Můžete objednávat a vidíte všechny objednávky této pobočky",
     "company_needs_review": "Objednávky vyžadují schválení",
@@ -19,7 +19,7 @@
   },
   "da": {
     "company_locations": "Virksomhedslokationer",
-    "company_locations_help": "Du kan bestille for disse lokationer. Vælg en i kurven eller ved betaling. Denne side ændrer ikke noget.",
+    "company_locations_help": "Vælg lokation i kurven eller ved betaling, ikke her.",
     "company_role_ordering": "Du kan bestille",
     "company_role_admin": "Du kan bestille og se alle ordrer for denne lokation",
     "company_needs_review": "Ordrer kræver godkendelse",
@@ -28,7 +28,7 @@
   },
   "de": {
     "company_locations": "Firmenstandorte",
-    "company_locations_help": "Sie können für diese Standorte bestellen. Wählen Sie einen im Warenkorb oder an der Kasse. Diese Seite ändert nichts.",
+    "company_locations_help": "Wählen Sie den Standort im Warenkorb oder an der Kasse, nicht hier.",
     "company_role_ordering": "Sie können bestellen",
     "company_role_admin": "Sie können bestellen und alle Bestellungen dieses Standorts sehen",
     "company_needs_review": "Bestellungen benötigen eine Freigabe",
@@ -37,7 +37,7 @@
   },
   "en": {
     "company_locations": "Company locations",
-    "company_locations_help": "You can order for these locations. Choose one in your cart or at checkout. This page doesn’t switch anything.",
+    "company_locations_help": "Choose a location in your cart or at checkout, not here.",
     "company_role_ordering": "You can place orders",
     "company_role_admin": "You can place orders and see all orders for this location",
     "company_needs_review": "Orders need approval",
@@ -46,7 +46,7 @@
   },
   "es": {
     "company_locations": "Ubicaciones de la empresa",
-    "company_locations_help": "Puede hacer pedidos para estas ubicaciones. Elija una en el carrito o al finalizar la compra. Esta página no cambia nada.",
+    "company_locations_help": "Elija la ubicación en el carrito o al finalizar la compra, no aquí.",
     "company_role_ordering": "Puede hacer pedidos",
     "company_role_admin": "Puede hacer pedidos y ver todos los de esta ubicación",
     "company_needs_review": "Los pedidos requieren aprobación",
@@ -55,7 +55,7 @@
   },
   "fi": {
     "company_locations": "Yrityksen toimipisteet",
-    "company_locations_help": "Voit tilata näille toimipisteille. Valitse toimipiste ostoskorissa tai kassalla. Tämä sivu ei vaihda mitään.",
+    "company_locations_help": "Valitse toimipiste ostoskorissa tai kassalla, ei tällä sivulla.",
     "company_role_ordering": "Voit tehdä tilauksia",
     "company_role_admin": "Voit tehdä tilauksia ja nähdä kaikki tämän toimipisteen tilaukset",
     "company_needs_review": "Tilaukset vaativat hyväksynnän",
@@ -64,7 +64,7 @@
   },
   "fr": {
     "company_locations": "Sites de l’entreprise",
-    "company_locations_help": "Vous pouvez commander pour ces sites. Choisissez-en un dans le panier ou au moment du paiement. Cette page ne change rien.",
+    "company_locations_help": "Choisissez le site dans le panier ou au moment du paiement, pas ici.",
     "company_role_ordering": "Vous pouvez passer commande",
     "company_role_admin": "Vous pouvez passer commande et voir toutes les commandes de ce site",
     "company_needs_review": "Les commandes nécessitent une approbation",
@@ -73,7 +73,7 @@
   },
   "it": {
     "company_locations": "Sedi aziendali",
-    "company_locations_help": "Puoi ordinare per queste sedi. Scegline una nel carrello o al checkout. Questa pagina non cambia nulla.",
+    "company_locations_help": "Scegli la sede nel carrello o al checkout, non qui.",
     "company_role_ordering": "Puoi effettuare ordini",
     "company_role_admin": "Puoi effettuare ordini e vedere tutti gli ordini di questa sede",
     "company_needs_review": "Gli ordini richiedono approvazione",
@@ -82,7 +82,7 @@
   },
   "ja": {
     "company_locations": "会社の拠点",
-    "company_locations_help": "これらの拠点のために注文できます。拠点はカートまたはチェックアウトで選択してください。このページでは切り替わりません。",
+    "company_locations_help": "拠点はここではなく、カートまたはチェックアウトで選択してください。",
     "company_role_ordering": "注文できます",
     "company_role_admin": "注文でき、この拠点のすべての注文を確認できます",
     "company_needs_review": "注文には承認が必要です",
@@ -91,7 +91,7 @@
   },
   "nb": {
     "company_locations": "Bedriftslokasjoner",
-    "company_locations_help": "Du kan bestille for disse lokasjonene. Velg en i handlekurven eller i kassen. Denne siden endrer ingenting.",
+    "company_locations_help": "Velg lokasjon i handlekurven eller i kassen, ikke her.",
     "company_role_ordering": "Du kan bestille",
     "company_role_admin": "Du kan bestille og se alle bestillinger for denne lokasjonen",
     "company_needs_review": "Bestillinger krever godkjenning",
@@ -100,7 +100,7 @@
   },
   "nl": {
     "company_locations": "Bedrijfslocaties",
-    "company_locations_help": "U kunt voor deze locaties bestellen. Kies er een in de winkelwagen of bij het afrekenen. Deze pagina wijzigt niets.",
+    "company_locations_help": "Kies de locatie in de winkelwagen of bij het afrekenen, niet hier.",
     "company_role_ordering": "U kunt bestellen",
     "company_role_admin": "U kunt bestellen en alle bestellingen van deze locatie bekijken",
     "company_needs_review": "Bestellingen vereisen goedkeuring",
@@ -109,7 +109,7 @@
   },
   "pl": {
     "company_locations": "Lokalizacje firmy",
-    "company_locations_help": "Możesz składać zamówienia dla tych lokalizacji. Wybierz jedną w koszyku lub przy kasie. Ta strona niczego nie zmienia.",
+    "company_locations_help": "Lokalizację wybierzesz w koszyku lub przy kasie, nie tutaj.",
     "company_role_ordering": "Możesz składać zamówienia",
     "company_role_admin": "Możesz składać zamówienia i widzieć wszystkie zamówienia tej lokalizacji",
     "company_needs_review": "Zamówienia wymagają zatwierdzenia",
@@ -118,7 +118,7 @@
   },
   "pt": {
     "company_locations": "Locais da empresa",
-    "company_locations_help": "Pode encomendar para estes locais. Escolha um no carrinho ou ao finalizar a compra. Esta página não altera nada.",
+    "company_locations_help": "Escolha o local no carrinho ou ao finalizar a compra, não aqui.",
     "company_role_ordering": "Pode fazer encomendas",
     "company_role_admin": "Pode fazer encomendas e ver todas as deste local",
     "company_needs_review": "As encomendas precisam de aprovação",
@@ -127,7 +127,7 @@
   },
   "sv": {
     "company_locations": "Företagets platser",
-    "company_locations_help": "Du kan beställa för dessa platser. Välj en i varukorgen eller i kassan. Den här sidan ändrar ingenting.",
+    "company_locations_help": "Välj plats i varukorgen eller i kassan, inte här.",
     "company_role_ordering": "Du kan beställa",
     "company_role_admin": "Du kan beställa och se alla ordrar för den här platsen",
     "company_needs_review": "Ordrar kräver godkännande",
@@ -136,7 +136,7 @@
   },
   "zh": {
     "company_locations": "公司地点",
-    "company_locations_help": "您可以为以下地点下单。请在购物车或结账时选择地点，本页不会切换采购身份。",
+    "company_locations_help": "请在购物车或结账时选择地点，本页不能切换。",
     "company_role_ordering": "可以下单",
     "company_role_admin": "可以下单，并查看此地点的全部订单",
     "company_needs_review": "订单需要审核",

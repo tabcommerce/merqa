@@ -5,13 +5,14 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { gzipSync } from 'node:zlib'
 
-import { OUT, bundle, differences, listFiles } from './build.mjs'
+import { OUT, bundle, differences, listFiles, packWords } from './build.mjs'
 
 // The gate, not a goal. React 19 is most of account.js. Measured 2026-12-18 with the
 // pages' own kit (@project-w/storefront-ui), its calendar and the subscription pages:
 // 140.4 KiB and 18.2 KiB gzip.
-// account.js 148K -> 153K (2026-12-29, +5K gzip, mostly words in 16 languages): a company buyer's locations, terms and
-// partly paid orders. No theme release has these words, so the bundle carries them for every theme.
+// account.js 148K -> 153K (2026-12-29, +4K gzip, mostly words in 16 languages): a company buyer's locations, terms and
+// partly paid orders. No theme release has these words, so the bundle carries them for every theme,
+// packed by build.mjs. Measured with the gate's Node 26: 151.9K (Node versions compress up to 0.6K apart).
 const BUDGET = { 'account.js': 153 * 1024, 'account.css': 20 * 1024 }
 
 test('bundle is fresh and within budget', async () => {
@@ -34,4 +35,14 @@ test('bundle is fresh and within budget', async () => {
 test('bundle carries no window messaging with the editor', () => {
   const source = readFileSync(join(OUT, 'account.js'), 'utf8')
   for (const banned of ['merqa-editor', 'merqa-preview', 'parent.postMessage']) assert.ok(!source.includes(banned), `account.js contains ${banned}`)
+})
+
+test('packed words are the words of their JSON', async () => {
+  for (const file of ['../deposit-words.json', 'src/company-words.json']) {
+    const words = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'))
+    const packed = await import('data:text/javascript,' + encodeURIComponent(packWords(words)))
+    assert.deepEqual(packed.default, words)
+  }
+  assert.throws(() => packWords({ en: { a: 'A', b: 'B' }, de: { a: 'A' } }))
+  assert.throws(() => packWords({ en: { a: 'A|B' } }))
 })

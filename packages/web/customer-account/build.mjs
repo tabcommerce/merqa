@@ -6,7 +6,7 @@
 // bundle.test.mjs holds the size budget.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { build } from 'vite'
@@ -14,12 +14,36 @@ import { build } from 'vite'
 const here = fileURLToPath(new URL('.', import.meta.url))
 export const OUT = resolve(here, '../../go/domain/storefront/account/dist')
 
+/**
+ * The platform's words in 16 languages name every key once instead of once per language: the module is the same
+ * object as its JSON (`{ [language]: { [key]: text } }`), about 1K smaller in gzip.
+ */
+export function packWords(words) {
+  const keys = Object.keys(words.en)
+  const texts = Object.fromEntries(Object.entries(words).map(([lang, own]) => {
+    const list = keys.map((key) => own[key])
+    if (Object.keys(own).length !== keys.length || list.some((text) => typeof text !== 'string' || text.includes('|'))) throw new Error(`${lang}: words do not match English, or hold the separator`)
+    return [lang, list.join('|')]
+  }))
+  return `const keys = ${JSON.stringify(keys.join('|'))}.split('|')
+export default Object.fromEntries(Object.entries(${JSON.stringify(texts)}).map(([lang, texts]) => [lang, Object.fromEntries(texts.split('|').map((text, i) => [keys[i], text]))]))`
+}
+
+const WORDS = /(?:deposit|company)-words\.json$/
+const packedWords = {
+  name: 'merqa-packed-words',
+  enforce: 'pre',
+  // An id of its own, so Vite's JSON plugin leaves it alone.
+  resolveId: (source, importer) => (WORDS.test(source) && importer ? '\0' + resolve(dirname(importer), source) + '.packed' : null),
+  load: (id) => (id.startsWith('\0') && id.endsWith('.packed') ? packWords(JSON.parse(readFileSync(id.slice(1, -7), 'utf8'))) : null),
+}
+
 export async function bundle(outDir) {
   await build({
     configFile: false,
     root: here,
     logLevel: 'warn',
-    plugins: [react()],
+    plugins: [packedWords, react()],
     resolve: { dedupe: ['react', 'react-dom'] },
     define: { 'process.env.NODE_ENV': '"production"' },
     build: {

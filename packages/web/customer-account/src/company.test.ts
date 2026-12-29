@@ -49,7 +49,7 @@ const list = createElement(OrdersView, { page: 1 })
 it('lists the locations a buyer may order for, and says choosing one happens in the cart', () => {
   const html = draw(profile, { locations: [depot, site] })
   for (const text of ['Company locations', 'ABC · Depot', 'Net 30 days', 'Deposit (25%)', 'Orders need approval', 'Warehouse', 'United States', 'Accounts', 'ABC · Site', 'see all orders for this location']) expect(html).toContain(text)
-  expect(html).toContain('Choose one in your cart or at checkout')
+  expect(html).toContain('Choose a location in your cart or at checkout, not here.')
   const [, only] = html.split('ABC · Site')
   expect(only!).toContain('Enter the delivery address at checkout')
   expect(only!).not.toMatch(/Net 0|Deposit|need approval|Billing address/)
