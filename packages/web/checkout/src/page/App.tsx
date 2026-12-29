@@ -50,7 +50,9 @@ function ActionNode({ action }: { action?: Action }) {
 
 function Banner({ store }: { store: Store }) {
   const box = useRef<HTMLDivElement>(null)
-  const banner = store.banner.value
+  // A market without the location's catalog is said as long as it lasts, behind any other message.
+  const problem = store.catalogProblem.value
+  const banner = store.banner.value ?? (problem ? { message: problem, kind: 'error', action: store.cartLink() } : null)
   // The shopper is usually at the pay button, far below the banner; a background save's note stays put.
   useSignalEffect(() => { const b = store.banner.value; if (b && b.kind !== 'info' && !b.still) box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) })
   return (
@@ -269,7 +271,7 @@ function Pay({ store, slots, buttonRef }: { store: Store; slots?: Slots; buttonR
   const phone = useQuery(phoneQuery)
   const amount = store.money(store.totals.value.total)
   const selectedMethod = store.methods.value.find((m) => m.id === store.payment.value)
-  const blocked = Boolean(store.marketShippingProblem.value)
+  const blocked = store.blocked.value
   const label = M.needsReview(store.location.value) ? t('company_review') : M.submitLabel(t, {
     method: selectedMethod,
     methodId: store.payment.value,
@@ -467,12 +469,32 @@ function PayBar({ store, watch }: { store: Store; watch: { button: { current: HT
   return (
     <div class={'merqa-co-paybar' + (show ? ' is-visible' : '')} aria-hidden={show ? 'false' : 'true'} {...{ inert: !show }}>
       <div class="merqa-co-paybar__info"><span class="merqa-co-paybar__label">{store.t('total')}</span><span class="merqa-co-paybar__total">{store.money(store.totals.value.total)}</span></div>
-      <button type="button" class="merqa-co-submit merqa-co-submit--compact" disabled={store.busy.value || Boolean(store.marketShippingProblem.value)}
+      <button type="button" class="merqa-co-submit merqa-co-submit--compact" disabled={store.busy.value || store.blocked.value}
         onClick={() => { const b = watch.button.current as HTMLButtonElement | null; b?.scrollIntoView({ block: 'center', behavior: 'smooth' }); b?.click() }}>
         <span>{M.needsReview(store.location.value) ? store.t('company_review') : M.isOfflineMethod(store.payment.value) || store.checkout.value?.needs_payment === false ? store.t('complete_order') : store.t('pay_short')}</span>
       </button>
     </div>
   )
+}
+
+/** Whom a signed-in buyer orders for; nothing for everyone else. */
+function Company({ store, children }: { store: Store; children?: ComponentChildren }) {
+  const { t } = store
+  const c = store.checkout.value!
+  return c.company_locations?.length ? (
+    <Section id="company" title={t('company_buying')} region={store.config.preview ? 'checkout_information' : undefined}>
+      <div class="merqa-co-fields">
+        <div class="merqa-co-field">
+          <label for="company-location">{t('company_location')}</label>
+          <select id="company-location" class="merqa-co-select" disabled={store.updating.value || store.busy.value} value={c.company_location_id ?? ''} onChange={(e) => void store.chooseCompany(e.currentTarget.value)}>
+            <option value="">{t('company_personal')}</option>
+            {c.company_locations.map((row) => <option key={row.id} value={row.id}>{row.company} · {row.name}</option>)}
+          </select>
+        </div>
+        {children}
+      </div>
+    </Section>
+  ) : null
 }
 
 function CheckoutForm({ store, wide, slots }: { store: Store; wide: boolean; slots?: Slots }) {
@@ -490,24 +512,15 @@ function CheckoutForm({ store, wide, slots }: { store: Store; wide: boolean; slo
           <Banner store={store} />
           {slots?.notice}
           <form id="merqa-co-form" class="merqa-co-form" noValidate onSubmit={(e) => { e.preventDefault(); void store.submit() }}>
-            {c.company_locations?.length ? <Section id="company" title={t('company_buying')} region={mark('checkout_information')}>
-              <div class="merqa-co-fields">
-                <div class="merqa-co-field">
-                  <label for="company-location">{t('company_location')}</label>
-                  <select id="company-location" class="merqa-co-select" disabled={store.updating.value||store.busy.value} value={c.company_location_id??''} onChange={e=>void store.chooseCompany(e.currentTarget.value)}>
-                    <option value="">{t('company_personal')}</option>
-                    {c.company_locations.map(row=><option key={row.id} value={row.id}>{row.company} · {row.name}</option>)}
-                  </select>
-                </div>
-                {store.location.value && <div class="merqa-co-field">
-                  <label for="company-po">{t('company_po')}</label>
-                  <input id="company-po" class="merqa-co-input" value={store.purchaseOrder.value} disabled={store.busy.value} maxLength={100} onInput={e=>{store.purchaseOrder.value=e.currentTarget.value}} />
-                  {store.location.value.terms>0&&<p>{t('company_terms',{days:store.location.value.terms})}</p>}
-                  {c.needs_shipping&&M.onceAddress(store.location.value)?<p>{t('company_once_address')}</p>:null}
-                  {M.needsReview(store.location.value)&&<p>{t('company_review_notice')}</p>}
-                </div>}
-              </div>
-            </Section>:null}
+            <Company store={store}>
+              {store.location.value && <div class="merqa-co-field">
+                <label for="company-po">{t('company_po')}</label>
+                <input id="company-po" class="merqa-co-input" value={store.purchaseOrder.value} disabled={store.busy.value} maxLength={100} onInput={e=>{store.purchaseOrder.value=e.currentTarget.value}} />
+                {store.location.value.terms>0&&<p>{t('company_terms',{days:store.location.value.terms})}</p>}
+                {c.needs_shipping&&M.onceAddress(store.location.value)?<p>{t('company_once_address')}</p>:null}
+                {M.needsReview(store.location.value)&&<p>{t('company_review_notice')}</p>}
+              </div>}
+            </Company>
             <Section id="contact" title={t('contact')} region={mark('checkout_information')} aside={config.preview || config.signed_in ? null : <a class="merqa-co-card__link" href={M.signInHref(config.prefix || '', window.location.pathname + window.location.search)}>{t('sign_in')}</a>}>
               <div class="merqa-co-fields">
                 {store.contactFields.map((f) => <Control key={f.key} store={store} group={f.key === 'email' ? 'billing_address' : 'additional_fields'} field={f} />)}
@@ -589,6 +602,8 @@ function Done({ store }: { store: Store }) {
 }
 
 function Empty({ store }: { store: Store }) {
+  // The market hides every item of a cart that may still hold them: not an empty cart, another choice brings them back.
+  if (store.catalogProblem.value) return <Single><Banner store={store} /><Company store={store} /></Single>
   return (
     <Single>
       <div class="merqa-co-card merqa-co-empty merqa-co-state-card">

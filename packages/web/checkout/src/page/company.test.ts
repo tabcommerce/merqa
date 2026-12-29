@@ -278,3 +278,187 @@ it('reads the locations again when the store refuses the one chosen', async () =
   expect(store.banner.value).toBeTruthy()
   expect(ship(store)).toEqual(home)
 })
+
+// The market cannot sell the location's catalog: reads answer a retail preview, a location alone answers the real cart.
+const blockedText = 'Le catalogue de ce lieu n’est pas disponible sur ce marché.'
+function market({ shown = [], real = order.cart.items, refuse = false }: { shown?: any[]; real?: any[]; refuse?: boolean } = {}) {
+  let blocked = true
+  const calls: any[] = []
+  const cart = order.cart
+  const base = { ...order, payment_methods: ['company_terms'], shipping_packages: [delivery], company_location_id: '7' }
+  const preview = { ...base, cart: { ...cart, items: shown }, needs_shipping: shown.length > 0, payment_methods: [], shipping_packages: [], shipping_address: { ...fixed.address, company: 'ABC' }, problems: [{ code: 'company_catalog_unavailable', message: blockedText }] }
+  let now: Record<string, any> = { ...base, cart: { ...cart, items: real }, needs_shipping: real.length > 0, shipping_address: {} }
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+    if (String(url).includes('/v1/account')) return json({ data: account })
+    if (!options?.method || options.method === 'GET') return json({ data: blocked ? preview : now })
+    const body = JSON.parse(String(options.body))
+    calls.push({ method: options.method, ...body })
+    if (blocked && (refuse || !('company_location_id' in body) || 'shipping_address' in body || 'billing_address' in body)) return json({ error: { code: 'cart_changed', message: blockedText } }, 409)
+    blocked = false
+    now = { ...now, ...body }
+    return json({ data: now })
+  }))
+  return calls
+}
+const page = async () => {
+  const store = createStore({ home_url: '/', cart_url: '/cart/', locale: 'en', strings: words(), form: form as any })
+  await draw(store)
+  await act(async () => { await settle() })
+  return store
+}
+const pick = async (id: string) => act(async () => {
+  const select = host.querySelector<HTMLSelectElement>('#company-location')!
+  select.value = id
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+  await settle()
+  await settle()
+})
+
+it('a market that hides every item of a company’s cart says so, on arrival and after a reload, never that the cart is empty', async () => {
+  const calls = market()
+  for (let visit = 0; visit < 2; visit++) {
+    const store = await page()
+    expect(host.querySelector('[role=alert]')!.textContent).toContain(blockedText)
+    expect(host.textContent).not.toContain(store.t('empty'))
+    expect(host.querySelector<HTMLAnchorElement>('.merqa-co-banner a')!.getAttribute('href')).toBe('/cart/')
+    expect(host.querySelector<HTMLSelectElement>('#company-location')!.value).toBe('7')
+    expect([...host.querySelectorAll('#company-location option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['', '7', '8', '9', '10'])
+    expect(host.querySelector('#merqa-co-form, #merqa-co-submit')).toBeNull()
+    await store.submit()
+    act(() => render(null, host))
+  }
+  expect(calls).toEqual([])
+})
+
+it('from that preview, a personal order or another location brings the items and the form back', async () => {
+  for (const [id, street] of [['', undefined], ['9', 'Warehouse']] as const) {
+    const calls = market()
+    const store = await page()
+    await pick(id)
+    expect(calls[0]).toEqual({ method: 'PUT', company_location_id: id })
+    expect(store.view.value).toBe('form')
+    expect(host.textContent).not.toContain(blockedText)
+    expect(host.textContent).toContain('Cup')
+    expect(ship(store).address_1).toBe(street)
+    expect(store.billingSame.value).toBe(id === '')
+    if (id) {
+      expect(bill(store).address_1).toBe('Accounts')
+      expect(calls[1]).toMatchObject({ shipping_address: { address_1: 'Warehouse' }, billing_address: { address_1: 'Accounts' } })
+    } else {
+      expect(calls).toHaveLength(1)
+      expect(JSON.stringify([ship(store), bill(store)])).not.toMatch(/ABC|Warehouse/)
+    }
+    act(() => render(null, host))
+  }
+})
+
+it('from that preview, with or without items shown, a cart that holds nothing is the ordinary empty cart and hears of no address', async () => {
+  const shown = order.cart.items
+  for (const items of [[], shown]) for (const id of ['', '9']) {
+    const calls = market({ shown: items, real: [] })
+    const store = await page()
+    if (items.length) store.setField('shipping_address', 'address_1', 'Annex')
+    const choosing = pick(id)
+    store.fieldChanged('shipping_address', 'city') // typed on while the store answers
+    await choosing
+    await act(async () => { await new Promise((r) => setTimeout(r, 450)) })
+    expect(calls).toEqual([{ method: 'PUT', company_location_id: id }])
+    expect(store.view.value).toBe('empty')
+    expect(host.textContent).toContain(store.t('empty'))
+    expect(host.textContent).not.toContain(blockedText)
+    expect(host.querySelector('#company-location, #merqa-co-form')).toBeNull()
+    act(() => render(null, host))
+  }
+})
+
+it('a refused choice keeps the preview, its reason and the way back', async () => {
+  market({ refuse: true })
+  const store = await page()
+  await pick('8')
+  expect(store.view.value).toBe('empty')
+  expect(host.querySelector<HTMLSelectElement>('#company-location')!.value).toBe('7')
+  expect(host.querySelector('[role=alert]')!.textContent).toContain(blockedText)
+  expect(host.querySelector('.merqa-co-banner a')).toBeTruthy()
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+  await pick('')
+  expect(store.view.value).toBe('empty')
+  expect(host.querySelector('.merqa-co-banner a')).toBeTruthy()
+  act(() => store.say(''))
+  expect(host.querySelector('[role=alert]')!.textContent).toContain(blockedText)
+})
+
+it('a preview that still shows items keeps the form but sends no order and no address, until another choice is made', async () => {
+  const calls = market({ shown: order.cart.items })
+  const store = await page()
+  expect(host.querySelector('[role=alert]')!.textContent).toContain(blockedText)
+  expect(host.querySelector<HTMLButtonElement>('#merqa-co-submit')!.disabled).toBe(true)
+  expect(host.querySelector<HTMLButtonElement>('.merqa-co-paybar button')!.disabled).toBe(true)
+  await act(async () => { store.setField('shipping_address', 'first_name', 'Ann'); store.fieldChanged('shipping_address', 'city'); await store.submit(); await new Promise((r) => setTimeout(r, 450)) })
+  expect(calls).toEqual([])
+  await pick('8')
+  expect(calls[0]).toEqual({ method: 'PUT', company_location_id: '8' })
+  expect(host.textContent).not.toContain(blockedText)
+  expect(host.querySelector<HTMLButtonElement>('#merqa-co-submit')!.disabled).toBe(false)
+  expect(ship(store)).toMatchObject({ company: 'ABC', first_name: 'Ann' })
+  expect(ship(store).address_1).toBeFalsy()
+  await pick('7')
+  expect(ship(store).address_1).toBe('Warehouse')
+})
+
+it('an empty cart without that problem stays the ordinary empty page', async () => {
+  order.cart = { ...order.cart, items: [] }
+  const store = await page()
+  expect(host.textContent).toContain(store.t('empty'))
+  expect(host.querySelector('#company-location')).toBeNull()
+  expect(sent).toEqual([])
+})
+
+it('from that preview, a choice refused because the quote ended opens the personal cart it left', async () => {
+  market()
+  const store = await page()
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+  const mine = { ...order, shipping_address: {}, payment_methods: ['company_terms'], shipping_packages: [delivery] }
+  vi.stubGlobal('fetch', vi.fn(async (_: string, options?: RequestInit) => options?.method === 'PUT' ? json({ error: { code: 'cart_changed', message: 'Review your cart.' } }, 409) : json({ data: mine })))
+  await pick('8')
+  expect(store.view.value).toBe('form')
+  expect(store.location.value).toBeUndefined()
+  expect(store.billingSame.value).toBe(true)
+  expect(ship(store).address_1).toBeFalsy()
+  expect(host.querySelector('[role=alert]')!.textContent).toContain('Review your cart.')
+  expect(host.textContent).not.toContain(blockedText)
+})
+
+it('an email typed while a switch to the personal order is answered stays; untouched, the personal one comes back', async () => {
+  for (const preview of [false, true]) for (const typed of ['new@example.com', '', undefined]) {
+    order.billing_address = { country: 'US', email: 'old@example.com' }
+    Object.assign(order, { company_location_id: undefined, shipping_address: home })
+    const store = await start()
+    await store.chooseCompany('7')
+    store.setField('billing_address', 'email', 'work@example.com')
+    if (preview) store.checkout.value = { ...store.checkout.value!, problems: [{ code: 'company_catalog_unavailable', message: blockedText }] }
+    const reply = fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+      if (options?.method === 'PUT' && 'company_location_id' in JSON.parse(String(options.body)) && typed !== undefined) store.setField('billing_address', 'email', typed)
+      return reply(url, options)
+    }))
+    await store.chooseCompany('')
+    expect(bill(store).email).toBe(typed ?? 'old@example.com')
+    expect(ship(store).address_1).not.toBe('Warehouse')
+    vi.stubGlobal('fetch', reply)
+  }
+})
+
+it('shows the addresses as the store read them after an ordinary switch', async () => {
+  const store = await start()
+  const reply = fetch
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    const res = await reply(url, options)
+    if (options?.method !== 'PUT') return res
+    const { data } = await res.json()
+    return new Response(JSON.stringify({ data: { ...data, shipping_address: { ...data.shipping_address, address_1: 'WAREHOUSE 1' }, billing_address: { ...data.billing_address, address_1: 'ACCOUNTS 1' } } }), { headers: { 'Content-Type': 'application/json' } })
+  }))
+  await store.chooseCompany('9')
+  expect(ship(store).address_1).toBe('WAREHOUSE 1')
+  expect(bill(store).address_1).toBe('ACCOUNTS 1')
+})

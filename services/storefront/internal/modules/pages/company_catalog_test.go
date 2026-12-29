@@ -164,6 +164,12 @@ func TestBuyerCatalogAcrossThemeAndSearch(t *testing.T) {
 		if preview, _, err := carts.Cart(ctx, fr, cart.Change{}); err != nil || len(preview.Items) != 0 || len(preview.Problems) == 0 {
 			t.Fatalf("French preview: %+v %v", preview, err)
 		}
+		ch, previewToken, err := carts.Checkout(ctx, fr)
+		if err != nil || previewToken != fr.Token || len(ch.Cart.Items) != 0 || len(ch.Problems) == 0 || ch.Problems[0] != basket.Problems[0] ||
+			ch.LocationID != location || len(ch.Locations) != 1 || ch.Locations[0].ID != location || len(ch.PaymentMethods) != 0 {
+			t.Fatalf("hidden cart lost the catalog warning or location selector: %+v %v", ch, err)
+		}
+		rejectSubmit(t, fr)
 		us := fr
 		us.Market, us.Locale = "us", "en_US"
 		if original, _, err := carts.Cart(ctx, us, cart.Change{}); err != nil || original.Subtotal != 1725 || original.LocationID != location {

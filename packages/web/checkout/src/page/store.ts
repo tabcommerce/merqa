@@ -94,6 +94,8 @@ export function createStore(config: PageConfig, own?: Own) {
   const view = signal<'loading' | 'form' | 'done' | 'empty' | 'failed' | 'pay'>('loading')
   const checkout = signal<Checkout | null>(null)
   const location = computed(() => checkout.value?.company_locations?.find(l=>l.id===checkout.value?.company_location_id))
+  /** Why this market cannot sell the chosen location's catalog. The checkout is then only a preview of retail prices: nothing but another choice is sent. */
+  const catalogProblem = computed(() => checkout.value?.problems?.find((p) => p.code === 'company_catalog_unavailable')?.message)
   const purchaseOrder = signal('')
   // Each destination owns what was typed for it in this checkout: '' is the personal order, else the location's id.
   type Destination = { shipping: Address; billing: Address; same: boolean }
@@ -136,33 +138,37 @@ export function createStore(config: PageConfig, own?: Own) {
     const c = checkout.value
     if (!c) return
     clearTimeout(addressTimer)
+    const from = location.value
+    const preview = Boolean(catalogProblem.value)
     if (id) await findBuyer()
-    typed.set(location.value?.id ?? '', { shipping: { ...values.value.shipping_address }, billing: { ...values.value.billing_address }, same: billingSame.value })
-    const next = destination(location.value, c.company_locations?.find((l) => l.id === id), c.needs_shipping)
-    const billing = next.same ? { ...next.shipping, email: next.billing.email } : next.billing
+    // A preview without items drew no form: nothing was typed.
+    if (c.cart.items.length) typed.set(from?.id ?? '', { shipping: values.value.shipping_address, billing: values.value.billing_address, same: billingSame.value })
+    const next = destination(from, c.company_locations?.find((l) => l.id === id), c.needs_shipping)
     const before = values.value.billing_address.email
-    const res = await api('PUT', 'checkout/customer', { company_location_id: id, shipping_address: next.shipping, billing_address: billing })
+    const res = await api('PUT', 'checkout/customer', { company_location_id: id, ...(preview ? null : { shipping_address: next.shipping, billing_address: next.same ? { ...next.shipping, email: next.billing.email } : next.billing }) })
     if (res.status !== 200 || !res.body?.data) {
       // The store no longer lets the buyer order for it: the choices are read again.
       if (res.status === 409) await reload()
-      say(M.shownMessage(res.status, res.body) || t('network'), 'error')
+      say(M.shownMessage(res.status, res.body) || t('network'), 'error', catalogProblem.value ? cartLink() : undefined)
       return
     }
-    const answer: Checkout = res.body.data
-    const email = values.value.billing_address.email
     batch(() => {
-      checkout.value = answer
-      show({
-        shipping: answer.shipping_address ?? next.shipping,
-        // The email may have been typed on while the store answered.
-        billing: { ...(next.same ? next.billing : answer.billing_address ?? next.billing), email: email === before || (id && buyerEmail.value) ? next.billing.email : email ?? '' },
-        same: next.same,
-      })
+      const answer = checkout.value = res.body!.data as Checkout
+      const shown = destination(from, location.value, answer.needs_shipping)
+      const typing = values.value.billing_address.email
+      // The email may have been typed on while the store answered: it stays, not the one kept for the personal order.
+      const email = id || typing === before ? shown.billing.email : typing
+      // The store's own reading of the addresses comes first; its answer to a preview has none of the choice yet.
+      const { shipping_address, billing_address } = preview ? {} as Checkout : answer
+      show({ shipping: shipping_address ?? shown.shipping, billing: { ...(!shown.same && billing_address || shown.billing), email }, same: shown.same })
       purchaseOrder.value = ''
       errors.value = {}
-      if (addressProblem && banner.peek()?.message === addressProblem) say('')
-      addressProblem = ''
+      addressAccepted()
     })
+    if (!preview) return
+    say('')
+    open()
+    tell()
   }))
   /** A newer checkout. When the store took the location away or changed its address, the page follows it. */
   function take(next: Checkout) {
@@ -232,26 +238,22 @@ export function createStore(config: PageConfig, own?: Own) {
     return out
   }
 
+  function dropError(id: string) {
+    const rest = { ...errors.value }
+    delete rest[id]
+    errors.value = rest
+  }
   function setField(group: Group, key: string, value: any) {
     const next = { ...values.value, [group]: { ...values.value[group], [key]: value } }
     if (key === 'country' && group !== 'additional_fields') next[group].state = M.carryState(form, value, next[group].state || '')
     values.value = next
     // A corrected field drops its error at once; the banner goes with the last one.
     const id = M.inputId(group, key)
-    if (group === 'shipping_address' && key === 'country') {
-      const countryState = M.shippingCountryState(t, form, String(value || ''))
-      const rest = { ...errors.value }
-      if (countryState.unsupported) rest[id] = countryState.error
-      else delete rest[id]
-      errors.value = rest
-      if (!Object.keys(rest).length && banner.value?.kind === 'error') banner.value = null
-      return
-    }
-    if (errors.value[id] && (typeof value === 'boolean' ? value : String(value ?? '').trim())) {
-      const rest = { ...errors.value }
-      delete rest[id]
-      errors.value = rest
-      if (!Object.keys(rest).length && banner.value?.kind === 'error') banner.value = null
+    const country = group === 'shipping_address' && key === 'country' && M.shippingCountryState(t, form, String(value || ''))
+    if (country || (errors.value[id] && (typeof value === 'boolean' ? value : String(value ?? '').trim()))) {
+      dropError(id)
+      if (country && country.unsupported) errors.value = { ...errors.value, [id]: country.error }
+      if (!Object.keys(errors.value).length && banner.value?.kind === 'error') banner.value = null
     }
   }
   /** After a change the store must price (country, state, city, postcode, street): ask Woo. */
@@ -300,11 +302,7 @@ export function createStore(config: PageConfig, own?: Own) {
     checked.value = on ? [...checked.value.filter((p) => p !== proof), proof] : checked.value.filter((p) => p !== proof)
     const box = checkout.value?.acknowledgements?.find((b) => b.proof === proof)
     const id = box ? M.acknowledgementId(box.id) : ''
-    if (on && id && errors.value[id]) {
-      const rest = { ...errors.value }
-      delete rest[id]
-      errors.value = rest
-    }
+    if (on && errors.value[id]) dropError(id)
   }
   const methods = computed(() => {
     const c=checkout.value
@@ -317,6 +315,8 @@ export function createStore(config: PageConfig, own?: Own) {
     return M.paymentMethods(form,c,hosts)
   })
   const marketShippingProblem = computed(() => M.marketShippingProblem(t, form, checkout.value))
+  /** Nothing can be ordered here, whatever the form says. */
+  const blocked = computed(() => Boolean(catalogProblem.value || marketShippingProblem.value))
   // The chosen method stays valid when the list changes.
   effect(() => {
     const list = methods.value
@@ -351,6 +351,11 @@ export function createStore(config: PageConfig, own?: Own) {
   const withUpdating = async <T,>(work: () => Promise<T>) => { updating.value = true; try { return await work() } finally { updating.value = false } }
 
   let addressProblem = ''
+  /** The address is accepted now: its old complaint goes. */
+  function addressAccepted() {
+    if (addressProblem && banner.peek()?.message === addressProblem) say('')
+    addressProblem = ''
+  }
   async function refreshAddress(submitting = false) {
     const { shipping, billing } = addresses()
     const body: Record<string, Address> = { billing_address: billing }
@@ -372,16 +377,14 @@ export function createStore(config: PageConfig, own?: Own) {
       const state = pickers.peek()[packageId]
       if (state?.auto && !rate.pickup!.point && state.phase !== 'loading' && state.searched !== place.postcode + '|' + place.city) void searchPoints(packageId, true)
     }
-    // The address is accepted now: its old complaint goes.
-    if (addressProblem && banner.peek()?.message === addressProblem) say('')
-    addressProblem = ''
+    addressAccepted()
     return true
   }
   let addressTimer: ReturnType<typeof setTimeout> | undefined
   function scheduleAddressUpdate(wait = 400) {
     clearTimeout(addressTimer)
     if (busy.value || config.preview || own) return
-    addressTimer = setTimeout(() => void queue.run(() => withUpdating(() => refreshAddress())), wait)
+    addressTimer = setTimeout(() => void queue.run(async () => { if (checkout.value!.cart.items.length && !catalogProblem.value) await withUpdating(() => refreshAddress()) }), wait)
   }
   async function selectRate(packageID: string | number, rateID: string) {
     if (busy.value || config.preview || own) return
@@ -402,8 +405,14 @@ export function createStore(config: PageConfig, own?: Own) {
     if (!M.refreshReadsCart(config)) return
     const res = await api('GET', 'checkout')
     if (res.status === 200 && res.body) {
-      take(res.body.data)
-      if (!checkout.value!.cart.items.length && !marker.get()) view.value = 'empty'
+      if (view.value === 'empty') {
+        billingSame.value = true
+        adopt(res.body.data)
+        open()
+      } else {
+        take(res.body.data)
+        if (isEmpty()) view.value = 'empty'
+      }
     }
   }
   async function changeCoupon(method: 'POST' | 'DELETE', code: string) {
@@ -502,9 +511,7 @@ export function createStore(config: PageConfig, own?: Own) {
       shopperChose.add(pkg)
       checkout.value = a.data
       verifiedAt[pkg] = Date.now()
-      const rest = { ...errors.value }
-      delete rest[pickerId(pkg)]
-      errors.value = rest
+      dropError(pickerId(pkg))
       setPicker(pkg, { open: false, notice: '' })
       announce.value = t('pickup_chosen', { name: point.name })
       track('add_shipping_info', { shipping_tier: rate.name })
@@ -573,7 +580,7 @@ export function createStore(config: PageConfig, own?: Own) {
   // ----- After a submit: the shared payment flow, drawn on this page -----
   const surface: Surface = {
     busy: (on) => { busy.value = on; if (!on) checking.value = false },
-    say: (message, kind, action) => say(message, kind, action),
+    say,
     fields: (list, message) => { if (list.length) showErrors(list); else say(message) },
     done: (order) => { batch(() => { doneOrder.value = order; view.value = 'done' }) },
     refresh: async () => { explained = false; await reload(); return explained },
@@ -590,7 +597,7 @@ export function createStore(config: PageConfig, own?: Own) {
   const flow = makeFlow({ t, components, ops, pending: marker, cartURL: config.cart_url, surface })
 
   async function submit() {
-    if (busy.value) return
+    if (busy.value || catalogProblem.value) return
     if (config.preview) return say(t('preview'), 'info')
     if (marketShippingProblem.value) return say(marketShippingProblem.value, 'error', cartLink())
     errors.value = {}
@@ -671,24 +678,26 @@ export function createStore(config: PageConfig, own?: Own) {
   // ----- Start -----
   function adopt(c: Checkout) {
     const shippingState = M.shippingCountryState(t, form, c.shipping_address?.country)
-    const pickShipping = (a: Address | undefined) => ({ ...(a || {}), country: shippingState.country })
-    const pickBilling = (a: Address | undefined) => ({ ...(a || {}), country: (a && a.country) || firstCountry('billing') })
     batch(() => {
       checkout.value = c
-      values.value = { billing_address: pickBilling(c.billing_address), shipping_address: pickShipping(c.shipping_address), additional_fields: {} }
+      values.value = {
+        billing_address: { ...c.billing_address, country: c.billing_address?.country || firstCountry('billing') },
+        shipping_address: { ...c.shipping_address, country: shippingState.country },
+        additional_fields: {},
+      }
       if (c.needs_shipping && shippingState.unsupported) {
         errors.value = { ...errors.value, [M.inputId('shipping_address', 'country')]: shippingState.error }
       }
       if (!c.needs_shipping) billingSame.value = false
       const l = location.value
-      if (l) arrive(l)
+      if (l) arrive(l, c.needs_shipping)
     })
   }
   /**
    * Loaded with a location already chosen, in a theme's cart or before a reload. A billing address that is not the
    * company's is what the cart held for a personal order: it waits there, and the page shows the location's own.
    */
-  function arrive(l: CompanyLocation) {
+  function arrive(l: CompanyLocation, needsShipping: boolean) {
     const { shipping_address: shipping, billing_address: billing } = values.value
     const line = has(billing)
     const company = Boolean(line) && (billing.company === l.company || line === has(shipping) || line === has(l.billing_address))
@@ -696,11 +705,11 @@ export function createStore(config: PageConfig, own?: Own) {
     const same = !company || line === has(shipping)
     if (!company) {
       const { email: _, ...mine } = billing
-      typed.set('', { shipping: { ...mine, country: M.shippingCountryState(t, form, billing.country).country }, billing: { ...billing }, same: true })
+      typed.set('', { shipping: { ...mine, country: M.shippingCountryState(t, form, billing.country).country }, billing, same: true })
     }
-    if (has(shipping)) typed.set(l.id, { shipping: { ...shipping }, billing: { ...(company ? billing : shipping) }, same })
-    billingSame.value = same && !M.fixedBilling(l) && Boolean(checkout.value?.needs_shipping)
-    show(destination(l, l, Boolean(checkout.value?.needs_shipping)))
+    if (has(shipping)) typed.set(l.id, { shipping, billing: company ? billing : shipping, same })
+    billingSame.value = same && !M.fixedBilling(l) && needsShipping
+    show(destination(l, l, needsShipping))
   }
 
   // The cart's order note (set on the cart page) carries into the checkout's note.
@@ -709,6 +718,30 @@ export function createStore(config: PageConfig, own?: Own) {
     if (typeof checkout.value!.cart.note === 'string') return fill(checkout.value!.cart.note)
     const res = await api('GET', 'cart')
     if (res.status === 200 && res.body?.data) fill(res.body.data.note)
+  }
+
+  const isEmpty = () => !checkout.value!.cart.items.length && !marker.get()
+  /** The page filled in an address the store has not priced yet: delivery and tax follow it now. */
+  function tell() {
+    const { shipping, billing } = addresses()
+    const told = checkout.value!
+    if ((shipping && has(shipping) !== has(told.shipping_address)) || has(billing) !== has(told.billing_address)) scheduleAddressUpdate(0)
+  }
+  /** What the cart is now: on arrival, and once another choice ends a preview. */
+  function open() {
+    const arriving = view.value === 'loading'
+    // After a switch, a cart whose items the choice cannot order says so on the form.
+    if (isEmpty() && (arriving || catalogProblem.value || !checkout.value!.problems?.length)) { view.value = 'empty'; return }
+    if (view.value !== 'form') {
+      view.value = 'form'
+      void prefillNote()
+      // Back from a bank page (also in a new tab): say the payment is being checked until the server answers.
+      if (marker.get()) { checking.value = marker.away(); void flow.poll(); return }
+      track('begin_checkout')
+    }
+    // Stop-sales market shipping issues, or an item that sold out since it was added: said now, not after a refused submit.
+    const problem = catalogProblem.value ? '' : marketShippingProblem.peek() || M.problemsMessage(checkout.value, t, config.locale)
+    if (problem) say(problem, 'error', cartLink())
   }
 
   async function start() {
@@ -735,22 +768,8 @@ export function createStore(config: PageConfig, own?: Own) {
     if (res.status === 200 && res.body) {
       if (res.body.data.company_location_id) await findBuyer()
       adopt(res.body.data)
-      if (!checkout.value!.cart.items.length && !marker.get()) { view.value = 'empty'; return }
-      view.value = 'form'
-      void prefillNote()
-      // The page filled in an address the store has not priced yet: delivery and tax follow it now.
-      const { shipping, billing } = addresses()
-      const told = checkout.value!
-      if (location.value && !marker.get() && ((shipping && has(shipping) !== has(told.shipping_address)) || has(billing) !== has(told.billing_address))) scheduleAddressUpdate(0)
-      // Back from a bank page (also in a new tab): say the payment is being checked until the server answers.
-      if (marker.get()) { checking.value = marker.away(); void flow.poll(); return }
-      track('begin_checkout')
-      // Show stop-sales market shipping issues or cart problems before the shopper fills the form.
-      const noShipping = marketShippingProblem.peek()
-      if (noShipping) { say(noShipping, 'error', cartLink()); return }
-      // An item that sold out since it was added: say so now, not after a refused submit.
-      const problems = M.problemsMessage(checkout.value, t, config.locale)
-      if (problems) say(problems, 'error', cartLink())
+      if (location.value && !marker.get()) tell()
+      open()
       return
     }
     const outcome = M.outcome(res.status, res.body)
@@ -766,7 +785,7 @@ export function createStore(config: PageConfig, own?: Own) {
     view, checkout, location, chooseCompany, locked, taxStatus, deposit, purchaseOrder, doneOrder, values, billingSame, payment, busy, updating, banner, errors, note, noteOpen, news, coupon,
     checked, termsNotice, pressNotice, checking, review, toggleAcknowledgement,
     pickers, announce, picker, setPicker, searchPoints, markPoint, choosePoint, changePoint,
-    contactFields, orderFields, addressFields, addressReady, totals, methods, marketShippingProblem, money,
+    contactFields, orderFields, addressFields, addressReady, totals, methods, catalogProblem, blocked, cartLink, money,
     setField, fieldChanged, scheduleAddressUpdate, selectRate, changeCoupon, submit, say, track, start,
   }
 }
