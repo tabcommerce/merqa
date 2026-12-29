@@ -81,13 +81,9 @@ func (s *Service) change(ctx context.Context, v visit, edit func(*selection) err
 					return err
 				}
 			}
+			previousLocation := h.state.LocationID
 			if h.state.Buyer != 0 && h.state.Buyer != v.customer.ID {
-				h.state.LocationID = ""
-				h.state.Buyer = 0
-				h.state.Shipping = nil
-				h.state.Billing = nil
-				h.state.Method = ""
-				h.state.Point = nil
+				h.state.selectLocation("")
 			}
 			if edit != nil {
 				if err := edit(&h.state); err != nil {
@@ -138,8 +134,9 @@ func (s *Service) change(ctx context.Context, v visit, edit func(*selection) err
 			case h.found && h.state.empty() && len(h.state.Codes) == 0 && h.state.Note == "":
 				_, err = q.DeleteCart(ctx, sqlc.DeleteCartParams{SourceID: v.store, SessionHash: sessionHash(v.Token)})
 				token = ""
-			case h.found && original == nil && edit == nil && !out.changed:
-				// A read that changed nothing writes nothing.
+			case h.found && original == nil && edit == nil && !out.changed && previousLocation == h.state.LocationID:
+				// A read that dropped a revoked or previous buyer's selection
+				// must persist the reset even when the prices are identical.
 				token = v.Token
 			case h.found || !h.state.empty():
 				token, _, err = s.save(ctx, q, v.store, v.Token, h, out.summary())
@@ -323,6 +320,16 @@ func (qt *quote) cart(prefix string) storeapi.Cart {
 		TaxIncluded: qt.displayInclusive, TaxTotal: qt.tax, Total: qt.total, NeedsShipping: qt.needsShipping, Note: qt.state.Note}
 	if out.Problems == nil {
 		out.Problems = []storeapi.Problem{}
+	}
+	if len(qt.lines) != 0 && len(qt.locations) != 0 {
+		out.LocationID = qt.state.LocationID
+		out.Locations = make([]storeapi.CartCompanyLocation, len(qt.locations))
+		for i, loc := range qt.locations {
+			out.Locations[i] = storeapi.CartCompanyLocation{
+				ID: loc.ID, Company: loc.Company, Name: loc.Name, Terms: loc.Terms,
+				Review: loc.Review, Flexible: loc.Flexible, DepositPercent: loc.DepositPercent,
+			}
+		}
 	}
 	for i, p := range qt.lines {
 		subtotal, total := qt.display(i)

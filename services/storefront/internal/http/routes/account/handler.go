@@ -54,9 +54,10 @@ type customerData struct {
 }
 
 type stateData struct {
-	HasDownloads bool          `json:"has_downloads,omitempty"`
-	SignedIn     bool          `json:"signed_in"`
-	Customer     *customerData `json:"customer"`
+	CompanyLocations []account.CompanyLocation `json:"company_locations,omitempty"`
+	HasDownloads     bool                      `json:"has_downloads,omitempty"`
+	SignedIn         bool                      `json:"signed_in"`
+	Customer         *customerData             `json:"customer"`
 	// CreatesAccounts: a first sign-in with a new address creates the account (store-wide).
 	CreatesAccounts bool `json:"creates_accounts"`
 }
@@ -269,6 +270,7 @@ func Register(r chi.Router, svc *account.Service, logger *slog.Logger, secure bo
 	state := func(s account.State) *stateOutput {
 		out := stateData{HasDownloads: s.HasDownloads, SignedIn: s.Customer != nil, CreatesAccounts: s.CreatesAccounts}
 		if c := s.Customer; c != nil {
+			out.CompanyLocations = s.CompanyLocations
 			out.Customer = &customerData{ID: c.ID, Email: c.Email, FirstName: c.FirstName, LastName: c.LastName, DisplayName: c.DisplayName}
 		}
 		return &stateOutput{Body: platformhttp.Data(out)}
@@ -276,14 +278,18 @@ func Register(r chi.Router, svc *account.Service, logger *slog.Logger, secure bo
 	// current answers the account state after a change; a store that cannot
 	// answer it is reported as signed in or out from what the call did.
 	current := func(ctx context.Context, req request, signedIn *storeapi.Customer) *stateOutput {
-		s, err := svc.State(ctx, account.Visit{Host: req.visit.Host, Market: req.visit.Market, Locale: req.visit.Locale})
+		if signedIn == nil {
+			req.visit.Session = ""
+		}
+		s, err := svc.State(ctx, req.visit)
 		if err != nil {
 			s = account.State{}
 		}
-		s.Customer = signedIn
-		if signedIn != nil {
+		if signedIn != nil && (s.Customer == nil || s.Customer.ID != signedIn.ID) {
+			s.CompanyLocations = nil
 			s.HasDownloads = svc.HasDownloads(ctx, req.visit, signedIn.ID)
 		}
+		s.Customer = signedIn
 		return state(s)
 	}
 	op := func(id, method, path string) huma.Operation {
@@ -436,6 +442,7 @@ func Register(r chi.Router, svc *account.Service, logger *slog.Logger, secure bo
 		}
 		if signIn.Session != "" {
 			req.signIn(signIn.Session, signIn.Expires, true, "")
+			req.visit.Session = signIn.Session
 		}
 		return current(ctx, req, &signIn.Customer), nil
 	})
@@ -461,6 +468,7 @@ func Register(r chi.Router, svc *account.Service, logger *slog.Logger, secure bo
 		}
 		// A code sign-in lasts the session's 14 days in this browser.
 		req.signIn(signIn.Session, signIn.Expires, true, signIn.CartToken)
+		req.visit.Session = signIn.Session
 		return current(ctx, req, &signIn.Customer), nil
 	})
 	huma.Register(api, op("accountEmailCode", http.MethodPost, "/email/code"), func(ctx context.Context, in *codeInput) (*codeOutput, error) {

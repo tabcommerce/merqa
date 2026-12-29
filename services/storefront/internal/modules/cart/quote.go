@@ -690,11 +690,12 @@ func discountGiftStock(cart *pricing.DiscountSnapshot, ids []int64, products map
 func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]storeapi.BuyerLocation, *business.BusinessPurchase, error) {
 	if in.customer.ID <= 0 {
 		if in.state.LocationID != "" {
-			return nil, nil, errChanged
+			return nil, nil, errCompanyLocation
 		}
 		return nil, nil, nil
 	}
-	rows, err := q.BuyerLocations(ctx, strconv.FormatInt(in.customer.ID, 10))
+	buyer := strconv.FormatInt(in.customer.ID, 10)
+	rows, err := q.BuyerLocations(ctx, buyer)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -705,6 +706,9 @@ func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]st
 		if err := json.Unmarshal(r.Purchasing, &policy); err != nil {
 			return nil, nil, err
 		}
+		if role := policy.Buyers[buyer]; role != "ordering" && role != "admin" {
+			continue
+		}
 		item := storeapi.BuyerLocation{ID: strconv.FormatInt(r.ID, 10), Name: r.Location, Company: r.Company, Revision: strconv.FormatInt(r.Revision, 10), Address: policy.Address, Terms: policy.Terms, Review: policy.RequiresReview(), Flexible: policy.Flexible, DepositPercent: policy.DepositPercent}
 		if err := json.Unmarshal(r.BillingAddress, &item.BillingAddress); err != nil {
 			return nil, nil, err
@@ -714,13 +718,16 @@ func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]st
 			continue
 		}
 		if in.state.Buyer != 0 && in.state.Buyer != in.customer.ID {
-			return nil, nil, errChanged
+			return nil, nil, errCompanyLocation
 		}
+		// A choice from the cart carries only the location ID. Start even a
+		// flexible location at its own destination, then honor buyer edits.
+		useDefaultAddress := in.state.Buyer == 0 && in.state.Shipping == nil
 		in.state.Buyer = in.customer.ID
 		picked = &business.BusinessPurchase{LocationID: item.ID, Location: item.Name, Revision: item.Revision, Company: item.Company, Terms: item.Terms, Catalog: policy.Catalog, Review: item.Review}
-		if !policy.Flexible && len(item.Address) > 0 {
+		if len(item.Address) > 0 && (!policy.Flexible || useDefaultAddress) {
 			if in.state.Point != nil {
-				return nil, nil, errChanged
+				return nil, nil, errCompanyLocation
 			}
 			in.state.Shipping = map[string]any{"company": item.Company, "first_name": address(in.state.Shipping, "first_name"), "last_name": address(in.state.Shipping, "last_name"), "phone": address(in.state.Shipping, "phone")}
 			for k, v := range policy.Address {
@@ -748,13 +755,9 @@ func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]st
 	}
 	if picked == nil && in.state.LocationID != "" {
 		if in.lockStock || in.state.Buyer == 0 {
-			return nil, nil, errChanged
+			return nil, nil, errCompanyLocation
 		}
-		in.state.LocationID = ""
-		in.state.Buyer = 0
-		in.state.Billing = nil
-		in.state.Shipping = nil
-		in.state.Method = ""
+		in.state.selectLocation("")
 	}
 	return options, picked, nil
 }

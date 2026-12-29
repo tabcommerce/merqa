@@ -101,6 +101,12 @@ export function createStore(config: PageConfig, own?: Own) {
   /** The buyer's name and phone in an address; what a location filled in itself is the location's, not the buyer's. */
   const person = (a: Record<string, any> = {}, own: Address = {}) =>
     Object.fromEntries(['first_name', 'last_name', 'phone'].filter((k) => String(a[k] ?? '').trim() && a[k] !== own[k]).map((k) => [k, a[k]])) as Address
+  const has = (a: Address | undefined) => String(a?.address_1 ?? '').trim()
+  // A company order is accepted only for the signed-in buyer's own email: it is filled in, not left to a refusal.
+  const buyerEmail = signal('')
+  async function findBuyer() {
+    if (!buyerEmail.value) buyerEmail.value = String((await api('GET', 'account')).body?.data?.customer?.email ?? '')
+  }
   /**
    * The addresses to show on the way from one destination to another: the location's own, else what was typed for it,
    * never another destination's. The buyer's contact goes along; a different name on a kept billing address stays.
@@ -117,7 +123,7 @@ export function createStore(config: PageConfig, own?: Own) {
       shipping: { ...shipping, ...buyer },
       billing: {
         ...(mine ? { ...buyer, ...mine, ...payer } : { ...(M.fixedBilling(l) ? own(l!.billing_address) : l ? shipping : { country: firstCountry('billing') }), ...buyer, ...payer }),
-        email: now.billing_address.email ?? '',
+        email: (l ? buyerEmail.value : from && typed.get('')?.billing.email) || (now.billing_address.email ?? ''),
       },
       same: needsShipping && !M.fixedBilling(l) && (kept?.same ?? true),
     }
@@ -130,21 +136,26 @@ export function createStore(config: PageConfig, own?: Own) {
     const c = checkout.value
     if (!c) return
     clearTimeout(addressTimer)
+    if (id) await findBuyer()
     typed.set(location.value?.id ?? '', { shipping: { ...values.value.shipping_address }, billing: { ...values.value.billing_address }, same: billingSame.value })
     const next = destination(location.value, c.company_locations?.find((l) => l.id === id), c.needs_shipping)
     const billing = next.same ? { ...next.shipping, email: next.billing.email } : next.billing
+    const before = values.value.billing_address.email
     const res = await api('PUT', 'checkout/customer', { company_location_id: id, shipping_address: next.shipping, billing_address: billing })
     if (res.status !== 200 || !res.body?.data) {
+      // The store no longer lets the buyer order for it: the choices are read again.
+      if (res.status === 409) await reload()
       say(M.shownMessage(res.status, res.body) || t('network'), 'error')
       return
     }
     const answer: Checkout = res.body.data
+    const email = values.value.billing_address.email
     batch(() => {
       checkout.value = answer
       show({
         shipping: answer.shipping_address ?? next.shipping,
         // The email may have been typed on while the store answered.
-        billing: { ...(next.same ? next.billing : answer.billing_address ?? next.billing), email: values.value.billing_address.email ?? '' },
+        billing: { ...(next.same ? next.billing : answer.billing_address ?? next.billing), email: email === before || (id && buyerEmail.value) ? next.billing.email : email ?? '' },
         same: next.same,
       })
       purchaseOrder.value = ''
@@ -161,7 +172,7 @@ export function createStore(config: PageConfig, own?: Own) {
     if (was && (now?.id !== was.id || (now.revision !== was.revision && (M.fixedDelivery(now) || M.fixedBilling(now))))) show(destination(was, now, next.needs_shipping))
   }
   /** Address lines the location decides; the contact stays the buyer's. */
-  const locked = (group: Group, key: string) => [...ADDRESS_KEYS, 'address_2'].includes(key)
+  const locked = (group: Group, key: string) => key === 'email' ? Boolean(group === 'billing_address' && location.value && buyerEmail.value) : [...ADDRESS_KEYS, 'address_2'].includes(key)
     && (group === 'shipping_address' ? M.fixedDelivery(location.value) : group === 'billing_address' && M.fixedBilling(location.value))
   const doneOrder = signal<Order | null>(null)
   const values = signal<Record<Group, Record<string, any>>>({ billing_address: {}, shipping_address: {}, additional_fields: {} })
@@ -367,10 +378,10 @@ export function createStore(config: PageConfig, own?: Own) {
     return true
   }
   let addressTimer: ReturnType<typeof setTimeout> | undefined
-  function scheduleAddressUpdate() {
+  function scheduleAddressUpdate(wait = 400) {
     clearTimeout(addressTimer)
     if (busy.value || config.preview || own) return
-    addressTimer = setTimeout(() => void queue.run(() => withUpdating(() => refreshAddress())), 400)
+    addressTimer = setTimeout(() => void queue.run(() => withUpdating(() => refreshAddress())), wait)
   }
   async function selectRate(packageID: string | number, rateID: string) {
     if (busy.value || config.preview || own) return
@@ -669,13 +680,27 @@ export function createStore(config: PageConfig, own?: Own) {
         errors.value = { ...errors.value, [M.inputId('shipping_address', 'country')]: shippingState.error }
       }
       if (!c.needs_shipping) billingSame.value = false
-      // Loaded with a location already chosen: its own billing address is not the delivery address.
       const l = location.value
-      if (M.fixedBilling(l)) {
-        values.value = { ...values.value, billing_address: { ...values.value.billing_address, ...l!.billing_address, ...person(values.value.billing_address) } }
-        billingSame.value = false
-      }
+      if (l) arrive(l)
     })
+  }
+  /**
+   * Loaded with a location already chosen, in a theme's cart or before a reload. A billing address that is not the
+   * company's is what the cart held for a personal order: it waits there, and the page shows the location's own.
+   */
+  function arrive(l: CompanyLocation) {
+    const { shipping_address: shipping, billing_address: billing } = values.value
+    const line = has(billing)
+    const company = Boolean(line) && (billing.company === l.company || line === has(shipping) || line === has(l.billing_address))
+    // Another billing address typed for the company before a reload stays.
+    const same = !company || line === has(shipping)
+    if (!company) {
+      const { email: _, ...mine } = billing
+      typed.set('', { shipping: { ...mine, country: M.shippingCountryState(t, form, billing.country).country }, billing: { ...billing }, same: true })
+    }
+    if (has(shipping)) typed.set(l.id, { shipping: { ...shipping }, billing: { ...(company ? billing : shipping) }, same })
+    billingSame.value = same && !M.fixedBilling(l) && Boolean(checkout.value?.needs_shipping)
+    show(destination(l, l, Boolean(checkout.value?.needs_shipping)))
   }
 
   // The cart's order note (set on the cart page) carries into the checkout's note.
@@ -708,10 +733,15 @@ export function createStore(config: PageConfig, own?: Own) {
     if (config.pay) { view.value = 'pay'; return }
     const res = await api('GET', 'checkout')
     if (res.status === 200 && res.body) {
+      if (res.body.data.company_location_id) await findBuyer()
       adopt(res.body.data)
       if (!checkout.value!.cart.items.length && !marker.get()) { view.value = 'empty'; return }
       view.value = 'form'
       void prefillNote()
+      // The page filled in an address the store has not priced yet: delivery and tax follow it now.
+      const { shipping, billing } = addresses()
+      const told = checkout.value!
+      if (location.value && !marker.get() && ((shipping && has(shipping) !== has(told.shipping_address)) || has(billing) !== has(told.billing_address))) scheduleAddressUpdate(0)
       // Back from a bank page (also in a new tab): say the payment is being checked until the server answers.
       if (marker.get()) { checking.value = marker.away(); void flow.poll(); return }
       track('begin_checkout')

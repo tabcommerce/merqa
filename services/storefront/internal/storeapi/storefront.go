@@ -505,7 +505,21 @@ type DiscountDisplay struct {
 	Discounts []DisplayDiscount            `json:"discounts"`
 }
 
+// CompanyPurchase is the agreement recorded at checkout, without internal
+// catalog identifiers or policy revisions.
+type CompanyPurchase struct {
+	LocationID    string `json:"location_id"`
+	Company       string `json:"company"`
+	Location      string `json:"location"`
+	PO            string `json:"po"`
+	Terms         int    `json:"terms"`
+	Review        bool   `json:"review"`
+	TaxExempt     bool   `json:"tax_exempt,omitempty"`
+	ReverseCharge bool   `json:"reverse_charge,omitempty"`
+}
+
 type ReceivedOrder struct {
+	CompanyPurchase  *CompanyPurchase `json:"company_purchase,omitempty"`
 	CompanyDeposit   *CompanyDeposit  `json:"company_deposit,omitempty"`
 	ConfirmationSent bool             `json:"confirmation_sent,omitempty"`
 	WithdrawalURL    string           `json:"withdrawal_url,omitempty"`

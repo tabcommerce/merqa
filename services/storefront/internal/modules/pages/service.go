@@ -24,6 +24,7 @@ import (
 	"tabcommerce.io/platform/publichttp"
 	"tabcommerce.io/platform/renderworker"
 	customeraccount "tabcommerce.io/storefront/internal/modules/account"
+	"tabcommerce.io/storefront/internal/modules/cart"
 	"tabcommerce.io/storefront/internal/modules/commerceread"
 	"tabcommerce.io/storefront/internal/modules/lastgood"
 	"tabcommerce.io/storefront/internal/modules/markets"
@@ -49,6 +50,7 @@ const (
 type Deps struct {
 	AppExtensions    func(context.Context, uuid.UUID, string) (*themeproto.AppExtensions, error)
 	Consumer         *customeraccount.Native
+	Cart             *cart.Service
 	CatalogReader    commerceread.Reader
 	VerificationTags func(context.Context, uuid.UUID) ([]siteverification.Tag, error)
 	Generation       func(context.Context, uuid.UUID) (int64, error)
@@ -79,6 +81,7 @@ func New(deps Deps) *Service {
 
 // Request is one page render.
 type Request struct {
+	buyerCatalog  commerceread.BuyerCatalog
 	checkoutWords bool // Only include message overrides in the trusted shell snapshot.
 	PreviewGrant  string
 	PreviewTheme  uuid.UUID
@@ -329,14 +332,36 @@ func (s *Service) Page(ctx context.Context, req Request) (Result, error) {
 // edit, and the private kinds carry one shopper's data; they, like the account,
 // checkout and order pages, get a worker of their own.
 func sharedWorker(ctx context.Context, req Request, loc located) context.Context {
-	if req.Fresh || (loc.ok && shared.PrivateSectionKind(loc.route.Kind)) {
+	if req.Fresh || req.buyerCatalog != nil || (loc.ok && shared.PrivateSectionKind(loc.route.Kind)) {
 		return ctx
 	}
 	return client.WithWorkerReuse(ctx)
 }
 
+func (s *Service) selectBuyerCatalog(ctx context.Context, req *Request) error {
+	if req.Fresh {
+		return nil
+	}
+	catalog, err := s.deps.Cart.BuyerCatalog(ctx, req.StoreID, req.CartToken, req.Customer)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrUpstream, err)
+	}
+	req.buyerCatalog = catalog
+	return nil
+}
+
+func (req Request) protectCatalog(result Result) Result {
+	if req.buyerCatalog != nil {
+		result.Private, result.Dynamic, result.Tags = true, true, nil
+	}
+	return result
+}
+
 // renderPage resolves and renders a theme page.
 func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Result, error) {
+	if err := s.selectBuyerCatalog(ctx, &req); err != nil {
+		return Result{}, err
+	}
 	if !req.Fresh {
 		headerSchema(ctx, req.Theme, true)
 	}
@@ -349,7 +374,7 @@ func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Res
 		if !ok {
 			return Result{}, ErrUpstream
 		}
-		return Result{Status: http.StatusMovedPermanently, Redirect: target, Dynamic: true}, nil
+		return req.protectCatalog(Result{Status: http.StatusMovedPermanently, Redirect: target, Dynamic: true}), nil
 	}
 	status := http.StatusOK
 	if template == "404" {
@@ -419,7 +444,7 @@ func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Res
 	if status == http.StatusOK && loc.route.Page <= 1 && !req.Fresh {
 		r.Header += hreflangLinks(req.Origin, data.Alternates, loc.dir)
 	}
-	if status == http.StatusOK && strings.HasSuffix(req.AnalyticsScript, "&meta=1") && strings.Contains(r.Header, `<script src="/__merqa/consent.js"></script>`) {
+	if req.buyerCatalog == nil && status == http.StatusOK && strings.HasSuffix(req.AnalyticsScript, "&meta=1") && strings.Contains(r.Header, `<script src="/__merqa/consent.js"></script>`) {
 		r.Header = funnelHead(r.Header, req.AnalyticsScript, loc.sel.Market.ID, item, data.Shop.Currency, price, data.Shop.CurrencyDecimals)
 	} else {
 		r.Header += AnalyticsHead(req.AnalyticsScript)
@@ -434,7 +459,7 @@ func (s *Service) renderPage(ctx context.Context, req Request, loc located) (Res
 		return Result{}, fmt.Errorf("render %s: %w", template, err)
 	}
 	dynamic, cacheTags := pageCache(loc.route, req, data.Live, tags, status)
-	return Result{Status: status, HTML: html, ExtensionAssets: extensionAssets(extensionVersion, r.AppExtensions, used), Dynamic: dynamic || r.AppExtensions != nil, Tags: cacheTags, PriceValidUntil: data.PriceValidUntil}, nil
+	return req.protectCatalog(Result{Status: status, HTML: html, ExtensionAssets: extensionAssets(extensionVersion, r.AppExtensions, used), Dynamic: dynamic || r.AppExtensions != nil, Tags: cacheTags, PriceValidUntil: data.PriceValidUntil}), nil
 }
 
 // Section renders one section of the page at req.Path, wrapper included —
@@ -541,7 +566,9 @@ func (s *Service) fetch(ctx context.Context, req Request, mc data.Context, reque
 		norm := call.Query.Normalized()
 		call.Query = &norm
 	}
-	page, err := s.deps.CatalogReader.Page(ctx, req.StoreID, mc, call)
+	reader := s.deps.CatalogReader
+	reader.BuyerCatalog = req.buyerCatalog
+	page, err := reader.Page(ctx, req.StoreID, mc, call)
 	var invalid *storeapi.Error
 	if errors.As(err, &invalid) && invalid.Status == 400 {
 		return nil, ErrBadQuery

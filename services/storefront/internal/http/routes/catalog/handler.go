@@ -14,12 +14,15 @@ import (
 
 	"tabcommerce.io/domain/storefront/data"
 	platformhttp "tabcommerce.io/platform/http"
+	cartroutes "tabcommerce.io/storefront/internal/http/routes/cart"
 	"tabcommerce.io/storefront/internal/modules/catalog"
 	"tabcommerce.io/storefront/internal/modules/sites"
 	"tabcommerce.io/storefront/internal/storeapi"
 )
 
 type hostKey struct{}
+type buyerKey struct{}
+type buyerCookies struct{ token, session string }
 type input struct {
 	Market  string `query:"market" pattern:"^[a-z][a-z0-9-]{0,31}$" doc:"Market id; absent means the primary market"`
 	Locale  string `query:"locale" pattern:"^[A-Za-z_]{2,20}$" doc:"One of the market's languages; absent means its default"`
@@ -39,8 +42,20 @@ func Register(r chi.Router, svc *catalog.Service, logger *slog.Logger, secure bo
 	config.DocsPath = ""
 	config.SchemasPath = ""
 	api := humachi.New(r, config)
+	cookies := cartroutes.Cookies{Secure: secure}
+	scheme := "http://"
+	if secure {
+		scheme = "https://"
+	}
 	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
 		ctx.SetHeader("Cache-Control", "no-store")
+		if origin := ctx.Header("Origin"); (origin == "" || origin == scheme+ctx.Host()) && ctx.Header("Sec-Fetch-Site") != "cross-site" {
+			req, _ := humachi.Unwrap(ctx)
+			buyer := buyerCookies{cookies.Token(req), cookies.AccountSession(req)}
+			if buyer.token != "" && buyer.session != "" {
+				ctx = huma.WithValue(ctx, buyerKey{}, buyer)
+			}
+		}
 		next(huma.WithValue(ctx, hostKey{}, ctx.Host()))
 	})
 	registerDiscovery(api, svc, secure)
@@ -48,7 +63,9 @@ func Register(r chi.Router, svc *catalog.Service, logger *slog.Logger, secure bo
 		if err := rejectNullQueryFields(in.RawBody); err != nil {
 			return nil, err
 		}
-		out, err := svc.Query(ctx, ctx.Value(hostKey{}).(string), in.Market, in.Locale, in.Body)
+		host := ctx.Value(hostKey{}).(string)
+		buyer, personal := ctx.Value(buyerKey{}).(buyerCookies)
+		out, err := svc.QueryForBuyer(ctx, host, in.Market, in.Locale, in.Body, buyer.token, buyer.session)
 		if errors.Is(err, sites.ErrUnknownHost) || errors.Is(err, sites.ErrPreviewExpired) {
 			return nil, huma.Error404NotFound("Store not found")
 		}
@@ -79,7 +96,11 @@ func Register(r chi.Router, svc *catalog.Service, logger *slog.Logger, secure bo
 			logger.WarnContext(ctx, "catalog query unavailable", "error", err)
 			return nil, huma.Error503ServiceUnavailable("Product search is temporarily unavailable")
 		}
-		return &output{CacheControl: "no-store", Body: platformhttp.Data(*out)}, nil
+		policy := "no-store"
+		if personal {
+			policy = "private, no-store"
+		}
+		return &output{CacheControl: policy, Body: platformhttp.Data(*out)}, nil
 	})
 }
 

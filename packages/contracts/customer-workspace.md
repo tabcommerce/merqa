@@ -109,3 +109,21 @@ Order lists accept positive decimal string `company_id` and
 `company_location_id` filters, including draft orders. Both require
 `customers.read` and `orders.read`. The intersection is applied before
 counting and paging, using the location on the order.
+
+### Theme carts and shared checkout
+
+A non-empty cart can return a signed-in buyer's `company_locations` and
+`company_location_id`. Offer a personal option alongside authorized locations.
+Use the opaque decimal string IDs without converting them to JavaScript numbers.
+Send `PUT /api/storefront/v1/checkout/customer` with
+`{"company_location_id":"71"}` or an empty string to switch to personal shopping.
+Use the same market, locale, cookies and write queue as the cart. Redraw from
+the returned checkout's `cart`. The server decides which products and prices
+apply. Do not persist the directory or calculate company prices in a theme.
+
+The shared checkout reads the selected location and revision again. Submit
+`company_location_id`, `company_revision` and any `purchase_order` with the
+confirmed total. Use `company_terms` for payment terms or draft review.
+The [shared account center](customer-account-pages.md#company-purchases)
+and receipt use the order snapshot. Older themes can still select a company
+at checkout without adding a company control to their cart.

@@ -1,0 +1,146 @@
+{
+  "ar": {
+    "company_locations": "مواقع الشركة",
+    "company_locations_help": "يمكنك الطلب لصالح هذه المواقع. اختر أحدها في سلة التسوق أو عند الدفع. لا تغيّر هذه الصفحة أي شيء.",
+    "company_role_ordering": "يمكنك تقديم الطلبات",
+    "company_role_admin": "يمكنك تقديم الطلبات والاطلاع على جميع طلبات هذا الموقع",
+    "company_needs_review": "تحتاج الطلبات إلى موافقة",
+    "company_no_address": "أدخل عنوان التسليم عند الدفع",
+    "company_other_address": "يمكنك إدخال عنوان تسليم آخر عند الدفع"
+  },
+  "cs": {
+    "company_locations": "Pobočky společnosti",
+    "company_locations_help": "Pro tyto pobočky můžete objednávat. Pobočku zvolíte v košíku nebo u pokladny, tato stránka nic nemění.",
+    "company_role_ordering": "Můžete objednávat",
+    "company_role_admin": "Můžete objednávat a vidíte všechny objednávky této pobočky",
+    "company_needs_review": "Objednávky vyžadují schválení",
+    "company_no_address": "Doručovací adresu zadáte u pokladny",
+    "company_other_address": "U pokladny můžete zadat jinou doručovací adresu"
+  },
+  "da": {
+    "company_locations": "Virksomhedslokationer",
+    "company_locations_help": "Du kan bestille for disse lokationer. Vælg en i kurven eller ved betaling. Denne side ændrer ikke noget.",
+    "company_role_ordering": "Du kan bestille",
+    "company_role_admin": "Du kan bestille og se alle ordrer for denne lokation",
+    "company_needs_review": "Ordrer kræver godkendelse",
+    "company_no_address": "Angiv leveringsadressen ved betaling",
+    "company_other_address": "Du kan angive en anden leveringsadresse ved betaling"
+  },
+  "de": {
+    "company_locations": "Firmenstandorte",
+    "company_locations_help": "Sie können für diese Standorte bestellen. Wählen Sie einen im Warenkorb oder an der Kasse. Diese Seite ändert nichts.",
+    "company_role_ordering": "Sie können bestellen",
+    "company_role_admin": "Sie können bestellen und alle Bestellungen dieses Standorts sehen",
+    "company_needs_review": "Bestellungen benötigen eine Freigabe",
+    "company_no_address": "Geben Sie die Lieferadresse an der Kasse ein",
+    "company_other_address": "Sie können an der Kasse eine andere Lieferadresse eingeben"
+  },
+  "en": {
+    "company_locations": "Company locations",
+    "company_locations_help": "You can order for these locations. Choose one in your cart or at checkout. This page doesn’t switch anything.",
+    "company_role_ordering": "You can place orders",
+    "company_role_admin": "You can place orders and see all orders for this location",
+    "company_needs_review": "Orders need approval",
+    "company_no_address": "Enter the delivery address at checkout",
+    "company_other_address": "You can enter another delivery address at checkout"
+  },
+  "es": {
+    "company_locations": "Ubicaciones de la empresa",
+    "company_locations_help": "Puede hacer pedidos para estas ubicaciones. Elija una en el carrito o al finalizar la compra. Esta página no cambia nada.",
+    "company_role_ordering": "Puede hacer pedidos",
+    "company_role_admin": "Puede hacer pedidos y ver todos los de esta ubicación",
+    "company_needs_review": "Los pedidos requieren aprobación",
+    "company_no_address": "Introduzca la dirección de entrega al finalizar la compra",
+    "company_other_address": "Puede introducir otra dirección de entrega al finalizar la compra"
+  },
+  "fi": {
+    "company_locations": "Yrityksen toimipisteet",
+    "company_locations_help": "Voit tilata näille toimipisteille. Valitse toimipiste ostoskorissa tai kassalla. Tämä sivu ei vaihda mitään.",
+    "company_role_ordering": "Voit tehdä tilauksia",
+    "company_role_admin": "Voit tehdä tilauksia ja nähdä kaikki tämän toimipisteen tilaukset",
+    "company_needs_review": "Tilaukset vaativat hyväksynnän",
+    "company_no_address": "Anna toimitusosoite kassalla",
+    "company_other_address": "Voit antaa kassalla toisen toimitusosoitteen"
+  },
+  "fr": {
+    "company_locations": "Sites de l’entreprise",
+    "company_locations_help": "Vous pouvez commander pour ces sites. Choisissez-en un dans le panier ou au moment du paiement. Cette page ne change rien.",
+    "company_role_ordering": "Vous pouvez passer commande",
+    "company_role_admin": "Vous pouvez passer commande et voir toutes les commandes de ce site",
+    "company_needs_review": "Les commandes nécessitent une approbation",
+    "company_no_address": "Saisissez l’adresse de livraison au moment du paiement",
+    "company_other_address": "Vous pouvez saisir une autre adresse de livraison au moment du paiement"
+  },
+  "it": {
+    "company_locations": "Sedi aziendali",
+    "company_locations_help": "Puoi ordinare per queste sedi. Scegline una nel carrello o al checkout. Questa pagina non cambia nulla.",
+    "company_role_ordering": "Puoi effettuare ordini",
+    "company_role_admin": "Puoi effettuare ordini e vedere tutti gli ordini di questa sede",
+    "company_needs_review": "Gli ordini richiedono approvazione",
+    "company_no_address": "Inserisci l’indirizzo di consegna al checkout",
+    "company_other_address": "Puoi inserire un altro indirizzo di consegna al checkout"
+  },
+  "ja": {
+    "company_locations": "会社の拠点",
+    "company_locations_help": "これらの拠点のために注文できます。拠点はカートまたはチェックアウトで選択してください。このページでは切り替わりません。",
+    "company_role_ordering": "注文できます",
+    "company_role_admin": "注文でき、この拠点のすべての注文を確認できます",
+    "company_needs_review": "注文には承認が必要です",
+    "company_no_address": "配送先住所はチェックアウトで入力してください",
+    "company_other_address": "チェックアウトで別の配送先住所を入力できます"
+  },
+  "nb": {
+    "company_locations": "Bedriftslokasjoner",
+    "company_locations_help": "Du kan bestille for disse lokasjonene. Velg en i handlekurven eller i kassen. Denne siden endrer ingenting.",
+    "company_role_ordering": "Du kan bestille",
+    "company_role_admin": "Du kan bestille og se alle bestillinger for denne lokasjonen",
+    "company_needs_review": "Bestillinger krever godkjenning",
+    "company_no_address": "Oppgi leveringsadressen i kassen",
+    "company_other_address": "Du kan oppgi en annen leveringsadresse i kassen"
+  },
+  "nl": {
+    "company_locations": "Bedrijfslocaties",
+    "company_locations_help": "U kunt voor deze locaties bestellen. Kies er een in de winkelwagen of bij het afrekenen. Deze pagina wijzigt niets.",
+    "company_role_ordering": "U kunt bestellen",
+    "company_role_admin": "U kunt bestellen en alle bestellingen van deze locatie bekijken",
+    "company_needs_review": "Bestellingen vereisen goedkeuring",
+    "company_no_address": "Vul het bezorgadres in bij het afrekenen",
+    "company_other_address": "U kunt bij het afrekenen een ander bezorgadres invullen"
+  },
+  "pl": {
+    "company_locations": "Lokalizacje firmy",
+    "company_locations_help": "Możesz składać zamówienia dla tych lokalizacji. Wybierz jedną w koszyku lub przy kasie. Ta strona niczego nie zmienia.",
+    "company_role_ordering": "Możesz składać zamówienia",
+    "company_role_admin": "Możesz składać zamówienia i widzieć wszystkie zamówienia tej lokalizacji",
+    "company_needs_review": "Zamówienia wymagają zatwierdzenia",
+    "company_no_address": "Podaj adres dostawy przy kasie",
+    "company_other_address": "Przy kasie możesz podać inny adres dostawy"
+  },
+  "pt": {
+    "company_locations": "Locais da empresa",
+    "company_locations_help": "Pode encomendar para estes locais. Escolha um no carrinho ou ao finalizar a compra. Esta página não altera nada.",
+    "company_role_ordering": "Pode fazer encomendas",
+    "company_role_admin": "Pode fazer encomendas e ver todas as deste local",
+    "company_needs_review": "As encomendas precisam de aprovação",
+    "company_no_address": "Introduza a morada de entrega ao finalizar a compra",
+    "company_other_address": "Pode introduzir outra morada de entrega ao finalizar a compra"
+  },
+  "sv": {
+    "company_locations": "Företagets platser",
+    "company_locations_help": "Du kan beställa för dessa platser. Välj en i varukorgen eller i kassan. Den här sidan ändrar ingenting.",
+    "company_role_ordering": "Du kan beställa",
+    "company_role_admin": "Du kan beställa och se alla ordrar för den här platsen",
+    "company_needs_review": "Ordrar kräver godkännande",
+    "company_no_address": "Ange leveransadressen i kassan",
+    "company_other_address": "Du kan ange en annan leveransadress i kassan"
+  },
+  "zh": {
+    "company_locations": "公司地点",
+    "company_locations_help": "您可以为以下地点下单。请在购物车或结账时选择地点，本页不会切换采购身份。",
+    "company_role_ordering": "可以下单",
+    "company_role_admin": "可以下单，并查看此地点的全部订单",
+    "company_needs_review": "订单需要审核",
+    "company_no_address": "请在结账时填写收货地址",
+    "company_other_address": "结账时可以填写其他收货地址"
+  }
+}

@@ -83,8 +83,9 @@ func (s *Service) resolve(ctx context.Context, v Visit) (call, error) {
 
 // State is the shopper's account state: the signed-in customer, or nil.
 type State struct {
-	HasDownloads bool
-	Customer     *storeapi.Customer
+	HasDownloads     bool
+	Customer         *storeapi.Customer
+	CompanyLocations []CompanyLocation
 	// Ended: the browser held a customer cookie whose session has ended.
 	Ended bool
 	// CreatesAccounts: a first sign-in with a new address creates the account.
@@ -97,14 +98,67 @@ func (s *Service) State(ctx context.Context, v Visit) (State, error) {
 		return State{}, err
 	}
 	state, err := c.native.state(ctx, v.Session)
-	if err == nil {
-		var buyer int64
-		if state.Customer != nil {
-			buyer = state.Customer.ID
-		}
-		state.HasDownloads, err = downloads.HasPurchases(ctx, c.native.DB, buyer)
+	if err != nil {
+		return state, err
+	}
+	var buyer int64
+	if state.Customer != nil {
+		buyer = state.Customer.ID
+	}
+	state.HasDownloads, err = downloads.HasPurchases(ctx, c.native.DB, buyer)
+	if err == nil && buyer > 0 {
+		state.CompanyLocations, err = companyLocations(ctx, sqlc.New(c.native.DB), buyer)
 	}
 	return state, err
+}
+
+// CompanyLocation describes the current customer's permission at a location.
+type CompanyLocation struct {
+	ID             string            `json:"id"`
+	Company        string            `json:"company"`
+	Name           string            `json:"name"`
+	Role           string            `json:"role" enum:"ordering,admin"`
+	Terms          int               `json:"terms"`
+	Review         bool              `json:"review"`
+	Flexible       bool              `json:"flexible"`
+	DepositPercent int               `json:"deposit_percent,omitempty"`
+	Address        map[string]string `json:"address"`
+	BillingAddress map[string]string `json:"billing_address,omitempty"`
+}
+
+func companyLocations(ctx context.Context, q *sqlc.Queries, customer int64) ([]CompanyLocation, error) {
+	key := strconv.FormatInt(customer, 10)
+	rows, err := q.BuyerLocations(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	var out []CompanyLocation
+	for _, r := range rows {
+		var policy business.LocationPolicy
+		if err := json.Unmarshal(r.Purchasing, &policy); err != nil {
+			return nil, err
+		}
+		role := policy.Buyers[key]
+		if role != "admin" && role != "ordering" {
+			continue
+		}
+		var billing map[string]string
+		if err := json.Unmarshal(r.BillingAddress, &billing); err != nil {
+			return nil, err
+		}
+		if policy.Address == nil || !business.ValidCompanyAddress(policy.Address, false) {
+			policy.Address = map[string]string{}
+		}
+		if !business.ValidCompanyAddress(billing, false) {
+			billing = nil
+		}
+		out = append(out, CompanyLocation{
+			ID: strconv.FormatInt(r.ID, 10), Company: r.Company, Name: r.Location, Role: role,
+			Terms: policy.Terms, Review: policy.RequiresReview(), Flexible: policy.Flexible,
+			DepositPercent: policy.DepositPercent, Address: policy.Address, BillingAddress: billing,
+		})
+	}
+	return out, nil
 }
 
 // SendCode emails a sign-in code when the address may sign in (the answer is the same for every address).
@@ -179,9 +233,11 @@ func (s *Service) signedIn(ctx context.Context, v Visit, run func(call) error) e
 // OrderRow is an order history row with the pay page while it needs payment
 // (the order key travels only inside PayURL).
 type OrderRow struct {
-	ID        string `json:"id"`
-	Number    string `json:"number"`
-	CreatedAt string `json:"created_at"`
+	CompanyPurchase *storeapi.CompanyPurchase `json:"company_purchase,omitempty"`
+	CompanyDeposit  *storeapi.CompanyDeposit  `json:"company_deposit,omitempty"`
+	ID              string                    `json:"id"`
+	Number          string                    `json:"number"`
+	CreatedAt       string                    `json:"created_at"`
 	// Status is the key the page shows (orders.ShownStatus): refunded once the whole order is refunded.
 	// StatusName is its English name, for a page without a translation of the key.
 	Status     string `json:"status"`
@@ -251,6 +307,7 @@ func (s *Service) Orders(ctx context.Context, v Visit, page int) (*Orders, error
 				PaymentState: orders.PaymentState(r.OrderState, r.FundsState),
 				Total:        total, Currency: r.Currency, CurrencyDecimals: int(r.PriceDecimals), TotalFormatted: orders.Format(total, r.Currency, int(r.PriceDecimals), c.sel.Locale),
 				ItemCount: int(r.ItemCount), Items: list(items[r.ID]), ShipmentState: "none"}
+			row.CompanyPurchase, row.CompanyDeposit = orders.CompanyDetails(r.BusinessPurchase, int(r.PriceDecimals), r.Settled)
 			if r.Shipped {
 				row.ShipmentState = "shipped"
 			}

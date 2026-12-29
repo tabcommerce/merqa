@@ -34,11 +34,16 @@ type api struct {
 
 func newAPI(t *testing.T) api {
 	t.Helper()
+	return newAPIWithCustomer(t, nil)
+}
+
+func newAPIWithCustomer(t *testing.T, customer func(context.Context, uuid.UUID, string) (cartmodule.Customer, error)) api {
+	t.Helper()
 	s := nativefixture.New(t, pgtest.Pool(t))
 	s.Markets(nativefixture.USMarket)
 	s.FlatShipping("us", "Standard", "5")
 	s.Gateways("cod")
-	service := cartmodule.New(cartmodule.Deps{DB: s.DB,
+	service := cartmodule.New(cartmodule.Deps{DB: s.DB, Customer: customer,
 		Host: func(_ context.Context, host string) (uuid.UUID, error) {
 			if host != "shop.test" {
 				return uuid.Nil, sites.ErrUnknownHost

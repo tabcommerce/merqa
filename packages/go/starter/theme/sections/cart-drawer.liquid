@@ -28,6 +28,7 @@
     <div class="cart-drawer__content" data-cart-content hidden>
       <div class="cart-drawer__scroll">
         {% render 'free-shipping' %}
+        {% render 'cart-company', id: 'drawer' %}
         <ul class="cart-lines-list" data-cart-items aria-label="{{ 'cart.title' | t }}" role="list"></ul>
         {% render 'cart-extras', id: 'drawer' %}
         {% render 'cart-upsell' %}

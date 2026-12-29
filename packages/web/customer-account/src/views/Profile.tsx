@@ -10,6 +10,7 @@ import { useApp } from '../context'
 import { href } from '../routes'
 import { AddressesSkeleton } from '../skeletons'
 import { LoadError, useLoad, useTitle } from '../ui'
+import { Companies } from './Companies'
 
 type Kind = 'billing' | 'shipping'
 type Dialog = 'name' | 'email' | Kind | null
@@ -90,6 +91,7 @@ export function ProfileView({ editing }: { editing: Kind | null }) {
           </div>
         )}
       </Card>
+      {account.company_locations?.length ? <Companies locations={account.company_locations} countries={current?.countries.shipping ?? []} /> : null}
       {fields.data?.length ? (
         <Card title={t('profile.fields')}>
           <dl className="merqa-ac-rows">

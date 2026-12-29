@@ -3,7 +3,7 @@ import { Badge, Banner, Button, Card, CopyButton, Empty, FormLayout, Input, Layo
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { orderDeposit } from '../../../deposits'
+import { companyLines, isDraft, orderDeposit, waitsFor } from '../../../deposits'
 import { addressLines, orderDelivery } from '../address'
 import { ORDER_STATUS_REGION, OrderStatusBlocks } from '../blocks'
 import { ApiError, type Order, type OrderLine, errorText } from '../api'
@@ -47,6 +47,7 @@ export function OrderView({ id }: { id: string }) {
   const shipping = orderDelivery(o, [])
   const billing = addressLines(o.billing_address, [])
   const details = [
+    o.company_purchase ? { term: t('company_location'), lines: companyLines(t, o.company_purchase) } : null,
     o.email ? { term: t('order.contact'), lines: [o.email] } : null,
     o.payment_method_title ? { term: t('order.payment'), lines: [o.payment_method_title] } : null,
     shipping.lines.length ? { term: t(shipping.pickup ? 'order.pickup_point' : 'order.shipping_address'), lines: shipping.lines } : null,
@@ -168,8 +169,8 @@ function StatusCard({ order: o, stage: st, money: m }: { order: Order; stage: St
   }
   // A company order waiting for its deposit or balance is headed by that; one on its way keeps its own status.
   const split = orderDeposit(t, o, config.locale)
-  const waits = Boolean(split?.rows.length && split.status && st.kind === 'unpaid')
-  if (waits) [title, text] = [split!.status, split!.note]
+  const waits = waitsFor(t, o, split)
+  if (waits) [title, text] = [waits, split?.note || (isDraft(o) ? t('company_review_notice') : null)]
   // A provider bank transfer is told by its values, never by Bridge's English sentence.
   const transfer = st.kind === 'unpaid' || st.kind === 'on_hold' ? transferRows(o, m, config.locale) : []
   if (transfer.length) text = t('order.transfer_text')

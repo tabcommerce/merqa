@@ -12,11 +12,13 @@ import (
 
 	"tabcommerce.io/domain/storefront/data"
 	"tabcommerce.io/platform/bytecache"
+	"tabcommerce.io/storefront/internal/modules/cart"
 	"tabcommerce.io/storefront/internal/modules/commerceread"
 	"tabcommerce.io/storefront/internal/modules/markets"
 )
 
 type Deps struct {
+	Cart          *cart.Service
 	CatalogReader commerceread.Reader
 	// PublicHost resolves published store domains only; discovery never uses preview resolution.
 	PublicHost func(context.Context, string) (uuid.UUID, error)
@@ -62,9 +64,19 @@ func (s *Service) selection(ctx context.Context, resolve func(context.Context, s
 // (empty: the primary market's default language). Every answer is read from
 // the store's tables in one snapshot, so nothing is cached here.
 func (s *Service) Query(ctx context.Context, host, market, locale string, in data.ProductQuery) (*data.ProductQueryResult, error) {
+	return s.QueryForBuyer(ctx, host, market, locale, in, "", "")
+}
+
+// QueryForBuyer applies the same cart selection as a theme page.
+func (s *Service) QueryForBuyer(ctx context.Context, host, market, locale string, in data.ProductQuery, token, session string) (*data.ProductQueryResult, error) {
 	id, sel, err := s.selection(ctx, s.deps.Host, host, market, locale)
 	if err != nil {
 		return nil, err
 	}
-	return s.deps.CatalogReader.Query(ctx, id, sel.Context(), in.Normalized())
+	reader := s.deps.CatalogReader
+	reader.BuyerCatalog, err = s.deps.Cart.BuyerCatalog(ctx, id, token, session)
+	if err != nil {
+		return nil, err
+	}
+	return reader.Query(ctx, id, sel.Context(), in.Normalized())
 }

@@ -462,7 +462,7 @@ test('money prints the shop money_format exactly as the server does (N-4: "70,21
 });
 
 // The cart page with the real controller and model: only the network and the DOM are stand-ins.
-async function cartPage({code = 'out_of_stock', refuse = () => false, lose = () => false, refuseRead = () => false} = {}) {
+async function cartPage({code = 'out_of_stock', refuse = () => false, lose = () => false, refuseRead = () => false, buyer = null} = {}) {
   const listeners = new Map(), writes = [], visits = [], windowEvents = new Map();
   let quantity = 1, note = '';
   class Node {
@@ -484,8 +484,11 @@ async function cartPage({code = 'out_of_stock', refuse = () => false, lose = () 
   const parts = new Map(), part = (selector) => { if (!parts.has(selector)) parts.set(selector, new Node()); return parts.get(selector); };
   const root = new Node(), link = part('[data-cart-checkout]'), field = part('[data-cart-note]'), error = part('[data-cart-error]');
   link.href = '/checkout'; field.parentElement = root;
+  const company = part('[data-cart-company]'), select = part('[data-company-select]');
+  company.dataset = {src: 'cart-company.js', personal: 'Personal order', terms: 'Net %days% days', deposit: 'Deposit (%percent%)', review: 'Needs approval'};
+  company.querySelector = part;
   root.querySelector = part;
-  root.querySelectorAll = (s) => s === '[data-cart-key]' ? part('[data-cart-items]').all.filter((c) => c.dataset.cartKey) : ['[data-cart-checkout]', '[data-cart-note]'].includes(s) ? [part(s)] : [];
+  root.querySelectorAll = (s) => s === '[data-cart-key]' ? part('[data-cart-items]').all.filter((c) => c.dataset.cartKey) : ['[data-cart-checkout]', '[data-cart-note]', '[data-cart-company]'].includes(s) ? [part(s)] : [];
   const product = new Node(), slot = new Node(), add = new Node();
   const amount = new Node(); amount.value = '1';
   slot.closest = () => product; product.querySelector = s => s === '[data-cart-error]' ? slot : amount;
@@ -505,19 +508,22 @@ async function cartPage({code = 'out_of_stock', refuse = () => false, lose = () 
       await new Promise((r) => setTimeout(r, 5));
       if (lose(path)) throw new TypeError('connection lost');
       if (refuse(path)) return {ok: false, status: 409, json: async () => ({error: {message: 'Only 1 left.', code}})};
-      if (path === 'cart/note') note = sent.note; else quantity = method === 'DELETE' ? 0 : sent.quantity;
+      if (path === 'checkout/customer') buyer.company_location_id = sent.company_location_id; else if (path === 'cart/note') note = sent.note; else quantity = method === 'DELETE' ? 0 : sent.quantity;
     }
-    const total = quantity * 100;
-    return {ok: true, status: 200, json: async () => ({data: {items: quantity ? [{key: 'a', title: 'Jar', quantity, total, subtotal: total, max_quantity: 5}] : [], discounts: [], note, total, subtotal: total, discount_total: 0, currency: 'USD', currency_decimals: 2}})};
+    const total = quantity * (buyer?.company_location_id ? 60 : 100);
+    const cart = {...buyer, items: quantity ? [{key: 'a', title: 'Jar', quantity, total, subtotal: total, max_quantity: 5}] : [], discounts: [], note, total, subtotal: total, discount_total: 0, currency: 'USD', currency_decimals: 2};
+    // The checkout answers with itself, its cart inside.
+    return {ok: true, status: 200, json: async () => ({data: path === 'checkout/customer' ? {revision: '1', cart} : cart})};
   };
   const window = {addEventListener: (name, run) => windowEvents.set(name, run)};
   const context = {window, document, fetch, URL, URLSearchParams, Intl, AbortController, CustomEvent, setTimeout: (run, ms) => setTimeout(run, Math.min(ms, 20)), clearTimeout, location: {href: 'http://shop.test/cart', origin: 'http://shop.test', assign: (url) => visits.push(url)}};
   for (const file of ['shopping-model.js', 'cart.js']) runInNewContext(readFileSync(new URL(`./theme/assets/${file}`, import.meta.url), 'utf8'), context);
+  document.head = {append: (script) => { runInNewContext(readFileSync(new URL(`./theme/assets/${script.src}`, import.meta.url), 'utf8'), context); script.onload(); }};
   const rest = (ms = 150) => new Promise((r) => setTimeout(r, ms));
   await rest(10);
   const control = (action) => part('[data-cart-items]').all.find((c) => c.dataset.cartAction === action);
   return {
-    writes, visits, error, slot, rest, product, edit(value, type = 'input') { amount.value = value; listeners.get(type)?.({target: amount}); }, add: () => listeners.get('click')({target: add, preventDefault() {}}), windowEvents, server: () => ({quantity, note}),
+    writes, visits, error, slot, rest, part, choose(id) { select.value = id; return select.fire('change'); }, product, edit(value, type = 'input') { amount.value = value; listeners.get(type)?.({target: amount}); }, add: () => listeners.get('click')({target: add, preventDefault() {}}), windowEvents, server: () => ({quantity, note}),
     reload: () => listeners.get('click')({target: {closest: (s) => s === '[data-cart-reload]'}, preventDefault() {}}),
     plus: () => control('increase').fire('click'), quantity: () => control('quantity'),
     type(value) { control('quantity').value = value; return control('quantity').fire('change'); },
@@ -615,4 +621,43 @@ test('only a sold-out add broadcasts the refused variant', async () => {
   page.product.addEventListener('merqa:sold-out', e => { id = e.detail.id; });
   await page.add();
   assert.equal(id, 7);
+});
+
+const buyer = (company_location_id = '') => ({company_location_id, company_locations: [
+  {id: '9007199254740993', company: 'Acme', name: 'North', terms: 30, review: true, flexible: false, deposit_percent: 25},
+  {id: '8', company: 'Acme', name: 'South', terms: 0, review: false, flexible: true},
+]});
+test('a company buyer chooses who the cart is for; the store prices it and personal shoppers see nothing', async () => {
+  assert.equal((await cartPage()).part('[data-company-select]').children.length, 0);
+  const page = await cartPage({buyer: buyer()}), select = page.part('[data-company-select]'), terms = page.part('[data-company-terms]');
+  assert.equal(page.part('[data-cart-company]').hidden, false);
+  assert.deepEqual(select.children.map((o) => [o.value, o.textContent]), [['', 'Personal order'], ['9007199254740993', 'Acme · North'], ['8', 'Acme · South']]);
+  assert.equal(terms.hidden, true);
+  page.choose('9007199254740993');
+  assert.equal(select.disabled, true);
+  await page.rest(40);
+  assert.deepEqual(page.writes, [['PUT', 'checkout/customer', {company_location_id: '9007199254740993'}]]);
+  assert.equal(select.disabled, false); assert.equal(select.value, '9007199254740993');
+  assert.equal(terms.textContent, 'Net 30 days · Deposit (25%) · Needs approval');
+  assert.match(page.part('[data-cart-subtotal]').textContent, /0\.60/);
+  page.choose(''); await page.rest(40);
+  assert.equal(terms.hidden, true); assert.match(page.part('[data-cart-subtotal]').textContent, /1\.00/);
+});
+test('a company choice waits for quantity edits, and Checkout for both', async () => {
+  const page = await cartPage({buyer: buyer()});
+  page.plus(); page.choose('8'); page.checkout(); await page.rest();
+  assert.deepEqual(page.writes.map(([, path]) => path), ['cart/items/a', 'checkout/customer']);
+  assert.deepEqual(page.visits, ['/checkout']);
+});
+test('a refused company choice goes back and is explained beside it; a lost one is read first', async () => {
+  const page = await cartPage({buyer: buyer('8'), refuse: (path) => path === 'checkout/customer'});
+  page.choose(''); page.checkout(); await page.rest();
+  assert.equal(page.part('[data-company-select]').value, '8');
+  assert.equal(page.part('[data-company-error]').textContent, 'Only 1 left.');
+  assert.equal(page.error.hidden, true); assert.deepEqual(page.visits, []);
+  const lost = await cartPage({buyer: buyer('8'), lose: () => true}), select = lost.part('[data-company-select]');
+  lost.choose(''); await lost.rest(40);
+  assert.equal(select.value, '8'); assert.equal(select.disabled, true); assert.equal(lost.error.textContent, 'Try again.');
+  lost.reload(); await lost.rest(40);
+  assert.equal(select.disabled, false); assert.equal(lost.writes.length, 1);
 });

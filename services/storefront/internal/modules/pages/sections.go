@@ -31,6 +31,9 @@ func (s *Service) Sections(ctx context.Context, req Request, ids []string) (Resu
 	if req.Post {
 		return Result{Status: http.StatusMethodNotAllowed}, nil
 	}
+	if err := s.selectBuyerCatalog(ctx, &req); err != nil {
+		return Result{}, err
+	}
 	data, template, err := s.resolve(ctx, req, loc)
 	if err != nil {
 		return Result{}, err
@@ -40,12 +43,12 @@ func (s *Service) Sections(ctx context.Context, req Request, ids []string) (Resu
 		if !ok {
 			return Result{}, ErrUpstream
 		}
-		return Result{Status: http.StatusMovedPermanently, Redirect: target, Dynamic: true}, nil
+		return req.protectCatalog(Result{Status: http.StatusMovedPermanently, Redirect: target, Dynamic: true}), nil
 	}
 	r, globals, tags := s.render(ctx, req, loc, data, template)
 	r.AppExtensions = s.appExtensions(ctx, renderworker.Runtime().AppExtensionsVersion, req, loc.route, template)
 	if template == "404" || template == "cart" {
-		return Result{Status: http.StatusNotFound, Dynamic: true, Tags: storeTags(req.StoreID, tags)}, nil
+		return req.protectCatalog(Result{Status: http.StatusNotFound, Dynamic: true, Tags: storeTags(req.StoreID, tags)}), nil
 	}
 	dynamic, cacheTags := pageCache(loc.route, req, data.Live, tags, http.StatusOK)
 	parts, err := client.RenderSections(sharedWorker(ctx, req, loc), req.Theme, template, ids, globals, r)
@@ -57,5 +60,5 @@ func (s *Service) Sections(ctx context.Context, req Request, ids []string) (Resu
 	if err != nil {
 		return Result{}, fmt.Errorf("render sections of %s: %w", template, err)
 	}
-	return Result{Status: http.StatusOK, Sections: parts, PriceValidUntil: data.PriceValidUntil, Dynamic: dynamic || r.AppExtensions != nil, Tags: cacheTags}, nil
+	return req.protectCatalog(Result{Status: http.StatusOK, Sections: parts, PriceValidUntil: data.PriceValidUntil, Dynamic: dynamic || r.AppExtensions != nil, Tags: cacheTags}), nil
 }

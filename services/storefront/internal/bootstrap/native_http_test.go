@@ -352,6 +352,7 @@ func TestStoreSellsFromItsOwnTablesOverHTTP(t *testing.T) {
 	if w := guest.send("GET", "/api/storefront/v1/account/orders", "", ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("a guest read the order history: %d %s", w.Code, w.Body)
 	}
+	t.Run("Company purchase", func(t *testing.T) { testCompanyPurchase(t, s, guest, store) })
 }
 
 func TestStarterStoreCDNCacheHeaders(t *testing.T) {

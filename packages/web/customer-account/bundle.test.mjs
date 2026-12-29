@@ -10,7 +10,9 @@ import { OUT, bundle, differences, listFiles } from './build.mjs'
 // The gate, not a goal. React 19 is most of account.js. Measured 2026-12-18 with the
 // pages' own kit (@project-w/storefront-ui), its calendar and the subscription pages:
 // 140.4 KiB and 18.2 KiB gzip.
-const BUDGET = { 'account.js': 148 * 1024, 'account.css': 20 * 1024 }
+// account.js 148K -> 153K (2026-12-29, +5K gzip, mostly words in 16 languages): a company buyer's locations, terms and
+// partly paid orders. No theme release has these words, so the bundle carries them for every theme.
+const BUDGET = { 'account.js': 153 * 1024, 'account.css': 20 * 1024 }
 
 test('bundle is fresh and within budget', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'merqa-account-test-'))

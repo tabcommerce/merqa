@@ -305,6 +305,8 @@ body.merqa-ac-body--auth { background: var(--ac-bg); }
 .merqa-ac-order-card__head { overflow-wrap: anywhere; }
 .merqa-ac-order-card__body { display: grid; gap: 3px; min-width: 0; }
 .merqa-ac-order-card__items { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; color: var(--ac-subdued); font-size: 0.8125rem; }
+/* Whose order it is: the company and its location, then the buyer's own reference. */
+.merqa-ac-order-card__buyer { display: grid; gap: 2px; font-size: 0.8125rem; overflow-wrap: anywhere; }
 .merqa-ac-order-card__total { color: var(--ac-text); font-weight: 500; }
 .merqa-ac-order-card__footer > .loom-Button, .merqa-ac-order-card__footer .merqa-ac-buy-again { margin-inline-start: auto; }
 .merqa-ac-order-card__footer .loom-Button--variantTertiary { margin-inline-end: -10px; }
@@ -466,6 +468,12 @@ body.merqa-ac-body--auth { background: var(--ac-bg); }
 .merqa-ac-row__label { overflow-wrap: anywhere; color: var(--p-color-text-secondary); font-size: 0.8125rem; font-weight: 500; }
 .merqa-ac-row__value { margin: 0; overflow-wrap: anywhere; }
 .merqa-ac-row__actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 28px; }
+/* A company's location on Profile: what the buyer may do there, its terms and its addresses. */
+.merqa-ac-company { display: grid; justify-content: stretch; gap: 6px; overflow-wrap: anywhere; }
+.merqa-ac-company p { margin: 0; }
+.merqa-ac-company__name { margin: 0; font-size: 1rem; font-weight: 600; }
+.merqa-ac-company .merqa-ac-details { margin-block: 6px; }
+.merqa-ac-company__help { margin: 0 0 16px; }
 @container (min-width: 32rem) {
   .merqa-ac-row__body, dl.merqa-ac-rows .merqa-ac-row { grid-template-columns: 9.5rem minmax(0, 1fr); column-gap: 24px; }
 }

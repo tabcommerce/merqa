@@ -21,6 +21,7 @@ const terms = { company_deposit: { percent: 30, amount: 3000, balance: 7000, ter
 
 let order: Record<string, any>
 let sent: any[]
+let account: Record<string, any>
 let host: HTMLElement
 beforeEach(() => {
   sent = []
@@ -31,7 +32,9 @@ beforeEach(() => {
   }
   Element.prototype.scrollIntoView = () => {}
   window.matchMedia = ((media: string) => ({ media, matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
-  vi.stubGlobal('fetch', vi.fn(async (_: string, options?: RequestInit) => {
+  account = {}
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (String(url).includes('/v1/account')) return new Response(JSON.stringify({ data: account }), { headers: { 'Content-Type': 'application/json' } })
     const body = JSON.parse(String(options?.body || '{}'))
     if (options?.method === 'PUT') sent.push(body)
     order = { ...order, ...body }
@@ -173,4 +176,105 @@ it('says why a company order has no tax, and nothing for any other order', async
   await act(async () => { store.checkout.value = { ...store.checkout.value!, company_tax_exempt: false } })
   expect(totals()).not.toMatch(/Tax/)
   expect(host.querySelector('.merqa-co-deposit')).toBeNull()
+})
+
+const settle = () => new Promise((r) => setTimeout(r, 20))
+
+it('entered from a cart with a location chosen: the company’s addresses, never the personal ones the cart still had', async () => {
+  const mine = { country: 'US', address_1: 'My street', first_name: 'Ann', last_name: 'Lee', email: 'ann@example.com' }
+  Object.assign(order, { company_location_id: '7', billing_address: mine, shipping_address: { company: 'ABC', first_name: '', last_name: '', phone: '', ...fixed.address } })
+  const store = await start()
+  await settle()
+  expect(ship(store)).toMatchObject({ company: 'ABC', address_1: 'Warehouse', first_name: 'Ann', last_name: 'Lee' })
+  expect(store.billingSame.value).toBe(true)
+  expect(JSON.stringify(bill(store))).not.toContain('My street')
+  // The store priced the cart for the personal billing address: it hears about the company's.
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({ billing_address: { address_1: 'Warehouse', email: 'ann@example.com' }, shipping_address: { address_1: 'Warehouse' } })
+  await draw(store)
+  await settle() // the page starts the store once more
+  expect(host.querySelector<HTMLSelectElement>('#company-location')!.value).toBe('7')
+  expect(host.querySelector('#company-po')).toBeTruthy()
+
+  await act(async () => { await store.chooseCompany('') })
+  expect(ship(store)).toMatchObject({ address_1: 'My street', first_name: 'Ann' })
+  expect(ship(store).email).toBeUndefined()
+  expect(bill(store)).toMatchObject({ address_1: 'My street', email: 'ann@example.com' })
+  expect(JSON.stringify([ship(store), bill(store)])).not.toMatch(/ABC|Warehouse/)
+  expect(host.querySelector('#company-po')).toBeNull()
+})
+
+it('entered with a flexible location: its default address is filled in and priced, one typed for it before is kept', async () => {
+  const site = { ...open, address: { country: 'US', address_1: 'Dock 4', city: 'Reno' } }
+  Object.assign(order, { company_locations: [site], company_location_id: '8', billing_address: {}, shipping_address: {} })
+  const store = await start()
+  await settle()
+  expect(ship(store).address_1).toBe('Dock 4')
+  expect(sent.at(-1)).toMatchObject({ shipping_address: { address_1: 'Dock 4' } })
+
+  const typed = { country: 'US', company: 'ABC', address_1: 'Annex' }
+  Object.assign(order, { billing_address: { ...typed, email: 'ann@example.com' }, shipping_address: typed })
+  sent = []
+  const again = await start()
+  await settle()
+  expect(ship(again).address_1).toBe('Annex')
+  expect(sent).toEqual([])
+  await again.chooseCompany('')
+  expect(JSON.stringify([ship(again), bill(again)])).not.toMatch(/ABC|Annex/)
+})
+
+it('a company order is the signed-in buyer’s: their email is filled in and fixed, the personal one comes back', async () => {
+  account = { signed_in: true, customer: { email: 'buyer@example.com' } }
+  order.billing_address = { country: 'US', email: 'gift@example.com' }
+  const store = await start()
+  expect(store.locked('billing_address', 'email')).toBe(false)
+  await store.chooseCompany('7')
+  expect(bill(store).email).toBe('buyer@example.com')
+  expect(sent.at(-1).billing_address.email).toBe('buyer@example.com')
+  expect(store.locked('billing_address', 'email')).toBe(true)
+  await store.chooseCompany('')
+  expect(bill(store).email).toBe('gift@example.com')
+  expect(store.locked('billing_address', 'email')).toBe(false)
+
+  Object.assign(order, { company_location_id: '7', billing_address: {}, shipping_address: fixed.address })
+  expect(bill(await start()).email).toBe('buyer@example.com')
+})
+
+it('submits a preselected location for review with its revision and purchase order number', async () => {
+  Object.assign(order, { company_locations: [{ ...fixed, review: true }], company_location_id: '7', shipping_address: { ...fixed.address, first_name: 'Ann' }, billing_address: { email: 'ann@example.com' }, payment_methods: ['company_terms'], shipping_packages: [delivery] })
+  const store = await start()
+  await settle()
+  await draw(store)
+  expect(host.querySelector('#merqa-co-submit')!.textContent).toBe('Submit for review')
+  store.purchaseOrder.value = ' PO-9 '
+  const reply = fetch
+  const posted: any[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (options?.method !== 'POST') return reply(url, options)
+    posted.push(JSON.parse(String(options.body)))
+    return new Response(JSON.stringify({ data: { order: { number: '5' }, payment: { status: 'success' } } }), { headers: { 'Content-Type': 'application/json' } })
+  }))
+  await act(async () => { await store.submit() })
+  expect(posted[0]).toMatchObject({ company_location_id: '7', company_revision: '1', purchase_order: 'PO-9', payment_method: 'company_terms', shipping_address: { address_1: 'Warehouse' } })
+})
+
+it('keeps a separate billing address typed for the company before a reload', async () => {
+  Object.assign(order, { company_location_id: '7', shipping_address: { ...fixed.address, company: 'ABC' }, billing_address: { country: 'US', company: 'ABC', address_1: 'Head office', email: 'ann@example.com' } })
+  const store = await start()
+  await settle()
+  expect(store.billingSame.value).toBe(false)
+  expect(bill(store).address_1).toBe('Head office')
+  expect(sent).toEqual([])
+})
+
+it('reads the locations again when the store refuses the one chosen', async () => {
+  const store = await start()
+  vi.stubGlobal('fetch', vi.fn(async (_: string, options?: RequestInit) => options?.method === 'PUT'
+    ? new Response(JSON.stringify({ error: { code: 'cart_changed', message: 'This company location is no longer available.' } }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+    : new Response(JSON.stringify({ data: { ...order, company_locations: [open] } }), { headers: { 'Content-Type': 'application/json' } })))
+  await store.chooseCompany('7')
+  expect(store.checkout.value!.company_locations!.map((l) => l.id)).toEqual(['8'])
+  expect(store.location.value).toBeUndefined()
+  expect(store.banner.value).toBeTruthy()
+  expect(ship(store)).toEqual(home)
 })

@@ -37,14 +37,15 @@ it('shows the open deposit and balance, with the whole total and no online payme
 
 it('follows the deposit: received, settled, a draft, cancelled', () => {
   const received = page({ company_deposit: { ...split, received: true } })
-  expect(received).toContain('Deposit received')
+  expect(received).toContain('Partially paid')
   expect(received).not.toContain('Pay the deposit')
   const settled = page({ status: 'processing', payment_state: 'paid', pay_url: '', company_deposit: { ...split, received: true, settled: true } })
   expect(settled).toContain('Paid in full')
   expect(settled).not.toMatch(/Remaining balance|Deposit/)
   const draft = page({ status: 'checkout-draft', status_name: 'Draft', pay_url: '', company_deposit: split })
   expect(draft).toContain('collected only after the order is approved')
-  expect(draft).not.toMatch(/Deposit due|Pay the deposit/)
+  expect(draft).toContain('Waiting for approval')
+  expect(draft).not.toMatch(/Deposit due|Pay the deposit|Draft/)
   expect(page({ status: 'cancelled', company_deposit: split })).not.toMatch(/Deposit|Remaining balance/)
 })
 

@@ -32,6 +32,7 @@
       error.path = path;
       throw error;
     }
+    if (path === 'checkout/customer') result.data = result.data?.cart;
     if (!Array.isArray(result.data?.items) || !Array.isArray(result.data?.discounts) || !Number.isFinite(result.data?.total)) throw new Error(labels.error);
     return result.data;
   };
@@ -92,7 +93,8 @@
     }
     // A refused coupon is answered next to the coupon field only; the cart itself is fine.
     const couponRefused = state.error?.rejected && String(state.error.path || '').startsWith('cart/coupons') ? state.error.message : '';
-    const failure = (couponRefused ? null : state.error) || refusedLine;
+    const companyRefused = state.error?.rejected && state.error.path === 'checkout/customer';
+    const failure = (couponRefused || companyRefused ? null : state.error) || refusedLine;
     const problem = failure ? (failure.name === 'TypeError' || failure.name === 'TimeoutError' || failure instanceof SyntaxError ? labels.error : failure.message) : window.MerqaShopping.problemText(state.data?.problems, labels, document.documentElement.lang);
     // Woo's own cart notices (an item removed because it sold out, a price change) are warnings, not failures.
     // A sample scenario never changes a cart: say so where the buttons are, instead of leaving them silently disabled.
@@ -122,6 +124,7 @@
     document.querySelectorAll('[data-add-to-cart]').forEach(el => {el.disabled = state.busy || state.needsRead || preview || el.dataset.available === 'false' || !el.dataset.variantId;});
     root?.querySelectorAll('[data-cart-coupon] input, [data-cart-coupon] button').forEach(el => {el.disabled = preview || state.busy || state.needsRead;});
     if (preview || state.needsRead) root?.querySelectorAll('[data-cart-key]').forEach(el => {el.disabled = true;});
+    drawCompany(state);
     root?.setAttribute('aria-busy', String(state.busy));
     const status = root?.querySelector('[data-cart-loading]');
     // Never hidden (that shook the cart): only its words change.
@@ -410,6 +413,17 @@
     }).finally(()=>{if(noteSaving===saving)noteSaving=null;});
     return (noteSaving=saving);
   };
+  // Company buyers only: cart-company.js.
+  let company, loadingCompany;
+  function drawCompany(state) {
+    if(company)return company.draw();
+    const src=!loadingCompany && state.data?.company_locations?.length && root?.querySelector('[data-cart-company]')?.dataset.src;
+    if(!src)return;
+    loadingCompany=element('script');loadingCompany.src=src;
+    loadingCompany.onload=()=>{company=window.MerqaCompany({cart,save:writeNote,root:()=>root,element});company.draw();};
+    loadingCompany.onerror=()=>{loadingCompany=null;};
+    document.head.append(loadingCompany);
+  }
   function markNoteDirty(event) { event.currentTarget.dataset.dirty='true'; }
   function changedNote(event) { saveNote(event.currentTarget); }
   // One press leaves once. The lock opens when the checkout is stopped, when the shopper comes back, or by itself if
@@ -422,11 +436,11 @@
     if(link.getAttribute('aria-disabled')==='true' || event.metaKey || event.ctrlKey || event.shiftKey)return;
     if(leaving){event.preventDefault();return;}
     const field=[...root.querySelectorAll('[data-cart-note]')].find(f=>f.dataset.dirty==='true');
-    if(!field && !noteSaving && !lines.settling && !cart.state.busy){leave();return;}
+    if(!field && !noteSaving && !company?.saving && !lines.settling && !cart.state.busy){leave();return;}
     // Pending note or quantity edits are written before checkout; if any is refused the shopper checks the cart first.
     event.preventDefault();
     leaving=true;link.setAttribute('aria-busy','true');
-    const before=failures, saved=await (field?saveNote(field):(noteSaving||true));
+    const before=failures, saved=(await Promise.all([field?saveNote(field):(noteSaving||true),company?.saving||true])).every(Boolean);
     await idle();
     if(saved && failures===before && link.getAttribute('aria-disabled')!=='true'){leave();location.assign(link.href);}
     else unlock();

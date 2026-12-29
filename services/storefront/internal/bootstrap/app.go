@@ -152,6 +152,7 @@ func NewModules(sc *svc.ServiceContext) *Modules {
 	pageService := pages.New(pages.Deps{
 		AppExtensions:    placementService.Theme,
 		Consumer:         consumer,
+		Cart:             carts,
 		CatalogReader:    reader,
 		VerificationTags: siteService.VerificationTags,
 		Generation:       siteService.Generation,
@@ -212,7 +213,7 @@ func NewModules(sc *svc.ServiceContext) *Modules {
 			return site.StoreID, sel, nil
 		}}),
 		CustomData: customdata.New(customdata.Deps{Projection: customdata.Projection{DB: sc.DB, CursorKey: sc.SealingKey, Now: sc.Now}, Host: anyHost}),
-		Catalog:    catalog.New(catalog.Deps{CatalogReader: reader, PublicHost: publicHost, Host: anyHost, Markets: directory}),
+		Catalog:    catalog.New(catalog.Deps{Cart: carts, CatalogReader: reader, PublicHost: publicHost, Host: anyHost, Markets: directory}),
 		Themes:     themes,
 		Pages:      pageService,
 		Sessions:   sessions.New(sessions.Deps{DB: sc.DB, Now: sc.Now, Logger: sc.Logger}),

@@ -61,6 +61,19 @@ type selection struct {
 	Method string         `json:"method,omitempty"`
 }
 
+// selectLocation drops the previous destination and any billing information
+// supplied by the previous company. Pricing verifies and binds the new buyer.
+func (s *selection) selectLocation(id string) {
+	if s.LocationID != "" {
+		s.Billing = nil
+	}
+	s.LocationID = id
+	s.Buyer = 0
+	s.Shipping = nil
+	s.Method = ""
+	s.Point = nil
+}
+
 func (s selection) empty() bool { return len(s.Lines) == 0 }
 
 // lineKey names a line by what it holds, so adding the same item again raises its quantity.

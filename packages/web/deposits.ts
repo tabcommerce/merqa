@@ -11,7 +11,7 @@ export function depositView(t: T, d: Deposit, stage: DepositStage, locale?: stri
   const percent = new Intl.NumberFormat(locale?.replace(/_/g, '-') || 'en', { style: 'percent', maximumFractionDigits: 2 }).format(d.percent / 100)
   const terms = t('company_balance_terms', { terms: t('company_terms', { days: d.terms }) })
   return {
-    status: stage !== 'placed' ? '' : t(d.received ? 'company_deposit_received' : 'company_deposit_due'),
+    status: stage !== 'placed' ? '' : t(d.received ? 'company_partially_paid' : 'company_deposit_due'),
     rows: [{ label: t('company_deposit', { percent }), amount: d.amount }, { label: t('company_balance'), amount: d.balance }],
     note: stage === 'draft' ? t('company_deposit_review') : d.received ? terms : t('company_deposit_offline') + ' ' + terms,
   }
@@ -26,3 +26,20 @@ export function orderDeposit(t: T, order: DepositOrder, locale?: string): Deposi
   if (!order.company_deposit || ['cancelled', 'refunded', 'failed'].includes(order.status)) return null
   return depositView(t, order.company_deposit, isDraft(order) ? 'draft' : 'placed', locale)
 }
+
+/** Whose order it is, as agreed when it was placed; absent on a personal order. */
+export type CompanyPurchase = { location_id: string; company: string; location: string; po?: string; terms: number; review: boolean; tax_exempt?: boolean; reverse_charge?: boolean }
+
+export const companyName = (p: CompanyPurchase) => [p.company, p.location].filter(Boolean).join(' · ')
+
+/** The company, the buyer's own reference, the terms and why there is no tax, a line each. */
+export const companyLines = (t: T, p: CompanyPurchase): string[] => [
+  companyName(p),
+  p.po && t('company_po_number', { number: p.po }),
+  p.terms > 0 && t('company_terms', { days: p.terms }),
+  p.reverse_charge ? t('company_reverse_charge') : p.tax_exempt && t('company_tax_exempt'),
+].filter((line): line is string => Boolean(line))
+
+/** What a company order waits for, in place of its status; '' for one on its way and for every other order. */
+export const waitsFor = (t: T, order: DepositOrder, split: DepositView | null): string =>
+  isDraft(order) ? t('company_waiting') : order.status === 'pending' && split?.rows.length ? split.status : ''

@@ -59,7 +59,7 @@ func (q *Queries) AppFields(ctx context.Context, externalAppID pgtype.UUID) ([]A
 const businessLocation = `-- name: BusinessLocation :one
 SELECT c.name AS company,l.name AS location,l.purchasing,l.revision,l.billing_address FROM commerce.company_records l
  JOIN commerce.company_records c ON c.id=l.parent_id
- WHERE l.id= $1 AND l.purchasing->'buyers' ? $2::text FOR SHARE OF l
+ WHERE l.id= $1 AND l.purchasing->'buyers'->>$2::text IN ('ordering','admin') FOR SHARE OF l
 `
 
 type BusinessLocationParams struct {

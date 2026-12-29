@@ -170,7 +170,9 @@ WHERE id = sqlc.arg(id) AND funds_state = 'unpaid' AND order_state IN ('pending'
 
 -- name: AccountOrders :many
 -- Location admins may see colleagues' orders, but never their payment links.
-SELECT o.id,(o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,coalesce(o.customer_id=sqlc.arg(customer_id)::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+SELECT o.id,o.business_purchase,(o.paid_at IS NOT NULL)::boolean AS settled,
+       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,
+       coalesce(o.customer_id=sqlc.arg(customer_id)::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
        COALESCE(o.total_amount, 0)::text AS total_amount, o.created_at,
        (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l WHERE l.order_id = o.id)::int AS item_count,
@@ -214,7 +216,7 @@ SELECT EXISTS(SELECT FROM notification_deliveries WHERE order_id=$1 AND template
 -- name: BuyerLocations :many
 SELECT l.id,c.name AS company,l.name AS location,l.purchasing,l.revision,l.billing_address FROM commerce.company_records l
  JOIN commerce.company_records c ON c.id=l.parent_id
- WHERE l.purchasing->'buyers' ? @buyer::text ORDER BY c.name,l.name,l.id;
+ WHERE l.purchasing->'buyers'->>sqlc.arg(buyer)::text IN ('ordering','admin') ORDER BY c.name,l.name,l.id;
 
 -- name: CanReviewCompanyOrder :one
 SELECT EXISTS(SELECT FROM commerce.company_records l JOIN commerce.orders o ON o.business_purchase->>'location_id'=l.id::text

@@ -35,7 +35,7 @@ export function App({ config }: { config: Config }) {
     return createApi(config, {
       onSignedOut: () => {
         setSignedOutNotice(true)
-        setAccount((a) => (a ? { ...a, signed_in: false, customer: null } : a))
+        setAccount((a) => (a ? { ...a, signed_in: false, customer: null, company_locations: undefined } : a))
       },
     })
   }, [config])

@@ -1,5 +1,6 @@
 import type { Order, OrderLine, ShipmentState } from './api'
 import type { T } from './strings'
+import { isDraft } from '../../deposits'
 
 // What the order status page says about an order: its stage (Woo's status
 // read with its shipments) and what is left to ship. Pure, so every Woo
@@ -128,7 +129,7 @@ export function shownInstructions(o: Pick<Order, 'payment_instructions' | 'bank_
 }
 
 /** The online payment takes the whole total: a company's deposit and balance are paid to the store directly. */
-export const payHref = (o: Pick<Order, 'pay_url' | 'company_deposit'>): string => (o.company_deposit ? '' : o.pay_url)
+export const payHref = (o: Pick<Order, 'status' | 'pay_url' | 'company_deposit'>): string => (o.company_deposit || isDraft(o) ? '' : o.pay_url)
 
 export type TransferRow = { key: 'order.transfer_amount' | 'order.transfer_reference' | 'order.transfer_holder' | 'order.iban' | 'order.bic'; shown: string; copy: string }
 

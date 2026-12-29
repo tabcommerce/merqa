@@ -6,9 +6,16 @@
     "company_balance_terms": "شروط سداد المبلغ المتبقي: {{ terms }}.",
     "company_deposit_review": "لا تُحصَّل الدفعة المقدمة إلا بعد الموافقة على الطلب.",
     "company_deposit_due": "الدفعة المقدمة مستحقة",
-    "company_deposit_received": "تم استلام الدفعة المقدمة",
     "company_settled": "مدفوع بالكامل",
-    "company_terms": "خلال {{ days }} يومًا"
+    "company_terms": "خلال {{ days }} يومًا",
+    "company_partially_paid": "مدفوع جزئيًا",
+    "company_waiting": "في انتظار الموافقة",
+    "company_po_number": "رقم أمر الشراء: {{ number }}",
+    "company_location": "موقع الشركة",
+    "company_personal": "طلب شخصي",
+    "company_review_notice": "الدفع بعد الموافقة على الطلب.",
+    "company_tax_exempt": "معفى من الضريبة",
+    "company_reverse_charge": "الاحتساب العكسي: يتولى المشتري سداد الضريبة."
   },
   "cs": {
     "company_deposit": "Záloha ({{ percent }})",
@@ -17,9 +24,16 @@
     "company_balance_terms": "Podmínky pro zbývající částku: {{ terms }}.",
     "company_deposit_review": "Záloha se vybírá až po schválení objednávky.",
     "company_deposit_due": "Záloha k úhradě",
-    "company_deposit_received": "Záloha přijata",
     "company_settled": "Plně uhrazeno",
-    "company_terms": "Splatnost do {{ days }} dnů"
+    "company_terms": "Splatnost do {{ days }} dnů",
+    "company_partially_paid": "Částečně zaplaceno",
+    "company_waiting": "Čeká na schválení",
+    "company_po_number": "Číslo objednávky odběratele: {{ number }}",
+    "company_location": "Pobočka firmy",
+    "company_personal": "Osobní objednávka",
+    "company_review_notice": "Platba po schválení objednávky.",
+    "company_tax_exempt": "Osvobozeno od daně",
+    "company_reverse_charge": "Přenesená daňová povinnost: daň odvede kupující."
   },
   "da": {
     "company_deposit": "Depositum ({{ percent }})",
@@ -28,9 +42,16 @@
     "company_balance_terms": "Vilkår for restbeløbet: {{ terms }}.",
     "company_deposit_review": "Depositummet opkræves først, når ordren er godkendt.",
     "company_deposit_due": "Depositum mangler",
-    "company_deposit_received": "Depositum modtaget",
     "company_settled": "Betalt fuldt ud",
-    "company_terms": "Netto {{ days }} dage"
+    "company_terms": "Netto {{ days }} dage",
+    "company_partially_paid": "Delvist betalt",
+    "company_waiting": "Afventer godkendelse",
+    "company_po_number": "Indkøbsordrenummer: {{ number }}",
+    "company_location": "Virksomhedsadresse",
+    "company_personal": "Privat ordre",
+    "company_review_notice": "Betal efter godkendelse.",
+    "company_tax_exempt": "Momsfri",
+    "company_reverse_charge": "Omvendt betalingspligt: køberen afregner momsen."
   },
   "de": {
     "company_deposit": "Anzahlung ({{ percent }})",
@@ -39,9 +60,16 @@
     "company_balance_terms": "Zahlungsziel für den Restbetrag: {{ terms }}.",
     "company_deposit_review": "Die Anzahlung wird erst nach Freigabe der Bestellung fällig.",
     "company_deposit_due": "Anzahlung ausstehend",
-    "company_deposit_received": "Anzahlung erhalten",
     "company_settled": "Vollständig bezahlt",
-    "company_terms": "Zahlbar in {{ days }} Tagen"
+    "company_terms": "Zahlbar in {{ days }} Tagen",
+    "company_partially_paid": "Teilweise bezahlt",
+    "company_waiting": "Wartet auf Freigabe",
+    "company_po_number": "Bestellnummer des Käufers: {{ number }}",
+    "company_location": "Firmenstandort",
+    "company_personal": "Private Bestellung",
+    "company_review_notice": "Zahlung nach Freigabe der Bestellung.",
+    "company_tax_exempt": "Steuerbefreit",
+    "company_reverse_charge": "Reverse-Charge: Steuerschuldnerschaft des Leistungsempfängers."
   },
   "en": {
     "company_deposit": "Deposit ({{ percent }})",
@@ -50,9 +78,16 @@
     "company_balance_terms": "Terms for the remaining balance: {{ terms }}.",
     "company_deposit_review": "The deposit is collected only after the order is approved.",
     "company_deposit_due": "Deposit due",
-    "company_deposit_received": "Deposit received",
     "company_settled": "Paid in full",
-    "company_terms": "Net {{ days }} days"
+    "company_terms": "Net {{ days }} days",
+    "company_partially_paid": "Partially paid",
+    "company_waiting": "Waiting for approval",
+    "company_po_number": "Purchase order number: {{ number }}",
+    "company_location": "Company location",
+    "company_personal": "Personal order",
+    "company_review_notice": "Payment is due after the order is approved.",
+    "company_tax_exempt": "Tax exempt",
+    "company_reverse_charge": "Reverse charge: the buyer accounts for the tax."
   },
   "es": {
     "company_deposit": "Anticipo ({{ percent }})",
@@ -61,9 +96,16 @@
     "company_balance_terms": "Condiciones del saldo pendiente: {{ terms }}.",
     "company_deposit_review": "El anticipo solo se cobra después de aprobar el pedido.",
     "company_deposit_due": "Anticipo pendiente",
-    "company_deposit_received": "Anticipo recibido",
     "company_settled": "Pagado por completo",
-    "company_terms": "A {{ days }} días"
+    "company_terms": "A {{ days }} días",
+    "company_partially_paid": "Pagado parcialmente",
+    "company_waiting": "Pendiente de aprobación",
+    "company_po_number": "Número de orden de compra: {{ number }}",
+    "company_location": "Sucursal",
+    "company_personal": "Pedido personal",
+    "company_review_notice": "El pago se realiza tras la aprobación.",
+    "company_tax_exempt": "Exento de impuestos",
+    "company_reverse_charge": "Inversión del sujeto pasivo: el comprador declara el impuesto."
   },
   "fi": {
     "company_deposit": "Ennakkomaksu ({{ percent }})",
@@ -72,9 +114,16 @@
     "company_balance_terms": "Jäljellä olevan summan maksuehto: {{ terms }}.",
     "company_deposit_review": "Ennakkomaksu peritään vasta, kun tilaus on hyväksytty.",
     "company_deposit_due": "Ennakkomaksu maksamatta",
-    "company_deposit_received": "Ennakkomaksu vastaanotettu",
     "company_settled": "Maksettu kokonaan",
-    "company_terms": "{{ days }} päivän netto"
+    "company_terms": "{{ days }} päivän netto",
+    "company_partially_paid": "Osittain maksettu",
+    "company_waiting": "Odottaa hyväksyntää",
+    "company_po_number": "Ostotilausnumero: {{ number }}",
+    "company_location": "Yrityksen toimipaikka",
+    "company_personal": "Henkilökohtainen tilaus",
+    "company_review_notice": "Maksu hyväksynnän jälkeen.",
+    "company_tax_exempt": "Veroton",
+    "company_reverse_charge": "Käännetty verovelvollisuus: ostaja tilittää veron."
   },
   "fr": {
     "company_deposit": "Acompte ({{ percent }})",
@@ -83,9 +132,16 @@
     "company_balance_terms": "Conditions pour le solde : {{ terms }}.",
     "company_deposit_review": "L’acompte n’est demandé qu’après validation de la commande.",
     "company_deposit_due": "Acompte à régler",
-    "company_deposit_received": "Acompte reçu",
     "company_settled": "Entièrement payée",
-    "company_terms": "Paiement à {{ days }} jours"
+    "company_terms": "Paiement à {{ days }} jours",
+    "company_partially_paid": "Partiellement payé",
+    "company_waiting": "En attente d’approbation",
+    "company_po_number": "Numéro de bon de commande : {{ number }}",
+    "company_location": "Site de l’entreprise",
+    "company_personal": "Commande personnelle",
+    "company_review_notice": "Paiement après validation de la commande.",
+    "company_tax_exempt": "Exonéré de taxe",
+    "company_reverse_charge": "Autoliquidation : la taxe est due par l’acheteur."
   },
   "it": {
     "company_deposit": "Acconto ({{ percent }})",
@@ -94,9 +150,16 @@
     "company_balance_terms": "Condizioni per il saldo: {{ terms }}.",
     "company_deposit_review": "L’acconto viene richiesto solo dopo l’approvazione dell’ordine.",
     "company_deposit_due": "Acconto da versare",
-    "company_deposit_received": "Acconto ricevuto",
     "company_settled": "Pagato per intero",
-    "company_terms": "A {{ days }} giorni"
+    "company_terms": "A {{ days }} giorni",
+    "company_partially_paid": "Parzialmente pagato",
+    "company_waiting": "In attesa di approvazione",
+    "company_po_number": "Numero ordine di acquisto: {{ number }}",
+    "company_location": "Sede aziendale",
+    "company_personal": "Ordine personale",
+    "company_review_notice": "Pagamento dopo l’approvazione.",
+    "company_tax_exempt": "Esente da imposte",
+    "company_reverse_charge": "Inversione contabile: l’imposta è a carico dell’acquirente."
   },
   "ja": {
     "company_deposit": "前払金（{{ percent }}）",
@@ -105,9 +168,16 @@
     "company_balance_terms": "残額の支払条件：{{ terms }}。",
     "company_deposit_review": "前払金は注文の承認後にのみ請求されます。",
     "company_deposit_due": "前払金未払い",
-    "company_deposit_received": "前払金受領済み",
     "company_settled": "全額支払い済み",
-    "company_terms": "{{ days }} 日以内に支払い"
+    "company_terms": "{{ days }} 日以内に支払い",
+    "company_partially_paid": "一部支払い済み",
+    "company_waiting": "承認待ち",
+    "company_po_number": "発注番号：{{ number }}",
+    "company_location": "会社の所在地",
+    "company_personal": "個人の注文",
+    "company_review_notice": "承認後にお支払いください。",
+    "company_tax_exempt": "免税",
+    "company_reverse_charge": "リバースチャージ：税は購入者が申告・納付します。"
   },
   "nb": {
     "company_deposit": "Depositum ({{ percent }})",
@@ -116,9 +186,16 @@
     "company_balance_terms": "Vilkår for restbeløpet: {{ terms }}.",
     "company_deposit_review": "Depositumet kreves først inn når bestillingen er godkjent.",
     "company_deposit_due": "Depositum ikke betalt",
-    "company_deposit_received": "Depositum mottatt",
     "company_settled": "Betalt i sin helhet",
-    "company_terms": "Netto {{ days }} dager"
+    "company_terms": "Netto {{ days }} dager",
+    "company_partially_paid": "Delvis betalt",
+    "company_waiting": "Venter på godkjenning",
+    "company_po_number": "Innkjøpsordrenummer: {{ number }}",
+    "company_location": "Bedriftssted",
+    "company_personal": "Privat bestilling",
+    "company_review_notice": "Betaling etter godkjenning.",
+    "company_tax_exempt": "Avgiftsfri",
+    "company_reverse_charge": "Omvendt avgiftsplikt: kjøperen beregner avgiften."
   },
   "nl": {
     "company_deposit": "Aanbetaling ({{ percent }})",
@@ -127,9 +204,16 @@
     "company_balance_terms": "Voorwaarden voor het resterende bedrag: {{ terms }}.",
     "company_deposit_review": "De aanbetaling wordt pas na goedkeuring van de bestelling gevraagd.",
     "company_deposit_due": "Aanbetaling verschuldigd",
-    "company_deposit_received": "Aanbetaling ontvangen",
     "company_settled": "Volledig betaald",
-    "company_terms": "Binnen {{ days }} dagen"
+    "company_terms": "Binnen {{ days }} dagen",
+    "company_partially_paid": "Gedeeltelijk betaald",
+    "company_waiting": "Wacht op goedkeuring",
+    "company_po_number": "Inkoopordernummer: {{ number }}",
+    "company_location": "Bedrijfslocatie",
+    "company_personal": "Privébestelling",
+    "company_review_notice": "Betaling na goedkeuring.",
+    "company_tax_exempt": "Vrijgesteld van belasting",
+    "company_reverse_charge": "Btw verlegd: de koper draagt de belasting af."
   },
   "pl": {
     "company_deposit": "Zaliczka ({{ percent }})",
@@ -138,9 +222,16 @@
     "company_balance_terms": "Warunki płatności pozostałej kwoty: {{ terms }}.",
     "company_deposit_review": "Zaliczka jest pobierana dopiero po zatwierdzeniu zamówienia.",
     "company_deposit_due": "Zaliczka do zapłaty",
-    "company_deposit_received": "Zaliczka otrzymana",
     "company_settled": "Zapłacono w całości",
-    "company_terms": "Płatność w ciągu {{ days }} dni"
+    "company_terms": "Płatność w ciągu {{ days }} dni",
+    "company_partially_paid": "Częściowo opłacone",
+    "company_waiting": "Oczekuje na zatwierdzenie",
+    "company_po_number": "Numer zamówienia zakupu: {{ number }}",
+    "company_location": "Oddział firmy",
+    "company_personal": "Zamówienie prywatne",
+    "company_review_notice": "Płatność po zatwierdzeniu zamówienia.",
+    "company_tax_exempt": "Zwolnienie z podatku",
+    "company_reverse_charge": "Odwrotne obciążenie: podatek rozlicza nabywca."
   },
   "pt": {
     "company_deposit": "Sinal ({{ percent }})",
@@ -149,9 +240,16 @@
     "company_balance_terms": "Condições para o saldo restante: {{ terms }}.",
     "company_deposit_review": "O sinal só é cobrado após a aprovação do pedido.",
     "company_deposit_due": "Sinal pendente",
-    "company_deposit_received": "Sinal recebido",
     "company_settled": "Pago na totalidade",
-    "company_terms": "Em {{ days }} dias"
+    "company_terms": "Em {{ days }} dias",
+    "company_partially_paid": "Parcialmente pago",
+    "company_waiting": "Aguarda aprovação",
+    "company_po_number": "Número da ordem de compra: {{ number }}",
+    "company_location": "Local da empresa",
+    "company_personal": "Pedido pessoal",
+    "company_review_notice": "Pagamento após a aprovação do pedido.",
+    "company_tax_exempt": "Isento de impostos",
+    "company_reverse_charge": "Autoliquidação: o imposto é declarado pelo comprador."
   },
   "sv": {
     "company_deposit": "Handpenning ({{ percent }})",
@@ -160,9 +258,16 @@
     "company_balance_terms": "Villkor för återstående belopp: {{ terms }}.",
     "company_deposit_review": "Handpenningen tas ut först när beställningen har godkänts.",
     "company_deposit_due": "Handpenning att betala",
-    "company_deposit_received": "Handpenning mottagen",
     "company_settled": "Fullt betald",
-    "company_terms": "{{ days }} dagar netto"
+    "company_terms": "{{ days }} dagar netto",
+    "company_partially_paid": "Delvis betald",
+    "company_waiting": "Väntar på godkännande",
+    "company_po_number": "Inköpsordernummer: {{ number }}",
+    "company_location": "Företagsplats",
+    "company_personal": "Privat beställning",
+    "company_review_notice": "Betalning efter godkännande.",
+    "company_tax_exempt": "Skattebefriad",
+    "company_reverse_charge": "Omvänd skattskyldighet: köparen redovisar skatten."
   },
   "zh": {
     "company_deposit": "订金（{{ percent }}）",
@@ -171,8 +276,15 @@
     "company_balance_terms": "余款账期：{{ terms }}。",
     "company_deposit_review": "订单审核通过后才会收取订金。",
     "company_deposit_due": "待付订金",
-    "company_deposit_received": "已收订金",
     "company_settled": "已全额付款",
-    "company_terms": "{{ days }} 天内付款"
+    "company_terms": "{{ days }} 天内付款",
+    "company_partially_paid": "部分付款",
+    "company_waiting": "等待审核",
+    "company_po_number": "采购订单号：{{ number }}",
+    "company_location": "公司地点",
+    "company_personal": "个人订单",
+    "company_review_notice": "订单审核通过后再付款。",
+    "company_tax_exempt": "免税",
+    "company_reverse_charge": "反向征税：税款由买方申报缴纳。"
   }
 }

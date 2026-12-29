@@ -213,15 +213,32 @@ func (o *Order) Line(l sqlc.NativeOrderLinesRow) storeapi.OrderLine {
 	return out
 }
 
+// CompanyDetails projects the same historical terms onto receipts and account orders.
+func CompanyDetails(raw []byte, decimals int, settled bool) (*storeapi.CompanyPurchase, *storeapi.CompanyDeposit) {
+	p := business.Snapshot(raw)
+	if p == nil {
+		return nil, nil
+	}
+	purchase := &storeapi.CompanyPurchase{
+		LocationID: p.LocationID, Company: p.Company, Location: p.Location, PO: p.PO,
+		Terms: p.Terms, Review: p.Review, TaxExempt: p.TaxExempt, ReverseCharge: p.ReverseCharge,
+	}
+	if p.DepositPercent <= 0 {
+		return purchase, nil
+	}
+	return purchase, &storeapi.CompanyDeposit{
+		Percent: p.DepositPercent, Amount: Minor(p.DepositAmount, decimals), Balance: Minor(p.BalanceAmount, decimals),
+		Terms: p.Terms, Received: p.DepositReceived, Settled: settled,
+	}
+}
+
 // Received is the order as the order-received, pay and account pages show it.
 func (o *Order) Received(locale string) storeapi.ReceivedOrder {
 	out := storeapi.ReceivedOrder{ID: strconv.FormatInt(o.ID, 10), Number: o.Number, Status: ShownStatus(o.OrderState, o.FundsState), StatusName: StatusName(ShownStatus(o.OrderState, o.FundsState)),
 		CreatedAt: o.CreatedAt.UTC().Format(time.RFC3339), Currency: o.Currency, CurrencyDecimals: int(o.PriceDecimals), CurrencySymbol: storefront.CurrencySymbol(o.Currency), Email: o.Email(),
 		CustomerNote: o.CustomerNote, PaymentMethod: o.PaymentMethod, PaymentMethodTitle: storefront.PaymentTitle(o.PaymentMethod, o.PaymentMethodTitle, locale), ShippingMethods: []string{}, NeedsPayment: o.NeedsPayment(),
 		BankAccounts: []storeapi.BankAccount{}, LineItems: []storeapi.OrderLine{}, BillingAddress: orderAddress(o.BillingAddress, locale), ShippingAddress: orderAddress(o.ShippingAddress, locale)}
-	if p := business.Snapshot(o.BusinessPurchase); p != nil && p.DepositPercent > 0 {
-		out.CompanyDeposit = &storeapi.CompanyDeposit{Percent: p.DepositPercent, Amount: o.minor(p.DepositAmount), Balance: o.minor(p.BalanceAmount), Terms: p.Terms, Received: p.DepositReceived, Settled: o.PaidAt.Valid}
-	}
+	out.CompanyPurchase, out.CompanyDeposit = CompanyDetails(o.BusinessPurchase, int(o.PriceDecimals), o.PaidAt.Valid)
 	var point storeapi.ReceivedPickupPoint
 	if json.Unmarshal(o.PickupPoint, &point) == nil && point.Name != "" {
 		out.PickupPoint = &point

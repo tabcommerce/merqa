@@ -212,7 +212,7 @@ SELECT count(*) FROM (SELECT id FROM commerce.customers WHERE id=ANY(@ids::bigin
 -- name: BusinessLocation :one
 SELECT c.name AS company,l.name AS location,l.purchasing,l.revision,l.billing_address FROM commerce.company_records l
  JOIN commerce.company_records c ON c.id=l.parent_id
- WHERE l.id= @location_id AND l.purchasing->'buyers' ? @buyer::text FOR SHARE OF l;
+ WHERE l.id= @location_id AND l.purchasing->'buyers'->>sqlc.arg(buyer)::text IN ('ordering','admin') FOR SHARE OF l;
 
 -- name: CompanyVATProfile :one
 SELECT purchasing,tax_id FROM commerce.company_records

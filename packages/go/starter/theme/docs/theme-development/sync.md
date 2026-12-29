@@ -4,9 +4,9 @@
 
 ```json
 {
-  "version": "2.22.1",
-  "fingerprint": "f99d37dfac6e195dc9dab7b1f8506098c5833f1c366b7b3ba55e597af94be2f1",
-  "bytes": ["assets/consent.js", "snippets/consent.liquid", "assets/price-information.js", "templates/withdrawal.liquid", "assets/shopping-model.js", "assets/video.js"],
+  "version": "2.22.2",
+  "fingerprint": "f3c4ee3d3d9a536998e77b831df65df762f8aa5710c87a5bca42ecb1d4b9c8fc",
+  "bytes": ["assets/consent.js", "snippets/consent.liquid", "assets/price-information.js", "templates/withdrawal.liquid", "assets/shopping-model.js", "assets/video.js", "assets/cart-company.js"],
   "regions": {"assets/cart.js": {
     "market": ["const query = new URLSearchParams();", " : '';"],
     "request": ["const request = async (path, method, body)", "return result.data;\n  };"],

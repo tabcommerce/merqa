@@ -198,3 +198,17 @@ The composer sends the number as `order_number` to the same-origin review contex
 ## Withdrawal shortcut
 
 See [Withdrawal from a distance contract](withdrawal.md) for the market setting, request and response fields, storage and delivery rules.
+
+## Company purchases
+
+The shared account center shows an authenticated buyer's current
+`company_locations` on the account response. The role applies to a location.
+An ordering contact can view their own orders. A location administrator can
+also view orders at that location while the assignment is active. They cannot
+use a colleague's payment link. Signing out clears access to the directory.
+
+Order rows, details and receipts use the submitted `company_purchase` and
+`company_deposit` snapshots, including the purchase order reference where
+provided. A held deposit is a partial payment. The order total includes that
+deposit. The balance is collected separately. See [company deposits](company-deposits.md).
+A checkout draft has no payment due before approval.

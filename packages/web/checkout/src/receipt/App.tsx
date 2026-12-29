@@ -7,7 +7,7 @@ import { useSignal, useSignalEffect } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 
-import { isDraft, orderDeposit } from '../../../deposits'
+import { companyLines, isDraft, orderDeposit, waitsFor } from '../../../deposits'
 import * as M from '../model'
 import { FooterSlot } from '../ui/footer'
 import type { BlockTarget } from '../types'
@@ -140,17 +140,17 @@ function Status({ store, order, now }: { store: Store; order: ReceiptOrder; now:
   const key = now === 'awaiting_payment' ? 'pending' : now
   const split = orderDeposit(t, order, store.config.locale || 'en')
   // An order waiting for its deposit or balance is headed by that; one already on its way keeps its own status.
-  const waits = Boolean(split?.rows.length && split.status && order.status === 'pending')
-  const title = waits ? split!.status : now === 'other' ? t('status', { status: statusName(order, t) }) : t(`${key}_title`)
+  const waits = waitsFor(t, order, split)
+  const title = waits || (now === 'other' ? t('status', { status: statusName(order, t) }) : t(`${key}_title`))
   const hasText = !waits && ['pending', 'bank_processing', 'disputed', 'failed', 'on_hold'].includes(key)
   const recipient = confirmationRecipient(order)
   const confirmation = recipient ? t('confirmation', { email: recipient }) : ''
   // A draft waits for the store's approval: it says nothing about how to pay.
-  const instructions = split && isDraft(order) ? '' : shownInstructions(order)
-  const accounts = split && isDraft(order) ? [] : shownAccounts(order)
+  const instructions = isDraft(order) ? '' : shownInstructions(order)
+  const accounts = isDraft(order) ? [] : shownAccounts(order)
   const transfer = transferRows(order, store.money, store.config.locale || 'en')
   // A provider transfer says how to pay in the shopper's words; its values follow under How to pay.
-  const text = hasText ? t(transfer.length && key === 'pending' ? 'transfer_text' : `${key}_text`) : ''
+  const text = isDraft(order) && !split ? t('company_review_notice') : hasText ? t(transfer.length && key === 'pending' ? 'transfer_text' : `${key}_text`) : ''
   const pay = store.pay.value
   return (
     <section class="merqa-co-ty-box" aria-labelledby="merqa-co-ty-status" data-merqa-section={store.config.preview ? 'thank_you_order_status' : undefined}>
@@ -200,6 +200,7 @@ function Details({ store, order }: { store: Store; order: ReceiptOrder }) {
         <h2 id="merqa-co-ty-details" class="merqa-co-ty-box__title">{t('details')}</h2>
         <div class="merqa-co-ty-details">
           {order.email ? <Detail label={t('contact')}><p>{order.email}</p></Detail> : null}
+          {order.company_purchase ? <Detail label={t('company_location')}><Lines lines={companyLines(t, order.company_purchase)} /></Detail> : null}
           {order.payment_method_title ? (
             <Detail label={t('payment_method')}>
               <p><span class="merqa-co-ty-line">{order.payment_method_title}</span><span class="merqa-co-ty-line merqa-co-ty-muted">{store.money(order.totals.total)}</span></p>

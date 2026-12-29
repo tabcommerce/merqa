@@ -25,8 +25,13 @@ import (
 // ErrUnavailable: the store, or the market the request names, cannot be read.
 var ErrUnavailable = catalogstock.ErrUnavailable
 
+// BuyerCatalog resolves the cart selection and current membership in the
+// same snapshot as the prices. Only attach it to a request-local Reader.
+type BuyerCatalog func(context.Context, *sqlc.Queries, uuid.UUID) (string, error)
+
 type Reader struct {
-	DB interface {
+	BuyerCatalog BuyerCatalog
+	DB           interface {
 		sqlc.DBTX
 		BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
 	}
@@ -66,7 +71,18 @@ func (r Reader) read(ctx context.Context, store uuid.UUID, mc data.Context, f fu
 			return err
 		}
 		s.shop = shop
-		market, rows, err := catalogstock.LoadMarket(ctx, s.q.CatalogStock(), shop, mc.Market, nil)
+		assigned := ""
+		if r.BuyerCatalog != nil {
+			assigned, err = r.BuyerCatalog(ctx, s.q, store)
+			if err != nil {
+				return err
+			}
+		}
+		market, rows, err := catalogstock.LoadBuyerMarket(ctx, s.q.CatalogStock(), shop, mc.Market, nil, assigned)
+		if assigned != "" && errors.Is(err, catalogstock.ErrUnavailable) {
+			// The catalog may have been withdrawn or use another market's money.
+			market, rows, err = catalogstock.LoadMarket(ctx, s.q.CatalogStock(), shop, mc.Market, nil)
+		}
 		if err != nil {
 			return err
 		}

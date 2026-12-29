@@ -9,19 +9,33 @@ import (
 	"tabcommerce.io/domain/storefront/data"
 )
 
+// CartCompanyLocation is the purchase choice shown in themes. Addresses
+// and the revision used to place the order belong to checkout only.
+type CartCompanyLocation struct {
+	ID             string `json:"id"`
+	Company        string `json:"company"`
+	Name           string `json:"name"`
+	Terms          int    `json:"terms"`
+	Review         bool   `json:"review"`
+	Flexible       bool   `json:"flexible"`
+	DepositPercent int    `json:"deposit_percent,omitempty"`
+}
+
 type Cart struct {
-	DiscountDisplay  *DiscountDisplay `json:"discount_display,omitempty"`
-	Items            []Item           `json:"items"`
-	Discounts        []Discount       `json:"discounts"`
-	Currency         string           `json:"currency"`
-	CurrencyDecimals int              `json:"currency_decimals"`
-	Subtotal         int64            `json:"subtotal"`
-	DiscountTotal    int64            `json:"discount_total"`
-	ShippingTotal    int64            `json:"shipping_total"`
-	TaxIncluded      bool             `json:"tax_included"`
-	TaxTotal         int64            `json:"tax_total"`
-	Total            int64            `json:"total"`
-	NeedsShipping    bool             `json:"needs_shipping"`
+	Locations        []CartCompanyLocation `json:"company_locations,omitempty"`
+	LocationID       string                `json:"company_location_id,omitempty"`
+	DiscountDisplay  *DiscountDisplay      `json:"discount_display,omitempty"`
+	Items            []Item                `json:"items"`
+	Discounts        []Discount            `json:"discounts"`
+	Currency         string                `json:"currency"`
+	CurrencyDecimals int                   `json:"currency_decimals"`
+	Subtotal         int64                 `json:"subtotal"`
+	DiscountTotal    int64                 `json:"discount_total"`
+	ShippingTotal    int64                 `json:"shipping_total"`
+	TaxIncluded      bool                  `json:"tax_included"`
+	TaxTotal         int64                 `json:"tax_total"`
+	Total            int64                 `json:"total"`
+	NeedsShipping    bool                  `json:"needs_shipping"`
 	// Note is the order note written in the cart ; the order gets it
 	// when the checkout sends none.
 	Note string `json:"note"`

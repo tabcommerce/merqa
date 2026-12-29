@@ -52,6 +52,7 @@ type PickupSearch struct {
 }
 
 var (
+	errCompanyLocation = &storeapi.CheckoutError{Status: 409, Code: "cart_changed", Message: "This company location is no longer available. Review your cart."}
 	ErrStockUnassigned = &storeapi.CheckoutError{Status: 409, Code: "stock_unassigned", Message: "Some items have no stock assigned to a shipping location. Contact the store for help."}
 	errCartEmpty       = &storeapi.CheckoutError{Status: 409, Code: "cart_empty", Message: "Your cart is empty."}
 	errOutOfStock      = &storeapi.CheckoutError{Status: 409, Code: "out_of_stock", Message: "Some items in your cart are no longer available. Review your cart and try again."}
@@ -294,14 +295,7 @@ func (s *Service) UpdateCustomer(ctx context.Context, v Visit, in storeapi.Custo
 			return errCartEmpty
 		}
 		if in.LocationID != nil && *in.LocationID != sel.LocationID {
-			if sel.LocationID != "" {
-				sel.Billing = nil
-			}
-			sel.LocationID = *in.LocationID
-			sel.Buyer = 0
-			sel.Method = ""
-			sel.Point = nil
-			sel.Shipping = nil
+			sel.selectLocation(*in.LocationID)
 		}
 		if in.BillingAddress != nil {
 			sel.Billing = in.BillingAddress
@@ -310,7 +304,12 @@ func (s *Service) UpdateCustomer(ctx context.Context, v Visit, in storeapi.Custo
 			sel.Shipping = in.ShippingAddress
 		}
 		return nil
-	}, nil)
+	}, func(qt *quote) error {
+		if in.LocationID != nil && qt.state.LocationID != *in.LocationID {
+			return errCompanyLocation
+		}
+		return nil
+	})
 }
 
 // SelectShippingFor chooses a delivery rate the cart was offered.
@@ -494,18 +493,18 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 			qt.acceptedText = n.Text
 		}
 		if qt.state.LocationID != in.LocationID {
-			return errChanged
+			return errCompanyLocation
 		}
 		if qt.purchase != nil {
 			if in.LocationRevision != qt.purchase.Revision || !strings.EqualFold(address(qt.state.Billing, "email"), resolved.customer.Email) {
-				return errChanged
+				return errCompanyLocation
 			}
 			authorized, e := q.CheckPurchaseLocation(ctx, sqlc.CheckPurchaseLocationParams{LocationID: in.LocationID, Buyer: resolved.customer.ID, Expected: in.LocationRevision})
 			if e != nil {
 				return e
 			}
 			if !authorized {
-				return errChanged
+				return errCompanyLocation
 			}
 			qt.purchase.PO = strings.TrimSpace(in.PO)
 			h.state.Shipping = qt.state.Shipping

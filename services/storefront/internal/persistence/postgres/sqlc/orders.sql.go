@@ -14,7 +14,9 @@ import (
 )
 
 const accountOrders = `-- name: AccountOrders :many
-SELECT o.id,(o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,coalesce(o.customer_id=$1::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+SELECT o.id,o.business_purchase,(o.paid_at IS NOT NULL)::boolean AS settled,
+       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,
+       coalesce(o.customer_id=$1::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
        COALESCE(o.total_amount, 0)::text AS total_amount, o.created_at,
        (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l WHERE l.order_id = o.id)::int AS item_count,
@@ -35,20 +37,22 @@ type AccountOrdersParams struct {
 }
 
 type AccountOrdersRow struct {
-	ID            int64
-	HasDeposit    bool
-	Owned         bool
-	Number        string
-	OrderKey      string
-	OrderState    string
-	FundsState    string
-	Currency      string
-	PriceDecimals int32
-	TotalAmount   string
-	CreatedAt     time.Time
-	ItemCount     int32
-	Shipped       bool
-	Total         int64
+	ID               int64
+	BusinessPurchase []byte
+	Settled          bool
+	HasDeposit       bool
+	Owned            bool
+	Number           string
+	OrderKey         string
+	OrderState       string
+	FundsState       string
+	Currency         string
+	PriceDecimals    int32
+	TotalAmount      string
+	CreatedAt        time.Time
+	ItemCount        int32
+	Shipped          bool
+	Total            int64
 }
 
 // Location admins may see colleagues' orders, but never their payment links.
@@ -63,6 +67,8 @@ func (q *Queries) AccountOrders(ctx context.Context, arg AccountOrdersParams) ([
 		var i AccountOrdersRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.BusinessPurchase,
+			&i.Settled,
 			&i.HasDeposit,
 			&i.Owned,
 			&i.Number,
@@ -90,7 +96,7 @@ func (q *Queries) AccountOrders(ctx context.Context, arg AccountOrdersParams) ([
 const buyerLocations = `-- name: BuyerLocations :many
 SELECT l.id,c.name AS company,l.name AS location,l.purchasing,l.revision,l.billing_address FROM commerce.company_records l
  JOIN commerce.company_records c ON c.id=l.parent_id
- WHERE l.purchasing->'buyers' ? $1::text ORDER BY c.name,l.name,l.id
+ WHERE l.purchasing->'buyers'->>$1::text IN ('ordering','admin') ORDER BY c.name,l.name,l.id
 `
 
 type BuyerLocationsRow struct {

@@ -3,7 +3,7 @@
 // Data shape: storefront-api "OrderReceipt" (Bridge OrderReceived::summary, the account's order too).
 import { discountLabel } from '../model'
 import { pointLine } from '../pickup'
-import type { Deposit } from '../../../deposits'
+import { isDraft, type CompanyPurchase, type Deposit } from '../../../deposits'
 import { translator as translate, type T } from '../strings'
 import type { Customization, DiscountDisplay } from '../types'
 
@@ -21,6 +21,7 @@ export type ReceiptLine = {
 export type ReceiptOrder = {
   /** A company order's split, in minor units; absent for every other order. */
   company_deposit?: Deposit | null
+  company_purchase?: CompanyPurchase | null
   confirmation_sent?: boolean
   number: string
   status: string
@@ -249,8 +250,8 @@ export function bankAccountRows(
  * The order's pay page, named by its key alone (order-numbers.md), when Woo would take a payment now. It would take the
  * whole total: a company's deposit and balance are paid to the store directly, so it is not offered for them.
  */
-export function payURL(o: Pick<ReceiptOrder, 'needs_payment' | 'company_deposit'>, prefix: string, key: string): string {
-  if (!o.needs_payment || !key || o.company_deposit) return ''
+export function payURL(o: Pick<ReceiptOrder, 'status' | 'needs_payment' | 'company_deposit'>, prefix: string, key: string): string {
+  if (!o.needs_payment || !key || o.company_deposit || isDraft(o)) return ''
   return prefix + '/checkouts/pay?key=' + encodeURIComponent(key)
 }
 

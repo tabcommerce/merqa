@@ -1,14 +1,23 @@
 // The account API client (storefront-api.openapi.yaml "account"). Same
 // origin, cookies only; the customer session never reaches script.
 
-import type { Deposit } from '../../deposits'
+import type { CompanyPurchase, Deposit } from '../../deposits'
 import { classify, isNetworkError, normalizeError, type ErrorClass } from '@project-w/errors/core'
 
 import type { Change, NewCard, Payment, Purchases, Quote, Retry, Schedule } from './subscriptions'
 
 export type Customer = { id: number; email: string; first_name: string; last_name: string; display_name: string }
 /** creates_accounts: a first sign-in with a new address creates the account (Woo's store-wide setting). */
-export type Account = { has_downloads?: boolean; signed_in: boolean; customer: Customer | null; creates_accounts?: boolean }
+export type Account = {
+  /** Where the customer may order for a company (customer-workspace.md); absent for everyone else. */
+  company_locations?: CompanyLocation[]
+  has_downloads?: boolean; signed_in: boolean; customer: Customer | null; creates_accounts?: boolean
+}
+/** An admin also sees every order of the location. An absent billing_address is the delivery address. */
+export type CompanyLocation = {
+  id: string; company: string; name: string; role: 'ordering' | 'admin'; terms: number; review: boolean; flexible: boolean; deposit_percent?: number
+  address: Address; billing_address?: Address
+}
 /** CodeSent says how many seconds until another code may be asked for. */
 export type CodeSent = { resend_after: number }
 
@@ -18,6 +27,8 @@ export type OrderRow = {
   total: number; currency: string; currency_decimals: number; total_formatted: string
   item_count: number; needs_payment: boolean; pay_url: string; items: OrderPreview[]
   shipment_state: ShipmentState
+  /** Whose order it is and its split; absent on a personal order. */
+  company_purchase?: CompanyPurchase | null; company_deposit?: Deposit | null
 }
 export type ShipmentState = 'none' | 'partial' | 'shipped'
 export type CustomerField = { namespace: string; key: string; name: string; type: string; value: string | boolean }
@@ -50,6 +61,7 @@ export type OrderDiscount = { title: string; code: string; amount: number }
 export type Order = {
   /** A company order's split, in minor units; absent for every other order. */
   company_deposit?: Deposit | null
+  company_purchase?: CompanyPurchase | null
   discount_display?: { subtotal: number; lines: Record<string, OrderDiscount[]>; discounts: OrderDiscount[] }
   id: string; number: string; status: string; status_name: string; created_at: string
   currency: string; currency_decimals: number; currency_symbol?: string

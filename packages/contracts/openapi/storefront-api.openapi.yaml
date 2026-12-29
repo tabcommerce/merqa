@@ -2059,10 +2059,45 @@ components:
         order: {type: string, description: Account order ID}
         key: {type: string, description: Guest receipt key}
         email: {type: string, description: Billing email when required}
+    CartCompanyLocation:
+      type: object
+      description: A location this authenticated buyer may order for. Cart responses omit private addresses and customer assignments.
+      required: [id, company, name, terms, review, flexible]
+      properties:
+        id: {type: string}
+        company: {type: string}
+        name: {type: string}
+        terms: {type: integer}
+        review: {type: boolean}
+        flexible: {type: boolean}
+        deposit_percent: {type: integer, minimum: 1, maximum: 99}
+    AccountCompanyLocation:
+      allOf:
+        - {$ref: '#/components/schemas/CartCompanyLocation'}
+        - type: object
+          required: [role]
+          properties:
+            role: {type: string, enum: [ordering, admin]}
+            address: {type: object, additionalProperties: {type: string}}
+            billing_address: {type: object, additionalProperties: {type: string}}
+    CompanyPurchase:
+      type: object
+      description: Buyer-facing company and terms frozen at submission. Contains no buyer directory or VAT number.
+      required: [location_id, company, location, terms, review]
+      properties:
+        location_id: {type: string}
+        company: {type: string}
+        location: {type: string}
+        terms: {type: integer}
+        review: {type: boolean}
+        po: {type: string}
+        tax_exempt: {type: boolean}
+        reverse_charge: {type: boolean}
     Account:
       type: object
       required: [signed_in, customer, creates_accounts]
       properties:
+        company_locations: {type: array, items: {$ref: '#/components/schemas/AccountCompanyLocation'}}
         signed_in: { type: boolean }
         has_downloads: { type: boolean, description: "Signed-in customer has purchased files, or guests can recover file orders here." }
         creates_accounts: { type: boolean, description: "A first sign-in with a new address creates the account (Woo store-wide setting). False when the Bridge does not say." }
@@ -2089,6 +2124,8 @@ components:
             type: object
             required: [id, number, created_at, status, status_name, total, currency, currency_decimals, total_formatted, item_count, needs_payment, pay_url, items, shipment_state]
             properties:
+              company_purchase: {$ref: '#/components/schemas/CompanyPurchase'}
+              company_deposit: {$ref: '#/components/schemas/CompanyDeposit'}
               id: { type: string }
               number: { type: string }
               created_at: { type: string, format: date-time }
@@ -2114,6 +2151,7 @@ components:
       required: [id, number, status, status_name, created_at, currency, currency_decimals, totals, line_items, shipments, returns, refunds, replacement_for, billing_address, shipping_address, updates, service_requests, pay_url]
       additionalProperties: true
       properties:
+        company_purchase: {$ref: '#/components/schemas/CompanyPurchase'}
         company_deposit: {$ref: '#/components/schemas/CompanyDeposit'}
         withdrawal_url: { type: string, description: Enabled market order shortcut }
         discount_display: {$ref: '#/components/schemas/DiscountDisplay'}
@@ -2539,6 +2577,8 @@ components:
       required: [items, discounts, currency, currency_decimals, subtotal, discount_total, shipping_total, tax_total, total, needs_shipping, problems]
       description: Amounts are integer minor units from Woo, never browser estimates. Merchandise, shipping and discount amounts follow the cart tax display setting. With tax_included, tax_total is informational and is already in total. Woo owns the final payable amount.
       properties:
+        company_locations: {type: array, items: {$ref: '#/components/schemas/CartCompanyLocation'}}
+        company_location_id: {type: string, description: Omitted for personal checkout.}
         discount_display: {$ref: '#/components/schemas/DiscountDisplay'}
         currency: { type: string }
         currency_decimals: { type: integer }
@@ -3234,6 +3274,7 @@ components:
         - line_items
         - needs_payment
       properties:
+        company_purchase: {$ref: '#/components/schemas/CompanyPurchase'}
         company_deposit: {$ref: '#/components/schemas/CompanyDeposit'}
         discount_display:
           $ref: '#/components/schemas/DiscountDisplay'
