@@ -20,7 +20,7 @@ import (
 )
 
 const Version = 2
-const MaxSchema = 89
+const MaxSchema = 90
 
 var ErrCorrupt = errors.New("invalid archive or sealing key")
 
