@@ -77,4 +77,13 @@ func TestCompanyCatalogAssignments(t *testing.T) {
 	save(3, true, `"catalog":"first","catalog_ids":[]`, 200)
 	save(4, true, `"catalog":"second"`, 200, "second")
 	save(5, true, `"catalog":""`, 200)
+	save(6, true, both, 200, "first", "second")
+	// A market change can strand more than one old assignment. Let the
+	// merchant remove them individually, without allowing new mismatches.
+	if _, err := db.Exec(ctx, `UPDATE store_markets SET markets=jsonb_set(markets,'{0,currency}','"CAD"')`); err != nil {
+		t.Fatal(err)
+	}
+	save(7, true, `"catalog":"first","catalog_ids":["first"]`, 200, "first")
+	save(8, true, both, 422)
+	save(8, true, `"catalog":""`, 200)
 }

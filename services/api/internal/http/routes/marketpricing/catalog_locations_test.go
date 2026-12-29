@@ -198,6 +198,11 @@ func TestCatalogCompanyLocationAssignments(t *testing.T) {
 	if w.Code != 200 || strings.Contains(w.Body.String(), "company_location_count") {
 		t.Fatalf("market-only access: %d %s", w.Code, w.Body)
 	}
+	// Existing assignments must be removable even if the primary market
+	// currency has since changed and the remaining catalog is incompatible.
+	if _, err := db.Exec(ctx, `UPDATE store_markets SET markets=jsonb_set(markets,'{0,currency}','"EUR"')`); err != nil {
+		t.Fatal(err)
+	}
 	put("trade", v, `{"id":"2","revision":"2","assigned":false}`, 200)
 	if err := db.QueryRow(ctx, `SELECT revision=3 AND purchasing @> '{"catalog":"retail","catalog_ids":["retail"]}'::jsonb FROM commerce.company_records WHERE id=2`).Scan(&ok); err != nil || !ok {
 		t.Fatalf("primary catalog not promoted: %v", err)

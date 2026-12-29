@@ -143,6 +143,7 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 	}
 	for role, refused := range map[string][]string{
 		"storefront": {
+			"company_catalog_assignments",
 			"store_brand_media", "theme_media",
 			"swatch_media",
 			"stock_restock_pending", "stock_identities",
@@ -173,6 +174,7 @@ func TestCommerceRolesClassifyEveryRelation(t *testing.T) {
 		"api": {"stock_identities", "analytics_conversions", "analytics_pending_sessions", "shared_attachments", "price_intervals",
 			"review_public_media", "product_feed_id_claims", "option_swatches", "public_metaobject_types"},
 		"jobs": {
+			"company_catalog_assignments",
 			"store_brand_media", "theme_media", "metafield_media", "swatch_media",
 			"shared_attachments",
 			"payment_reconciliation_runs", "metafield_filter_values",

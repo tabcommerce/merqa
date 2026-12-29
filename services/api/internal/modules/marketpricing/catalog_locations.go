@@ -111,11 +111,11 @@ func locationCatalogPatches(catalog string, locations []sqlc.LockCatalogCompanyL
 				return nil, nil, invalidList("A company location can have at most %d catalogs.", business.MaxCompanyCatalogs)
 			}
 			ids = append(ids, catalog)
+			for _, id := range ids {
+				assigned[id] = struct{}{}
+			}
 		} else {
 			ids = slices.Delete(ids, pos, pos+1)
-		}
-		for _, id := range ids {
-			assigned[id] = struct{}{}
 		}
 		patches = append(patches, locationCatalogPatch{ID: location.ID, CatalogIDs: ids})
 	}
@@ -158,7 +158,8 @@ func (s *Service) SaveCatalogCompanyLocations(ctx context.Context, actor audit.A
 			return e
 		}
 		if len(assigned) > 0 {
-			// Check the union of resulting catalog IDs in the primary market once
+			// Validate resulting sets on addition. A currency change must never
+			// prevent removing one outdated assignment at a time. Check once
 			// for the whole batch. No item prices are needed for this check.
 			stock := q.CatalogStock()
 			shop, e := stock.NativeShop(ctx)

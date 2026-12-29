@@ -70,8 +70,8 @@ func validateLocationAddresses(first bool, policy *business.CompanyPurchasing, b
 
 type preparedCompanyPolicy struct {
 	business.LocationPolicy
-	buyerIDs   []int64
-	revocation bool
+	buyerIDs     []int64
+	addsCatalogs bool
 }
 
 // An address that predates destination checks must never prevent a merchant
@@ -142,9 +142,13 @@ func (w Metaobjects) prepareCompanyPolicy(ctx context.Context, c CompanyChange, 
 		next.SetCatalogs(ids)
 		if id != 0 && profile.TaxID == nil && profile.BillingAddress == nil && onlyRemovesBuyers(out.CompanyPurchasing, next) {
 			out.Buyers = policy.Buyers
-			out.revocation = true
 			return &out, nil
 		}
+		// Existing assignments can outlive a currency change. Validate the
+		// resulting set when adding, but always allow incremental removal.
+		out.addsCatalogs = slices.ContainsFunc(ids, func(id string) bool {
+			return !slices.Contains(out.CatalogIDs, id)
+		})
 		out.CompanyPurchasing = next
 	}
 	if err := validateLocationAddresses(c.InitialLocation != nil, &out.CompanyPurchasing, profile.BillingAddress); err != nil {

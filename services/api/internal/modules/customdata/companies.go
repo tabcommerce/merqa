@@ -263,7 +263,7 @@ func saveCompanyRecord(ctx context.Context, q *sqlc.Queries, id, parent, revisio
 	}
 	if policy != nil {
 		ids = policy.buyerIDs
-		if !policy.revocation && len(policy.CatalogIDs) > 0 {
+		if policy.addsCatalogs {
 			// Serialize with catalog edits until this location's revision and
 			// assignments have been saved. Validation needs no item prices.
 			if _, err := q.LockNativeCatalogSettings(ctx); err != nil {

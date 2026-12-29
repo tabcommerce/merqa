@@ -90,6 +90,7 @@ var nativeMasterTables = []string{
 	"menus",
 	"media_files",
 	"company_records",
+	"company_catalog_assignments",
 	"customers",
 	"customer_addresses",
 	"stock_holds",
