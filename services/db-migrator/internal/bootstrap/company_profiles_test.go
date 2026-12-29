@@ -18,6 +18,10 @@ func TestCompanyProfileUpgrade(t *testing.T) {
  (4,NULL,'Books','{}'),(5,4,'North','{"buyers":{"20":"admin"},"terms":30}')`)
 	t.Setenv("MIGRATIONS_DIR", through(t, dir, 90))
 	up(t)
+	commerceAudit(t, db, true)
+	run(t, db, "ALTER TABLE commerce.company_records RENAME COLUMN note TO missing_note")
+	commerceAudit(t, db, false)
+	run(t, db, "ALTER TABLE commerce.company_records RENAME COLUMN missing_note TO note")
 	holds(t, db, "legacy policy intact", `SELECT parent_id=4 AND revision=1 AND purchasing->'buyers'->>'20'='admin' AND purchasing->>'terms'='30' AND billing_address='{}' FROM commerce.company_records WHERE id=5`)
 	// External IDs are unique within a kind, but a company and its first
 	// location can use the same identifier.
