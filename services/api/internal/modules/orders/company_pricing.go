@@ -52,6 +52,7 @@ func applyCompanyPolicy(ctx context.Context, q *sqlc.Queries, order *ManualOrder
 	if err = json.Unmarshal(location.Purchasing, &policy); err != nil {
 		return err
 	}
+	order.fixedShipping = !policy.Flexible
 	if !policy.Flexible && len(policy.Address) > 0 {
 		addr, _ := json.Marshal(policy.Address)
 		order.Shipping = companyAddress(address(addr), order.Shipping, location.Company)

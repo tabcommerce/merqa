@@ -462,7 +462,7 @@ WHERE l.order_id = sqlc.arg(order_id) AND l.id = r.line_id;
 
 -- name: AdminOrderSettings :one
 -- The store's name and the commerce settings an order is priced and printed with.
-SELECT s.name, COALESCE(t.currency, 'USD')::text AS currency, COALESCE(t.price_decimals, 2)::int AS price_decimals,
+SELECT s.name, COALESCE(t.manage_stock_enabled,true)::boolean AS manage_stock_enabled, COALESCE(t.currency, 'USD')::text AS currency, COALESCE(t.price_decimals, 2)::int AS price_decimals,
        COALESCE(t.base_country, '')::text AS base_country, COALESCE(t.base_state, '')::text AS base_state,
        COALESCE(t.base_city, '')::text AS base_city, COALESCE(t.base_postcode, '')::text AS base_postcode,
        COALESCE(t.base_address, '')::text AS base_address, COALESCE(t.prices_include_tax, false)::boolean AS prices_include_tax,
@@ -527,7 +527,7 @@ SET business_purchase= @business_purchase::jsonb,customer_id = sqlc.narg(custome
     subtotal_amount = (sqlc.arg(subtotal_amount)::text)::numeric, shipping_total = (sqlc.arg(shipping_total)::text)::numeric,
     shipping_tax = (sqlc.arg(shipping_tax)::text)::numeric, tax_total = (sqlc.arg(tax_total)::text)::numeric, total_amount = (sqlc.arg(total_amount)::text)::numeric,
     customer_note = sqlc.arg(customer_note)::text, updated_at = sqlc.arg(at)::timestamptz, version = version + 1
-WHERE id = sqlc.arg(id) AND order_state = 'checkout-draft' AND (source = 'admin' OR business_purchase<>'{}') AND version = sqlc.arg(expected_version)::bigint;
+WHERE id = sqlc.arg(id) AND order_state = 'checkout-draft' AND source = 'admin' AND version = sqlc.arg(expected_version)::bigint;
 
 -- name: AdminDeleteOrderPlan :exec
 DELETE FROM commerce.order_fulfillment_plans WHERE order_id = sqlc.arg(order_id);

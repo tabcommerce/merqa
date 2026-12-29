@@ -1298,7 +1298,7 @@ func (q *Queries) AdminOrderReturnLines(ctx context.Context, orderIds []int64) (
 }
 
 const adminOrderSettings = `-- name: AdminOrderSettings :one
-SELECT s.name, COALESCE(t.currency, 'USD')::text AS currency, COALESCE(t.price_decimals, 2)::int AS price_decimals,
+SELECT s.name, COALESCE(t.manage_stock_enabled,true)::boolean AS manage_stock_enabled, COALESCE(t.currency, 'USD')::text AS currency, COALESCE(t.price_decimals, 2)::int AS price_decimals,
        COALESCE(t.base_country, '')::text AS base_country, COALESCE(t.base_state, '')::text AS base_state,
        COALESCE(t.base_city, '')::text AS base_city, COALESCE(t.base_postcode, '')::text AS base_postcode,
        COALESCE(t.base_address, '')::text AS base_address, COALESCE(t.prices_include_tax, false)::boolean AS prices_include_tax,
@@ -1309,18 +1309,19 @@ WHERE s.singleton
 `
 
 type AdminOrderSettingsRow struct {
-	Name             string
-	Currency         string
-	PriceDecimals    int32
-	BaseCountry      string
-	BaseState        string
-	BaseCity         string
-	BasePostcode     string
-	BaseAddress      string
-	PricesIncludeTax bool
-	TaxBasedOn       string
-	ShippingTaxClass string
-	CheckoutSettings []byte
+	Name               string
+	ManageStockEnabled bool
+	Currency           string
+	PriceDecimals      int32
+	BaseCountry        string
+	BaseState          string
+	BaseCity           string
+	BasePostcode       string
+	BaseAddress        string
+	PricesIncludeTax   bool
+	TaxBasedOn         string
+	ShippingTaxClass   string
+	CheckoutSettings   []byte
 }
 
 // The store's name and the commerce settings an order is priced and printed with.
@@ -1329,6 +1330,7 @@ func (q *Queries) AdminOrderSettings(ctx context.Context) (AdminOrderSettingsRow
 	var i AdminOrderSettingsRow
 	err := row.Scan(
 		&i.Name,
+		&i.ManageStockEnabled,
 		&i.Currency,
 		&i.PriceDecimals,
 		&i.BaseCountry,
@@ -2316,7 +2318,7 @@ SET business_purchase= $1::jsonb,customer_id = $2::bigint, order_state = $3::tex
     subtotal_amount = ($11::text)::numeric, shipping_total = ($12::text)::numeric,
     shipping_tax = ($13::text)::numeric, tax_total = ($14::text)::numeric, total_amount = ($15::text)::numeric,
     customer_note = $16::text, updated_at = $17::timestamptz, version = version + 1
-WHERE id = $18 AND order_state = 'checkout-draft' AND (source = 'admin' OR business_purchase<>'{}') AND version = $19::bigint
+WHERE id = $18 AND order_state = 'checkout-draft' AND source = 'admin' AND version = $19::bigint
 `
 
 type AdminUpdateDraftOrderParams struct {

@@ -76,3 +76,52 @@ func TestCompanyApprovalKeepsDiscountedDeposit(t *testing.T) {
 		t.Fatal("approval did not reserve the quoted quantities for both items")
 	}
 }
+
+func TestCompanyApprovalGuardsQuote(t *testing.T) {
+	s := newShop(t)
+	s.exec(`INSERT INTO commerce.customers(id,email) VALUES(20,'buyer@example.test');
+ INSERT INTO commerce.company_records(id,parent_id,name,purchasing) VALUES (88,NULL,'Acme','{}'),(89,88,'HQ','{"buyers":{"20":"ordering"},"terms":30,"review":true,"flexible":true,"address":{},"tax_exempt":true,"deposit_percent":25}')`)
+	saved, err := s.svc.SaveManual(t.Context(), s.actor, ManualInput{Key: uuid.NewString(), Order: ManualOrder{Status: "checkout-draft", CustomerID: 20, LocationID: "89", Billing: german, Shipping: german, LineItems: []ManualLine{{ProductID: s.shirt, Quantity: 1}}}})
+	if err != nil || saved.Status != "saved" {
+		t.Fatal(saved, err)
+	}
+	s.exec(`UPDATE commerce.orders SET source='storefront', payment_method='company_terms' WHERE id=$1`, saved.ID)
+	draft, err := s.svc.ManualDraft(t.Context(), s.actor.StoreID, saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.exec(`UPDATE commerce.products SET regular_price=40 WHERE id=$1`, s.shirt)
+	s.exec(`UPDATE commerce.company_records SET revision=revision+1,note='internal' WHERE id=89`)
+	reject := func(edit ManualOrder) {
+		t.Helper()
+		out, err := s.svc.SaveManual(t.Context(), s.actor, ManualInput{ID: saved.ID, Key: uuid.NewString(), ExpectedVersion: draft.Version, Order: edit})
+		if err != nil || out.Status != "failed" || out.Message == "" {
+			t.Fatalf("unsafe edit: %+v %v", out, err)
+		}
+		if reopened, err := s.svc.ManualDraft(t.Context(), s.actor.StoreID, saved.ID); err != nil || reopened.Version != draft.Version || s.balance(s.shirt, 12) != 8 {
+			t.Fatal("declined edit changed draft or inventory", err)
+		}
+	}
+	personal := draft.Order
+	personal.LocationID = ""
+	reject(personal)
+	draft.Order.Status = "pending"
+	moved := draft.Order
+	moved.Shipping.Postcode = "80331"
+	reject(moved)
+	s.exec(`UPDATE commerce.company_records SET purchasing=purchasing||'{"terms":60}',revision=revision+1 WHERE id=89`)
+	reject(draft.Order)
+	s.exec(`UPDATE commerce.company_records SET purchasing=purchasing||'{"terms":30}',revision=revision+1 WHERE id=89`)
+	draft.Order.Shipping.Address1 = "Street 2"
+	in := ManualInput{ID: saved.ID, Key: uuid.NewString(), ExpectedVersion: draft.Version, Order: draft.Order}
+	for range 2 {
+		out, err := s.svc.SaveManual(t.Context(), s.actor, in)
+		if err != nil || out.Status != "saved" {
+			t.Fatal(out, err)
+		}
+		o := s.order(saved.ID)
+		if o.Total != "20.00" || o.Business.DepositAmount != "5.00" || o.Shipping.Address1 != "Street 2" || s.balance(s.shirt, 12) != 7 {
+			t.Fatalf("unexpected approval: %s %+v %+v", o.Total, o.Business, o.Shipping)
+		}
+	}
+}

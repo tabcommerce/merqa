@@ -82,6 +82,7 @@ type ManualOrder struct {
 	LocationID    string `json:"company_location_id,omitempty" pattern:"^[1-9][0-9]{0,18}$"`
 	PO            string `json:"purchase_order,omitempty" maxLength:"100"`
 	purchase      *business.BusinessPurchase
+	fixedShipping bool
 	Status        string                `json:"status" enum:"pending,checkout-draft"`
 	CustomerID    int64                 `json:"customer_id" minimum:"0"`
 	Billing       OrderAddress          `json:"billing"`
@@ -237,6 +238,57 @@ func (p priced) shownWithTax() bool {
 	return catalogstock.StoreCartShownWithTax(p.settings.CheckoutSettings, p.settings.BaseCountry, p.settings.PricesIncludeTax)
 }
 
+// Resolve current availability and stock ownership independently of today's prices.
+// Checkout quotes already have a currency, exchange rate and priced lines.
+func manualItems(ctx context.Context, q *sqlc.Queries, in ManualOrder, manageStock bool) ([]item, error) {
+	type want struct {
+		ProductID int64 `json:"product_id"`
+		VariantID int64 `json:"variant_id"`
+	}
+	wanted := make([]want, 0, len(in.LineItems))
+	for _, l := range in.LineItems {
+		wanted = append(wanted, want{l.ProductID, l.VariationID})
+	}
+	raw, err := json.Marshal(wanted)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.AdminOrderProducts(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	catalog := map[want]sqlc.AdminOrderProductsRow{}
+	for _, r := range rows {
+		catalog[want{r.WantedProductID, r.WantedVariantID}] = r
+	}
+	items := make([]item, 0, len(in.LineItems))
+	single := make(map[want]bool)
+	for _, l := range in.LineItems {
+		key := want{l.ProductID, l.VariationID}
+		row, found := catalog[key]
+		switch {
+		case !found:
+			return nil, failure("Product " + ref(l.ProductID) + " is not in the catalog.")
+		case l.VariationID > 0 && !row.VariantFound:
+			return nil, failure(row.Title + " has no such variant.")
+		case l.VariationID == 0 && row.ProductKind == "variable":
+			return nil, failure("Choose a variant of " + row.Title + ".")
+		}
+		if !manageStock {
+			row.OwnerID = 0
+		}
+		it := item{row: row, quantity: int64(l.Quantity)}
+		if row.Virtual && row.SingleDownload {
+			if l.Quantity > 1 || single[key] {
+				return nil, failure(it.name() + " is limited to one per order. Set the quantity to 1 and remove duplicate lines.")
+			}
+			single[key] = true
+		}
+		items = append(items, it)
+	}
+	return items, nil
+}
+
 // price resolves the order's items from the catalog and prices them with the store's tax rules.
 func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder) (priced, error) {
 	var out priced
@@ -248,25 +300,9 @@ func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder
 	if !pricing.NativeScaleSupported(decimals) {
 		return out, failure("This store's currency cannot be priced here.")
 	}
-	type want struct {
-		ProductID int64 `json:"product_id"`
-		VariantID int64 `json:"variant_id"`
-	}
-	wanted := make([]want, 0, len(in.LineItems))
-	for _, l := range in.LineItems {
-		wanted = append(wanted, want{l.ProductID, l.VariationID})
-	}
-	raw, err := json.Marshal(wanted)
+	out.items, err = manualItems(ctx, q, in, out.settings.ManageStockEnabled)
 	if err != nil {
 		return out, err
-	}
-	rows, err := q.AdminOrderProducts(ctx, raw)
-	if err != nil {
-		return out, err
-	}
-	catalog := map[want]sqlc.AdminOrderProductsRow{}
-	for _, r := range rows {
-		catalog[want{r.WantedProductID, r.WantedVariantID}] = r
 	}
 	var market catalogstock.Market
 	if in.purchase != nil && in.purchase.Catalog != "" {
@@ -280,25 +316,9 @@ func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder
 			return out, failure("The company catalog must be available in the store currency.")
 		}
 	}
-	single := make(map[want]bool)
-	for _, l := range in.LineItems {
-		key := want{l.ProductID, l.VariationID}
-		row, found := catalog[key]
-		switch {
-		case !found:
-			return out, failure("Product " + ref(l.ProductID) + " is not in the catalog.")
-		case l.VariationID > 0 && !row.VariantFound:
-			return out, failure(row.Title + " has no such variant.")
-		case l.VariationID == 0 && row.ProductKind == "variable":
-			return out, failure("Choose a variant of " + row.Title + ".")
-		}
-		it := item{row: row, quantity: int64(l.Quantity)}
-		if row.Virtual && row.SingleDownload {
-			if l.Quantity > 1 || single[key] {
-				return out, failure(it.name() + " is limited to one per order. Set the quantity to 1 and remove duplicate lines.")
-			}
-			single[key] = true
-		}
+	for i, l := range in.LineItems {
+		it := &out.items[i]
+		row := it.row
 		// A sale price below the regular one is what the item sells for.
 		unit := row.RegularPrice
 		if row.SalePrice != "" && (unit == "" || rat(row.SalePrice).Cmp(rat(unit)) < 0) {
@@ -315,7 +335,6 @@ func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder
 		if it.unit, whole = minor(unit, decimals); unit == "" || !whole || it.unit < 0 {
 			return out, failure(it.name() + " has no price in " + out.settings.Currency + ".")
 		}
-		out.items = append(out.items, it)
 	}
 
 	rules, address, err := out.taxation(ctx, q, in.Billing, in.Shipping)
@@ -517,6 +536,11 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 			return 0, errStale()
 		}
 	}
+	if draft != nil && draft.Source == "storefront" {
+		if old := business.Snapshot(draft.BusinessPurchase); old == nil || old.LocationID != in.Order.LocationID || draft.CustomerID != in.Order.CustomerID {
+			return 0, failure("Keep the original company location and buyer on this checkout draft. Create a new order for a different buyer or location.")
+		}
+	}
 	if len(in.Order.CouponLines) > 0 {
 		return 0, failure("Discount codes cannot be applied to a manual order yet.")
 	}
@@ -533,8 +557,12 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 			in.Order.Billing.Email = found.Email
 		}
 	}
+	submittedShipping := in.Order.Shipping
 	if err := applyCompanyPolicy(ctx, q, &in.Order); err != nil {
 		return 0, err
+	}
+	if draft != nil && draft.Source == "storefront" {
+		return s.saveCompanyQuote(ctx, tx, q, store, draft, in.Order, submittedShipping, key, want)
 	}
 	p, err := price(ctx, q, store, in.Order)
 	if err != nil {
@@ -622,19 +650,6 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 		}
 	}
 
-	if draft != nil && draft.Source == "storefront" {
-		keep, err := sameCompanyQuote(ctx, q, draft, in.Order, p.items)
-		if err != nil {
-			return 0, err
-		}
-		if keep {
-			ids, err := s.approveCompanyQuote(ctx, q, draft, in.Order, stockState, deducted)
-			if err != nil {
-				return 0, err
-			}
-			return finishManual(ctx, tx, q, store, in.ID, in.Order.Status, plan, ids, moves, key, want)
-		}
-	}
 	type rateTax struct {
 		RateID   int64  `json:"rate_id"`
 		Name     string `json:"name"`

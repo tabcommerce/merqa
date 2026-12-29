@@ -10,6 +10,7 @@ WHERE id = @id AND funds_state = 'unpaid' AND paid_at IS NULL
 -- name: AdminApproveCompanyQuote :execrows
 -- Preserve checkout amounts, discounts, line identities and currency snapshots.
 UPDATE commerce.orders SET order_state = @new_state::text, stock_state = @stock_state::text,
+    shipping_address = shipping_address || @shipping_patch::jsonb,
     customer_note = @customer_note::text, business_purchase = @purchase::jsonb,
     payment_method_title = CASE WHEN @new_state::text = 'pending' THEN @title::text ELSE payment_method_title END,
     updated_at = @at::timestamptz, version = version+1

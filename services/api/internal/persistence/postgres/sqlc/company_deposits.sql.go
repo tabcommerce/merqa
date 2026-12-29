@@ -13,22 +13,24 @@ import (
 
 const adminApproveCompanyQuote = `-- name: AdminApproveCompanyQuote :execrows
 UPDATE commerce.orders SET order_state = $1::text, stock_state = $2::text,
-    customer_note = $3::text, business_purchase = $4::jsonb,
-    payment_method_title = CASE WHEN $1::text = 'pending' THEN $5::text ELSE payment_method_title END,
-    updated_at = $6::timestamptz, version = version+1
-WHERE id = $7 AND version = $8::bigint AND order_state = 'checkout-draft'
+    shipping_address = shipping_address || $3::jsonb,
+    customer_note = $4::text, business_purchase = $5::jsonb,
+    payment_method_title = CASE WHEN $1::text = 'pending' THEN $6::text ELSE payment_method_title END,
+    updated_at = $7::timestamptz, version = version+1
+WHERE id = $8 AND version = $9::bigint AND order_state = 'checkout-draft'
     AND source = 'storefront' AND funds_state = 'unpaid' AND paid_at IS NULL
 `
 
 type AdminApproveCompanyQuoteParams struct {
-	NewState     string
-	StockState   string
-	CustomerNote string
-	Purchase     []byte
-	Title        string
-	At           pgtype.Timestamptz
-	ID           int64
-	Expected     int64
+	NewState      string
+	StockState    string
+	ShippingPatch []byte
+	CustomerNote  string
+	Purchase      []byte
+	Title         string
+	At            pgtype.Timestamptz
+	ID            int64
+	Expected      int64
 }
 
 // Preserve checkout amounts, discounts, line identities and currency snapshots.
@@ -36,6 +38,7 @@ func (q *Queries) AdminApproveCompanyQuote(ctx context.Context, arg AdminApprove
 	result, err := q.db.Exec(ctx, adminApproveCompanyQuote,
 		arg.NewState,
 		arg.StockState,
+		arg.ShippingPatch,
 		arg.CustomerNote,
 		arg.Purchase,
 		arg.Title,
