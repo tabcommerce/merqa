@@ -93,10 +93,15 @@ func executeNativeCheckout(ctx context.Context, db *pgxpool.Pool, store, command
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if order.HasDeposit || p.ReadOnly || p.Order != 0 && p.Order != order.ID || p.Version != 0 && p.Version != order.Version {
+		if p.ReadOnly || p.Order != 0 && p.Order != order.ID || p.Version != 0 && p.Version != order.Version {
 			return errNativeCheckout
 		}
-		step, err := applyNativeCheckout(ctx, q, store, checkout, order, p)
+		var step nativeStep
+		if order.HasDeposit || p.Quote.PaymentPart != "" {
+			step, err = companyCardStep(ctx, q, order, p)
+		} else {
+			step, err = applyNativeCheckout(ctx, q, store, checkout, order, p)
+		}
 		if err != nil {
 			return err
 		}
@@ -104,7 +109,7 @@ func executeNativeCheckout(ctx context.Context, db *pgxpool.Pool, store, command
 			return err
 		}
 		next, err := q.AdvanceNativeCheckoutOrder(ctx, sqlc.AdvanceNativeCheckoutOrderParams{OrderID: order.ID, ExpectedVersion: order.Version,
-			OrderState: step.order, FundsState: step.funds, StockState: step.stock, ProviderReference: step.reference, Shortfall: step.shortfall, Paid: step.paid})
+			OrderState: step.order, FundsState: step.funds, StockState: step.stock, ProviderReference: step.reference, Shortfall: step.shortfall, Paid: step.paid, Deposit: step.witness.Projection == "deposit_received"})
 		if err != nil {
 			return err
 		}
@@ -142,7 +147,15 @@ func applyNativeCheckout(ctx context.Context, q *sqlc.Queries, store, checkout u
 	var s nativeStep
 	until := p.Expires.UTC()
 	payable := o.FundsState == "unpaid" && (o.OrderState == "pending" || o.OrderState == "failed")
+	// Manual orders may already have deducted inventory during placement.
+	// Keep that ownership through retries and never take it a second time.
+	reduced := o.StockState == "reduced"
 	hold := func() error {
+		if reduced {
+			s.order, s.stock = "pending", "reduced"
+			s.witness.Stock, s.witness.Projection, s.witness.Until = "reserved", "pending", until
+			return nil
+		}
 		if _, err := q.LockNativeCheckoutStock(ctx, o.ID); err != nil {
 			return err
 		}
@@ -187,7 +200,9 @@ func applyNativeCheckout(ctx context.Context, q *sqlc.Queries, store, checkout u
 			return s, errNativeCheckout
 		}
 		var taken sqlc.DeductNativeCheckoutStockRow
-		if !lateCapture {
+		if reduced {
+			taken.Deducted = true
+		} else if !lateCapture {
 			if _, err := q.LockNativeCheckoutStock(ctx, o.ID); err != nil {
 				return s, err
 			}
@@ -224,7 +239,14 @@ func applyNativeCheckout(ctx context.Context, q *sqlc.Queries, store, checkout u
 			return s, err
 		}
 		s.stock, s.witness.Stock = "released", "released"
-		if p.Operation == "release" {
+		if reduced {
+			s.stock = "reduced"
+			s.order, s.witness.Projection, s.note, s.noteKind = "failed", "failed", "Payment failed; inventory remains allocated", "payment_failed"
+			if p.Operation == "release" {
+				// The payment attempt expired. The merchant's placed order remains open.
+				s.witness.Projection, s.note, s.noteKind = "cancelled", "Payment abandoned; inventory remains allocated", "payment_abandoned"
+			}
+		} else if p.Operation == "release" {
 			s.order, s.witness.Projection, s.note = "cancelled", "cancelled", "Payment abandoned; stock released"
 			s.noteKind = "payment_abandoned"
 		} else {

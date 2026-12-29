@@ -371,3 +371,5 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.media_cleanup TO :"role";
 
 GRANT SELECT ON commerce.catalogs, commerce.catalog_markets, commerce.catalog_products, commerce.catalog_exclusions, commerce.catalog_price_tiers TO :"role";
 GRANT SELECT ON commerce.catalog_price_values TO :"role";
+
+GRANT EXECUTE ON FUNCTION commerce.company_card_part(bigint) TO :"role";

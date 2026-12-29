@@ -2721,3 +2721,17 @@ func TestDigitalPurchasePanel(t *testing.T) {
 		t.Fatalf("digital product must show file without shipping or quantity: %.260s", buy)
 	}
 }
+
+func TestBaseCheckoutStartsStandard(t *testing.T) {
+	files, err := starter.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(files["config/settings_data.json"], &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc["use_theme_checkout"] != false || doc["theme_layout"] != "cards" {
+		t.Fatal("Base should offer cards without changing the checkout on install")
+	}
+}

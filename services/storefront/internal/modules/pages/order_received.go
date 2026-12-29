@@ -20,12 +20,13 @@ func (s *Service) orderReceived(ctx context.Context, req Request, loc located) (
 	}
 
 	const template = "thank-you"
-	takeover := hasTemplate(ctx, req.Theme, template)
+	presentation := s.checkoutPresentation(ctx, req.Theme)
+	takeover := presentation.Templates && hasTemplate(ctx, req.Theme, template)
 	var group errgroup.Group
 	var page *CheckoutPage
 	var data *data.PageData
 	group.Go(func() (err error) {
-		page, err = s.checkoutShell(ctx, req, loc)
+		page, err = s.checkoutShell(ctx, req, loc, presentation)
 		return err
 	})
 	if takeover {

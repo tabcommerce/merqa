@@ -1,5 +1,5 @@
-// A company order's deposit and balance under a total, as the server split it (packages/web/deposits.ts). The store
-// collects both outside the site: this only says so, on the checkout and the thank-you page alike.
+// A company order's deposit and balance under a total, as the server split it (packages/web/deposits.ts). Paid to the
+// store, or by card where the server offers it: this only says so, on the checkout and the thank-you page alike.
 import type { ReviewRow } from '../model'
 import type { T } from '../strings'
 

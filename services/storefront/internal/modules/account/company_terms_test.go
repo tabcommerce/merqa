@@ -1,10 +1,14 @@
 package account
 
 import (
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"maps"
 	"testing"
+	"time"
 
+	"tabcommerce.io/domain/commerce/nativesource"
 	"tabcommerce.io/storefront/internal/modules/cart"
 	"tabcommerce.io/storefront/internal/storeapi"
 )
@@ -113,10 +117,74 @@ func TestCompanyCheckoutDepositAndExemption(t *testing.T) {
 				return order
 			}
 			order := read()
+			checkDue := func(data any, part string, amount int64) {
+				t.Helper()
+				raw, _ := json.Marshal(data)
+				var r struct {
+					Deposit *struct {
+						Due time.Time `json:"balance_due_at"`
+					} `json:"company_deposit"`
+					Payment *struct {
+						Part   string
+						Amount int64
+						Due    time.Time `json:"due_at"`
+						URL    string    `json:"pay_url"`
+					} `json:"company_payment"`
+				}
+				if err := json.Unmarshal(raw, &r); err != nil {
+					t.Fatal(err)
+				}
+				if draft {
+					if r.Payment != nil {
+						t.Fatal("draft requested payment")
+					}
+					return
+				}
+				if r.Payment == nil || r.Payment.Part != part || r.Payment.Amount != amount || r.Payment.URL != "" {
+					t.Fatalf("wrong offline payment: %+v", r.Payment)
+				}
+				created, _ := time.Parse(time.RFC3339, order.CreatedAt)
+				if r.Deposit == nil || !r.Deposit.Due.Equal(created.AddDate(0, 0, 30)) {
+					t.Fatalf("wrong agreed balance date: %+v", r.Deposit)
+				}
+				if part == "balance" {
+					if !r.Payment.Due.Equal(created.AddDate(0, 0, 30)) {
+						t.Fatalf("wrong balance due date: %v", r.Payment.Due)
+					}
+				}
+			}
+			checkDue(history.Orders[0], "deposit", tc.amount)
+			checkDue(order, "deposit", tc.amount)
 			if !draft {
 				// Mirror the merchant's recorded offline receipt without settling the balance.
 				c.Exec(`UPDATE commerce.orders SET business_purchase=jsonb_set(business_purchase,'{deposit_received}','true'),version=version+1 WHERE id::text=$1`, id)
 				order = read()
+				checkDue(order, "balance", 1400-tc.amount)
+				c.Exec(`INSERT INTO commerce.payment_grants(provider, mode, generation, source, merchant, sealed, checkout_publishable_key, checkout_selection)
+                VALUES ('stripe','test',2,$1,'acct_example','fixture','pk_test_shop','selected')`, hex.EncodeToString(nativesource.OriginKey(c.ID)))
+				linked := read()
+				online, err := c.svc.Orders(ctx, visit, 1)
+				if err != nil || len(online.Orders) != 1 {
+					t.Fatalf("card history: %+v %v", online, err)
+				}
+				for _, payment := range []*CompanyPayment{linked.CompanyPayment, online.Orders[0].CompanyPayment} {
+					if payment == nil || payment.Part != "balance" || payment.Amount != 1400-tc.amount || payment.PayURL == "" || payment.DueAt == "" {
+						t.Fatalf("balance should be payable on the original order: %+v", payment)
+					}
+				}
+				manager := c.signIn(t, "manager@example.test")
+				c.Exec(`UPDATE commerce.company_records SET purchasing=jsonb_set(purchasing,'{buyers}',jsonb_build_object($1::bigint::text,'ordering',$2::bigint::text,'admin')),revision=revision+1 WHERE id=91`, buyer.Customer.ID, manager.Customer.ID)
+				other := c.visit(manager.Session)
+				list, err := c.svc.Orders(ctx, other, 1)
+				if err != nil || len(list.Orders) != 1 || list.Orders[0].CompanyPayment == nil || list.Orders[0].CompanyPayment.PayURL != "" || list.Orders[0].PayURL != "" {
+					t.Fatalf("manager payment link: %+v %v", list, err)
+				}
+				detail, err := c.svc.Order(ctx, other, id)
+				if err != nil || detail.CompanyPayment == nil || detail.CompanyPayment.PayURL != "" || detail.PayURL != "" {
+					t.Fatalf("manager order: %+v %v", detail, err)
+				}
+				c.Exec(`UPDATE commerce.payment_grants SET checkout_selection='disabled' WHERE provider='stripe'`)
+				checkDue(read(), "balance", 1400-tc.amount)
 			}
 			if order.ServiceRequests.CanCancel {
 				t.Fatal("draft or held deposit offers cancellation")

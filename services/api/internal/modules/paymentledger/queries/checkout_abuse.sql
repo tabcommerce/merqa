@@ -95,5 +95,11 @@ FOR SHARE OF g;
 SELECT pg_advisory_xact_lock_shared(hashtextextended(CAST((SELECT store_id FROM public.store_identity) AS text),1967));
 
 -- name: CheckoutPolicyCurrent :one
-SELECT current_policy::boolean FROM commerce.checkout_policy_witnesses
-WHERE checkout_id=$1 AND quote_revision=$2 AND attempt_id=$3;
+SELECT (w.current_policy AND NOT EXISTS (
+ SELECT FROM commerce.checkout_attempts a JOIN commerce.payment_captures c ON c.checkout_id=a.checkout_id
+ WHERE a.checkout_id=w.checkout_id AND a.quote_revision=w.quote_revision AND a.attempt_id=w.attempt_id
+ AND a.frozen_quote#>>'{Quote,payment_part}'='balance'
+ AND (jsonb_path_exists(c.disputes,'$.* ? (@ != "cleared")')
+      OR EXISTS(SELECT FROM commerce.payment_refunds r WHERE r.receipt_id=c.id AND r.state<>'failed'))
+))::boolean AS current_policy FROM commerce.checkout_policy_witnesses w
+WHERE w.checkout_id=$1 AND w.quote_revision=$2 AND w.attempt_id=$3;

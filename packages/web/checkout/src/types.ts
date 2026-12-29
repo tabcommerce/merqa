@@ -105,6 +105,9 @@ export type PolicyLink = {type: 'terms' | 'returns' | 'privacy' | 'shipping'; ti
 /** A merchant acknowledgement box (checkout-layout.md): its proof binds the text, links and policy content shown. */
 export type Acknowledgement = { id: string; required: boolean; text: string; links: PolicyLink[]; proof: string }
 
+/** A company order's instalment (company-deposits.md "Paying by card"). */
+export type PaymentPart = 'deposit' | 'balance'
+
 /** Where a signed-in buyer may order for a company. An absent billing_address is the delivery address. */
 export type CompanyLocation = {
   id: string; company: string; name: string; terms: number; review: boolean; flexible: boolean; revision: string
@@ -114,7 +117,7 @@ export type CompanyLocation = {
 export type Checkout = {
   company_location_id?: string
   company_locations?: CompanyLocation[]
-  /** For the chosen location, in the cart currency's minor units; collected by the store outside the site. */
+  /** For the chosen location, in the cart currency's minor units; paid to the store, or by card where payment_methods offers it. */
   company_deposit?: Deposit
   company_tax_exempt?: boolean
   company_reverse_charge?: boolean

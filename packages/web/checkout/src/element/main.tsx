@@ -175,7 +175,7 @@ if (config && typeof customElements !== 'undefined' && !customElements.get('merq
       const method = this.chosen.value
       let sent
       try {
-        sent = await submitOrder({ api, shown: M.expectedTotal(c), shownLabel: c.order_button_label, details, method, collect: (billing) => this.mounted.collect(method, billing), sending: () => this.marker.set(true),
+        sent = await submitOrder({ api, shown: M.expectedTotal(c), shownLabel: c.order_button_label, details, method, collect: async (billing) => [...await this.mounted.collect(method, billing), ...M.generationData(form.payment_methods.find((m) => m.id === method))], sending: () => this.marker.set(true),
           acknowledged: owns ? this.checked.value : undefined })
       } catch (error) {
         // The shopper's card details are incomplete or the provider failed before any order.

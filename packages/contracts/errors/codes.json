@@ -131,6 +131,11 @@
   },
   {
     "code": "capability_unavailable",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "capability_unavailable",
     "status": 503,
     "service": "api"
   },
@@ -270,6 +275,16 @@
     "service": "api"
   },
   {
+    "code": "currency_mismatch",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "customer_email_mismatch",
+    "status": 422,
+    "service": "api"
+  },
+  {
     "code": "customer_email_taken",
     "status": 409,
     "service": "api"
@@ -282,6 +297,11 @@
   {
     "code": "customer_not_found",
     "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "customer_not_found",
+    "status": 422,
     "service": "api"
   },
   {
@@ -342,6 +362,16 @@
   {
     "code": "domain_serves_market",
     "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "draft_changed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "draft_invalid",
+    "status": 422,
     "service": "api"
   },
   {
@@ -510,8 +540,23 @@
     "service": "api"
   },
   {
+    "code": "fulfillment_held",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "gateway_refund_unavailable",
+    "status": 422,
+    "service": "api"
+  },
+  {
     "code": "google_invalid_input",
     "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "grant_changed",
+    "status": 409,
     "service": "api"
   },
   {
@@ -702,6 +747,11 @@
   {
     "code": "invalid_credentials",
     "status": 401,
+    "service": "api"
+  },
+  {
+    "code": "invalid_cursor",
+    "status": 400,
     "service": "api"
   },
   {
@@ -920,6 +970,11 @@
     "service": "api"
   },
   {
+    "code": "invoice_template_invalid",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "klaviyo_key_invalid",
     "status": 422,
     "service": "api"
@@ -971,6 +1026,16 @@
   },
   {
     "code": "location_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "location_mismatch",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "location_required",
     "status": 422,
     "service": "api"
   },
@@ -1125,6 +1190,11 @@
     "service": "storefront"
   },
   {
+    "code": "merqa_inventory_locked",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "merqa_pagination_limit",
     "status": 400,
     "service": "storefront"
@@ -1205,6 +1275,11 @@
     "service": "storefront"
   },
   {
+    "code": "not_a_draft",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "not_acceptable",
     "status": 406,
     "service": "api"
@@ -1233,6 +1308,26 @@
     "code": "not_found",
     "status": 404,
     "service": "storefront"
+  },
+  {
+    "code": "not_payable",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "not_refundable",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "not_refundable",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "note_conflict",
+    "status": 409,
+    "service": "api"
   },
   {
     "code": "notification_conflict",
@@ -1280,7 +1375,27 @@
     "service": "storefront"
   },
   {
+    "code": "order_closed",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "order_email_acknowledgement_required",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "order_mail_failed",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "order_mail_unconfirmed",
+    "status": 503,
+    "service": "api"
+  },
+  {
+    "code": "order_mail_unsupported",
     "status": 409,
     "service": "api"
   },
@@ -1295,8 +1410,23 @@
     "service": "storefront"
   },
   {
+    "code": "order_operation_unsupported",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "order_paid",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "order_selection_invalid",
     "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "order_shipped",
+    "status": 409,
     "service": "api"
   },
   {
@@ -1348,6 +1478,11 @@
     "code": "payment_failed",
     "status": 422,
     "service": "storefront"
+  },
+  {
+    "code": "payment_ledger_unavailable",
+    "status": 503,
+    "service": "api"
   },
   {
     "code": "payment_method_unavailable",
@@ -1480,6 +1615,11 @@
     "service": "storefront"
   },
   {
+    "code": "quantity_unavailable",
+    "status": 422,
+    "service": "api"
+  },
+  {
     "code": "rate_expired",
     "status": 409,
     "service": "api"
@@ -1496,6 +1636,11 @@
   },
   {
     "code": "rate_mismatch",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "recipient_suppressed",
     "status": 409,
     "service": "api"
   },
@@ -1525,8 +1670,28 @@
     "service": "api"
   },
   {
+    "code": "refund_amount_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "refund_by_receipt",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "refund_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "refund_invalid",
     "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "refund_unconfirmed",
+    "status": 503,
     "service": "api"
   },
   {
@@ -1535,6 +1700,11 @@
     "service": "api"
   },
   {
+    "code": "replacement_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
     "code": "request_entity_too_large",
     "status": 413,
     "service": "api"
@@ -1553,6 +1723,21 @@
     "code": "request_timeout",
     "status": 408,
     "service": "storefront"
+  },
+  {
+    "code": "rest_invalid_param",
+    "status": 400,
+    "service": "api"
+  },
+  {
+    "code": "return_already_received",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "return_unavailable",
+    "status": 409,
+    "service": "api"
   },
   {
     "code": "review_changed",
@@ -1595,6 +1780,11 @@
     "service": "api"
   },
   {
+    "code": "service_request_not_found",
+    "status": 404,
+    "service": "api"
+  },
+  {
     "code": "service_unavailable",
     "status": 503,
     "service": "api"
@@ -1620,8 +1810,23 @@
     "service": "api"
   },
   {
+    "code": "shipment_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "shipment_linked",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "shipment_not_found",
     "status": 404,
+    "service": "api"
+  },
+  {
+    "code": "shipment_reversed",
+    "status": 409,
     "service": "api"
   },
   {
@@ -1631,6 +1836,11 @@
   },
   {
     "code": "shipping_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
+    "code": "shipping_locked",
     "status": 409,
     "service": "api"
   },
@@ -1690,6 +1900,11 @@
     "service": "api"
   },
   {
+    "code": "status_transition_refused",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "stock_quantity_not_editable",
     "status": 422,
     "service": "api"
@@ -1698,6 +1913,11 @@
     "code": "stock_unassigned",
     "status": 409,
     "service": "storefront"
+  },
+  {
+    "code": "stock_unavailable",
+    "status": 409,
+    "service": "api"
   },
   {
     "code": "store_creation_throttled",
@@ -2005,6 +2225,11 @@
     "service": "storefront"
   },
   {
+    "code": "tracking_conflict",
+    "status": 409,
+    "service": "api"
+  },
+  {
     "code": "transaction_mismatch",
     "status": 422,
     "service": "api"
@@ -2031,6 +2256,11 @@
   },
   {
     "code": "unit_measurement_invalid",
+    "status": 422,
+    "service": "api"
+  },
+  {
+    "code": "unknown_line",
     "status": 422,
     "service": "api"
   },
@@ -2103,6 +2333,11 @@
     "code": "wishlist_unavailable",
     "status": 503,
     "service": "storefront"
+  },
+  {
+    "code": "withdrawal_not_found",
+    "status": 404,
+    "service": "api"
   },
   {
     "code": "woo_forbidden",

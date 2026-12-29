@@ -1,7 +1,8 @@
 // The account API client (storefront-api.openapi.yaml "account"). Same
 // origin, cookies only; the customer session never reaches script.
 
-import type { CompanyPurchase, Deposit } from '../../deposits'
+import type { CompanyPurchase, Deposit as Split } from '../../deposits'
+import type { OrderFile, PurchaseFile } from '../../downloads'
 import { classify, isNetworkError, normalizeError, type ErrorClass } from '@project-w/errors/core'
 
 import type { Change, NewCard, Payment, Purchases, Quote, Retry, Schedule } from './subscriptions'
@@ -18,6 +19,13 @@ export type CompanyLocation = {
   id: string; company: string; name: string; role: 'ordering' | 'admin'; terms: number; review: boolean; flexible: boolean; deposit_percent?: number
   address: Address; billing_address?: Address
 }
+/** The split of a company order, with the day its balance falls due where the store can tell. */
+export type Deposit = Split & { balance_due_at?: string }
+/**
+ * What this buyer owes on a company order now: the instalment, its amount in the order's minor units, its due date and
+ * where that instalment alone is paid. Without a pay_url the store collects it outside the site.
+ */
+export type CompanyPayment = { part: 'deposit' | 'balance' | 'full'; amount: number; due_at?: string; pay_url?: string }
 /** CodeSent says how many seconds until another code may be asked for. */
 export type CodeSent = { resend_after: number }
 
@@ -27,8 +35,12 @@ export type OrderRow = {
   total: number; currency: string; currency_decimals: number; total_formatted: string
   item_count: number; needs_payment: boolean; pay_url: string; items: OrderPreview[]
   shipment_state: ShipmentState
+  /** How many lines the whole order has; `items` previews the first few. Absent from a store that does not say. */
+  line_count?: number
   /** Whose order it is and its split; absent on a personal order. */
-  company_purchase?: CompanyPurchase | null; company_deposit?: Deposit | null
+  company_purchase?: CompanyPurchase | null; company_deposit?: Deposit | null; company_payment?: CompanyPayment | null
+  /** Where the money stands, as on the order; absent from a store that does not say. */
+  payment_state?: string
 }
 export type ShipmentState = 'none' | 'partial' | 'shipped'
 export type CustomerField = { namespace: string; key: string; name: string; type: string; value: string | boolean }
@@ -62,7 +74,9 @@ export type Order = {
   /** A company order's split, in minor units; absent for every other order. */
   company_deposit?: Deposit | null
   company_purchase?: CompanyPurchase | null
+  company_payment?: CompanyPayment | null
   discount_display?: { subtotal: number; lines: Record<string, OrderDiscount[]>; discounts: OrderDiscount[] }
+  /** Empty in an answer: the order is named by the address it was read from. */
   id: string; number: string; status: string; status_name: string; created_at: string
   currency: string; currency_decimals: number; currency_symbol?: string
   email?: string; customer_note?: string; payment_method_title?: string; shipping_methods?: string[]
@@ -87,6 +101,13 @@ export type Order = {
 }
 export type OrderPickup = { carrier_name: string; name: string; type: string; street: string; house_number: string; postcode: string; city: string; country: string }
 
+/** What the account reads of a cart: whom it is for (absent: a personal cart) and what each line costs now. */
+export type Cart = {
+  company_location_id?: string; currency: string; currency_decimals: number; tax_included?: boolean
+  items: { id: number; quantity: number; subtotal: number }[]
+}
+export type CartLine = { product_id: number; variation_id: number; quantity: number }
+
 export type Address = Partial<Record<'first_name' | 'last_name' | 'company' | 'address_1' | 'address_2' | 'city' | 'state' | 'postcode' | 'country' | 'phone' | 'email', string>>
 export type Country = { code: string; name: string; states: { code: string; name: string }[]; state_label?: string; postcode_label?: string }
 export type Addresses = { billing: Address; shipping: Address; countries: { billing: Country[]; shipping: Country[] } }
@@ -110,9 +131,12 @@ export class ApiError extends Error {
 
 export interface AccountApi {
   state(): Promise<Account>
-  /** sendCode emails a sign-in code (the same answer for every address). */
-  downloads(input: { email?: string; code?: string }): Promise<import('../../downloads').PurchaseFile[]>
+  /** The files the customer bought: of one order (its route id), of a recovery code, else all of them. */
+  downloads(input: { email?: string; code?: string; order?: string }): Promise<PurchaseFile[]>
+  /** The files the store shares on an order; none where the customer has no access to them. */
+  attachments(order: string): Promise<OrderFile[]>
   downloadCode(email: string): Promise<CodeSent>
+  /** sendCode emails a sign-in code (the same answer for every address). */
   sendCode(email: string): Promise<CodeSent>
   /** signIn signs in with the emailed code; a first sign-in creates the account. */
   signIn(email: string, code: string): Promise<Account>
@@ -137,8 +161,12 @@ export interface AccountApi {
   wishlist(): Promise<Wishlist>
   /** removeFromWishlist takes one product out of the saved list. */
   removeFromWishlist(productId: number): Promise<void>
-  /** buyAgain puts an order's items back in the cart; the count that could be added. */
-  buyAgain(lines: { product_id: number; variation_id: number; quantity: number }[]): Promise<number>
+  cart(): Promise<Cart>
+  /**
+   * addToCart adds lines to the cart and answers those that went in, with the cart after them. With a location ('' for a
+   * personal order) the cart is first made that buyer's; it throws rather than add anything at another buyer's prices.
+   */
+  addToCart<L extends CartLine>(lines: L[], location?: string): Promise<{ added: L[]; cart: Cart | null }>
 }
 
 type ProofAction = 'account_code' | 'sign_in' | 'email_code' | 'email_change' | 'payment'
@@ -161,6 +189,9 @@ declare global {
 function pageChallenge(): Promise<string | null> {
   return typeof window !== 'undefined' && window.MerqaTurnstile ? window.MerqaTurnstile() : Promise.resolve(null)
 }
+
+/** Whom a cart is for: a location's id, or '' for a personal cart. */
+export const buyerOf = (cart: Pick<Cart, 'company_location_id'>) => cart.company_location_id ?? ''
 
 export function createApi(config: { market: string; locale_code: string }, options: Options): AccountApi {
   const doFetch = options.fetch ?? fetch.bind(globalThis)
@@ -204,6 +235,23 @@ export function createApi(config: { market: string; locale_code: string }, optio
     return payload.data as T
   }
 
+  /** The store's cart API, in the page's market. An expired cart is dropped by its refusal, so that call alone is sent again. */
+  async function shop<T>(method: string, path: string, body?: unknown, again = true): Promise<T> {
+    const response = await doFetch(`/api/storefront/v1${path}${query.size ? '?' + query : ''}`, {
+      method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+    }).catch(() => { throw new ApiError(0, 'network', 'network error') })
+    const payload = (await response.json().catch(() => ({}))) as { data?: T; error?: { code?: string } }
+    if (response.ok) return payload.data as T
+    const code = payload.error?.code ?? 'error'
+    if (again && response.status === 409 && code === 'cart_expired') return shop(method, path, body, false)
+    throw new ApiError(response.status, code, '')
+  }
+
+  /** A colleague's order: a company admin sees it, never its files. */
+  const none = (error: unknown): [] => {
+    if (error instanceof ApiError && error.status === 404) return []
+    throw error
+  }
   const contract = (id: string) => '/purchase-contracts/' + encodeURIComponent(id)
   return {
     purchases: () => call('GET', '/purchase-contracts'),
@@ -212,7 +260,8 @@ export function createApi(config: { market: string; locale_code: string }, optio
     replaceCard: (id, body) => call('POST', contract(id) + '/card', body),
     purchasePayment: (id, body) => call('POST', contract(id) + ('payment_method' in body ? '/retry' : '/payment'), body),
     state: () => call('GET', ''),
-    downloads: (input) => call('POST', '/downloads', input),
+    downloads: (input) => call<PurchaseFile[] | null>('POST', '/downloads', input).then((files) => files ?? [], input.order ? none : undefined),
+    attachments: (order) => call<OrderFile[] | null>('POST', '/attachments', { order }).then((files) => files ?? [], none),
     downloadCode: (email) => call('POST', '/downloads/code', { email }, { challenge: 'account_code' }),
     sendCode: (email) => call('POST', '/code', { email }, { challenge: 'account_code' }),
     signIn: (email, code) => call('POST', '/sign-in', { email, code }, { challenge: 'sign_in' }),
@@ -234,17 +283,25 @@ export function createApi(config: { market: string; locale_code: string }, optio
       if (response.status === 401) options.onSignedOut()
       if (!response.ok) throw new ApiError(response.status, 'wishlist_unavailable', '')
     },
-    buyAgain: async (lines) => {
-      // One add per line through the store's cart API; a product no longer sold is skipped.
-      let added = 0
-      for (const line of lines) {
-        const response = await doFetch(`/api/storefront/v1/cart/items${query.size ? '?' + query : ''}`, {
-          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ id: line.variation_id || line.product_id, quantity: Math.max(1, line.quantity) }),
-        }).catch(() => null)
-        if (response?.ok) added++
+    cart: () => shop('GET', '/cart'),
+    addToCart: async (lines, location) => {
+      let cart: Cart | null = null
+      if (location !== undefined) {
+        cart = await shop<Cart>('GET', '/cart')
+        if (buyerOf(cart) !== location) cart = (await shop<{ cart: Cart }>('PUT', '/checkout/customer', { company_location_id: location })).cart
+        if (buyerOf(cart) !== location) throw new ApiError(409, 'cart_changed', '')
       }
-      return added
+      const added: typeof lines = []
+      // One add per line, in turn; a product no longer sold is skipped.
+      for (const line of lines) {
+        try {
+          cart = await shop<Cart>('POST', '/cart/items', { id: line.variation_id || line.product_id, quantity: Math.max(1, line.quantity) })
+        } catch { continue }
+        // The store drops a location the buyer lost meanwhile and prices the cart as a personal one: stop there.
+        if (location !== undefined && buyerOf(cart) !== location) throw new ApiError(409, 'buyer_changed', '')
+        added.push(line)
+      }
+      return { added, cart }
     },
   }
 }

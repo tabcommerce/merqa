@@ -2,7 +2,8 @@
 export type PurchaseFile = {
   line_title?: never; id: string; title: string; name: string; bytes: number; number: string
   revision: number; used: number; max_downloads: number; expires?: string; proof?: string
-  status: 'ready' | 'pending' | 'expired' | 'exhausted' | 'unavailable' | 'revoked'
+  // pending: a payment is being confirmed. unpaid, failed, cancelled and refunded: the order's own state, nothing to wait for.
+  status: 'ready' | 'pending' | 'unpaid' | 'failed' | 'cancelled' | 'refunded' | 'expired' | 'exhausted' | 'unavailable' | 'revoked'
 }
 export const downloadWords = {
   attachments: 'Attachments', downloads: 'Downloads', ready: 'Your files are ready', get_file: 'Download',

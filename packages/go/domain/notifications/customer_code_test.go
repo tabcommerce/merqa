@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// The sign-in code email is written in the shopper's language, subject included; the English built-in is the
-// same text it always was.
+// The subject and body use the shopper's language. The footer keeps the code private.
 func TestCustomerCodeReadsInTheShoppersLanguage(t *testing.T) {
 	vars := map[string]any{"shop": map[string]any{"name": "Laden & Co"}, "code": "117277"}
 	for _, c := range []struct{ lang, subject, body string }{
@@ -21,6 +20,9 @@ func TestCustomerCodeReadsInTheShoppersLanguage(t *testing.T) {
 		got, err := Render(t.Context(), tpl, vars)
 		if err != nil {
 			t.Fatalf("%s: %v", c.lang, err)
+		}
+		if c.lang == "en" && (strings.Contains(got.HTML, "reply to this email") || !strings.Contains(got.HTML, "share this code")) {
+			t.Error("sign-in email needs a private-code reminder without a reply request")
 		}
 		if got.Subject != c.subject || !strings.Contains(got.HTML, c.body) || !strings.Contains(got.HTML, "117277") || !strings.Contains(got.HTML, `<html lang="`+c.lang+`">`) {
 			t.Fatalf("%s: subject %q\n%s", c.lang, got.Subject, got.HTML)

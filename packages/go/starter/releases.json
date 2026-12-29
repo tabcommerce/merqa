@@ -334,5 +334,9 @@
   {
     "version": "2.22.2",
     "digest": "7f77a39cbeb22653667ad4313dfd4497032be0e11e2af2fd5c84a107ec5fb068"
+  },
+  {
+    "version": "2.23.0",
+    "digest": "b74979643c9a66c0bac71297f789be67214bc0c0722efc01a89b2cc81d25489e"
   }
 ]

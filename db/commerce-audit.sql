@@ -67,6 +67,7 @@ $digest$,false,false,'') COLUMNS missing bigint, refs bigint, digest text) m
          AND attname IN ('external_id','note','main_contact_id','tax_id','billing_address')
          AND NOT attisdropped) AS company_fields,
         to_regclass('commerce.company_catalog_assignments') IS NOT NULL AS company_catalogs,
+        to_regprocedure('commerce.company_card_part(bigint)') IS NOT NULL AS company_card,
         EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('commerce.catalogs')
                 AND attname='created_at' AND NOT attisdropped) AS catalog_creation,
         EXISTS (SELECT FROM pg_attribute WHERE attrelid='commerce.orders'::regclass
@@ -286,19 +287,23 @@ $nosources$ END || $checks$-- Use the exact receipt, including its currency and 
 , projected AS (
  SELECT p.command_id,p.woo_refund_id,p.amount_minor,p.lines,p.refund_reference,
         c.woo_order_id,c.checkout_id,c.payment_reference,c.currency,c.currency_scale,
-        c.captured_minor,c.original_lines
+        c.captured_minor,c.original_lines,c.id AS receipt_id,
+        CASE WHEN (SELECT version FROM public.schema_migrations)>=92 THEN
+           (SELECT a.frozen_quote#>>'{Quote,payment_part}' FROM commerce.checkout_attempts a
+            WHERE (a.checkout_id,a.quote_revision,a.attempt_id)=(c.checkout_id,c.quote_revision,c.attempt_id))
+        END AS part
  FROM commerce.payment_refunds p LEFT JOIN commerce.payment_captures c ON c.id=p.receipt_id
  WHERE p.state='projected'
 ), receipts AS (
  SELECT r.order_id,r.id,r.amount,r.tax_amount,r.ledger_refund_id,
-        coalesce(o.price_decimals,2) AS places,p.original_lines,p.currency_scale
+        coalesce(o.price_decimals,2) AS places,CASE WHEN p.part IS NOT NULL THEN p.receipt_id END AS instalment,p.original_lines,p.currency_scale
  FROM commerce.order_refunds r JOIN commerce.orders o ON o.id=r.order_id
  LEFT JOIN projected p ON p.command_id=r.ledger_refund_id
 ), lines AS (
  SELECT a.*,r.ledger_refund_id,r.places,l.quantity AS sold,
         coalesce(l.total_net,s.amount) AS net_due,coalesce(l.total_tax,s.tax) AS tax_due,
         l.taxes_by_rate AS item_rates,s.taxes_by_rate AS shipping_rates,
-        r.original_lines,r.currency_scale,
+        r.original_lines,r.currency_scale,r.instalment,
         coalesce(r.original_lines->a.line_id::text,r.original_lines->('shipping:'||a.shipping_id),
                  r.original_lines->('-'||a.shipping_id)) AS captured
  FROM allocations a JOIN receipts r ON r.id=a.refund_id AND r.order_id=a.order_id
@@ -306,8 +311,9 @@ $nosources$ END || $checks$-- Use the exact receipt, including its currency and 
  LEFT JOIN commerce.order_shipping_lines s ON s.id=a.shipping_id AND s.order_id=a.order_id
 ), totals AS (
  SELECT l.*,
+   sum(quantity) OVER (PARTITION BY order_id,line_id,shipping_id) AS sold_units,
    sum(quantity) OVER line AS units,sum(net) OVER line AS refunded_net,sum(tax) OVER line AS refunded_tax
- FROM lines l WINDOW line AS (PARTITION BY order_id,line_id,shipping_id)
+ FROM lines l WINDOW line AS (PARTITION BY order_id,line_id,shipping_id,instalment)
 ), payment_items AS (
  -- The historical format uses negative shipping keys. Missing taxes and
  -- an empty tax map both mean no tax. Preserve every other component.
@@ -327,13 +333,13 @@ $nosources$ END || $checks$-- Use the exact receipt, including its currency and 
  -- Preserve the exact captured cents. For offline sales, apportion the
  -- rounded line tax by six-place weights as orderTaxShares does. Use one
  -- basis per original line, regardless of the number of partial refunds.
- SELECT DISTINCT order_id,line_id,shipping_id,places,tax_due,item_rates,shipping_rates,captured
+ SELECT DISTINCT order_id,line_id,shipping_id,instalment,places,tax_due,item_rates,shipping_rates,captured
  FROM lines WHERE tax>0 OR rates<>'{}'
 ), weights AS (
- SELECT b.order_id,b.line_id,b.shipping_id,t.rate,t.weight,
+ SELECT b.order_id,b.line_id,b.shipping_id,b.instalment,t.rate,t.weight,
         CASE WHEN b.captured IS NULL THEN round(b.tax_due*power(10::numeric,b.places)) END AS units,
         sum(t.weight) OVER source AS basis,
-        count(*) OVER (PARTITION BY b.order_id,b.line_id,b.shipping_id,t.rate) AS copies
+        count(*) OVER (PARTITION BY b.order_id,b.line_id,b.shipping_id,b.instalment,t.rate) AS copies
  FROM tax_basis b CROSS JOIN LATERAL (
    SELECT (v->>'rate_id')::bigint AS rate,round((v->>'total')::numeric,6) AS weight
    FROM jsonb_array_elements(nullif(b.item_rates,'null')) v WHERE b.captured IS NULL
@@ -342,22 +348,22 @@ $nosources$ END || $checks$-- Use the exact receipt, including its currency and 
    WHERE b.captured IS NULL
    UNION ALL
    SELECT key::bigint,value::numeric FROM jsonb_each_text(nullif(b.captured->'taxes','null'))
- ) t WINDOW source AS (PARTITION BY b.order_id,b.line_id,b.shipping_id)
+ ) t WINDOW source AS (PARTITION BY b.order_id,b.line_id,b.shipping_id,b.instalment)
 ), ranked AS (
  SELECT *,div(units*weight,nullif(basis,0)) AS whole,
-        row_number() OVER (PARTITION BY order_id,line_id,shipping_id
+        row_number() OVER (PARTITION BY order_id,line_id,shipping_id,instalment
          ORDER BY mod(units*weight,nullif(basis,0)) DESC,rate) AS priority
  FROM weights
 ), limits AS (
  SELECT *,CASE WHEN units IS NULL THEN weight
-        ELSE whole+CASE WHEN priority<=units-sum(whole) OVER (PARTITION BY order_id,line_id,shipping_id)
+        ELSE whole+CASE WHEN priority<=units-sum(whole) OVER (PARTITION BY order_id,line_id,shipping_id,instalment)
                         THEN 1 ELSE 0 END END AS ceiling
  FROM ranked
 ), posted_rates AS (
- SELECT l.order_id,l.line_id,l.shipping_id,t.key,l.places,
+ SELECT l.order_id,l.line_id,l.shipping_id,l.instalment,t.key,l.places,
         min(t.value::numeric) AS smallest,sum(t.value::numeric) AS used
  FROM lines l CROSS JOIN LATERAL jsonb_each_text(l.rates) t
- GROUP BY l.order_id,l.line_id,l.shipping_id,t.key,l.places
+ GROUP BY l.order_id,l.line_id,l.shipping_id,l.instalment,t.key,l.places
 ), invalid AS (
  SELECT order_id FROM source_invalid
  UNION
@@ -369,12 +375,19 @@ $nosources$ END || $checks$-- Use the exact receipt, including its currency and 
  ON r.ledger_refund_id=p.command_id
  LEFT JOIN commerce.orders o ON o.id=r.order_id
  WHERE r.id IS NULL OR p.command_id IS NULL OR p.original_lines IS NULL
-    OR (r.order_id,r.id,o.checkout_id::text,o.provider_reference,o.currency,o.price_decimals)
+    OR (r.order_id,r.id,o.checkout_id::text,
+        CASE WHEN p.part='deposit' THEN to_jsonb(o)#>>'{business_purchase,deposit_reference}' ELSE o.provider_reference END,o.currency,o.price_decimals)
         IS DISTINCT FROM
        (p.woo_order_id,p.woo_refund_id,p.checkout_id,p.payment_reference,p.currency,p.currency_scale)
     OR (r.provider_reference IS NOT NULL AND r.provider_reference IS DISTINCT FROM p.refund_reference)
     OR r.amount*power(10::numeric,o.price_decimals) IS DISTINCT FROM p.amount_minor
-    OR o.total_amount*power(10::numeric,o.price_decimals) IS DISTINCT FROM p.captured_minor
+    OR CASE WHEN p.part IS NULL THEN o.total_amount*power(10::numeric,o.price_decimals) IS DISTINCT FROM p.captured_minor
+            ELSE p.part NOT IN ('deposit','balance')
+              OR to_jsonb(o)#>>'{business_purchase,deposit_received}' IS DISTINCT FROM 'true'
+              OR ((to_jsonb(o)->'business_purchase'->>(p.part||'_amount'))::numeric*power(10::numeric,o.price_decimals)) IS DISTINCT FROM p.captured_minor
+              OR (to_jsonb(o)#>>'{business_purchase,deposit_amount}')::numeric+
+                 (to_jsonb(o)#>>'{business_purchase,balance_amount}')::numeric IS DISTINCT FROM o.total_amount
+       END
  UNION
  SELECT coalesce(a.order_id,p.woo_order_id) FROM payment_items p FULL JOIN order_items a
  ON (p.command_id,p.item)=(a.ledger_refund_id,a.item)
@@ -386,7 +399,7 @@ $nosources$ END || $checks$-- Use the exact receipt, including its currency and 
     OR (units>0 AND basis=0)
  UNION
  SELECT r.order_id FROM posted_rates r LEFT JOIN limits t
- ON t.order_id=r.order_id AND t.line_id IS NOT DISTINCT FROM r.line_id
+ ON t.order_id=r.order_id AND t.instalment IS NOT DISTINCT FROM r.instalment AND t.line_id IS NOT DISTINCT FROM r.line_id
  AND t.shipping_id IS NOT DISTINCT FROM r.shipping_id AND t.rate::text=r.key
  WHERE t.ceiling IS NULL OR r.smallest<0 OR round(r.used*power(10::numeric,r.places))>t.ceiling
  UNION
@@ -413,7 +426,7 @@ $nosources$ END || $checks$-- Use the exact receipt, including its currency and 
  SELECT order_id FROM totals
  WHERE num_nonnulls(line_id,shipping_id)<>1 OR quantity IS NULL OR quantity<0
     OR net IS NULL OR net<0 OR tax IS NULL OR tax<0
-    OR (line_id IS NOT NULL AND (sold IS NULL OR units>sold))
+    OR (line_id IS NOT NULL AND (sold IS NULL OR sold_units>sold))
     OR (shipping_id IS NOT NULL AND quantity<>0)
     OR net_due IS NULL OR (tax_due IS NULL AND refunded_tax>0)
     OR CASE WHEN original_lines IS NULL THEN
@@ -430,7 +443,7 @@ $nosources$ END || $checks$-- Use the exact receipt, including its currency and 
  UNION
  -- Only migration 84 can reconstruct missing manual rates. An original
  -- aggregate without a rate breakdown stays aggregate-only.
- SELECT l.order_id FROM lines l JOIN limits t ON t.order_id=l.order_id
+ SELECT l.order_id FROM lines l JOIN limits t ON t.order_id=l.order_id AND t.instalment IS NOT DISTINCT FROM l.instalment
  AND t.line_id IS NOT DISTINCT FROM l.line_id AND t.shipping_id IS NOT DISTINCT FROM l.shipping_id
  WHERE l.ledger_refund_id IS NULL AND l.tax>0 AND l.rates='{}'
  GROUP BY l.order_id,l.refund_id,l.line_id,l.shipping_id,l.tax,l.tax_due,l.places
@@ -460,8 +473,8 @@ $checks$,false,false,'') COLUMNS mismatches bigint) x
 SELECT jsonb_build_object(
  'version',j.version,'dirty',j.dirty,
  'recognized',coalesce((SELECT count(*)=1 FROM journal) AND NOT j.dirty AND
-     (j.version IN (59,60) OR j.version BETWEEN 71 AND 91) AND s.gallery=(j.version>=60)
-     AND s.company_catalogs=(j.version>=91) AND s.catalog_creation=(j.version>=91)
+     (j.version IN (59,60) OR j.version BETWEEN 71 AND 92) AND s.gallery=(j.version>=60)
+     AND s.company_card=(j.version>=92) AND s.company_catalogs=(j.version>=91) AND s.catalog_creation=(j.version>=91)
      AND s.company_fields=CASE WHEN j.version>=90 THEN 5 ELSE 0 END
      AND s.annotations=(j.version>=61) AND s.sales=(j.version>=73)
      AND s.allocations=(j.version>=76) AND s.inventory=(j.version>=82)

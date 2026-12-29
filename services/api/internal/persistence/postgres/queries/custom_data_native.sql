@@ -95,10 +95,18 @@ JOIN commerce.native_metafield_documents d ON d.owner_type= @owner_type AND d.id
 ORDER BY path;
 
 -- name: ListCompanyRecords :many
+-- Keep contact names consistent with the customer directory, including guests.
+WITH contacts AS NOT MATERIALIZED (
+ SELECT u.id,u.email,coalesce(nullif(trim(concat_ws(' ',u.first_name,u.last_name)),''),
+   (SELECT trim(concat_ws(' ',o.billing_address->>'first_name',o.billing_address->>'last_name'))
+    FROM commerce.orders o WHERE o.customer_id=u.id AND o.order_state IS DISTINCT FROM 'checkout-draft'
+    ORDER BY o.created_at DESC,o.id DESC LIMIT 1),'') AS display_name
+ FROM commerce.customers u
+)
 SELECT c.id,c.name,c.purchasing,c.external_id,c.note,c.tax_id,c.billing_address,
  coalesce(c.parent_id,0)::bigint AS parent,c.revision,
  coalesce(m.id::text,'')::text AS main_contact_id,
- coalesce(nullif(trim(concat_ws(' ',m.first_name,m.last_name)),''),m.email,'')::text AS main_contact_name,
+ coalesce(m.display_name,'')::text AS main_contact_name,
  coalesce(m.email,'')::text AS main_contact_email,
  coalesce(buyers.names,'{}')::jsonb AS buyer_names,coalesce(buyers.emails,'{}')::jsonb AS buyer_emails,
  (SELECT count(*) FROM commerce.company_records l WHERE l.parent_id=c.id)::bigint AS location_count,
@@ -117,17 +125,17 @@ SELECT c.id,c.name,c.purchasing,c.external_id,c.note,c.tax_id,c.billing_address,
      AND a.permission IN ('ordering','admin') AND b.email<>''
  )::boolean AS ordering_approved
 FROM commerce.company_records c
-LEFT JOIN commerce.customers m ON m.id=c.main_contact_id
+LEFT JOIN contacts m ON m.id=c.main_contact_id
 CROSS JOIN LATERAL (
- SELECT jsonb_object_agg(k.id,coalesce(nullif(trim(concat_ws(' ',b.first_name,b.last_name)),''),b.email)) AS names,
+ SELECT jsonb_object_agg(k.id,b.display_name) AS names,
         jsonb_object_agg(k.id,b.email) AS emails,count(*) AS total
  FROM jsonb_object_keys(c.purchasing->'buyers') k(id)
- JOIN commerce.customers b ON b.id=k.id::bigint
+ JOIN contacts b ON b.id=k.id::bigint
 ) buyers
 WHERE (@buyer::text='0' OR c.purchasing->'buyers' ? @buyer::text)
  AND ((@only_id::bigint>0 AND c.id= @only_id) OR
    (@only_id=0 AND (@buyer<>'0' OR coalesce(c.parent_id,0)= @parent::bigint) AND c.id> @after_id::bigint
-    AND strpos(lower(concat_ws(' ',c.name,c.external_id,m.first_name,m.last_name,m.email)),lower(@query::text))>0))
+    AND strpos(lower(concat_ws(' ',c.name,c.external_id,m.display_name,m.email)),lower(@query::text))>0))
 ORDER BY c.id LIMIT 51;
 
 -- name: CompanyOrderSummaries :many

@@ -155,3 +155,30 @@ func TestUnsplitCompanyDepositAllowsFullPayment(t *testing.T) {
 		t.Fatalf("expected full payment only, got %+v", got)
 	}
 }
+
+func TestCompanyCardCashRefundRequiresReturnedBalance(t *testing.T) {
+	s := newShop(t)
+	ctx := t.Context()
+	id := s.place(ManualLine{ProductID: s.shirt, Quantity: 1})
+	checkout, capture, refund := uuid.New(), uuid.New(), uuid.New()
+	s.exec(`UPDATE commerce.orders SET checkout_id=$2, payment_method='merqa_stripe',provider_reference='pi_balance',order_state='processing',funds_state='paid',paid_at=now(),business_purchase='{"location_id":"71","terms":7,"deposit_percent":25,"deposit_amount":"5.95","balance_amount":"17.85","deposit_received":true}' WHERE id=$1`, id, checkout)
+	in := RefundInput{Amount: "5.95", IdempotencyKey: uuid.NewString()}
+	_, err := s.svc.Refund(ctx, s.actor, id, in)
+	refused(t, err, 409, "refund_by_receipt")
+	s.exec(`INSERT INTO commerce.payment_captures(id,source,checkout_id,quote_revision,attempt_id,provider,mode,merchant,connection_generation,payment_reference,currency,captured_minor,woo_order_id,order_version,currency_scale) VALUES($1,'native',$2,2,1,'stripe','test','account',1,'pi_balance','EUR',1785,$3,7,2)`, capture, checkout.String(), id)
+	s.exec(`INSERT INTO commerce.payment_refunds(receipt_id,command_id,actor_id,intent_digest,amount_minor,prior_refunded,lines,kind,state,refund_reference,expected_version,woo_refund_id) VALUES($1,$2,gen_random_uuid(),sha256('intent'),1785,0,'{}','external','projected','bank',7,99)`, capture, refund)
+	s.exec(`INSERT INTO commerce.order_refunds(order_id,id,ledger_refund_id,amount) VALUES($1,99,$2,17.85)`, id, refund)
+	s.exec(`UPDATE commerce.orders SET refunded_total=17.85,funds_state='partially_refunded' WHERE id=$1`, id)
+	in.RefundPayment = true
+	_, err = s.svc.Refund(ctx, s.actor, id, in)
+	refused(t, err, 409, "refund_by_receipt")
+	in.RefundPayment = false
+	for range 2 {
+		if _, err = s.svc.Refund(ctx, s.actor, id, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.count(`SELECT count(*) FROM commerce.orders WHERE id=$1 AND funds_state='refunded' AND refunded_total=23.80 AND provider_reference='pi_balance'`, id) != 1 || s.count(`SELECT count(*) FROM commerce.order_refunds WHERE order_id=$1`, id) != 2 {
+		t.Fatal("incorrect mixed refund")
+	}
+}

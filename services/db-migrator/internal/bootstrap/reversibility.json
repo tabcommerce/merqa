@@ -47,6 +47,7 @@
   "76": {"down": true, "down_loses": ["Historic shop currency snapshots and refund allocation identities."]},
   "77": {"down": true, "down_loses": ["Discount subjects and historical quota review flags."]},
   "78": {"down": true, "down_loses": ["Form version history. Pending media cleanups block downgrade."]},
+  "92": {"down": true, "note": "Downgrade refuses journaled company instalments."},
   "91": {"down": true, "note": "Refuses locations with multiple catalogs. Removes the assignment projection and catalog creation timestamps."},
   "90": {"down": true, "note": "Downgrade refuses stores with company profile or billing details."},
   "89": {"down": true, "note": "The previous schema supports recovered order money. Downgrading retains the snapshots and posted amounts."},

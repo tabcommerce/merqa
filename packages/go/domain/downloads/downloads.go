@@ -208,8 +208,8 @@ func List(ctx context.Context, db *pgxpool.Pool, scope Scope) ([]DigitalGrant, e
 			g.Status = "revoked"
 		case r.Available:
 			g.Status = "ready"
-		case r.Pending:
-			g.Status = "pending"
+		case r.PaymentStatus != "":
+			g.Status = r.PaymentStatus
 		case !r.Eligible:
 			g.Status = "unavailable"
 		case r.MaxDownloads > 0 && r.Used >= r.MaxDownloads:

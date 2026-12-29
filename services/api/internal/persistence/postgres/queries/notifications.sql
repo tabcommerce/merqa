@@ -36,12 +36,16 @@ SELECT d.*,
                  WHERE o.id = d.order_id), '')::text AS current_order_number
 FROM notification_deliveries d
 WHERE NOT d.test AND d.state IN ('failed','unknown')
-  AND (NOT @retryable_orders_only::boolean OR (d.state = 'failed' AND d.template = ANY(@order_templates::text[])))
+  AND (d.failure_reason NOT IN ('invoice_sending','resend_sending') OR d.created_at < now()-interval '5 minutes')
+  AND (NOT @retryable_orders_only::boolean OR (d.state = 'failed' AND NOT starts_with(d.failure_reason,'invoice_') AND NOT starts_with(d.failure_reason,'resend_') AND d.template = ANY(@order_templates::text[])))
 ORDER BY d.created_at DESC, d.event_id LIMIT 100;
 -- name: ResolveNotificationDelivery :one
 UPDATE notification_deliveries SET state= @state,failure_reason='',updated_at=now()
 WHERE event_id= @event_id AND NOT test AND state IN ('failed','unknown')
-AND (@state::text <> 'pending' OR (state='failed' AND NOT (template='customer_code' AND starts_with(failure_reason,'customer_code_')))) RETURNING *;
+-- A live manual send owns its delivery. An interrupted one can be
+-- reconciled after the send deadline, but cannot be retried by Jobs.
+AND (failure_reason NOT IN ('invoice_sending','resend_sending') OR created_at < now()-interval '5 minutes')
+AND (@state::text <> 'pending' OR (state='failed' AND NOT starts_with(failure_reason,'invoice_') AND NOT starts_with(failure_reason,'resend_') AND NOT (template='customer_code' AND starts_with(failure_reason,'customer_code_')))) RETURNING *;
 -- name: StartTestDelivery :exec
 INSERT INTO notification_deliveries(event_id,template,state,provider,test,recipient,order_number)
 VALUES(@event_id,@template,'sending',@provider,true,@recipient,@order_number);
@@ -106,12 +110,17 @@ SELECT (o.id IS NOT NULL)::boolean AS has_order,
         || CASE WHEN o.id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(
           'customer', jsonb_build_object('name', concat_ws(' ', o.billing_address->>'first_name', o.billing_address->>'last_name'),
             'first_name', o.billing_address->>'first_name', 'email', o.billing_address->>'email'),
-          'order', jsonb_build_object('id', o.id::text, 'number', o.number, 'currency', o.currency, 'locale', COALESCE(o.locale, ''),
+          'order', jsonb_build_object('id', o.id::text, 'number', coalesce(nullif(o.number,''),o.id::text), 'currency', o.currency, 'locale', COALESCE(o.locale, ''),
             'billing_address', o.billing_address, 'shipping_address', o.shipping_address, 'payment_method', o.payment_method_title,
             'total_formatted', round(o.total_amount, o.price_decimals)::text,
-            'subtotal_formatted', round(o.subtotal_amount, o.price_decimals)::text,
+            'subtotal_formatted', round(o.subtotal_amount + CASE WHEN o.prices_include_tax
+                THEN coalesce((SELECT sum(subtotal_tax) FROM commerce.order_lines WHERE order_id=o.id),0) ELSE 0 END, o.price_decimals)::text,
+            'tax_formatted', round(nullif(o.tax_total,0), o.price_decimals)::text, 'tax_included', coalesce(o.prices_include_tax,false),
+            'shipping_formatted', round(nullif(o.shipping_total + CASE WHEN o.prices_include_tax THEN coalesce(o.shipping_tax,0) ELSE 0 END,0), o.price_decimals)::text,
+            'discount_formatted', round(nullif(o.discount_total + CASE WHEN o.prices_include_tax THEN coalesce(o.discount_tax,0) ELSE 0 END,0), o.price_decimals)::text,
+            'refunded_formatted', round(nullif(o.refunded_total,0), o.price_decimals)::text,
             'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('product_id', l.product_id, 'variant_id', l.variant_id, 'name', l.title, 'variant', l.variant_title, 'image_url', l.image_url,
-                'quantity', l.quantity, 'total_formatted', round(l.total_net, o.price_decimals)::text) ORDER BY l.id)
+                'quantity', l.quantity, 'total_formatted', round(l.total_net + CASE WHEN o.prices_include_tax THEN coalesce(l.total_tax,0) ELSE 0 END, o.price_decimals)::text) ORDER BY l.id)
               FROM commerce.order_lines l WHERE l.order_id = o.id), '[]'::jsonb))) END)::jsonb AS vars
 FROM stores s
 LEFT JOIN domains d ON d.is_primary

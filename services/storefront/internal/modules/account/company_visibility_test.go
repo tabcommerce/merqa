@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"tabcommerce.io/storefront/internal/storeapi"
 )
@@ -92,7 +93,12 @@ func TestAccountCompanyVisibility(t *testing.T) {
 		"catalog":"private","revision":"1","po":"PO-1","terms":30,"review":true,"tax_exempt":true,
 		"deposit_percent":25,"deposit_amount":"3.75","balance_amount":"11.25","deposit_received":true}' WHERE id::text=$1`, row.ID)
 	want := storeapi.CompanyPurchase{LocationID: "91", Company: "Original", Location: "Old North", PO: "PO-1", Terms: 30, Review: true, TaxExempt: true}
-	deposit := storeapi.CompanyDeposit{Percent: 25, Amount: 375, Balance: 1125, Terms: 30, Received: true}
+	placed, err := time.Parse(time.RFC3339, row.CreatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deposit := storeapi.CompanyDeposit{Percent: 25, Amount: 375, Balance: 1125, Terms: 30, Received: true,
+		BalanceDueAt: placed.AddDate(0, 0, 30).Format(time.RFC3339)}
 	checkOrder := func(v Visit) {
 		t.Helper()
 		r := history(v, 1)[0]
@@ -107,6 +113,15 @@ func TestAccountCompanyVisibility(t *testing.T) {
 		}
 		checkJSON(r, "catalog", "private", "revision")
 		checkJSON(o.CompanyPurchase, "catalog", "private", "revision")
+		for _, payment := range []*CompanyPayment{r.CompanyPayment, o.CompanyPayment} {
+			if deposit.Settled {
+				if payment != nil {
+					t.Fatalf("settled order still requests payment: %+v", payment)
+				}
+			} else if payment == nil || *payment != (CompanyPayment{Part: "balance", Amount: 1125, DueAt: deposit.BalanceDueAt}) {
+				t.Fatalf("expected a balance without a payment link: %+v", payment)
+			}
+		}
 	}
 	checkOrder(admin)
 	// An administrator of South with ordering access in North cannot see a colleague's North order.
@@ -120,5 +135,6 @@ func TestAccountCompanyVisibility(t *testing.T) {
 	checkOrder(personal)
 	c.Exec(`UPDATE commerce.orders SET paid_at=now(),funds_state='paid' WHERE id::text=$1`, row.ID)
 	deposit.Settled = true
+	deposit.BalanceDueAt = ""
 	checkOrder(personal)
 }

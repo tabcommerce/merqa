@@ -38,6 +38,7 @@ import (
 )
 func serve(){
  api.NewHumaError(http.StatusConflict, "record_changed","changed")
+ refuse(422, "bcc_not_allowed", "check the address")
  h.Error403Forbidden("refused")
  h.WriteErr(nil,nil,http.StatusBadRequest,"invalid")
  for _,m:=range map[int]mapping{1:{429,"locked","wait"}}{api.NewHumaError(m.status,m.code,m.message)}
@@ -46,7 +47,7 @@ func serve(){
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []entry{{"record_changed", 409, "api"}, {"forbidden", 403, "api"}, {"bad_request", 400, "api"}, {"locked", 429, "api"}} {
+	for _, want := range []entry{{"bcc_not_allowed", 422, "api"}, {"record_changed", 409, "api"}, {"forbidden", 403, "api"}, {"bad_request", 400, "api"}, {"locked", 429, "api"}} {
 		if !slices.Contains(entries, want) {
 			t.Errorf("missing %+v", want)
 		}

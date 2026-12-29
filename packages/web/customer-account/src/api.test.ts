@@ -95,10 +95,25 @@ describe('api', () => {
       return body.id === 99 ? respond(400, { error: { code: 'bad_request', message: 'Gone' } }) : respond(200, { data: {} })
     })
     const api = createApi(config, { fetch: fetcher as unknown as typeof fetch, onSignedOut: () => {} })
-    const added = await api.buyAgain([{ product_id: 5, variation_id: 12, quantity: 2 }, { product_id: 99, variation_id: 0, quantity: 1 }])
-    expect(added).toBe(1)
+    const { added } = await api.addToCart([{ product_id: 5, variation_id: 12, quantity: 2 }, { product_id: 99, variation_id: 0, quantity: 1 }])
+    expect(added).toHaveLength(1)
     expect(urls[0]).toBe('/api/storefront/v1/cart/items?market=eu&locale=fr_FR')
     expect(JSON.parse(fetcher.mock.calls[0]![1].body as string)).toEqual({ id: 12, quantity: 2 })
+  })
+
+  it('hides attachments the customer has no access to, and reports a real failure', async () => {
+    let answer = () => respond(200, { data: [{ id: 'f' }] })
+    const fetcher = vi.fn((_url: string, _init: RequestInit) => answer())
+    const api = createApi(config, { fetch: fetcher as unknown as typeof fetch, onSignedOut: () => {} })
+    expect(await api.attachments('41')).toEqual([{ id: 'f' }])
+    expect(fetcher.mock.calls[0]![0]).toBe('/api/storefront/v1/account/attachments?market=eu&locale=fr_FR')
+    expect(JSON.parse(fetcher.mock.calls[0]![1].body as string)).toEqual({ order: '41' })
+    answer = () => respond(200, { data: null })
+    expect(await api.attachments('41')).toEqual([])
+    answer = () => respond(404, { error: { code: 'no_order' } })
+    expect(await api.attachments('41')).toEqual([])
+    answer = () => respond(503, { error: { code: 'account_unavailable' } })
+    await expect(api.attachments('41')).rejects.toMatchObject({ status: 503 })
   })
 
   it('sends no challenge header when the page has no challenge client', async () => {

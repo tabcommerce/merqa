@@ -103,7 +103,7 @@ merqa-payment .merqa-co-review__name { font-weight: 500; overflow-wrap: anywhere
 merqa-payment .merqa-co-review__variant { color: var(--merqa-pay-muted); font-weight: 400; }
 merqa-payment .merqa-co-review__amount, merqa-payment .merqa-co-review__rows dd { white-space: nowrap; font-variant-numeric: tabular-nums; }
 merqa-payment .merqa-co-review__text { font-size: 0.9em; line-height: 1.45; white-space: pre-line; }
-merqa-payment .merqa-co-review__meta { color: var(--merqa-pay-muted); font-size: 0.85em; }
+merqa-payment .merqa-co-review__meta { color: var(--merqa-pay-muted); font-size: 0.85em; overflow-wrap: anywhere; white-space: pre-wrap; }
 merqa-payment .merqa-co-review__rows { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--merqa-pay-line); font-size: 0.95em; }
 merqa-payment .merqa-co-review__rows dt { min-width: 0; color: var(--merqa-pay-muted); }
 merqa-payment .merqa-co-review__rows dd { margin: 0; text-align: end; }

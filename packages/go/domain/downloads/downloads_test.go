@@ -250,7 +250,7 @@ func TestPrivateSampleDownloads(t *testing.T) {
 	run("UPDATE stores SET samples_installed=true,password_enabled=true,sample_payment=true")
 	check("ready")
 	run("UPDATE commerce.orders SET funds_state='refunded'")
-	check("unavailable")
+	check("refunded")
 	run("UPDATE commerce.orders SET funds_state='paid'")
 	check("ready")
 	check("exhausted")

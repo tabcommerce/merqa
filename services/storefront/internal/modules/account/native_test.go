@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -98,13 +99,20 @@ func (c *center) signIn(t *testing.T, email string) *storeapi.SignIn {
 // buy places an offline order of quantity units as the session's customer.
 func (c *center) buy(t *testing.T, session, email string, product int64, quantity int) *storeapi.Result {
 	t.Helper()
+	return c.buyLines(t, session, email, cart.Change{Add: product, Quantity: quantity})
+}
+
+func (c *center) buyLines(t *testing.T, session, email string, lines ...cart.Change) *storeapi.Result {
+	t.Helper()
 	ctx := t.Context()
 	v := cart.Visit{Host: "shop.test", Market: "us", Locale: "en_US", Customer: session}
-	_, token, err := c.cart.Cart(ctx, v, cart.Change{Add: product, Quantity: quantity})
-	if err != nil {
-		t.Fatalf("add: %v", err)
+	for _, line := range lines {
+		_, token, err := c.cart.Cart(ctx, v, line)
+		if err != nil {
+			t.Fatalf("add: %v", err)
+		}
+		v.Token = token
 	}
-	v.Token = token
 	home := map[string]any{"email": email, "first_name": "Ada", "last_name": "Lovelace", "address_1": "1 Main St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}
 	checkout, _, err := c.cart.UpdateCustomer(ctx, v, storeapi.CustomerInput{BillingAddress: home, ShippingAddress: home})
 	if err != nil {
@@ -162,6 +170,39 @@ func TestSignInCreatesOneCustomerPerAddress(t *testing.T) {
 	}
 }
 
+func TestOrderHistoryCountsLinesBeyondPreview(t *testing.T) {
+	c := newCenter(t)
+	const email = "ada@example.test"
+	ada := c.signIn(t, email)
+	var lines []cart.Change
+	for _, name := range []string{"tee", "jacket", "hat", "bag", "shirt", "scarf"} {
+		lines = append(lines, cart.Change{Add: c.Product(name, name, "10"), Quantity: 1})
+	}
+	lines[0].Quantity = 3
+	c.buyLines(t, ada.Session, email, lines...)
+	c.buy(t, ada.Session, email, lines[0].Add, 6)
+	history, err := c.svc.Orders(t.Context(), c.visit(ada.Session), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(history.Orders)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []struct {
+		Lines int                     `json:"line_count"`
+		Units int                     `json:"item_count"`
+		Items []storeapi.OrderPreview `json:"items"`
+	}
+	if err := json.Unmarshal(data, &rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Lines != 1 || rows[0].Units != 6 || len(rows[0].Items) != 1 ||
+		rows[1].Lines != 6 || rows[1].Units != 8 || len(rows[1].Items) != 4 {
+		t.Fatalf("line count, unit count and preview must be independent: %+v", rows)
+	}
+}
+
 func TestOrderHistoryShowsOnlyTheCustomersOwnOrders(t *testing.T) {
 	ctx := t.Context()
 	c := newCenter(t)
@@ -170,6 +211,8 @@ func TestOrderHistoryShowsOnlyTheCustomersOwnOrders(t *testing.T) {
 	ada, bob := c.signIn(t, "ada@example.test"), c.signIn(t, "bob@example.test")
 	placed := c.buy(t, ada.Session, "ada@example.test", tee, 2)
 
+	// Older manual orders have no stored number. The public fallback matches Admin.
+	c.Exec(`UPDATE commerce.orders SET source='admin', number=NULL`)
 	history, err := c.svc.Orders(ctx, c.visit(ada.Session), 1)
 	if err != nil {
 		t.Fatal(err)

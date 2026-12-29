@@ -96,7 +96,7 @@ WHERE command_id=$1 AND state='claimed' AND lease_id=sqlc.arg(lease_id)
 -- acquired separately; this list authorizes no financial or native operation.
 SELECT (SELECT store_id FROM public.store_identity)::uuid AS identity, checkout_id, quote_revision, attempt_id,version FROM commerce.checkout_attempts a
 WHERE (checkout_id,quote_revision,attempt_id) > (@after_checkout::text,@after_revision::bigint,@after_attempt::bigint)
-  AND ((funds IN ('processing','requires_action')) OR (funds='captured' AND projection NOT IN ('paid','mismatch') AND stock<>'stock_shortfall')
+  AND ((funds IN ('processing','requires_action')) OR (funds='captured' AND projection NOT IN ('paid','deposit_received','mismatch') AND stock<>'stock_shortfall')
     OR (funds IN ('failed','cancelled') AND stock NOT IN ('none','released'))
     -- Direct credentials have no callback. A later authenticated read can
     -- still prove capture after the native reservation was released. Coalesce

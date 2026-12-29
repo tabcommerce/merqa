@@ -590,6 +590,8 @@ Admin endpoints: `POST /api/v1/themes/{theme_id}/schedule` accepts the flat publ
 
 ## Theme checkout page
 
+Base offers a card layout for checkout, order pay, thank you and cart recovery. The checkout switch in the editor writes `use_theme_checkout` alongside `theme_layout` at the root of `config/settings_data.json`. See [page selection](checkout-takeover.md#which-page-checkout-serves) for defaults and compatibility.
+
 A theme may ship `templates/checkout.json|liquid` to own the checkout page,
 with the platform payment element `<merqa-payment>` for payment. The page data,
 the element's API and events, the script-inventory CSP (`external_origins`

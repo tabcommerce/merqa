@@ -140,3 +140,9 @@ Custom sections declare a `form` setting, which holds the form's number, and ren
   {% endfor %}
 {% endfor %}
 ```
+
+## Checkout layout
+
+Base offers cards on checkout, order pay, the thank-you page and cart recovery. The standard checkout stays active until you enable the theme checkout in the editor. The choice applies across markets and presets. In `config/settings_data.json`, keep `"theme_layout": "cards"` and set `"use_theme_checkout": true` alongside `current` to enable it. Set that switch to `false` to return to standard checkout without clearing branding or content blocks.
+
+Cards use the built-in checkout controls. If you add a checkout or thank-you template, it takes priority on its own page when the switch is on.

@@ -7,7 +7,6 @@ import { useEffect, useErrorBoundary, useMemo, useRef } from 'preact/hooks'
 
 import * as M from '../model'
 import * as P from '../pickup'
-import { flow as makeFlow } from '../payment/engine'
 import type { Action } from '../payment/engine'
 import type { BlockTarget, ContentBlock, Field } from '../types'
 import { Combobox } from '../ui/Combobox'
@@ -15,9 +14,12 @@ import { FooterSlot } from '../ui/footer'
 import { Block, Blocks } from '../ui/blocks'
 import { Deposit } from '../ui/Deposit'
 import { Icon } from '../ui/icons'
+import { Grand, ItemMedia, OrderSummary } from '../ui/OrderSummary'
 import { Legal } from '../ui/legal'
 import { lockPanels, PaymentMethods, paymentWords } from '../ui/PaymentMethods'
 import { useQuery } from '../ui/query'
+import { variant, type ReceiptLine } from '../receipt/model'
+import { orderPayment } from './pay'
 import { Pickup } from './Pickup'
 import type { Group, Store } from './store'
 
@@ -243,7 +245,7 @@ function Payment({ store }: { store: Store }) {
   return (
     <>
       <div id={id} tabIndex={-1}>
-        <PaymentMethods methods={store.methods.value} selected={store.payment.value} mounted={store.mounted} total={c.cart.total} currency={c.cart.currency} country={c.billing_address.country} mollieMethods={c.mollie_methods}
+        <PaymentMethods methods={store.methods.value} selected={store.payment.value} mounted={store.mounted} total={store.due.value} currency={c.cart.currency} country={c.billing_address.country} mollieMethods={c.mollie_methods}
           locale={store.config.locale || 'en'} preview={Boolean(store.config.preview)} disabled={store.busy.value} {...paymentWords(t)}
           onSelect={(m) => { store.payment.value = m; store.track('add_payment_info', { payment_type: m }) }}
           onMountError={(message, m) => { if (m === store.payment.value) store.say(message || t('payment_unavailable')) }} />
@@ -269,7 +271,8 @@ function Pay({ store, slots, buttonRef }: { store: Store; slots?: Slots; buttonR
   const { t } = store
   const c = store.checkout.value!
   const phone = useQuery(phoneQuery)
-  const amount = store.money(store.totals.value.total)
+  const part = store.part.value
+  const amount = !part ? store.money(store.totals.value.total) : store.addressReady.value && M.shippingChosen(c) ? store.money(store.due.value) : ''
   const selectedMethod = store.methods.value.find((m) => m.id === store.payment.value)
   const blocked = store.blocked.value
   const label = M.needsReview(store.location.value) ? t('company_review') : M.submitLabel(t, {
@@ -278,6 +281,7 @@ function Pay({ store, slots, buttonRef }: { store: Store; slots?: Slots; buttonR
     needsPayment: c.needs_payment,
     amount,
     page: true,
+    part,
   })
   const busy = store.busy.value
   return (
@@ -347,24 +351,15 @@ export function Summary({ store, wide, slots, detailsRef }: { store: Store; wide
   const priced = slots?.priced !== false
   const total = slots?.total || t('total')
   return (
-    <OrderSummary t={t} wide={wide} detailsRef={detailsRef} total={store.money(shown.total)} detail={t('items', { count })}>
-      <h2 class="merqa-co-visually-hidden">{t('summary')}</h2>
-      {/* Wide screens: the order is led by what the shopper pays, in the store's heading type. */}
-      <div class="merqa-co-summary__lead" aria-hidden="true">
-        <span class="merqa-co-summary__lead-label">{total}</span>
-        <span class="merqa-co-summary__lead-amount"><span>{store.money(shown.total)}</span><span class="merqa-co-summary__lead-currency">{cart.currency}</span></span>
-        <span class="merqa-co-summary__lead-note">{t('items', { count })}{known ? '' : ' · ' + t('shipping_after_address')}</span>
-      </div>
+    <OrderSummary t={t} wide={wide} detailsRef={detailsRef} title={total} total={store.money(shown.total)} currency={cart.currency}
+      items={t('items', { count })} note={known ? '' : t('shipping_after_address')}>
       <ul class="merqa-co-items">
         {cart.items.map((item) => {
           const variant = M.variantText(c, item)
           const {before, price, discounts} = M.displayLine(item, item.key, cart.discount_display)
           return (
             <li key={item.key} class="merqa-co-item">
-              <span class="merqa-co-item__media">
-                {item.image ? <img src={item.image} alt="" loading="lazy" /> : <Icon name="image" class="merqa-co-item__placeholder" />}
-                <span class="merqa-co-item__qty" aria-label={t('quantity', { count: item.quantity })}>{item.quantity}</span>
-              </span>
+              <ItemMedia t={t} image={item.image} quantity={item.quantity} />
               <span class="merqa-co-item__text">
                 <span class="merqa-co-item__title">{item.title}</span>
                 {variant ? <span class="merqa-co-item__variant">{variant}</span> : null}
@@ -413,39 +408,11 @@ export function Summary({ store, wide, slots, detailsRef }: { store: Store; wide
         {shown.tax ? [<dt key="tdt" class={cart.tax_included ? 'merqa-co-totals__included' : undefined}><span>{M.taxLabel(t, cart.tax_included)}</span></dt>, <dd key="tdd" class={cart.tax_included ? 'merqa-co-totals__included' : undefined}><span>{store.money(shown.tax)}</span></dd>] : null}
         {store.taxStatus.value ? <dd class="merqa-co-totals__note">{store.taxStatus.value}</dd> : null}
       </dl>
-      <div class="merqa-co-grand">
-        <span class="merqa-co-grand__label">{total}</span>
-        <span class="merqa-co-grand__amount"><span class="merqa-co-grand__currency">{cart.currency}</span><span>{store.money(shown.total)}</span></span>
-      </div>
+      <Grand title={total} currency={cart.currency} total={store.money(shown.total)} />
       {store.deposit.value ? <Deposit rows={store.deposit.value.rows} t={t} money={store.money} /> : null}
       {slots?.due}
       <ContentBlocks store={store} target="checkout_order_summary" region="summary" />
     </OrderSummary>
-  )
-}
-
-/** The collapsible receipt around it: a bar with the total on narrow screens, open beside the form on wide ones. */
-function OrderSummary({ t, wide, detailsRef, total, detail, children }: {
-  t: Store['t']; wide: boolean; detailsRef?: { current: HTMLDetailsElement | null }
-  total: string; detail: string; children: ComponentChildren
-}) {
-  const always = wide
-  const open = useSignal(always)
-  useEffect(() => { if (always) open.value = true }, [always])
-  return (
-    <div class="merqa-co-receipt">
-      <details ref={detailsRef} class="merqa-co-summary" open={open.value} onToggle={(e) => { open.value = (e.currentTarget as HTMLDetailsElement).open }}>
-        <summary class="merqa-co-summary__bar" aria-label={open.value ? t('hide_summary') : t('show_summary')}>
-          <span class="merqa-co-summary__head">
-            <span class="merqa-co-summary__label"><span class="merqa-co-summary__title">{t('summary')}</span><span class="merqa-co-summary__count">{detail}</span></span>
-          </span>
-          <span class="merqa-co-summary__end"><span class="merqa-co-summary__total">{total}</span><span class="merqa-co-summary__chevron"><Icon name="chevron" /></span></span>
-        </summary>
-        <div class="merqa-co-summary__body">
-          {children}
-        </div>
-      </details>
-    </div>
   )
 }
 
@@ -466,12 +433,14 @@ function PayBar({ store, watch }: { store: Store; watch: { button: { current: HT
     return () => observers.forEach((o) => o?.disconnect())
   }, [watch.button.current, watch.summary.current])
   const show = visible.value
+  // A card pays the deposit now; its amount is known once the delivery is.
+  const deposit = store.part.value ? store.deposit.value?.rows[0]?.amount : undefined
   return (
     <div class={'merqa-co-paybar' + (show ? ' is-visible' : '')} aria-hidden={show ? 'false' : 'true'} {...{ inert: !show }}>
-      <div class="merqa-co-paybar__info"><span class="merqa-co-paybar__label">{store.t('total')}</span><span class="merqa-co-paybar__total">{store.money(store.totals.value.total)}</span></div>
+      <div class="merqa-co-paybar__info"><span class="merqa-co-paybar__label">{store.t(deposit == null ? 'total' : 'company_deposit_due')}</span><span class="merqa-co-paybar__total">{store.money(deposit ?? store.totals.value.total)}</span></div>
       <button type="button" class="merqa-co-submit merqa-co-submit--compact" disabled={store.busy.value || store.blocked.value}
         onClick={() => { const b = watch.button.current as HTMLButtonElement | null; b?.scrollIntoView({ block: 'center', behavior: 'smooth' }); b?.click() }}>
-        <span>{M.needsReview(store.location.value) ? store.t('company_review') : M.isOfflineMethod(store.payment.value) || store.checkout.value?.needs_payment === false ? store.t('complete_order') : store.t('pay_short')}</span>
+        <span>{M.needsReview(store.location.value) ? store.t('company_review') : store.part.value ? store.t('pay_deposit') : M.isOfflineMethod(store.payment.value) || store.checkout.value?.needs_payment === false ? store.t('complete_order') : store.t('pay_short')}</span>
       </button>
     </div>
   )
@@ -490,6 +459,7 @@ function Company({ store, children }: { store: Store; children?: ComponentChildr
             <option value="">{t('company_personal')}</option>
             {c.company_locations.map((row) => <option key={row.id} value={row.id}>{row.company} · {row.name}</option>)}
           </select>
+          <Icon name="chevron" class="merqa-co-select__icon" />
         </div>
         {children}
       </div>
@@ -508,6 +478,8 @@ function CheckoutForm({ store, wide, slots }: { store: Store; wide: boolean; slo
     <>
       <div class="merqa-co-grid">
         <div class="merqa-co-main">
+          {/* The logo and the sections say where a sighted shopper is; the page's own title says it to everyone else. */}
+          <h1 class="merqa-co-visually-hidden">{document.title}</h1>
           <ContentBlocks store={store} target="checkout_information" />
           <Banner store={store} />
           {slots?.notice}
@@ -516,9 +488,9 @@ function CheckoutForm({ store, wide, slots }: { store: Store; wide: boolean; slo
               {store.location.value && <div class="merqa-co-field">
                 <label for="company-po">{t('company_po')}</label>
                 <input id="company-po" class="merqa-co-input" value={store.purchaseOrder.value} disabled={store.busy.value} maxLength={100} onInput={e=>{store.purchaseOrder.value=e.currentTarget.value}} />
-                {store.location.value.terms>0&&<p>{t('company_terms',{days:store.location.value.terms})}</p>}
-                {c.needs_shipping&&M.onceAddress(store.location.value)?<p>{t('company_once_address')}</p>:null}
-                {M.needsReview(store.location.value)&&<p>{t('company_review_notice')}</p>}
+                {[store.location.value.terms > 0 && t('company_terms', { days: store.location.value.terms }),
+                  c.needs_shipping && M.onceAddress(store.location.value) && t('company_once_address'),
+                  M.needsReview(store.location.value) && t('company_review_notice')].map((note, i) => note ? <p key={i} class="merqa-co-hint merqa-co-field__note">{note}</p> : null)}
               </div>}
             </Company>
             <Section id="contact" title={t('contact')} region={mark('checkout_information')} aside={config.preview || config.signed_in ? null : <a class="merqa-co-card__link" href={M.signInHref(config.prefix || '', window.location.pathname + window.location.search)}>{t('sign_in')}</a>}>
@@ -573,7 +545,7 @@ function Checking({ store }: { store: Store }) {
     <div class="merqa-co-grid merqa-co-grid--single"><div class="merqa-co-main">
       <div class="merqa-co-card merqa-co-state-card merqa-co-checking">
         <span class="merqa-co-state-icon"><Icon name="clock" /></span>
-        <h1 ref={heading} tabIndex={-1}>{t('checking_title')}</h1>
+        <h1 ref={heading} tabIndex={-1} class="merqa-co-title">{t('checking_title')}</h1>
         <p class="merqa-co-state-muted" role="status">{banner?.message || t('processing')}</p>
         {banner?.action ? <div class="merqa-co-state-actions"><ActionNode action={banner.action} /></div> : null}
       </div>
@@ -652,8 +624,9 @@ function PayPage({ store }: { store: Store }) {
         <form class="merqa-co-form merqa-co-card merqa-co-verify merqa-co-state-box" method="post" action={window.location.pathname + window.location.search}>
           <span class="merqa-co-state-icon"><Icon name="lock" /></span>
           <h1 class="merqa-co-title">{t('pay_verify_title')}</h1><p>{t('pay_verify_text')}</p>
-          {pay.failed ? <p class="merqa-co-error" role="alert">{t('pay_verify_failed')}</p> : null}
-          <div class="merqa-co-field"><input id="merqa-pay-email" class="merqa-co-input" type="email" name="email" required maxLength={254} autocomplete="email" placeholder={t('pay_email')} /><label for="merqa-pay-email">{t('pay_email')}</label></div>
+          <div class="merqa-co-field"><input id="merqa-pay-email" class="merqa-co-input" type="email" name="email" required maxLength={254} autocomplete="email" placeholder={t('pay_email')}
+            aria-invalid={pay.failed ? 'true' : undefined} aria-describedby="merqa-pay-email-error" /><label for="merqa-pay-email">{t('pay_email')}</label>
+            <p id="merqa-pay-email-error" class="merqa-co-error" role="alert" hidden={!pay.failed}>{pay.failed ? t('pay_verify_failed') : ''}</p></div>
           <button type="submit" class="merqa-co-submit">{t('pay_verify')}</button>
         </form>
       </Single>
@@ -669,77 +642,77 @@ function PayPage({ store }: { store: Store }) {
 
 function PayOrder({ store }: { store: Store }) {
   const { t, config } = store
-  const pay = config.pay!
-  const order = pay.order
-  // The key names the order (order-numbers.md); the page never knows its internal id.
-  const path = 'orders/pay'
-  const who: Record<string, string> = { key: pay.key }
-  if (pay.email) who.email = pay.email
-  const follow = M.payFollowUps(who)
-  const methods = useMemo(() => M.payMethods(pay.payment_methods, store.hosts), [])
-  const chosen = useSignal(methods[0]?.id || '')
-  const money = (n: number) => M.money(n, order.currency, order.currency_decimals, config.locale)
-  const flow = useMemo(() => makeFlow({ t, components: store.components, pending: store.marker, cartURL: config.cart_url, surface: store.surface,
-    ops: { complete: () => store.api(...follow.complete), resume: () => store.api(...follow.resume), status: () => store.api(...follow.status), pollOutcome: M.payPollOutcome } }), [])
-  // Back from a bank page: checking until the server answers.
-  useEffect(() => { if (store.marker.get()) { store.checking.value = store.marker.away(); void flow.poll() } }, [])
-  const submit = async () => {
-    if (store.busy.value || !chosen.value) return
-    store.say('')
-    store.busy.value = true
-    let data: { key: string; value: string }[] = []
-    try { data = await store.mounted.collect(chosen.value, M.payBilling(order)) } catch (error) { store.busy.value = false; return store.say((error as Error).message || t('payment_unavailable')) }
-    const body: Record<string, unknown> = { payment_method: chosen.value, ...who }
-    if (data.length) body.payment_data = data
-    store.marker.set(true)
-    const res = await store.api('POST', path, body)
-    await flow.handle(M.outcome(res.status, res.body), true)
-  }
+  const pay = useMemo(() => orderPayment(store), [])
+  const { order, methods, money, due, total, part, split } = pay
+  const wide = useWide()
+  const dueTitle = t(part === 'deposit' ? 'company_deposit_due' : part || due !== total ? 'company_balance' : 'total')
+  useEffect(pay.start, [])
   const busy = store.busy.value
+  const id = M.inputId('payment_method', '')
   const totals: [string, string][] = [[t('subtotal'), money(order.discount_display?.subtotal ?? order.totals.subtotal)]]
   if (order.discount_display) {
     for (const d of order.discount_display.discounts) totals.push([M.discountLabel(d,t('discount')), '−' + money(d.amount)])
   } else if (order.totals.discount) totals.push([t('discount'), '−' + money(order.totals.discount)])
   if (order.totals.shipping) totals.push([t('shipping'), money(order.totals.shipping)])
   if (order.totals.tax) totals.push([M.taxLabel(t, order.tax_included), money(order.totals.tax)])
+  // Part of the order is paid or stays open: its total is one more row, and what is left to pay stands out.
+  if (part || due !== total) totals.push([t('total'), money(total)])
+  // The other instalment: still to come, or already received.
+  if (split && part === 'deposit') totals.push([split.rows[1]!.label, money(split.rows[1]!.amount)])
+  else if (split) totals.push([split.rows[0]!.label, '−' + money(split.rows[0]!.amount)])
   return (
     <div class="merqa-co-grid">
       <div class="merqa-co-main">
         <Banner store={store} />
-        <form class="merqa-co-form" noValidate onSubmit={(e) => { e.preventDefault(); void submit() }}>
+        <form class="merqa-co-form" noValidate onSubmit={(e) => { e.preventDefault(); void pay.submit() }}>
           <h1 class="merqa-co-title">{t('pay_title', { number: order.number })}</h1>
-          <Section id="payment" title={t('payment')} note={t('secure_payment_short')}>
-            <div id={M.inputId('payment_method', '')} tabIndex={-1}>
-              <PaymentMethods methods={methods} selected={chosen.value} onSelect={(m) => { chosen.value = m }} mounted={store.mounted} total={order.totals.total} currency={order.currency} country={M.payBilling(order).country} mollieMethods={pay.mollie_methods}
-                locale={config.locale || 'en'} preview={false} disabled={busy} {...paymentWords(t)} onMountError={(message) => store.say(message || t('payment_unavailable'))} />
+          <Section id="payment" title={t('payment')} note={methods.length ? t('secure_payment_short') : undefined}>
+            <div id={id} tabIndex={-1}>
+              <PaymentMethods methods={methods} selected={pay.chosen.value} onSelect={(m) => { pay.chosen.value = m }} mounted={store.mounted} total={due} currency={order.currency} country={M.payBilling(order).country} mollieMethods={config.pay!.mollie_methods}
+                locale={config.locale || 'en'} preview={false} disabled={busy} {...paymentWords(t)} emptyText={t('payment_unavailable')}
+                onMountError={(message, m) => { if (m === pay.chosen.value) store.say(message || t('payment_unavailable')) }} />
             </div>
+            <ErrorLine id={id + '-error'} message={store.errors.value[id]} />
           </Section>
-          <button type="submit" class="merqa-co-submit" disabled={busy || !methods.length} aria-busy={busy ? 'true' : 'false'}><span>{busy ? t('pay_submitting') : t('pay_submit')}</span></button>
+          {methods.length ? (
+            <div class="merqa-co-pay">
+              <Legal t={t} checkout={{ acknowledgements: pay.boxes }} checked={pay.checked.value} errors={store.errors.value} disabled={busy} onToggle={pay.toggle}
+                termsNotice="" review={null} money={money} compact={false} pressNotice="" />
+              <button type="submit" class="merqa-co-submit" disabled={busy} aria-busy={busy ? 'true' : 'false'}><span>{pay.label.value}</span></button>
+            </div>
+          ) : (
+            <div class="merqa-co-state-actions">
+              <button type="button" class="merqa-co-button-link merqa-co-button-link--btn" onClick={() => window.location.reload()}>{t('reload_checkout')}</button>
+              <a class="merqa-co-ty-secondary" href={(config.prefix || '') + '/account/orders/' + encodeURIComponent(order.number)}>{t('view_order')}</a>
+            </div>
+          )}
         </form>
         <FooterSlot />
       </div>
       <aside class="merqa-co-aside" aria-label={t('summary')}>
         <div class="merqa-co-aside__inner">
-          <div class="merqa-co-receipt">
-            <details class="merqa-co-summary" open>
-              <summary class="merqa-co-summary__bar"><span class="merqa-co-summary__head"><span class="merqa-co-summary__label"><span class="merqa-co-summary__title">{t('summary')}</span></span></span>
-                <span class="merqa-co-summary__end"><span class="merqa-co-summary__total">{money(order.totals.total)}</span></span></summary>
-              <div class="merqa-co-summary__body">
-                <ul class="merqa-co-items">
-                  {order.line_items.map((item: any, i: number) => (
-                    <li key={i} class="merqa-co-item">
-                      <span class="merqa-co-item__media">{item.image ? <img src={item.image} alt="" loading="lazy" /> : <Icon name="image" class="merqa-co-item__placeholder" />}<span class="merqa-co-item__qty">{item.quantity}</span></span>
-                      <span class="merqa-co-item__text"><span class="merqa-co-item__title">{item.name}</span>
-                      {M.displayLine(item,i,order.discount_display).discounts.map(d=><span class="merqa-co-item__saving">{M.discountLabel(d,t('discount'))} −{money(d.amount)}</span>)}</span>
-                      <span class="merqa-co-item__price"><span class="merqa-co-item__now">{money(M.displayLine(item,i,order.discount_display).price)}</span></span>
-                    </li>
-                  ))}
-                </ul>
-                <dl class="merqa-co-totals">{totals.map(([label, value]) => [<dt key={label + 't'}>{label}</dt>, <dd key={label + 'd'}>{value}</dd>])}</dl>
-                <div class="merqa-co-grand"><span class="merqa-co-grand__label">{t('total')}</span><span class="merqa-co-grand__amount"><span class="merqa-co-grand__currency">{order.currency}</span><span>{money(order.totals.total)}</span></span></div>
-              </div>
-            </details>
-          </div>
+          <OrderSummary t={t} wide={wide.value} title={dueTitle} total={money(due)} currency={order.currency}
+            items={t('items', { count: order.line_items.reduce((n: number, l: ReceiptLine) => n + l.quantity, 0) })}>
+            <ul class="merqa-co-items">
+              {order.line_items.map((item: ReceiptLine, i: number) => {
+                const { price, discounts } = M.displayLine(item, i, order.discount_display)
+                const options = variant(item)
+                return (
+                  <li key={i} class="merqa-co-item">
+                    <ItemMedia t={t} image={item.image} quantity={item.quantity} />
+                    <span class="merqa-co-item__text"><span class="merqa-co-item__title">{item.name}</span>
+                      {options ? <span class="merqa-co-item__variant">{options}</span> : null}
+                      {customizationFields(item.customization)}
+                      {discounts.map((d, j) => <span key={j} class="merqa-co-item__saving">{M.discountLabel(d,t('discount'))} −{money(d.amount)}</span>)}</span>
+                    <span class="merqa-co-item__price"><span class="merqa-co-item__now">{money(price)}</span></span>
+                  </li>
+                )
+              })}
+            </ul>
+            <dl class="merqa-co-totals">{totals.map(([label, value], i) => [<dt key={i + 't'}>{label}</dt>, <dd key={i + 'd'}>{value}</dd>])}</dl>
+            <Grand title={dueTitle} currency={order.currency} total={money(due)} />
+            {split && part === 'deposit' ? <p class="merqa-co-hint">{split.note}</p> : null}
+          </OrderSummary>
         </div>
       </aside>
     </div>

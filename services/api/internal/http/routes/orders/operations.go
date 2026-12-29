@@ -123,10 +123,15 @@ func (h *Handler) registerOperations(api huma.API) {
 			return nil, mapError(err)
 		}
 		if identity.Permit(ctx, "orders.write") != nil {
+			out.CanSendInvoice = false
+			out.PaymentURL = ""
 			out.CanReceiveDeposit = false
 			out.CanReturnDeposit = false
 		} else if identity.Permit(ctx, "orders.refund") != nil {
 			out.CanReturnDeposit = false
+		}
+		if out.InvoiceNeedsCustomerRead && identity.Permit(ctx, "customers.read") != nil {
+			out.CanSendInvoice = false
 		}
 		if _, ok := identity.Support(ctx); ok {
 			out.CanReceiveDeposit = false
@@ -155,16 +160,14 @@ func (h *Handler) registerOperations(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		sender, err := h.sender(ctx, actor)
+		if err := identity.Permit(ctx, "orders.write"); err != nil {
+			return nil, err
+		}
+		out, err := h.orders.SendInvoice(ctx, actor, in.ID, orders.OperationInput(in.Body), identity.Permit(ctx, "customers.read") == nil, h.mail)
 		if err != nil {
 			return nil, mapError(err)
 		}
-		for _, address := range in.Body.Bcc {
-			if !sender.BccAllowed(address) {
-				return nil, platformhttp.NewHumaError(http.StatusUnprocessableEntity, "bcc_not_allowed", "Bcc can only be the store's sender address or your own email.")
-			}
-		}
-		return h.operate(ctx, in.ID, "invoice", "", in.Body)
+		return &operationOutput{Body: platformhttp.Data(OrderOperationOutcome(out))}, nil
 	})
 	for _, route := range []struct{ action, suffix, id string }{{"return-receive", "receive", "receiveOrderReturn"}, {"return-exchange", "exchange", "exchangeOrderReturn"}, {"return-close", "close", "closeOrderReturn"}} {
 		huma.Register(api, huma.Operation{OperationID: route.id, Method: http.MethodPost, Path: "/api/v1/orders/{order_id}/returns/{return_id}/" + route.suffix, Summary: route.id, Tags: []string{"orders"}, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, func(ctx context.Context, in *returnOperationInput) (*operationOutput, error) {

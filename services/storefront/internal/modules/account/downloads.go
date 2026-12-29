@@ -14,6 +14,7 @@ import (
 )
 
 type DownloadRequest struct {
+	Order string `json:"order,omitempty" maxLength:"19"`
 	Key   string `json:"key,omitempty" maxLength:"64"`
 	Email string `json:"email,omitempty" maxLength:"254"`
 	Code  string `json:"code,omitempty" pattern:"^[0-9]{6}$"`
@@ -57,6 +58,15 @@ func (s *Service) Downloads(ctx context.Context, v Visit, in DownloadRequest) ([
 	b := c.native
 	var scope downloads.Scope
 	switch {
+	case in.Order != "":
+		if in.Key != "" || in.Code != "" || in.Email != "" {
+			return nil, ErrNoOrder
+		}
+		order, err := c.fileOrder(ctx, v, AttachmentAccess{Order: in.Order})
+		if err != nil {
+			return nil, err
+		}
+		scope.Purchase = order
 	case in.Code != "":
 		email := emailKey(in.Email)
 		if email == "" {

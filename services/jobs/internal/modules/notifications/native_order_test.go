@@ -14,6 +14,7 @@ import (
 	"github.com/riverqueue/river"
 	domain "tabcommerce.io/domain/notifications"
 	"tabcommerce.io/domain/platformevents"
+	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/email"
 	"tabcommerce.io/platform/pgtest"
 	"tabcommerce.io/platform/riverqueue"
@@ -156,6 +157,13 @@ func TestNativeOrderEventsDeliverOnce(t *testing.T) {
 		if tc.topic == "order.refunded" && !strings.Contains(html, "10,25") || tc.topic == "shipment.created" && !strings.Contains(html, "TRACK-9") {
 			t.Fatalf("%s missing event context", tc.topic)
 		}
+		if tc.topic != "order.created" {
+			var copies int
+			err := db.QueryRow(ctx, `SELECT count(*) FROM commerce.order_notes WHERE order_id=9 AND NOT customer_visible AND email_meta->>'template'=$1 AND email_meta->'to'->>0=$2 AND email_html=$3`, tc.template, tc.to, html).Scan(&copies)
+			if err != nil || copies != 1 {
+				t.Errorf("%s: want one private copy, got %d: %v", tc.template, copies, err)
+			}
+		}
 		if len(recipients) != 1 || recipients[0] != tc.to {
 			t.Fatalf("%s sent to %v", tc.topic, recipients)
 		}
@@ -228,5 +236,20 @@ func TestDisabledOrderConfirmationSkipsDelivery(t *testing.T) {
 	var reason string
 	if err := db.QueryRow(ctx, `SELECT failure_reason FROM notification_deliveries WHERE event_id=$1 AND state='skipped' AND accepted_at IS NULL`, event).Scan(&reason); err != nil || reason != "disabled" {
 		t.Fatalf("disabled confirmation: %s %v", reason, err)
+	}
+}
+
+func TestRefundNoticeUsesRunningTotal(t *testing.T) {
+	db := pgtest.Pool(t)
+	ctx := t.Context()
+	if _, err := db.Exec(ctx, `INSERT INTO commerce.orders(id,total_amount,price_decimals,refunded_total) VALUES(44,168,2,168);
+ INSERT INTO commerce.order_refunds(id,order_id,amount) VALUES(17,44,56),(18,44,112)`); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int64]sqlc.NativeNotificationRefundRow{17: {Amount: "56.00", Cumulative: "56.00", Partial: true}, 18: {Amount: "112.00", Cumulative: "168.00"}} {
+		notice, err := sqlc.New(db).NativeNotificationRefund(ctx, sqlc.NativeNotificationRefundParams{OrderID: 44, RefundID: id})
+		if err != nil || notice != want {
+			t.Fatalf("refund %d: %+v %v", id, notice, err)
+		}
 	}
 }

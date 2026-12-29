@@ -1,0 +1,115 @@
+/* The card layout, a theme's choice (Base): the shell puts merqa-co-body--cards on the body of the checkout, pay,
+   thank-you and cart recovery pages. The page takes a breath of the store's accent; what the shopper fills in, buys or
+   needs to know lies on it in cards of the store's own surfaces. Same markup, colours and behaviour as checkout.css:
+   without the class nothing here applies. Colours stay within the shares palette.go checks text against. */
+body.merqa-co-body--cards {
+  --co-canvas: color-mix(in srgb, var(--co-accent) 5%, var(--co-page));
+  /* As round as the store's controls: a sharp brand keeps sharp cards. */
+  --co-card-r: calc(var(--co-r) * 1.75);
+  --co-shadow: 0 1px 2px color-mix(in srgb, var(--co-ink) 5%, transparent), 0 14px 32px -24px color-mix(in srgb, var(--co-ink) 22%, transparent);
+  --co-pad: 24px;
+  --co-form: 624px;
+  background: var(--co-canvas);
+}
+.merqa-co-body--cards .merqa-co-card, .merqa-co-body--cards .merqa-co-state-card, .merqa-co-body--cards .merqa-co-ty-box, .merqa-co-body--cards .merqa-co-ty-hero,
+.merqa-co-body--cards .merqa-co-receipt, .merqa-co-body--cards .merqa-co-review {
+  border: 1px solid var(--co-line); border-radius: var(--co-card-r); background: var(--co-page); box-shadow: var(--co-shadow);
+}
+.merqa-co-body--cards .merqa-co-card, .merqa-co-body--cards .merqa-co-ty-hero { padding: var(--co-pad); }
+
+/* ---------- Layout: two columns of cards in one centred frame, the header on the same edges ---------- */
+.merqa-co-body--cards .merqa-co-main { gap: 16px; padding: 16px 16px 96px; }
+.merqa-co-body--cards .merqa-co-form { gap: 16px; }
+.merqa-co-body--cards .merqa-co-aside { border: 0; background: none; }
+.merqa-co-body--cards .merqa-co-aside__inner { padding: 16px 16px 0; }
+@media (min-width: 1000px) {
+  body.merqa-co-body--cards:has(.merqa-co--two_columns):not(:has(.merqa-co-grid--single)) .merqa-co-header__inner { max-width: 1120px; margin-inline: auto; padding-inline: 32px; }
+  .merqa-co-body--cards .merqa-co--two_columns .merqa-co-grid:not(.merqa-co-grid--single) {
+    grid-template-columns: minmax(0, 1.56fr) minmax(0, 1fr); gap: 32px; width: 100%; max-width: 1120px; margin-inline: auto; padding: 32px 32px 80px; background: none;
+  }
+  .merqa-co-body--cards .merqa-co--two_columns .merqa-co-grid:not(.merqa-co-grid--single) .merqa-co-main, .merqa-co-body--cards .merqa-co--two_columns .merqa-co-aside, .merqa-co-body--cards .merqa-co-aside__inner { padding: 0; border: 0; }
+  .merqa-co-body--cards .merqa-co-grid--single .merqa-co-main { padding: 48px 0 64px; }
+}
+
+/* ---------- Sections: numbered while there is an order to follow, never for one alone ---------- */
+.merqa-co-body--cards .merqa-co-form:has(> .merqa-co-card ~ .merqa-co-card) { counter-reset: co-step; }
+.merqa-co-body--cards .merqa-co-form > .merqa-co-card ~ .merqa-co-card .merqa-co-card__head::before, .merqa-co-body--cards .merqa-co-form > .merqa-co-card:has(~ .merqa-co-card) .merqa-co-card__head::before {
+  counter-increment: co-step; content: counter(co-step); content: counter(co-step) / "";
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--co-accent); color: var(--co-accent-text); font-size: 12px; font-weight: 600; line-height: 1;
+}
+.merqa-co-body--cards .merqa-co-card__head { gap: 10px; margin-block-end: 18px; }
+.merqa-co-body--cards .merqa-co-card__title, .merqa-co-body--cards .merqa-co-ty-box__title { min-width: 0; font-size: 19px; font-weight: 600; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.merqa-co-body--cards .merqa-co-card__note { margin-block: -8px 16px; }
+.merqa-co-body--cards .merqa-co-main h1 { font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.merqa-co-body--cards .merqa-co-pay { margin-block-start: 4px; }
+.merqa-co-body--cards .merqa-co-block--border_box { border-color: var(--co-line); background: var(--co-page); }
+
+/* ---------- Choices: each its own card, the chosen one in the store's accent ---------- */
+.merqa-co-body--cards .merqa-co-tiles, .merqa-co-body--cards .merqa-co-points { gap: 10px; }
+.merqa-co-body--cards .merqa-co-tiles > *, .merqa-co-body--cards .merqa-co-point { margin: 0; border: 1px solid var(--co-field-line); border-radius: var(--co-r); background: var(--co-page); }
+.merqa-co-body--cards .merqa-co-tiles > :has(.merqa-co-tile__input:checked), .merqa-co-body--cards .merqa-co-point.is-marked { border-color: var(--co-accent); box-shadow: 0 0 0 3px var(--co-ring); }
+.merqa-co-body--cards .merqa-co-tile__title { font-weight: 500; }
+.merqa-co-body--cards .merqa-co-payment-panel { background: var(--co-page); }
+.merqa-co-body--cards .merqa-co-points { border: 0; background: none; overflow: visible; }
+.merqa-co-body--cards .merqa-co-point { overflow: hidden; }
+/* One way to pay: its fields lie on the section's card, with no box of their own. */
+.merqa-co-body--cards .merqa-co-tiles--single > *, .merqa-co-body--cards .merqa-co-tiles--single > :has(.merqa-co-tile__input:checked) { overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.merqa-co-body--cards .merqa-co-tiles--single > * > .merqa-co-tile, .merqa-co-body--cards .merqa-co-tiles--single > * > .merqa-co-payment-panel { min-height: 0; padding: 0; border: 0; background: none; }
+.merqa-co-body--cards .merqa-co-tiles--single > * > .merqa-co-tile + .merqa-co-payment-panel { padding-block-start: 6px; }
+
+/* ---------- The order: led by the total on a tint of the accent, product pictures on a quiet ground ---------- */
+.merqa-co-body--cards .merqa-co-receipt { overflow: hidden; }
+.merqa-co-body--cards .merqa-co-summary__bar { background: var(--co-tint); }
+.merqa-co-body--cards .merqa-co-summary__title, .merqa-co-body--cards .merqa-co-summary__total { font-weight: 600; }
+.merqa-co-body--cards .merqa-co-items { gap: 18px; }
+.merqa-co-body--cards .merqa-co-item__media { border-color: transparent; background: var(--co-fill); }
+.merqa-co-body--cards .merqa-co-item__media img { mix-blend-mode: var(--merqa-summary-blend, normal); }
+.merqa-co-body--cards .merqa-co-item__qty { background: var(--co-accent); color: var(--co-accent-text); }
+@media (min-width: 1000px) {
+  .merqa-co-body--cards .merqa-co-summary__body { padding: 0 var(--co-pad) var(--co-pad); }
+  .merqa-co-body--cards .merqa-co-summary__lead { display: grid; gap: 2px; margin-inline: calc(var(--co-pad) * -1); padding: 20px var(--co-pad); border-block-end: 1px solid var(--co-line); background: var(--co-tint); color: var(--co-muted); font-size: 13px; }
+  .merqa-co-body--cards .merqa-co-summary__lead-amount { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: var(--co-ink); font-family: var(--co-display); font-size: 32px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .merqa-co-body--cards .merqa-co-summary__lead-currency { color: var(--co-muted); font: 500 13px var(--co-font); letter-spacing: 0; }
+  .merqa-co-body--cards .merqa-co-items { padding-block-start: 24px; }
+  /* The total was said large above: here it closes the sum. */
+  .merqa-co-body--cards .merqa-co-grand__amount { font-size: 18px; }
+}
+.merqa-co-body--cards .merqa-co-paybar { border-start-start-radius: var(--co-card-r); border-start-end-radius: var(--co-card-r); box-shadow: 0 -12px 28px -20px color-mix(in srgb, var(--co-ink) 34%, transparent); }
+
+/* ---------- Results and the thank-you page: the answer first, facts in small panels instead of rows ---------- */
+.merqa-co-body--cards .merqa-co-state-card { padding: 48px 32px; }
+.merqa-co-body--cards .merqa-co-verify { width: 100%; margin-inline: auto; }
+.merqa-co-body--cards .merqa-co-state-icon--accent { background: var(--co-accent); color: var(--co-accent-text); }
+.merqa-co-body--cards .merqa-co-ty-hero { margin: 0; }
+.merqa-co-body--cards .merqa-co-ty-hero__mark, .merqa-co-body--cards .merqa-co-sk--mark { width: 56px; height: 56px; }
+.merqa-co-body--cards .merqa-co-ty-hero__mark { padding: 14px; border-radius: 50%; background: var(--co-fill-2); }
+.merqa-co-body--cards .merqa-co-ty-hero--problem .merqa-co-ty-hero__mark { background: var(--co-error-bg); }
+/* An order placed: the tick alone, on the accent. */
+.merqa-co-body--cards .merqa-co-ty-hero--done .merqa-co-ty-hero__mark { padding: 0; background: var(--co-accent); color: var(--co-accent-text); }
+.merqa-co-body--cards .merqa-co-ty-hero--done circle { display: none; }
+.merqa-co-body--cards .merqa-co-ty-box__part { padding: var(--co-pad); }
+.merqa-co-body--cards .merqa-co-ty-details { gap: 10px; }
+.merqa-co-body--cards .merqa-co-ty-detail, .merqa-co-body--cards .merqa-co-file, .merqa-co-body--cards .merqa-co-file + .merqa-co-file, .merqa-co-body--cards .merqa-co-purchase__recap { padding: 14px 16px; border: 0; border-radius: var(--co-r); background: var(--co-fill); }
+.merqa-co-body--cards .merqa-co-ty-detail:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.merqa-co-body--cards .merqa-co-file > button { background: var(--co-page); }
+/* What to type into a banking app: each value under its name, large enough to read off, its copy button beside it. */
+.merqa-co-body--cards .merqa-co-ty-bank { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 16px; border-radius: var(--co-r); }
+.merqa-co-body--cards .merqa-co-ty-bank dt { padding-block-start: 12px; }
+.merqa-co-body--cards .merqa-co-ty-bank dd { padding-block-end: 12px; font-size: 15px; }
+.merqa-co-body--cards .merqa-co-ty-bank dd + dt { margin: 0; border-block-start: 1px solid var(--co-line); }
+
+/* ---------- Footer: on the page itself; a background of its own (then --merqa-footer-pad is set) is a panel ---------- */
+.merqa-co-body--cards .merqa-co-footer { border: 0; border-radius: var(--co-card-r); background: linear-gradient(var(--co-page), var(--co-page)) 0 0 / 100% calc(var(--merqa-footer-pad, 0px) * 99); }
+.merqa-co-body--cards .merqa-co-sk-footer { border: 0; }
+/* Loading bars read on the cards and on the page between them. */
+.merqa-co-body--cards .merqa-co-sk { background-color: color-mix(in srgb, var(--co-ink) 9%, transparent); }
+
+@media (max-width: 559px) {
+  body.merqa-co-body--cards { --co-pad: 16px; }
+  .merqa-co-body--cards .merqa-co-main { gap: 12px; padding: 12px 12px 96px; }
+  .merqa-co-body--cards .merqa-co-form { gap: 12px; }
+  .merqa-co-body--cards .merqa-co-aside__inner { padding: 12px 12px 0; }
+  .merqa-co-body--cards .merqa-co-state-card { padding: 32px 16px; }
+  .merqa-co-body--cards .merqa-co-ty-hero { gap: 12px; }
+  .merqa-co-body--cards .merqa-co-payment-panel, .merqa-co-body--cards .merqa-co-pickup { padding: 12px; }
+}

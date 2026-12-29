@@ -4,6 +4,9 @@ package notifications
 // template revision through the included-tax label of the order summary. Before changing a built-in,
 // retain the outgoing pair here so switch-only saves keep following the defaults.
 var historicalEnglish = map[string]map[string]bool{
+	"customer_code": {
+		"9d6c92ed60d0dfcbd36c2ce3ecbbb552e450c50516030d13acbcaba76047562b": true, // Before the dedicated sign-in footer.
+	},
 	"new_order": {
 		"7693d9bc8235f39bcd87150e15a6f74146d02eeb8a80048c668037bd10bd5a57": true, // de3b09c45
 		"3227ae326fd0b77db0718b5589d1ab00a0d906749dca484c6fe26c7c757c01c1": true, // 14407e383, before the included-tax label

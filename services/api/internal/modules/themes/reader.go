@@ -9,6 +9,7 @@ import (
 	"tabcommerce.io/themeproto"
 	"tabcommerce.io/themeproto/client"
 	"tabcommerce.io/themeproto/refs"
+	"tabcommerce.io/themeproto/settings"
 )
 
 // memTheme is a whole theme held in memory for validation: document bodies
@@ -84,6 +85,13 @@ func WorkerContext(ctx context.Context) context.Context {
 }
 
 func (m memTheme) validate(ctx context.Context) ([]themeproto.Issue, error) {
+	// The checkout switch is read by Storefront, outside the Liquid renderer.
+	const path = "config/settings_data.json"
+	if body, ok := m.docs[path]; ok {
+		if _, err := settings.ParseCheckoutPresentation(body); err != nil {
+			return []themeproto.Issue{{Path: path, Message: err.Error()}}, nil
+		}
+	}
 	return client.Validate(WorkerContext(ctx), m, m.paths())
 }
 

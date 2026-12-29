@@ -230,9 +230,40 @@ func (s *Service) signedIn(ctx context.Context, v Visit, run func(call) error) e
 	return run(c)
 }
 
-// OrderRow is an order history row with the pay page while it needs payment
-// (the order key travels only inside PayURL).
+// CompanyPayment describes the next amount due under the original agreement.
+type CompanyPayment struct {
+	Part   string `json:"part"`
+	Amount int64  `json:"amount"`
+	DueAt  string `json:"due_at,omitempty"`
+	PayURL string `json:"pay_url,omitempty"`
+}
+
+// Show the agreement at placement, even if the location has since changed.
+func companyPayment(p *storeapi.CompanyPurchase, d *storeapi.CompanyDeposit, state, funds string, created time.Time, total int64, link string) *CompanyPayment {
+	if p == nil || funds != "unpaid" || total <= 0 || state == "checkout-draft" || state == "cancelled" || state == "refunded" {
+		return nil
+	}
+	due := &CompanyPayment{Part: "full", Amount: total, PayURL: link}
+	if p.Terms > 0 {
+		due.DueAt = created.UTC().AddDate(0, 0, p.Terms).Format(time.RFC3339)
+	}
+	if d != nil {
+		if d.Settled || d.Amount <= 0 || d.Balance <= 0 || d.Amount >= total || total-d.Amount != d.Balance {
+			return nil
+		}
+		d.BalanceDueAt = due.DueAt
+		if !d.Received {
+			due.Part, due.Amount, due.DueAt = "deposit", d.Amount, ""
+		} else {
+			due.Part, due.Amount = "balance", d.Balance
+		}
+	}
+	return due
+}
+
+// OrderRow exposes a separate payment link for an eligible instalment.
 type OrderRow struct {
+	CompanyPayment  *CompanyPayment           `json:"company_payment,omitempty"`
 	CompanyPurchase *storeapi.CompanyPurchase `json:"company_purchase,omitempty"`
 	CompanyDeposit  *storeapi.CompanyDeposit  `json:"company_deposit,omitempty"`
 	ID              string                    `json:"id"`
@@ -249,6 +280,7 @@ type OrderRow struct {
 	CurrencyDecimals int    `json:"currency_decimals"`
 	TotalFormatted   string `json:"total_formatted"`
 	ItemCount        int    `json:"item_count"`
+	LineCount        int    `json:"line_count"`
 	NeedsPayment     bool   `json:"needs_payment"`
 	PayURL           string `json:"pay_url"`
 	// Items are the first line items, for the order list's thumbnails.
@@ -295,7 +327,9 @@ func (s *Service) Orders(ctx context.Context, v Visit, page int) (*Orders, error
 			return err
 		}
 		items := map[int64][]storeapi.OrderPreview{}
+		lineCounts := make(map[int64]int, len(rows))
 		for _, l := range lines {
+			lineCounts[l.OrderID]++
 			if len(items[l.OrderID]) < previewLines {
 				items[l.OrderID] = append(items[l.OrderID], storeapi.OrderPreview{Name: l.Title, Quantity: int(l.Quantity), Image: l.ImageUrl})
 			}
@@ -304,15 +338,22 @@ func (s *Service) Orders(ctx context.Context, v Visit, page int) (*Orders, error
 			id, total := strconv.FormatInt(r.ID, 10), orders.Minor(r.TotalAmount, int(r.PriceDecimals))
 			status := orders.ShownStatus(r.OrderState, r.FundsState)
 			row := OrderRow{ID: id, Number: r.Number, CreatedAt: r.CreatedAt.UTC().Format(time.RFC3339), Status: status, StatusName: orders.StatusName(status),
-				PaymentState: orders.PaymentState(r.OrderState, r.FundsState),
+				PaymentState: orders.BuyerPaymentState(r.OrderState, r.FundsState, r.Disputed, r.Confirming),
 				Total:        total, Currency: r.Currency, CurrencyDecimals: int(r.PriceDecimals), TotalFormatted: orders.Format(total, r.Currency, int(r.PriceDecimals), c.sel.Locale),
-				ItemCount: int(r.ItemCount), Items: list(items[r.ID]), ShipmentState: "none"}
+				ItemCount: int(r.ItemCount), LineCount: lineCounts[r.ID], Items: list(items[r.ID]), ShipmentState: "none"}
 			row.CompanyPurchase, row.CompanyDeposit = orders.CompanyDetails(r.BusinessPurchase, int(r.PriceDecimals), r.Settled)
 			if r.Shipped {
 				row.ShipmentState = "shipped"
 			}
-			if r.Owned && !r.HasDeposit && r.FundsState == "unpaid" && (r.OrderState == "pending" || r.OrderState == "failed") {
+			if r.Owned && !r.Confirming && !r.Disputed && !r.HasDeposit && r.FundsState == "unpaid" && (r.OrderState == "pending" || r.OrderState == "failed") {
 				row.NeedsPayment, row.PayURL = true, PayURL(c.prefix, r.OrderKey)
+			}
+			if !r.Disputed && !r.Confirming {
+				link := row.PayURL
+				if r.Owned && r.CompanyCardEligible {
+					link = PayURL(c.prefix, r.OrderKey)
+				}
+				row.CompanyPayment = companyPayment(row.CompanyPurchase, row.CompanyDeposit, r.OrderState, r.FundsState, r.CreatedAt, total, link)
 			}
 			out.Orders = append(out.Orders, row)
 		}
@@ -429,6 +470,7 @@ func imageSrc(img data.Image, width int) string {
 // Order is one of the customer's orders as the customer sees it: the order,
 // what happened to it since (shipments, refunds) and the help the customer can ask for.
 type Order struct {
+	CompanyPayment *CompanyPayment `json:"company_payment,omitempty"`
 	storeapi.ReceivedOrder
 	LineItems       []storeapi.AccountLine        `json:"line_items"`
 	Shipments       []storeapi.Shipment           `json:"shipments"`
@@ -507,8 +549,16 @@ func (s *Service) order(ctx context.Context, c call, raw string) (*Order, error)
 	out := &Order{ReceivedOrder: o.Received(c.sel.Locale), LineItems: []storeapi.AccountLine{}, Shipments: []storeapi.Shipment{}, Returns: []storeapi.OrderReturn{},
 		Refunds: []storeapi.OrderRefund{}, Updates: []storeapi.OrderUpdate{},
 		ServiceRequests: storeapi.OrderServiceRequests{CanCancel: own && cancellable(o), Requests: []storeapi.OrderServiceRequest{}}}
-	if own && o.NeedsPayment() {
+	out.NeedsPayment = own && out.CompanyDeposit == nil && o.NeedsPayment() && !o.Disputed && !o.Confirming
+	if out.NeedsPayment {
 		out.PayURL = PayURL(c.prefix, o.OrderKey)
+	}
+	if !o.Disputed && !o.Confirming {
+		link := out.PayURL
+		if own && o.CompanyCardEligible {
+			link = PayURL(c.prefix, o.OrderKey)
+		}
+		out.CompanyPayment = companyPayment(out.CompanyPurchase, out.CompanyDeposit, o.OrderState, o.FundsState, o.CreatedAt, out.Totals.Total, link)
 	}
 	// A completed order's products take a review: write, or edit the one written.
 	reviewed := map[int64]string{}

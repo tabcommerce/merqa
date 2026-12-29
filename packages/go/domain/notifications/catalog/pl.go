@@ -260,5 +260,5 @@ var Polish = [...]Phrase{
 	// Customer sign-in code email introduction.
 	{ID: "customer_code.intro", Text: "Wpisz ten kod, aby zalogować się do {shop}. Kod wygaśnie za 10 minut."},
 	// Customer sign-in code email fine print.
-	{ID: "customer_code.fine_print", Text: "Jeśli to nie Ty próbujesz się zalogować, zignoruj tę wiadomość."},
+	{ID: "customer_code.fine_print", Text: "Nie udostępniaj tego kodu nikomu. Jeśli to nie Ty próbujesz się zalogować, zignoruj tę wiadomość."},
 }

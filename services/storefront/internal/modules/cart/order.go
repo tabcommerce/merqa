@@ -146,10 +146,10 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 			deducted[l.Key] += l.Quantity
 		}
 	}
-	// A provider payment takes nothing yet: Payments reserves these units before it charges, and they
-	// leave the balances when the order is paid.
+	// Company terms allocate inventory on placement, including when the
+	// deposit is paid by card. Other provider payments reserve it later.
 	review := qt.purchase != nil && qt.purchase.Review
-	unpaid := review || online[method.ID] != "" && qt.total > 0
+	unpaid := review || online[method.ID] != "" && qt.total > 0 && qt.deposit == nil
 	if unpaid {
 		clear(deducted)
 	}
@@ -179,7 +179,7 @@ func (s *Service) place(ctx context.Context, tx pgx.Tx, v visit, checkout uuid.U
 	switch {
 	case review:
 		out.state = "checkout-draft"
-	case method.ID == "company_terms" && qt.total > 0:
+	case (method.ID == "company_terms" || qt.deposit != nil) && qt.total > 0:
 		out.state = "pending"
 	case qt.total == 0 || method.ID == "merqa_test":
 		funds, paidAt, out.paid = "paid", pgtype.Timestamptz{Time: now, Valid: true}, true
@@ -502,6 +502,8 @@ func access(o *orders.Order, customer Customer, email string, now time.Time) str
 	switch {
 	case customer.ID > 0 && o.CustomerID == customer.ID:
 		return "order"
+	case o.AwaitingCompanyPayment() && o.CustomerID > 0:
+		return "login_required"
 	case email != "" && strings.EqualFold(strings.TrimSpace(email), o.Email()):
 		return "order"
 	case o.CustomerID > 0 && !o.GuestCheckout:
@@ -578,7 +580,11 @@ func (s *Service) OrderPay(ctx context.Context, store uuid.UUID, customer Custom
 	}
 	received := o.Received(sel.Locale)
 	out.Order, out.BillingEmail = &received, o.Email()
-	methods, err := paymentMethods(ctx, sqlc.New(s.deps.DB), store)
+	out.PaymentPart, out.AmountDue = o.CompanyDue()
+	if _, n := orderDelivery(o); n != nil {
+		out.Acknowledgements = []storeapi.CheckoutAcknowledgement{*n}
+	}
+	methods, err := s.orderMethods(ctx, sqlc.New(s.deps.DB), store, o)
 	if err != nil {
 		return nil, err
 	}
@@ -633,7 +639,12 @@ func (s *Service) payable(ctx context.Context, v Visit, id int64, key, email str
 
 func result(o *orders.Order, prefix string) *storeapi.Result {
 	payment := "success"
+	part, _ := o.CompanyDue()
 	switch {
+	case part == "deposit":
+		payment = "pending"
+	case o.AwaitingCompanyPayment() && !o.Confirming:
+		payment = "awaiting_payment"
 	case o.NeedsPayment():
 		payment = "pending"
 	case o.OrderState == "on-hold" || o.AwaitingCompanyPayment():
@@ -644,23 +655,45 @@ func result(o *orders.Order, prefix string) *storeapi.Result {
 }
 
 // PayOrder settles an unpaid order with one of the store's own payment methods.
-func (s *Service) PayOrder(ctx context.Context, v Visit, id int64, key, email, method string, _ []storeapi.KeyValue) (*storeapi.Result, string, error) {
+func (s *Service) PayOrder(ctx context.Context, v Visit, id int64, key, email, method string, data []storeapi.KeyValue) (*storeapi.Result, string, error) {
 	resolved, o, err := s.payable(ctx, v, id, key, email)
 	if err != nil {
 		return nil, "", err
 	}
-	if !o.NeedsPayment() {
+	if !o.NeedsPayment() || o.Disputed {
 		return nil, "", errNotPayable
 	}
+	var checkout uuid.UUID
 	err = pgx.BeginFunc(ctx, s.deps.DB, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
-		methods, err := paymentMethods(ctx, q, resolved.store)
+		locked, err := q.LockOrder(ctx, o.ID)
+		if err != nil {
+			return err
+		}
+		if locked.Version != o.Version {
+			return errNotPayable
+		}
+		purchase, err := q.IsPurchaseOrder(ctx, o.ID)
+		if err != nil {
+			return err
+		}
+		if purchase {
+			return errNotPayable
+		}
+		methods, err := s.orderMethods(ctx, q, resolved.store, o)
 		if err != nil {
 			return err
 		}
 		i := slices.IndexFunc(methods, func(m storeapi.PaymentMethod) bool { return m.ID == method && m.ID != "merqa_test" })
 		if i < 0 {
 			return &storeapi.CheckoutError{Status: 409, Code: "payment_method_unavailable", Message: "This payment method is not available. Choose another one."}
+		}
+		if err := confirmOrderPayment(ctx, q, o, method, data); err != nil {
+			return err
+		}
+		if online[method] != "" {
+			checkout, err = startOrderPayment(ctx, q, o, methods[i], data)
+			return err
 		}
 		state := "processing"
 		if method == "bacs" || method == "cheque" {
@@ -682,6 +715,10 @@ func (s *Service) PayOrder(ctx context.Context, v Visit, id int64, key, email, m
 	})
 	if err != nil {
 		return nil, "", err
+	}
+	if checkout != uuid.Nil {
+		answer, err := s.pay(ctx, resolved, checkout, storeapi.SubmitInput{PaymentMethod: method, PaymentData: data})
+		return answer, v.Token, err
 	}
 	return result(o, resolved.sel.Prefix), v.Token, nil
 }
@@ -707,7 +744,8 @@ func (s *Service) PayStatus(ctx context.Context, v Visit, id int64, key, email s
 	}
 	switch {
 	case o.NeedsPayment():
-		return &Status{State: "pay"}, nil
+		part, _ := o.CompanyDue()
+		return &Status{State: "pay", PaymentPart: part}, nil
 	case o.OrderState == "on-hold" || o.AwaitingCompanyPayment():
 		return &Status{State: "awaiting_payment", Order: orderStatus(o, resolved.sel.Prefix)}, nil
 	case o.OrderState == "processing" || o.OrderState == "completed":

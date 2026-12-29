@@ -16,7 +16,7 @@ vi.mock('./ui', async (original) => ({
   useTitle: () => {}, useNarrow: () => false,
 }))
 vi.mock('./views/Attachments', () => ({ Attachments: () => null }))
-vi.mock('./views/Orders', () => ({ BuyAgain: () => null }))
+vi.mock('./views/BuyAgain', () => ({ BuyAgain: () => null }))
 
 const split = { percent: 30, amount: 3000, balance: 7000, terms: 30 }
 function page(over: Partial<Order>, locale = 'en') {
@@ -56,4 +56,19 @@ it('leaves every other order as it was, and speaks the page’s language before 
   expect(page({ company_deposit: split }, 'zh-CN')).toContain('待付订金')
   expect(translator({ company_settled: 'All paid' }, 'de')('company_settled')).toBe('All paid')
   expect(translator({}, 'no')('company_settled')).toBe('Betalt i sin helhet')
+})
+
+it('names the instalment, its day and its own way to pay; without one the store’s instructions stay', () => {
+  const due = { part: 'deposit' as const, amount: 3000, due_at: '2099-01-05T00:00:00Z' }
+  const online = page({ company_deposit: { ...split, balance_due_at: '2099-02-04T00:00:00Z' }, company_payment: { ...due, pay_url: '/checkouts/pay?key=part' } })
+  for (const text of ['Pay deposit', 'key=part', 'Due Jan 5, 2099', 'Due Feb 4, 2099', 'Terms for the remaining balance']) expect(online).toContain(text)
+  expect(online).not.toMatch(/key=k|Nothing is charged online/)
+  const offline = page({ company_deposit: split, company_payment: due })
+  for (const text of ['Due Jan 5, 2099', 'Nothing is charged online']) expect(offline).toContain(text)
+  expect(offline).not.toContain('checkouts/pay')
+  // Terms without a deposit: the whole order, by its day.
+  const whole = page({ company_payment: { part: 'full', amount: 10000, due_at: '2020-01-05T00:00:00Z', pay_url: '/checkouts/pay?key=all' } })
+  for (const text of ['Payment due', 'Overdue since Jan 5, 2020', 'Pay now', 'key=all']) expect(whole).toContain(text)
+  // Nothing is due on a draft.
+  expect(page({ status: 'checkout-draft', pay_url: '', company_payment: due })).not.toContain('Due Jan 5')
 })

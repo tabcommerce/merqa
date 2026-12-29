@@ -130,5 +130,5 @@ var Portuguese = [...]Phrase{
 	{ID: "customer_code.preheader", Text: "O seu código de acesso expira dentro de 10 minutos."},
 	{ID: "customer_code.heading", Text: "O seu código de acesso"},
 	{ID: "customer_code.intro", Text: "Introduza este código para iniciar sessão em {shop}. Expira dentro de 10 minutos."},
-	{ID: "customer_code.fine_print", Text: "Se não tentou iniciar sessão, pode ignorar este e-mail."},
+	{ID: "customer_code.fine_print", Text: "Não compartilhe este código com ninguém. Se não tentou iniciar sessão, pode ignorar este e-mail."},
 }

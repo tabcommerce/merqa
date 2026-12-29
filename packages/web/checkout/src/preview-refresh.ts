@@ -2,8 +2,8 @@
 // customer-account-pages.md "Editor"): after a change the page updates in
 // place instead of reloading, so it never flashes its loading skeleton. It
 // asks for itself again with the overlay sequence (409 until the preview has
-// that overlay), takes the brand style, the header's shop link and class, and
-// the page config from the answer, and the app re-renders with the new config.
+// that overlay), takes the brand style, the header's shop link and class, the
+// theme's card layout and the page config from the answer, and the app re-renders with the new config.
 // The checkout and the account center each carry this file (they are separate
 // bundles with no shared package).
 
@@ -49,6 +49,9 @@ export type ShellSelectors = { root: string; header: string; shop: string }
 /** The checkout family's parts (checkout.html): the page root with its config, the header, the shop link. */
 export const CHECKOUT_SHELL: ShellSelectors = { root: '#merqa-checkout', header: '.merqa-co-header', shop: '.merqa-co-shop' }
 
+/** The body class of the theme's card layout (page/cards.css). */
+const CARDS = 'merqa-co-body--cards'
+
 /**
  * Refreshes the page's server-drawn parts from `url` and returns the new
  * page config for the app, or null (the caller then reloads the page).
@@ -69,6 +72,8 @@ export async function refreshShell<T>(url: string, selectors: ShellSelectors, do
   const style = doc.querySelector('head style[nonce]')
   const freshStyle = fresh.querySelector('head script[data-merqa-style][nonce]')
   if (style && freshStyle) style.textContent = freshStyle.textContent
+  // The layout's class alone: the body's other classes belong to the page and whatever else runs on it.
+  doc.body.classList.toggle(CARDS, fresh.body.classList.contains(CARDS))
   // The header: its alignment class, and the shop link (logo or name). Anything the app draws into it stays.
   const header = doc.querySelector(selectors.header)
   const freshHeader = fresh.querySelector(selectors.header)

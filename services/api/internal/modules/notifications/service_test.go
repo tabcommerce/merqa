@@ -202,11 +202,11 @@ func TestMailContextReadsTheStoresOwnOrders(t *testing.T) {
 	if got, err := s.Preview(ctx, store, PreviewInput{EmailTemplate: contact, OrderID: "8297"}); err != nil || got.Subject != "Atelier" {
 		t.Fatalf("a non-order email with an order: %+v %v", got, err)
 	}
-	invoice, err := s.InvoicePreview(ctx, store, 8297, "Thank you, Jana")
+	invoice, err := s.InvoicePreview(ctx, store, 8297, "Thank you, Jana", "")
 	if err != nil || !strings.Contains(invoice.HTML, "Thank you, Jana") || !strings.Contains(invoice.Subject+invoice.HTML, "8259") {
 		t.Fatalf("invoice preview: %+v %v", invoice, err)
 	}
-	if _, err := s.InvoicePreview(ctx, store, 9000, ""); !errors.Is(err, ErrNoOrder) {
+	if _, err := s.InvoicePreview(ctx, store, 9000, "", ""); !errors.Is(err, ErrNoOrder) {
 		t.Fatalf("invoice preview of another store's order: %v", err)
 	}
 }
@@ -234,7 +234,7 @@ func TestMailContextFollowsTheOrdersLanguage(t *testing.T) {
 			t.Errorf("%s: %q %v", key, got.HTML, err)
 		}
 	}
-	if got, err := s.InvoicePreview(ctx, store, 8297, ""); err != nil || !strings.Contains(got.HTML, `<html lang="de">`) || !strings.Contains(got.HTML, "Becher") {
+	if got, err := s.InvoicePreview(ctx, store, 8297, "", ""); err != nil || !strings.Contains(got.HTML, `<html lang="de">`) || !strings.Contains(got.HTML, "Becher") {
 		t.Errorf("invoice is not German: %v", err)
 	}
 }
@@ -679,7 +679,7 @@ func TestPreviewMoneyReadsInTheStoresMarket(t *testing.T) {
 	if got, err := s.Preview(ctx, store, PreviewInput{EmailTemplate: money, OrderID: "8297"}); err != nil || !strings.Contains(got.HTML, "€24.50|货到付款") || !strings.Contains(got.HTML, "€20.00") {
 		t.Fatalf("an order in Chinese reads as its delivery does: %+v %v", got, err)
 	}
-	invoice, err := s.InvoicePreview(ctx, store, 8297, "")
+	invoice, err := s.InvoicePreview(ctx, store, 8297, "", "")
 	if err != nil || strings.Contains(invoice.HTML, "24.50 EUR") || !strings.Contains(invoice.HTML, "€24.50") {
 		t.Fatalf("invoice preview prints the order's money: %v", err)
 	}
@@ -765,5 +765,37 @@ func TestManagedHistoricalSuppression(t *testing.T) {
 	}
 	if _, err = s.SaveEmailFeedbackWebhook(ctx, store, EmailFeedbackWebhookInput{}); !errors.Is(err, ErrManaged) {
 		t.Fatal("webhook editable", err)
+	}
+}
+
+func TestInvoiceAmountsUseOrderTaxBasis(t *testing.T) {
+	db := pgtest.IsolatedPool(t)
+	store := pgtest.Store(t, db)
+	ctx := t.Context()
+	storeOrder(t, db, store, 8297, "8259", "Jana", time.Now())
+	if _, err := db.Exec(ctx, `UPDATE commerce.order_lines SET subtotal_tax=4,total_net=18,total_tax=3.6;
+ UPDATE commerce.orders SET locale='en',total_amount=27.6,shipping_total=5,shipping_tax=1,discount_total=2,discount_tax=0.4,tax_total=4.6,prices_include_tax=true`); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Deps{DB: db})
+	for _, tc := range []struct {
+		included                           bool
+		subtotal, line, shipping, discount string
+	}{
+		{true, "€24.00", "€21.60", "€6.00", "€2.40"},
+		{false, "€20.00", "€18.00", "€5.00", "€2.00"},
+	} {
+		if _, err := db.Exec(ctx, "UPDATE commerce.orders SET prices_include_tax=$1", tc.included); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.InvoicePreview(ctx, store, 8297, "", "https://shop.example.test/checkouts/pay?key=order_8297")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, amount := range []string{tc.subtotal, tc.line, tc.shipping, tc.discount, "€4.60", "€27.60"} {
+			if !strings.Contains(got.HTML, amount) {
+				t.Fatalf("invoice missing %s (prices include tax %v)", amount, tc.included)
+			}
+		}
 	}
 }

@@ -296,7 +296,7 @@ func (s *Service) SetStatusAt(ctx context.Context, actor audit.Actor, id int64, 
 		if o.OrderState == status {
 			return nil
 		}
-		if !allowed(o.OrderState, status) {
+		if !allowed(o.OrderState, status) || o.awaitingCardDeposit() && status != "cancelled" {
 			return refuse(409, "status_transition_refused", "An order that is "+o.OrderState+" cannot be set to "+status+".")
 		}
 		if status == "completed" && len(o.FulfillmentHolds) > 0 {
@@ -313,7 +313,7 @@ func (s *Service) SetStatusAt(ctx context.Context, actor audit.Actor, id int64, 
 			return err
 		}
 		// A provider-backed completion is published by the payment ledger.
-		if status == "completed" && o.offline() {
+		if status == "completed" && (o.offline() || o.companyCard() && o.FundsState == "unpaid") {
 			if err := platformevents.Publish(ctx, tx, "order.fulfilled", 0, id); err != nil {
 				return err
 			}
@@ -334,6 +334,9 @@ func (s *Service) SetStatusAt(ctx context.Context, actor audit.Actor, id int64, 
 // cancel closes the order behind its lock: shipments must be gone, and with restock the stock the
 // order still holds goes back to the balances it came from.
 func (s *Service) cancel(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, restock bool, reason string, visible bool) error {
+	if o.awaitingCardDeposit() && o.OrderState != "failed" {
+		return refuse(409, "not_payable", "Wait for the company deposit payment to finish before cancelling.")
+	}
 	if o.paymentActions().held {
 		return refuse(409, "order_paid", "Record the return of the company deposit before cancelling this order.")
 	}

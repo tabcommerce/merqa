@@ -213,9 +213,17 @@ func (q *Queries) Incomplete(ctx context.Context, product int64) (bool, error) {
 const list = `-- name: List :many
 SELECT a.id, a.name, a.bytes, a.max_downloads, a.used, a.expires::timestamptz AS expires,
  a.available::boolean AS available, a.eligible::boolean AS eligible,
- coalesce(a.title,'')::text AS title,coalesce(a.number,'')::text AS number,
+ coalesce(a.title,'')::text AS title,coalesce(nullif(a.number,''),o.id::text)::text AS number,
  a.revision, (a.revoked_at IS NOT NULL)::boolean AS revoked,
- (o.paid_at IS NULL AND o.order_state NOT IN ('failed','cancelled'))::boolean AS pending
+ CASE
+  WHEN o.funds_state='refunded' THEN 'refunded'
+  WHEN o.order_state IN ('failed','cancelled') THEN o.order_state
+  WHEN o.paid_at IS NULL AND o.funds_state='unpaid' THEN
+   CASE WHEN o.checkout_id IS NOT NULL AND o.payment_method IN ('merqa_stripe','merqa_paypal')
+         AND commerce.checkout_session_payment(o.checkout_id,'')#>>'{original,funds}' IN ('processing','requires_action','captured')
+         AND commerce.checkout_session_payment(o.checkout_id,'')#>>'{original,projection}' IS DISTINCT FROM 'deposit_received'
+        THEN 'pending' ELSE 'unpaid' END
+  ELSE '' END::text AS payment_status
 FROM commerce.download_access a JOIN commerce.orders o ON o.id=a.order_id
 WHERE ($1::bigint>0 AND a.order_id= $1)
  OR ($2::bigint>0 AND o.customer_id= $2)
@@ -230,19 +238,19 @@ type ListParams struct {
 }
 
 type ListRow struct {
-	ID           uuid.UUID
-	Name         string
-	Bytes        int32
-	MaxDownloads int32
-	Used         int32
-	Expires      pgtype.Timestamptz
-	Available    bool
-	Eligible     bool
-	Title        string
-	Number       string
-	Revision     int64
-	Revoked      bool
-	Pending      bool
+	ID            uuid.UUID
+	Name          string
+	Bytes         int32
+	MaxDownloads  int32
+	Used          int32
+	Expires       pgtype.Timestamptz
+	Available     bool
+	Eligible      bool
+	Title         string
+	Number        string
+	Revision      int64
+	Revoked       bool
+	PaymentStatus string
 }
 
 func (q *Queries) List(ctx context.Context, arg ListParams) ([]ListRow, error) {
@@ -267,7 +275,7 @@ func (q *Queries) List(ctx context.Context, arg ListParams) ([]ListRow, error) {
 			&i.Number,
 			&i.Revision,
 			&i.Revoked,
-			&i.Pending,
+			&i.PaymentStatus,
 		); err != nil {
 			return nil, err
 		}

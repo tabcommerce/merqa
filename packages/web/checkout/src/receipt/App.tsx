@@ -14,6 +14,7 @@ import type { BlockTarget } from '../types'
 import { Blocks } from '../ui/blocks'
 import { Deposit } from '../ui/Deposit'
 import { Icon } from '../ui/shared-icons'
+import { Grand, ItemMedia, OrderSummary } from '../ui/OrderSummary'
 import { addressLines, bankAccountRows, date, confirmationRecipient, delivery, heading, orderAccountHref, rows, summaryTotal, shownAccounts, shownInstructions, stage, statusName, transferRows, twoColumns, variant, withdrawalHref, type ReceiptOrder, type Stage } from './model'
 import type { Store } from './store'
 
@@ -138,9 +139,11 @@ function Bank({ store, order }: { store: Store; order: ReceiptOrder }) {
 function Status({ store, order, now }: { store: Store; order: ReceiptOrder; now: Stage }) {
   const { t } = store
   const key = now === 'awaiting_payment' ? 'pending' : now
-  const split = orderDeposit(t, order, store.config.locale || 'en')
+  // A card payment on its way or disputed says so itself, never that the instalment is due or how to pay it again.
+  const moving = now === 'bank_processing' || now === 'disputed'
+  const split = orderDeposit(t, moving && order.company_deposit ? { ...order, company_deposit: { ...order.company_deposit, received: true } } : order, store.config.locale || 'en')
   // An order waiting for its deposit or balance is headed by that; one already on its way keeps its own status.
-  const waits = waitsFor(t, order, split)
+  const waits = moving ? '' : waitsFor(t, order, split)
   const title = waits || (now === 'other' ? t('status', { status: statusName(order, t) }) : t(`${key}_title`))
   const hasText = !waits && ['pending', 'bank_processing', 'disputed', 'failed', 'on_hold'].includes(key)
   const recipient = confirmationRecipient(order)
@@ -159,7 +162,7 @@ function Status({ store, order, now }: { store: Store; order: ReceiptOrder; now:
         {text ? <p>{text}</p> : null}
         {confirmation ? <p>{confirmation}</p> : null}
       </div>
-      {split ? <div class="merqa-co-ty-box__part"><Deposit {...split} status={waits ? '' : split.status} t={t} money={store.money} /></div> : null}
+      {split ? <div class="merqa-co-ty-box__part"><Deposit {...split} status={waits || moving ? '' : split.status} t={t} money={store.money} /></div> : null}
       {instructions || accounts.length || transfer.length ? (
         <div class="merqa-co-ty-box__part">
           <h3 class="merqa-co-ty-label">{t('instructions')}</h3>
@@ -224,69 +227,44 @@ function Summary({ store, order, wide }: { store: Store; order: ReceiptOrder; wi
   const summary = summaryTotal(order.totals)
   const total = store.money(summary.amount)
   const title = t(summary.kind)
-  const open = useSignal(wide)
-  useEffect(() => { if (wide) open.value = true }, [wide])
-  const count = order.line_items.reduce((n, l) => n + l.quantity, 0)
-  const items = t('items', { count })
+  const items = t('items', { count: order.line_items.reduce((n, l) => n + l.quantity, 0) })
   const label = (r: ReturnType<typeof rows>[number]) => (r.kind === 'discount' ? r.label || t('discount') : t(r.kind))
   return (
-    <div class="merqa-co-receipt">
-      <details class="merqa-co-summary" open={open.value} onToggle={(e) => { open.value = (e.currentTarget as HTMLDetailsElement).open }}>
-        <summary class="merqa-co-summary__bar" aria-label={open.value ? t('hide_summary') : t('show_summary')}>
-          <span class="merqa-co-summary__head">
-            <span class="merqa-co-summary__label"><span class="merqa-co-summary__title">{t('summary')}</span><span class="merqa-co-summary__count">{items}</span></span>
-          </span>
-          <span class="merqa-co-summary__end"><span class="merqa-co-summary__total">{total}</span><span class="merqa-co-summary__chevron"><Icon name="chevron" /></span></span>
-        </summary>
-        <div class="merqa-co-summary__body">
-          <h2 class="merqa-co-visually-hidden">{t('summary')}</h2>
-          <div class="merqa-co-summary__lead" aria-hidden="true">
-            <span class="merqa-co-summary__lead-label">{title}</span>
-            <span class="merqa-co-summary__lead-amount"><span>{total}</span><span class="merqa-co-summary__lead-currency">{order.currency}</span></span>
-            <span class="merqa-co-summary__lead-note">{items}</span>
-          </div>
-          <ul class="merqa-co-items">
-            {order.line_items.map((line, i) => {
-              const { before, price, discounts } = M.displayLine(line, i, order.discount_display)
-              const options = variant(line)
-              return (
-                <li key={i} class="merqa-co-item">
-                  <span class="merqa-co-item__media">
-                    {line.image ? <img src={line.image} alt="" loading="lazy" /> : <Icon name="image" class="merqa-co-item__placeholder" />}
-                    <span class="merqa-co-item__qty" aria-label={t('quantity', { count: line.quantity })}>{line.quantity}</span>
-                  </span>
-                  <span class="merqa-co-item__text">
-                    <span class="merqa-co-item__title">{line.name}</span>
-                    {options ? <span class="merqa-co-item__variant">{options}</span> : null}
-                    {customizationFields(line.customization)}
-                    {discounts.map((d, j) => <span key={j} class="merqa-co-item__saving"><Icon name="tag" small /><span>{M.discountLabel(d, t('discount'))}</span><span>−{store.money(d.amount)}</span></span>)}
-                  </span>
-                  <span class="merqa-co-item__price">
-                    {before > price ? <s class="merqa-co-item__was">{store.money(before)}</s> : null}
-                    <span class="merqa-co-item__now">{store.money(price)}</span>
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-          <dl class="merqa-co-totals">
-            {rows(order).map((r, i) => {
-              const saving = r.kind === 'discount' ? ' merqa-co-totals__saving' : r.kind === 'tax_included' ? ' merqa-co-totals__included' : ''
-              const amount = r.kind === 'shipping' && r.amount === 0 ? t('free') : (r.amount < 0 ? '−' : '') + store.money(Math.abs(r.amount))
-              return [
-                <dt key={'t' + i} class={saving || undefined}>{r.kind === 'discount' ? <span class="merqa-co-pill"><Icon name="tag" small /><span>{label(r)}</span></span> : <span>{label(r)}</span>}</dt>,
-                <dd key={'d' + i} class={saving || undefined}><span>{amount}</span></dd>,
-              ]
-            })}
-          </dl>
-          <div class="merqa-co-grand">
-            <span class="merqa-co-grand__label">{title}</span>
-            <span class="merqa-co-grand__amount"><span class="merqa-co-grand__currency">{order.currency}</span><span>{total}</span></span>
-          </div>
-          <ThankYouBlocks store={store} target="thank_you_order_summary" region="summary" />
-        </div>
-      </details>
-    </div>
+    <OrderSummary t={t} wide={wide} title={title} total={total} currency={order.currency} items={items}>
+      <ul class="merqa-co-items">
+        {order.line_items.map((line, i) => {
+          const { before, price, discounts } = M.displayLine(line, i, order.discount_display)
+          const options = variant(line)
+          return (
+            <li key={i} class="merqa-co-item">
+              <ItemMedia t={t} image={line.image} quantity={line.quantity} />
+              <span class="merqa-co-item__text">
+                <span class="merqa-co-item__title">{line.name}</span>
+                {options ? <span class="merqa-co-item__variant">{options}</span> : null}
+                {customizationFields(line.customization)}
+                {discounts.map((d, j) => <span key={j} class="merqa-co-item__saving"><Icon name="tag" small /><span>{M.discountLabel(d, t('discount'))}</span><span>−{store.money(d.amount)}</span></span>)}
+              </span>
+              <span class="merqa-co-item__price">
+                {before > price ? <s class="merqa-co-item__was">{store.money(before)}</s> : null}
+                <span class="merqa-co-item__now">{store.money(price)}</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <dl class="merqa-co-totals">
+        {rows(order).map((r, i) => {
+          const saving = r.kind === 'discount' ? ' merqa-co-totals__saving' : r.kind === 'tax_included' ? ' merqa-co-totals__included' : ''
+          const amount = r.kind === 'shipping' && r.amount === 0 ? t('free') : (r.amount < 0 ? '−' : '') + store.money(Math.abs(r.amount))
+          return [
+            <dt key={'t' + i} class={saving || undefined}>{r.kind === 'discount' ? <span class="merqa-co-pill"><Icon name="tag" small /><span>{label(r)}</span></span> : <span>{label(r)}</span>}</dt>,
+            <dd key={'d' + i} class={saving || undefined}><span>{amount}</span></dd>,
+          ]
+        })}
+      </dl>
+      <Grand title={title} currency={order.currency} total={total} />
+      <ThankYouBlocks store={store} target="thank_you_order_summary" region="summary" />
+    </OrderSummary>
   )
 }
 

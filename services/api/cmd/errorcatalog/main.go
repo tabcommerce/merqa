@@ -218,7 +218,7 @@ func scan(path string, source any, service string) ([]entry, error) {
 				}
 			} else if len(v.Args) >= 3 {
 				switch name(v.Fun) {
-				case "fail":
+				case "fail", "refuse":
 					pair(v.Args[0], v.Args[1]) // checkout's structured refusals
 				case "writeProblem":
 					pair(v.Args[1], v.Args[2])

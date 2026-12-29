@@ -60,6 +60,14 @@ it('draws each state on the page', async () => {
   expect(draft).toMatch(/^Waiting for approval/)
   expect(await draw(order({ company_deposit: undefined }))).not.toContain('Deposit')
   expect(await draw(order({ company_deposit: { ...split, received: true } }))).toMatch(/^Partially paid.*\$70\.00/)
+  // A card payment on its way or disputed: never "Deposit due", nor how to pay it again.
+  for (const [received, amount] of [[false, '$30.00'], [true, '$70.00']] as const) {
+    const confirming = await draw(order({ payment_state: 'processing', company_deposit: { ...split, received } }))
+    expect(confirming).toMatch(/^Your bank is processing the payment/)
+    expect(confirming).toContain(amount)
+    expect(confirming).not.toMatch(/Deposit due|following the store/)
+  }
+  expect(await draw(order({ payment_state: 'disputed', company_deposit: { ...split, received: true } }))).toMatch(/^This payment is disputed/)
   const bare = await draw(order({ status: 'checkout-draft', status_name: 'checkout-draft', company_deposit: undefined, company_purchase: company }))
   expect(bare).toMatch(/^Waiting for approval.*Payment is due after the order is approved/)
   expect(bare).not.toContain('checkout-draft')

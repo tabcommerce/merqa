@@ -44,7 +44,7 @@ func (s *Service) orderPay(ctx context.Context, req Request, loc located) (Resul
 	default:
 		return Result{}, fmt.Errorf("%w: unknown order-pay state %q", ErrUpstream, pay.State)
 	}
-	page, err := s.checkoutPage(ctx, req, loc)
+	page, err := s.checkoutPage(ctx, req, loc, s.checkoutPresentation(ctx, req.Theme))
 	if err != nil {
 		return Result{}, err
 	}
@@ -54,7 +54,7 @@ func (s *Service) orderPay(ctx context.Context, req Request, loc located) (Resul
 		order.ID = ""
 		pay.Order = &order
 	}
-	page.Pay = &PayPage{Key: loc.route.Key, State: pay.State, Failed: pay.Failed, Email: email,
+	page.Pay = &PayPage{PaymentPart: pay.PaymentPart, AmountDue: pay.AmountDue, Acknowledgements: pay.Acknowledgements, Key: loc.route.Key, State: pay.State, Failed: pay.Failed, Email: email,
 		Order: pay.Order, PaymentMethods: pay.PaymentMethods, MollieMethods: pay.MollieMethods}
 	if pay.State == "pay" {
 		// The methods an existing order can be paid with.

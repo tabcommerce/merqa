@@ -13,8 +13,15 @@ import (
 )
 
 const attestHoldVersion = `-- name: AttestHoldVersion :execrows
-UPDATE commerce.payment_captures SET order_version=greatest(order_version,$2::bigint),woo_hold_reasons=$3::text[]
-WHERE id=$1 AND order_version IS NOT NULL AND woo_order_id=$4::bigint
+WITH sibling AS (
+ UPDATE commerce.payment_captures other SET woo_hold_reasons=array_remove(other.woo_hold_reasons,'dispute')
+ FROM commerce.payment_captures target
+ WHERE target.id=$1 AND other.id<>target.id AND other.woo_order_id=target.woo_order_id AND other.checkout_id=target.checkout_id
+   AND NOT ('dispute'=ANY($3::text[])) AND 'dispute'=ANY(other.woo_hold_reasons)
+   AND NOT jsonb_path_exists(other.disputes,'$.* ? (@ != "cleared")')
+)
+UPDATE commerce.payment_captures current_receipt SET order_version=greatest(current_receipt.order_version,$2::bigint),woo_hold_reasons=$3::text[]
+WHERE current_receipt.id=$1 AND current_receipt.order_version IS NOT NULL AND current_receipt.woo_order_id=$4::bigint
 `
 
 type AttestHoldVersionParams struct {
@@ -78,7 +85,10 @@ func (q *Queries) FinishHoldWake(ctx context.Context, arg FinishHoldWakeParams) 
 
 const lockHoldWake = `-- name: LockHoldWake :one
 SELECT c.id,c.woo_order_id,c.order_version,o.hold_version,o.hold_required::boolean AS required,
-    EXISTS (SELECT FROM jsonb_each_text(c.disputes) d WHERE d.value IS DISTINCT FROM 'cleared')::boolean AS disputed
+    EXISTS (SELECT FROM jsonb_each_text(c.disputes) d WHERE d.value IS DISTINCT FROM 'cleared')::boolean AS disputed,
+    EXISTS (SELECT FROM commerce.payment_captures other WHERE other.woo_order_id=c.woo_order_id
+       AND other.checkout_id=c.checkout_id AND other.id<>c.id
+       AND jsonb_path_exists(other.disputes,'$.* ? (@ != "cleared")'))::boolean AS sibling_disputed
 FROM commerce.payment_outbox o JOIN commerce.payment_captures c ON c.id=o.hold_receipt
 WHERE o.event_id=$1 AND o.digest=$2 AND o.wake_hash=$3::bytea
     AND o.state='working' AND o.due_at>clock_timestamp() AND NOT o.recheck_resolved
@@ -92,12 +102,13 @@ type LockHoldWakeParams struct {
 }
 
 type LockHoldWakeRow struct {
-	ID           uuid.UUID
-	WooOrderID   pgtype.Int8
-	OrderVersion pgtype.Int8
-	HoldVersion  pgtype.Int8
-	Required     bool
-	Disputed     bool
+	ID              uuid.UUID
+	WooOrderID      pgtype.Int8
+	OrderVersion    pgtype.Int8
+	HoldVersion     pgtype.Int8
+	Required        bool
+	Disputed        bool
+	SiblingDisputed bool
 }
 
 func (q *Queries) LockHoldWake(ctx context.Context, arg LockHoldWakeParams) (LockHoldWakeRow, error) {
@@ -110,6 +121,7 @@ func (q *Queries) LockHoldWake(ctx context.Context, arg LockHoldWakeParams) (Loc
 		&i.HoldVersion,
 		&i.Required,
 		&i.Disputed,
+		&i.SiblingDisputed,
 	)
 	return i, err
 }
@@ -135,6 +147,8 @@ UPDATE commerce.payment_outbox o SET hold_version=n.version
 FROM commerce.payment_captures c JOIN commerce.orders n ON n.id=c.woo_order_id
 WHERE o.event_id=$1 AND c.id=o.hold_receipt
     AND c.order_version IS NOT NULL AND NOT o.recheck_resolved AND o.hold_version IS DISTINCT FROM n.version
+    AND NOT EXISTS (SELECT FROM commerce.checkout_attempts a WHERE a.checkout_id=c.checkout_id
+        AND a.frozen_quote#>>'{Quote,payment_part}'='balance' AND a.projection NOT IN ('paid','failed','cancelled'))
     AND (o.hold_version IS NOT NULL OR (
         NOT EXISTS (SELECT FROM commerce.payment_outbox a WHERE a.hold_receipt=o.hold_receipt AND a.hold_version IS NOT NULL AND NOT a.recheck_resolved)
         AND NOT EXISTS (SELECT FROM commerce.payment_refunds r WHERE r.receipt_id=o.hold_receipt AND r.expected_version IS NOT NULL AND r.state='confirmed')))

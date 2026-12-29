@@ -26,6 +26,7 @@ import (
 // It is not rendered by the theme: the theme contributes only its brand
 // settings, config/checkout.json and checkout.* translations, all as data.
 type CheckoutPage struct {
+	Cards       bool // Theme card layout within the trusted shell.
 	ConsentHead string
 	// ConsentWords is the theme's consent.* words for the platform consent controls (account.ConsentWords).
 	ConsentWords  string
@@ -162,7 +163,10 @@ func headerSectionLogoHeight(ctx context.Context, reader themeproto.Reader) (int
 // PayPage is an existing order the shopper may pay for (storefront-api "Order
 // payment"), or the email check before it (State verify_email).
 type PayPage struct {
-	Key string `json:"key"`
+	PaymentPart      string                             `json:"payment_part,omitempty"`
+	AmountDue        int64                              `json:"amount_due,omitempty"`
+	Acknowledgements []storeapi.CheckoutAcknowledgement `json:"acknowledgements,omitempty"`
+	Key              string                             `json:"key"`
 	// State is pay or verify_email; Failed: the typed email did not match.
 	State  string `json:"state"`
 	Failed bool   `json:"failed,omitempty"`
@@ -252,12 +256,13 @@ func (s *Service) checkout(ctx context.Context, req Request, loc located) (Resul
 		return Result{Status: 200, Private: true, Dynamic: true, Checkout: page}, nil
 	}
 	// The signed recurring consent flow only exists in the trusted platform shell.
-	takeover := !req.Query.Has("purchase_plan") && hasTemplate(ctx, req.Theme, CheckoutTemplate)
+	presentation := s.checkoutPresentation(ctx, req.Theme)
+	takeover := presentation.Templates && !req.Query.Has("purchase_plan") && hasTemplate(ctx, req.Theme, CheckoutTemplate)
 	var group errgroup.Group
 	var page *CheckoutPage
 	var data *data.PageData
 	group.Go(func() (err error) {
-		page, err = s.checkoutPage(ctx, req, loc)
+		page, err = s.checkoutPage(ctx, req, loc, presentation)
 		return err
 	})
 	if takeover {
@@ -304,13 +309,13 @@ func (s *Service) checkoutTakeover(ctx context.Context, req Request, loc located
 	return html, nil
 }
 
-func (s *Service) checkoutPage(ctx context.Context, req Request, loc located) (*CheckoutPage, error) {
+func (s *Service) checkoutPage(ctx context.Context, req Request, loc located, presentation settings.CheckoutPresentation) (*CheckoutPage, error) {
 	// These reads share only the resolved market.
 	var group errgroup.Group
 	var page *CheckoutPage
 	var form *storeapi.CheckoutForm
 	group.Go(func() (err error) {
-		page, err = s.checkoutShell(ctx, req, loc)
+		page, err = s.checkoutShell(ctx, req, loc, presentation)
 		return err
 	})
 	group.Go(func() error {
@@ -350,7 +355,15 @@ func (s *Service) loadCheckoutLayout(ctx context.Context, reader themeproto.Read
 	return layout
 }
 
-func (s *Service) checkoutShell(ctx context.Context, req Request, loc located) (*CheckoutPage, error) {
+func (s *Service) checkoutPresentation(ctx context.Context, reader themeproto.Reader) settings.CheckoutPresentation {
+	presentation, err := settings.LoadCheckoutPresentation(ctx, reader)
+	if err != nil && s.deps.Logger != nil {
+		s.deps.Logger.WarnContext(ctx, "checkout selection unreadable; using platform checkout", "error", err)
+	}
+	return presentation
+}
+
+func (s *Service) checkoutShell(ctx context.Context, req Request, loc located, presentation settings.CheckoutPresentation) (*CheckoutPage, error) {
 	layout := s.loadCheckoutLayout(ctx, req.Theme)
 	branding := layout.Branding
 	logo, logoWidth := brandingLogo(ctx, req.Theme, branding)
@@ -375,7 +388,7 @@ func (s *Service) checkoutShell(ctx context.Context, req Request, loc located) (
 	if err != nil {
 		translations = map[string]string{}
 	}
-	page := &CheckoutPage{ConsentHead: req.consentHead(loc), ConsentWords: account.ConsentWords(translations), Policies: footerPolicies(data.Shop.Policies, loc, translations), PrivacyNotice: data.Shop.CheckoutPrivacyNotice(), ShopName: data.Shop.Name, Prefix: loc.sel.Prefix, Market: loc.sel.Market.ID, LocaleCode: loc.sel.Locale,
+	page := &CheckoutPage{Cards: presentation.Cards, ConsentHead: req.consentHead(loc), ConsentWords: account.ConsentWords(translations), Policies: footerPolicies(data.Shop.Policies, loc, translations), PrivacyNotice: data.Shop.CheckoutPrivacyNotice(), ShopName: data.Shop.Name, Prefix: loc.sel.Prefix, Market: loc.sel.Market.ID, LocaleCode: loc.sel.Locale,
 		Locale: strings.ReplaceAll(code, "_", "-"), Dir: "ltr", Layout: layout, Brand: brandForTheme(ctx, req.Theme, global, data.Shop).WithBrandingFonts(branding, themeAssetURL(ctx, req.Theme), s.brandingFonts(ctx, req.StoreID, branding)), Logo: checkoutLogo(logo, logoWidth, data), LogoCenter: branding.LogoPosition == "center", LogoRight: branding.LogoPosition == "right", Strings: map[string]string{},
 		Currency: data.Shop.Currency, CurrencyDecimals: data.Shop.CurrencyDecimals, SignedIn: req.Customer != ""}
 	page.Analytics = req.AnalyticsScript != ""

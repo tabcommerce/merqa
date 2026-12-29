@@ -130,5 +130,5 @@ var Finnish = [...]Phrase{
 	{ID: "customer_code.preheader", Text: "Kirjautumiskoodisi vanhenee 10 minuutissa."},
 	{ID: "customer_code.heading", Text: "Kirjautumiskoodisi"},
 	{ID: "customer_code.intro", Text: "Kirjaudu kauppaan {shop} syöttämällä tämä koodi. Koodi vanhenee 10 minuutissa."},
-	{ID: "customer_code.fine_print", Text: "Jos et yrittänyt kirjautua, voit jättää tämän viestin huomiotta."},
+	{ID: "customer_code.fine_print", Text: "Älä jaa tätä koodia kenellekään. Jos et yrittänyt kirjautua, voit jättää tämän viestin huomiotta."},
 }

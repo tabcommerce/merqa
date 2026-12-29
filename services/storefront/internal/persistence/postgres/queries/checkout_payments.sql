@@ -8,8 +8,9 @@ SELECT commerce.checkout_session_payment(sqlc.arg(checkout_id)::uuid, sqlc.arg(p
 
 -- name: CheckoutPayable :one
 -- The cart's order as a payment provider is asked to charge it: its lines and delivery charges in order.
-SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
-       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,
+SELECT o.id, COALESCE(NULLIF(o.number, ''), o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit, o.business_purchase,
+       CASE WHEN o.business_purchase ? 'deposit_amount' THEN coalesce(commerce.company_card_part(o.id),'') ELSE '' END::text AS payment_part,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(o.currency, '')::text AS currency,
        COALESCE(o.price_decimals, 2)::int AS price_decimals, COALESCE(o.total_amount, 0)::text AS total_amount,
        COALESCE(o.billing_address, '{}'::jsonb)::jsonb AS billing_address, statement_timestamp()::timestamptz AS read_at,

@@ -730,6 +730,9 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 			TotalAmount: totals.total, ShopTotalMinor: p.amounts.Total + shippingTotal + shippingTax, CustomerNote: in.Order.CustomerNote, At: now}); err != nil {
 			return 0, err
 		}
+		if err := q.AdminSetOrderNumber(ctx, id); err != nil {
+			return 0, err
+		}
 	} else {
 		n, err := q.AdminUpdateDraftOrder(ctx, sqlc.AdminUpdateDraftOrderParams{BusinessPurchase: in.Order.purchase.Encode(), CustomerID: customer, OrderState: in.Order.Status, StockState: stockState, Currency: p.settings.Currency,
 			PriceDecimals: int16(decimals), PricesIncludeTax: p.shownWithTax(), BillingAddress: billing, ShippingAddress: shipTo, SubtotalAmount: totals.subtotal,

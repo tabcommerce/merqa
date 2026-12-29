@@ -346,7 +346,7 @@ func registerCheckout(api huma.API, svc *cart.Service, logger *slog.Logger, cook
 		return &resultOutput{cookies, platformhttp.Data(*out)}, nil
 	})
 	huma.Register(api, op("resumeCheckoutPayment", "POST", "checkout/payment/resume", 1024), func(ctx context.Context, in *resumeInput) (*completedOutput, error) {
-		out, err := svc.FinancialResume(ctx, visit(ctx, in.Selection), in.Body.Key)
+		out, err := svc.ResumePayment(ctx, visit(ctx, in.Selection), in.Body.Key, in.Body.Email)
 		if err != nil {
 			return nil, fail(ctx, err)
 		}

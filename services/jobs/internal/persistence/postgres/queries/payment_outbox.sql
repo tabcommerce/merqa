@@ -40,18 +40,26 @@ UPDATE commerce.payment_outbox SET state='ready',recheck_attempts=0,due_at=now()
 -- name: ApplyNativeRefund :one
 WITH work AS MATERIALIZED (
  SELECT p.*,h.kind,c.original_lines,o.id AS native_order,o.version AS order_version,o.price_decimals,
-   coalesce(o.refunded_total,0) AS refunded,o.total_amount,
+   coalesce(o.refunded_total,0) AS refunded,o.total_amount,h.receipt_id,
+   o.business_purchase ? 'deposit_amount' AS instalment, o.paid_at IS NULL AND o.business_purchase ? 'deposit_amount' AS deposit_only,
+   CASE WHEN o.business_purchase->>'deposit_reference'=p.payment_reference THEN (o.business_purchase->>'deposit_amount')::numeric
+        WHEN o.business_purchase ? 'deposit_amount' AND o.paid_at IS NOT NULL THEN (o.business_purchase->>'balance_amount')::numeric
+        ELSE o.total_amount END AS receipt_amount,
    coalesce((intent.response->>'Restock')::boolean,false) AS restock,intent.response->>'Reason' AS reason
  FROM commerce.payment_refund_work p
  JOIN commerce.jobs_payment_refund_history h ON h.command_id=p.command_id
  JOIN commerce.payment_capture_history c ON c.id=h.receipt_id
  JOIN commerce.orders o ON o.checkout_id::text=p.checkout_id
-   AND o.provider_reference=p.payment_reference AND o.currency=p.currency
+   AND (o.provider_reference=p.payment_reference OR o.business_purchase->>'deposit_reference'=p.payment_reference) AND o.currency=p.currency
  LEFT JOIN commerce.order_operation_receipts intent ON intent.order_id=o.id
    AND intent.action='order.refund.request' AND intent.response->>'Command'=p.command_id::text
  WHERE p.event_id = @event_id AND p.digest = @digest AND p.wake_hash = @wake_hash::bytea
  AND h.state='confirmed' AND h.expected_version=p.expected_version
  AND p.woo_order_id=o.id AND p.currency_scale=o.price_decimals
+), prior_postings AS MATERIALIZED (
+ SELECT r.* FROM work w JOIN commerce.order_refunds r ON r.order_id=w.native_order
+ WHERE NOT w.instalment OR EXISTS (SELECT FROM commerce.jobs_payment_refund_history h
+    WHERE h.receipt_id=w.receipt_id AND h.command_id=r.ledger_refund_id)
 ), allocations AS MATERIALIZED (
  -- Decode the immutable capture evidence once, before touching the order.
  SELECT CASE WHEN e.key ~ '^[1-9][0-9]*$' THEN e.key::bigint END AS line_id,
@@ -72,7 +80,9 @@ WITH work AS MATERIALIZED (
  ) t
 ), changed AS (
  UPDATE commerce.orders o SET refunded_total=w.refunded+w.amount_minor/power(10::numeric,w.price_decimals),
- funds_state=CASE WHEN w.amount_minor=w.remaining THEN 'refunded' ELSE 'partially_refunded' END,
+ funds_state=CASE WHEN w.deposit_only THEN CASE WHEN w.amount_minor=w.remaining THEN 'refunded' ELSE 'unpaid' END
+                  WHEN w.refunded*power(10::numeric,w.price_decimals)+w.amount_minor=w.total_amount*power(10::numeric,w.price_decimals)
+                  THEN 'refunded' ELSE 'partially_refunded' END,
  version=o.version+1,updated_at=now()
  FROM work w WHERE o.id=w.native_order AND o.version=w.expected_version
  AND w.price_decimals BETWEEN 0 AND 6 AND w.amount_minor<=w.remaining
@@ -80,6 +90,11 @@ WITH work AS MATERIALIZED (
  AND NOT EXISTS(SELECT FROM allocations a
      LEFT JOIN commerce.order_line_sales l ON l.id=a.line_id AND l.order_id=w.native_order
      LEFT JOIN commerce.order_shipping_sales s ON s.id=a.shipping_id AND s.order_id=w.native_order
+     LEFT JOIN LATERAL (
+        SELECT sum(v.quantity) AS qty, sum(v.net) AS net, sum(v.tax) AS tax
+        FROM commerce.order_refund_allocations v JOIN prior_postings r ON r.id=v.refund_id AND r.order_id=v.order_id
+        WHERE v.line_id=a.line_id OR v.shipping_id=a.shipping_id
+     ) used ON true
      WHERE (l.id IS NULL AND s.id IS NULL)
         OR l.refunded_qty+a.quantity>coalesce(l.quantity,0)
         OR (a.quantity>0 AND NOT EXISTS (
@@ -87,7 +102,7 @@ WITH work AS MATERIALIZED (
         -- The receipt apportions minor units across the entire checkout.
         -- A sum of rounded rates may differ from the rounded raw line tax.
         OR (w.original_lines IS NOT NULL AND (a.charged_net IS NULL
-           OR coalesce(l.refunded_qty,0)+a.quantity>coalesce((a.charged->>'quantity')::bigint,0)))
+           OR coalesce(used.qty,0)+a.quantity>coalesce((a.charged->>'quantity')::bigint,0)))
         -- A receipt fixes each rate separately. A balanced total cannot
         -- borrow cents from another rate or another line.
         OR EXISTS (
@@ -97,17 +112,20 @@ WITH work AS MATERIALIZED (
                   a.charged->'taxes'->>rate.key IS NULL OR
                   (rate.value::numeric+coalesce((
                       SELECT sum((prev.taxes_by_rate->>rate.key)::numeric)
-                      FROM commerce.order_refund_allocations prev
+                      FROM commerce.order_refund_allocations prev JOIN prior_postings r ON r.id=prev.refund_id AND r.order_id=prev.order_id
                       WHERE prev.order_id=w.native_order
                         AND (prev.line_id=a.line_id OR prev.shipping_id=a.shipping_id)
                   ),0))*power(10::numeric,w.price_decimals)>(a.charged->'taxes'->>rate.key)::numeric))
         )
-        OR round(coalesce(l.refunded_net,s.refunded_total,0),w.price_decimals)+a.net>
+        OR round(coalesce(used.net,0),w.price_decimals)+a.net>
            coalesce(a.charged_net,round(coalesce(l.total_net,s.amount,0),w.price_decimals))
-        OR round(coalesce(l.refunded_tax,s.refunded_tax,0),w.price_decimals)+a.tax>
+        OR round(coalesce(used.tax,0),w.price_decimals)+a.tax>
            coalesce(a.charged_tax,round(coalesce(l.total_tax,s.tax,0),w.price_decimals)))
- AND w.refunded*power(10::numeric,w.price_decimals)=w.captured_minor-w.remaining
- AND w.total_amount*power(10::numeric,w.price_decimals)=w.captured_minor
+ AND CASE WHEN w.instalment THEN w.refunded=coalesce((SELECT sum(r.amount) FROM commerce.order_refunds r WHERE r.order_id=w.native_order),0)
+ AND coalesce((SELECT sum(r.amount) FROM prior_postings r),0)*power(10::numeric,w.price_decimals)=w.captured_minor-w.remaining
+ ELSE w.refunded*power(10::numeric,w.price_decimals)=w.captured_minor-w.remaining END
+ AND w.receipt_amount*power(10::numeric,w.price_decimals)=w.captured_minor
+ AND w.refunded*power(10::numeric,w.price_decimals)+w.amount_minor<=w.total_amount*power(10::numeric,w.price_decimals)
  AND NOT EXISTS(SELECT FROM commerce.order_operation_receipts r WHERE r.intent_key=w.command_id)
  RETURNING o.id,o.version
 ), returned AS MATERIALIZED (
@@ -173,7 +191,7 @@ WITH work AS MATERIALIZED (
  SELECT c.id,w.command_id,'payment.refund','completed',
  jsonb_build_object('command_id',w.command_id,'order_id',c.id,'refund_id',f.id,'version',c.version,'observed_version',c.version,
  'prior_refunds_sha256',(SELECT encode(sha256(convert_to(coalesce(string_agg(r.id::text,',' ORDER BY r.id),''),'UTF8')),'hex')
- FROM commerce.order_refunds r WHERE r.order_id=c.id AND r.ledger_refund_id IS NOT NULL))
+ FROM prior_postings r WHERE r.order_id=c.id AND r.ledger_refund_id IS NOT NULL))
  FROM work w CROSS JOIN changed c JOIN refund f ON f.order_id=c.id
  RETURNING response
 )
@@ -184,12 +202,14 @@ WHERE r.action='payment.refund' AND r.status='completed';
 
 -- name: OriginalHoldProjection :one
 SELECT p.event_id, o.id AS order_id, p.hold_version::bigint AS version, p.hold_required::boolean AS required
-FROM commerce.payment_hold_work p JOIN commerce.orders o ON o.checkout_id::text=p.checkout_id AND o.provider_reference=p.payment_reference
+FROM commerce.payment_hold_work p JOIN commerce.orders o ON (o.id=p.woo_order_id OR p.woo_order_id IS NULL AND NOT (o.business_purchase ? 'deposit_amount')) AND o.checkout_id::text=p.checkout_id
+ AND (o.provider_reference=p.payment_reference OR o.business_purchase->>'deposit_reference'=p.payment_reference)
 WHERE p.event_id = @event_id AND p.digest = @digest AND p.wake_hash = @wake_hash::bytea;
 
 -- name: ApplyNativeHold :one
 WITH work AS MATERIALIZED (
- SELECT p.*,o.id,o.version FROM commerce.payment_hold_work p JOIN commerce.orders o ON o.checkout_id::text=p.checkout_id AND o.provider_reference=p.payment_reference
+ SELECT p.*,o.id,o.version FROM commerce.payment_hold_work p JOIN commerce.orders o ON (o.id=p.woo_order_id OR p.woo_order_id IS NULL AND NOT (o.business_purchase ? 'deposit_amount')) AND o.checkout_id::text=p.checkout_id
+ AND (o.provider_reference=p.payment_reference OR o.business_purchase->>'deposit_reference'=p.payment_reference)
  WHERE p.event_id = @event_id AND p.digest = @digest AND p.wake_hash = @wake_hash::bytea
 ), changed AS (
  UPDATE commerce.orders o SET fulfillment_holds=ARRAY(SELECT DISTINCT reason FROM unnest(
@@ -227,8 +247,9 @@ SELECT r.response FROM commerce.order_operation_receipts r
 WHERE r.intent_key = @command_id AND r.action = @action::text AND r.status='completed';
 
 -- name: LockNativeCheckoutOrder :one
-SELECT o.id, o.version, coalesce(o.number,'')::text AS number, coalesce(o.order_state,'')::text AS order_state,
-       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,
+SELECT o.id, o.version, coalesce(nullif(o.number,''),o.id::text)::text AS number, coalesce(o.order_state,'')::text AS order_state,
+       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit, o.business_purchase,
+       CASE WHEN o.business_purchase ? 'deposit_amount' THEN coalesce(commerce.company_card_part(o.id),'') ELSE '' END::text AS payment_part,
        coalesce(o.funds_state,'')::text AS funds_state, coalesce(o.stock_state,'')::text AS stock_state,
        coalesce(o.currency,'')::text AS currency, coalesce(o.total_amount,0)::text AS total_amount,
        coalesce(o.provider_reference,'')::text AS provider_reference, coalesce(o.fulfillment_holds,'{}')::text[] AS fulfillment_holds,
@@ -338,6 +359,9 @@ UPDATE commerce.orders o SET
   order_state=coalesce(NULLIF(@order_state::text,''),o.order_state),
   funds_state=coalesce(NULLIF(@funds_state::text,''),o.funds_state),
   stock_state=coalesce(NULLIF(@stock_state::text,''),o.stock_state),
+  business_purchase=CASE WHEN @deposit::boolean THEN o.business_purchase ||
+    jsonb_build_object('deposit_received',true,'deposit_reference',@provider_reference::text)
+    ELSE o.business_purchase END,
   provider_reference=coalesce(NULLIF(@provider_reference::text,''),o.provider_reference),
   fulfillment_holds=CASE WHEN @shortfall::boolean THEN ARRAY(SELECT DISTINCT r FROM unnest(coalesce(o.fulfillment_holds,'{}'::text[])||ARRAY['stock_shortfall']) r ORDER BY r) ELSE o.fulfillment_holds END,
   paid_at=CASE WHEN @paid::boolean THEN coalesce(o.paid_at,clock_timestamp()) ELSE o.paid_at END,
@@ -434,3 +458,19 @@ WITH verified AS MATERIALIZED (
     DELETE FROM commerce.stock_restock_pending p WHERE p.id IN(SELECT x.id FROM pending x) AND EXISTS(SELECT FROM changed)
 )
 SELECT DISTINCT c.owner_id FROM changed c;
+
+-- name: CompanyCardCaptureMatches :one
+-- Once a provider has captured funds, a later dispute, grant change or hold
+-- must not hide that receipt. Match only the signed command's exact attempt.
+SELECT EXISTS(
+ SELECT FROM commerce.payment_capture_history c
+ JOIN commerce.checkout_attempts a USING (checkout_id,quote_revision,attempt_id)
+ JOIN commerce.orders o ON o.id=c.woo_order_id AND o.checkout_id::text=c.checkout_id
+ WHERE c.checkout_id= @checkout::text AND c.quote_revision= @revision AND c.attempt_id= @attempt
+ AND c.woo_order_id= @native_order AND a.woo_order_id=c.woo_order_id
+ AND c.payment_reference= @reference::text AND a.provider_ref=c.payment_reference
+ AND a.funds='captured' AND a.frozen_quote#>>'{Quote,payment_part}'= @payment_part::text
+ AND o.funds_state='unpaid' AND o.payment_method='merqa_stripe' AND c.provider='stripe'
+ AND o.price_decimals=c.currency_scale AND o.currency=c.currency
+ AND c.captured_minor=(o.business_purchase->>(@payment_part::text||'_amount'))::numeric*power(10::numeric,o.price_decimals)
+)::boolean;

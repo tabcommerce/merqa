@@ -82,6 +82,9 @@ func safeTrackingURL(raw string) string {
 
 // shippable refuses a shipment on an order that cannot ship now.
 func shippable(o *record) error {
+	if o.awaitingCardDeposit() || o.companyCard() && o.FundsState == "refunded" {
+		return refuse(409, "fulfillment_held", "This order has no available company deposit.")
+	}
 	switch o.OrderState {
 	case "cancelled", "failed", "refunded", "checkout-draft":
 		return refuse(409, "order_closed", "An order that is "+o.OrderState+" cannot be shipped.")
@@ -230,7 +233,7 @@ func (s *Service) afterShipment(ctx context.Context, tx pgx.Tx, q *sqlc.Queries,
 		if err != nil {
 			return err
 		}
-		if o.offline() {
+		if o.offline() || o.companyCard() && o.FundsState == "unpaid" {
 			return platformevents.Publish(ctx, tx, "order.fulfilled", 0, o.ID)
 		}
 		return nil

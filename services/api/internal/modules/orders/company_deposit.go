@@ -14,6 +14,17 @@ type paymentActions struct {
 	deposit, balance                              string
 }
 
+func (o *record) companyCard() bool {
+	p := business.Snapshot(o.BusinessPurchase)
+	return o.PaymentMethod == "merqa_stripe" && p != nil && p.DepositAmount != ""
+}
+
+// Until a deposit is recorded, the selected payment may still be in flight.
+// An existing deposit permits fulfilment under the original payment terms.
+func (o *record) awaitingCardDeposit() bool {
+	return o.companyCard() && o.FundsState == "unpaid" && !o.paymentActions().held
+}
+
 func (o *record) paymentActions() paymentActions {
 	p := business.Snapshot(o.BusinessPurchase)
 	if p == nil || (p.DepositPercent == 0 && p.DepositAmount == "" && p.BalanceAmount == "" && !p.DepositReceived) {

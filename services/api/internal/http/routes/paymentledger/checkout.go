@@ -118,7 +118,7 @@ func (h CheckoutHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
-		if action != nil || axes.Funds == domain.Processing || axes.Stock == domain.Shortfall || axes.Woo == domain.Mismatch || axes.Eligibility == domain.Eligible {
+		if action != nil || axes.Funds == domain.Processing || axes.Stock == domain.Shortfall || axes.Woo == domain.Mismatch || axes.Woo == domain.DepositReceived || axes.Eligibility == domain.Eligible {
 			break
 		}
 	}

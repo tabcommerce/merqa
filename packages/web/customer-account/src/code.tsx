@@ -1,5 +1,5 @@
 import { Button, OtpInput } from '@project-w/storefront-ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 
 import { useApp } from './context'
@@ -34,16 +34,27 @@ export function CodeField({ value, onChange, onComplete, error, disabled, resend
   const { t } = useApp()
   const [left, restart] = useCountdown(resendAfter)
   const [sending, setSending] = useState(false)
+  // The field is off while a code is checked, which drops the focus: a refused code gives it back, ready for the next one.
+  const box = useRef<HTMLDivElement>(null)
+  const focus = () => box.current?.querySelector('input')?.focus()
+  const checked = useRef(false)
+  useEffect(() => {
+    if (checked.current && !disabled) focus()
+    checked.current = Boolean(disabled)
+  }, [disabled])
   const resend = async () => {
     setSending(true)
     try {
-      restart(await onResend())
+      const wait = await onResend()
+      restart(wait)
+      // The button gives way to the countdown.
+      if (wait > 0) focus()
     } finally {
       setSending(false)
     }
   }
   return (
-    <div className="merqa-ac-code">
+    <div ref={box} className="merqa-ac-code">
       <OtpInput label={t('signin.code')} autoFocus value={value} onChange={onChange} onComplete={onComplete}
         error={error} disabled={disabled} name="one-time-code" />
       <div className="merqa-ac-code__links">

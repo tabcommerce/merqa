@@ -22,8 +22,8 @@ func TestEmailTemplatesRenderTheSameThroughTheWorker(t *testing.T) {
 		}
 		fmt.Fprintf(digest, "%s\x00%s\x00%s\x00", tpl.Key, out.Subject, out.HTML)
 	}
-	// Byte-for-byte baseline from the in-process renderer, in Defaults order.
-	if got := fmt.Sprintf("%x", digest.Sum(nil)); got != "f3ffe2eded51e6b98e30d63c0ec87e589e2f8a019f539dce6ee900f239d0ffba" {
+	// Byte-for-byte baseline for the built-in templates, in Defaults order.
+	if got := fmt.Sprintf("%x", digest.Sum(nil)); got != "d8239b00eb97029d2b0a7dd7eb74017c41ff0bbbb32debc74a3a472aee2d33e4" {
 		t.Errorf("built-in email digest %s", got)
 	}
 	for name, html := range map[string]string{

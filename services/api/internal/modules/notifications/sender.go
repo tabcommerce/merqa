@@ -5,11 +5,16 @@ import (
 	"errors"
 	"net/mail"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/net/html"
+
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 	domain "tabcommerce.io/domain/notifications"
+	"tabcommerce.io/platform/email"
 )
 
 // ErrNoProvider: the store has no verified provider, so the platform cannot send a manual email
@@ -30,6 +35,10 @@ func (s *Service) Sender(ctx context.Context, store, user uuid.UUID) (Sender, er
 	if err != nil {
 		return Sender{}, err
 	}
+	return s.sender(ctx, st, user)
+}
+
+func (s *Service) sender(ctx context.Context, st settings, user uuid.UUID) (Sender, error) {
 	out := Sender{Ready: st.verified, From: st.cfg.From}
 	if user != uuid.Nil {
 		u, err := sqlc.New(s.deps.DB).GetUser(ctx, user)
@@ -55,7 +64,7 @@ func (s Sender) BccAllowed(address string) bool {
 
 // InvoicePreview renders the store's customer_invoice for the order, with the custom message, as it
 // would be sent now. Nothing is sent or stored.
-func (s *Service) InvoicePreview(ctx context.Context, store uuid.UUID, id int64, message string) (domain.Rendered, error) {
+func (s *Service) InvoicePreview(ctx context.Context, store uuid.UUID, id int64, message, paymentURL string) (domain.Rendered, error) {
 	live, _, err := s.testContext(ctx, store, "customer_invoice", strconv.FormatInt(id, 10))
 	if err != nil {
 		return domain.Rendered{}, err
@@ -66,6 +75,92 @@ func (s *Service) InvoicePreview(ctx context.Context, store uuid.UUID, id int64,
 	if err != nil {
 		return domain.Rendered{}, err
 	}
+	if !template.Enabled {
+		return domain.Rendered{}, ErrInvoiceTemplate
+	}
+	order["needs_payment"], order["payment_url"] = true, paymentURL
 	live["custom_message"] = message
-	return domain.Render(ctx, template, live)
+	rendered, err := domain.Render(ctx, template, live)
+	if err == nil && paymentURL != "" && !hasPaymentLink(rendered.HTML, paymentURL) {
+		return domain.Rendered{}, ErrInvoiceTemplate
+	}
+	return rendered, err
+}
+
+var ErrInvoiceTemplate = errors.New("enable the invoice template and include the order payment link")
+
+func hasPaymentLink(body, link string) bool {
+	tokens := html.NewTokenizer(strings.NewReader(body))
+	for {
+		switch tokens.Next() {
+		case html.ErrorToken:
+			return false
+		case html.StartTagToken:
+			tag := tokens.Token()
+			if tag.Data == "a" {
+				for _, attr := range tag.Attr {
+					if attr.Key == "href" && attr.Val == link {
+						return true
+					}
+				}
+			}
+		}
+	}
+}
+
+// OrderMailSender holds the same verified configuration used to authorize Bcc.
+// Reading managed settings and submitting the message both require unlocked I/O.
+type OrderMailSender struct {
+	Sender
+	cfg      email.Config
+	service  *Service
+	revision int64
+}
+
+func (s *Service) OrderMailSender(ctx context.Context, store, user uuid.UUID) (OrderMailSender, error) {
+	if s == nil || s.deps.Sender == nil {
+		return OrderMailSender{}, ErrNoProvider
+	}
+	st, err := s.config(ctx, store)
+	if err != nil {
+		return OrderMailSender{}, err
+	}
+	if !st.verified {
+		return OrderMailSender{}, ErrNoProvider
+	}
+	sender, err := s.sender(ctx, st, user)
+	if err != nil {
+		return OrderMailSender{}, err
+	}
+	return OrderMailSender{Sender: sender, cfg: st.cfg, service: s, revision: st.revision}, nil
+}
+
+// Claim repeats the revision check with local SQL only. If the sender
+// changed while the letter was being prepared, roll back placement.
+func (s OrderMailSender) Claim(ctx context.Context, q *sqlc.Queries, id int64, key uuid.UUID, template string) error {
+	reason := "resend_sending"
+	if template == "customer_invoice" {
+		reason = "invoice_sending"
+	}
+	n, err := q.AdminClaimOrderMail(ctx, sqlc.AdminClaimOrderMailParams{Template: template, Reason: reason, EventID: key, OrderID: id, Provider: s.cfg.Provider, Revision: s.revision})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrNoProvider
+	}
+	return nil
+}
+
+func (s OrderMailSender) Send(ctx context.Context, key uuid.UUID, to string, bcc []string, letter domain.Rendered) email.Result {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	result, err := s.service.deps.Sender.Send(ctx, s.cfg, email.Message{Transactional: true, Key: key.String(), From: s.From, To: []string{to}, Bcc: bcc, Subject: letter.Subject, HTML: letter.HTML})
+	switch {
+	case errors.Is(err, email.ErrTemporary), errors.Is(err, email.ErrConfiguration), errors.Is(err, email.ErrSuppressed), result.Status == "failed":
+		result.Status = "failed"
+	case err != nil || result.Status != "accepted":
+		result.Status = "unknown"
+	}
+	return result
 }

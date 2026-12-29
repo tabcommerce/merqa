@@ -449,6 +449,95 @@ it('an email typed while a switch to the personal order is answered stays; untou
   }
 })
 
+const stripe = { id: 'merqa_stripe', title: 'Card', description: '', has_fields: true, component: 'stripe', config: { publishable_key: 'pk', stripe_generation: 'g1', checkout_generation: 'g1' } }
+const net7 = { ...fixed, terms: 7 }
+/** Net 7 with a 25% deposit on a $168 order; `offered` is what the server lists for it. */
+async function cardDeposit(offered: string[], over: Record<string, any> = {}) {
+  const amounts: number[] = []
+  const field = { on(event: string, run: () => void) { if (event === 'ready') setTimeout(run) }, mount: vi.fn(), destroy() {} }
+  const elements = { create: () => field, submit: async () => ({}), update: (o: any) => amounts.push(o.amount) }
+  window.Stripe = (() => ({ elements: (o: any) => { amounts.push(o.amount); return elements }, createPaymentMethod: async () => ({ paymentMethod: { id: 'pm_1' } }) })) as any
+  Object.assign(order, {
+    company_locations: [net7], company_location_id: '7', company_deposit: { percent: 25, amount: 4200, balance: 12600, terms: 7 }, payment_methods: offered, shipping_packages: [delivery],
+    shipping_address: { ...fixed.address, first_name: 'Ann' }, billing_address: { email: 'ann@example.com' }, cart: { ...order.cart, total: 16800 }, ...over,
+  })
+  const store = createStore({ home_url: '/', cart_url: '/cart/', locale: 'en', strings: words(), form: { ...form, payment_methods: [stripe, { id: 'bacs', title: 'Transfer', description: '', has_fields: false }] } as any })
+  await draw(store)
+  await act(async () => { await settle() })
+  const posted: any[] = []
+  const reply = fetch
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return reply(url, init)
+    posted.push(JSON.parse(String(init.body)))
+    return new Response(JSON.stringify({ data: { order: { number: '5' }, payment: { status: 'awaiting_payment' } } }), { headers: { 'Content-Type': 'application/json' } })
+  }))
+  const choose = async (id: string) => {
+    await act(async () => { host.querySelector<HTMLInputElement>(`input[value=${id}]`)!.click(); await settle() })
+    await act(async () => { await settle() }) // the chosen panel's fields mount
+  }
+  return { store, posted, choose, amounts, methods: () => store.methods.value.map((m) => m.id) }
+}
+
+it('Net 7 with a deposit: the card the server offers charges the deposit, the order keeps its whole total', async () => {
+  const { store, posted, choose, amounts, methods } = await cardDeposit(['merqa_stripe', 'company_terms'])
+  expect(methods()).toEqual(['company_terms', 'merqa_stripe'])
+  const step = () => host.querySelector('[data-step=payment]')!.textContent!
+  const submit = () => host.querySelector('#merqa-co-submit')!.textContent!
+  expect(step()).toContain('Nothing is charged online.')
+  expect(submit()).toBe('Complete order · $168.00')
+
+  await choose('merqa_stripe')
+  expect(amounts.length).toBeGreaterThan(0)
+  expect([...new Set(amounts)]).toEqual([4200])
+  expect(step()).not.toContain('Nothing is charged online.')
+  expect(step()).toContain('Terms for the remaining balance: Net 7 days.')
+  expect(submit()).toContain('$42.00')
+  expect(submit()).not.toContain('$168.00')
+  expect(host.querySelector('.merqa-co-paybar')!.textContent).toContain('Deposit due$42.00')
+  expect(host.querySelector('.merqa-co-grand')!.textContent).toContain('$168.00')
+
+  await act(async () => { await store.submit() })
+  expect(posted[0]).toMatchObject({ payment_method: 'merqa_stripe', expected_total: 16800, company_location_id: '7', company_revision: '1' })
+  expect(posted[0].payment_data).toEqual([
+    { key: 'merqa_payment_method', value: 'pm_1' }, { key: 'merqa_stripe_generation', value: 'g1' }, { key: 'merqa_checkout_generation', value: 'g1' },
+    { key: 'amount_due', value: '4200' }, { key: 'payment_part', value: 'deposit' },
+  ])
+  expect(host.textContent).toContain('Your order number is 5.')
+})
+
+it('the deposit can still be paid to the store as before', async () => {
+  const { store, posted } = await cardDeposit(['company_terms', 'merqa_stripe'])
+  await act(async () => { await store.submit() })
+  expect(posted[0]).toMatchObject({ payment_method: 'company_terms', expected_total: 16800 })
+  expect(posted[0].payment_data).toBeUndefined()
+})
+
+it('offers no card the server does not, nor one for an order to review or without a deposit', async () => {
+  for (const [offered, over] of [
+    [['company_terms'], {}],
+    [['company_terms', 'merqa_stripe'], { company_locations: [{ ...net7, review: true }] }],
+    [['company_terms', 'merqa_stripe'], { company_deposit: undefined }],
+    [['company_terms', 'bacs'], {}],
+  ] as [string[], Record<string, any>][]) {
+    const { methods } = await cardDeposit(offered, over)
+    expect(methods()).toEqual(['company_terms'])
+    act(() => render(null, host))
+  }
+})
+
+it('stops when the deposit or the chosen card changes at the last read: nothing is charged, nor ordered another way', async () => {
+  for (const change of [{ company_deposit: { percent: 25, amount: 4300, balance: 12500, terms: 7 } }, { payment_methods: ['company_terms'] }]) {
+    const { store, posted, choose } = await cardDeposit(['company_terms', 'merqa_stripe'])
+    await choose('merqa_stripe')
+    Object.assign(order, change)
+    await act(async () => { await store.submit() })
+    expect(posted).toEqual([])
+    expect(store.busy.value).toBe(false)
+    expect(store.banner.value).toBeTruthy()
+    act(() => render(null, host))
+  }
+})
+
 it('shows the addresses as the store read them after an ordinary switch', async () => {
   const store = await start()
   const reply = fetch

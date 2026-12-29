@@ -15,7 +15,7 @@ func TestDigitalOrderLifecycle(t *testing.T) {
 	c.Exec("INSERT INTO commerce.digital_product_offers(product_id) VALUES($1)", product)
 	c.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", product)
 	buyer := c.signIn(t, "reader@example.test")
-	c.buy(t, buyer.Session, "reader@example.test", product, 1)
+	placed := c.buy(t, buyer.Session, "reader@example.test", product, 1)
 	if c.Count("SELECT sum(quantity) FROM commerce.order_lines") != 1 {
 		t.Fatal("expected one purchased unit")
 	}
@@ -24,6 +24,12 @@ func TestDigitalOrderLifecycle(t *testing.T) {
 	}
 	if c.Count("SELECT count(*) FROM commerce.download_access WHERE available") != 0 {
 		t.Fatal("unpaid access")
+	}
+	visit := c.visit(buyer.Session)
+	c.Exec("UPDATE commerce.orders SET number=NULL,source='admin',payment_method=''")
+	files, err := c.svc.Downloads(t.Context(), visit, DownloadRequest{})
+	if err != nil || len(files) != 1 || files[0].Status != "unpaid" || files[0].Number != placed.Order.Number {
+		t.Fatalf("unpaid manual files: %+v %v", files, err)
 	}
 	c.Exec("UPDATE commerce.orders SET funds_state='paid',paid_at=now(),order_state='processing'")
 	c.Exec("UPDATE commerce.orders SET funds_state='paid'")
@@ -81,5 +87,32 @@ func TestDigitalRecoveryWithoutRegistration(t *testing.T) {
 	c.native.Now = nil
 	if _, err = c.svc.Downloads(ctx, v, DownloadRequest{Email: "buyer@example.test", Code: c.codes["buyer@example.test"]}); err == nil {
 		t.Fatal("code replay")
+	}
+}
+
+func TestAccountFilesAreScopedToTheSelectedOrder(t *testing.T) {
+	c := newCenter(t)
+	ctx := t.Context()
+	buyer := c.signIn(t, "buyer@example.test")
+	other := c.signIn(t, "other@example.test")
+	c.Exec(`INSERT INTO commerce.orders(id,customer_id,source,order_state,funds_state,number) VALUES
+ (40,$1,'storefront','processing','refunded','40'),(46,$1,'admin','pending','unpaid',NULL)`, buyer.Customer.ID)
+	c.Exec(`INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES(gen_random_uuid(),'guide.pdf',9,repeat('0',64));
+ INSERT INTO commerce.order_lines(order_id,title,quantity) SELECT id,'Guide',1 FROM commerce.orders;
+ INSERT INTO commerce.download_grants(line_id,file_id) SELECT l.id,f.id FROM commerce.order_lines l,commerce.digital_files f`)
+	files, err := c.svc.Downloads(ctx, c.visit(buyer.Session), DownloadRequest{Order: "46"})
+	if err != nil || len(files) != 1 || files[0].Number != "46" || files[0].Status != "unpaid" {
+		t.Fatalf("manual downloads: %+v %v", files, err)
+	}
+	for _, v := range []Visit{c.visit(""), c.visit(other.Session)} {
+		if _, err := c.svc.Downloads(ctx, v, DownloadRequest{Order: "46"}); err == nil {
+			t.Fatal("non-owner read order files")
+		}
+	}
+	if _, err := c.svc.Downloads(ctx, c.visit(buyer.Session), DownloadRequest{Order: "46", Key: "something"}); err == nil {
+		t.Fatal("mixed scopes accepted")
+	}
+	if files, err := c.svc.Attachments(ctx, c.visit(buyer.Session), AttachmentAccess{Order: "46"}); err != nil || files == nil || len(files) != 0 {
+		t.Fatalf("no attachments: %+v %v", files, err)
 	}
 }

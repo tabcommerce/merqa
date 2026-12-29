@@ -60,6 +60,13 @@ func TestCompanyDirectoryPaginationAndBuyerFilter(t *testing.T) {
 			t.Errorf("expected contact search %q to filter before pagination", q)
 		}
 	}
+	if _, err := db.Exec(ctx, `UPDATE commerce.customers SET first_name=NULL,last_name=NULL WHERE id=71;
+ INSERT INTO commerce.orders(customer_id,order_state,billing_address) VALUES(71,'completed','{"first_name":"Marin","last_name":"Flores"}')`); err != nil {
+		t.Fatal(err)
+	}
+	if list("0", "", "0", "51").Nodes[0].MainContactName != "Marin Flores" || list("0", "", "0", "53").Nodes[0].BuyerNames["71"] != "Marin Flores" {
+		t.Error("company and location lost the customer directory name")
+	}
 	// A main contact for company 51 can buy only at the unrelated location 53.
 	page := list("0", "Warehouse", "71", "0")
 	if len(page.Nodes) != 1 || page.Nodes[0].ID != "53" || len(page.Nodes[0].BuyerEmails) != 1 || page.Nodes[0].BuyerEmails["71"] != "lead@example.test" {

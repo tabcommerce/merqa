@@ -8,6 +8,8 @@ import { translator } from '../strings'
 import { policies } from '../ui/policies'
 import { App } from './App'
 import { createStore, type PageConfig } from './store'
+// Last: the card layout is drawn over every sheet above.
+import './cards.css'
 
 const root = document.getElementById('merqa-checkout')
 if (root) {

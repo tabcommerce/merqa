@@ -73,6 +73,8 @@ test('page model follows the checkout contract', () => {
   const hosts = (type) => type === 'stripe'
   assert.deepEqual(M.paymentMethods(form, { payment_methods: ['bacs', 'stripe', 'merqa_stripe', 'merqa_other'] }, hosts).map((m) => m.id), ['bacs', 'merqa_stripe'])
   assert.deepEqual(M.paymentMethods(form, { payment_methods: ['bacs', 'merqa_stripe'] }, () => false).map((m) => m.id), ['bacs'])
+  // A theme's payment element cannot place a company's order: it offers no card for the whole total.
+  assert.deepEqual(M.paymentMethods(form, { payment_methods: ['company_terms', 'merqa_stripe'] }, hosts), [])
   // A component's collected values become Woo payment_data.
   assert.deepEqual(M.paymentData({ merqa_payment_method: 'pm_1' }), [{ key: 'merqa_payment_method', value: 'pm_1' }])
   assert.deepEqual(M.paymentData(null), [])
@@ -167,6 +169,9 @@ test('pay page model', () => {
   assert.deepEqual(M.payPollOutcome({ state: 'paid', order: { received_url: '/checkouts/thank-you?key=wc_order_x' } }), { kind: 'done', order: { received_url: '/checkouts/thank-you?key=wc_order_x' } })
   assert.equal(M.payPollOutcome({ state: 'pay' }).kind, 'wait')
   assert.equal(M.payPollOutcome({ state: 'login_required' }).kind, 'retry')
+  // Payable again for the balance: the deposit arrived. Never the other way round, nor on an answer that does not say.
+  assert.equal(M.payPollOutcome({ state: 'pay', payment_part: 'balance' }, 'deposit').kind, 'done')
+  for (const [answer, part] of [['deposit', 'deposit'], ['balance', 'balance'], ['deposit', 'balance'], [undefined, 'deposit']]) assert.equal(M.payPollOutcome({ state: 'pay', payment_part: answer }, part).kind, 'wait')
   assert.equal(M.outcome(409, { error: { code: 'order_not_payable', message: 'm' } }).kind, 'poll')
   for (const code of ['order_access', 'no_order']) assert.equal(M.outcome(403, { error: { code, message: 'm' } }).kind, 'retry')
 })

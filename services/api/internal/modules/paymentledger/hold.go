@@ -35,7 +35,7 @@ func AuthorizeHoldWrite(ctx context.Context, db *pgxpool.Pool, store, event uuid
 		if !r.HoldVersion.Valid || !r.OrderVersion.Valid {
 			return ErrWakeDenied
 		}
-		if !r.Required && r.Disputed {
+		if !r.Required && (r.Disputed || r.SiblingDisputed) {
 			permit.Policy = "retain_dispute"
 		}
 		return refundTransition(q.ExchangeHoldWriteWake(ctx, ledgerdb.ExchangeHoldWriteWakeParams{EventID: event, WakeHash: hash[:], NextHash: next[:]}))

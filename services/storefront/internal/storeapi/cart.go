@@ -157,12 +157,13 @@ type BuyerLocation struct {
 
 // CompanyDeposit amounts use the same minor units as the cart and order.
 type CompanyDeposit struct {
-	Percent  int   `json:"percent"`
-	Amount   int64 `json:"amount"`
-	Balance  int64 `json:"balance"`
-	Terms    int   `json:"terms"`
-	Received bool  `json:"received,omitempty"`
-	Settled  bool  `json:"settled,omitempty"`
+	BalanceDueAt string `json:"balance_due_at,omitempty"`
+	Percent      int    `json:"percent"`
+	Amount       int64  `json:"amount"`
+	Balance      int64  `json:"balance"`
+	Terms        int    `json:"terms"`
+	Received     bool   `json:"received,omitempty"`
+	Settled      bool   `json:"settled,omitempty"`
 }
 
 // Checkout contains the cart and the information needed for placement.

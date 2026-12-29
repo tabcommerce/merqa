@@ -1,4 +1,6 @@
 {
+  "theme_layout": "cards",
+  "use_theme_checkout": false,
   "current": {
     "color_schemes": {
       "scheme-1": {

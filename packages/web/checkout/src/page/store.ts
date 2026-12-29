@@ -9,7 +9,7 @@ import { flow as makeFlow, pendingMarker, type Action, type Surface } from '../p
 import { hosts as hostsOf, providers, type Providers } from '../payment/providers'
 import { CHECKOUT_SHELL as SHELL, startLiveRefresh } from '../preview-refresh'
 import { translator } from '../strings'
-import type { Address, BlockTarget, Checkout, CheckoutForm, CompanyLocation, ContentBlock, Field, Order, PaymentMethod } from '../types'
+import type { Acknowledgement, Address, BlockTarget, Checkout, CheckoutForm, CompanyLocation, ContentBlock, Field, Order, PaymentMethod, PaymentPart } from '../types'
 import { Mounted } from '../ui/PaymentMethods'
 
 export type PayConfig = {
@@ -21,6 +21,12 @@ export type PayConfig = {
   payment_methods?: PaymentMethod[]
   /** Mollie's methods for this order's total, currency and billing country. */
   mollie_methods?: unknown[]
+  /** The agreements the order still asks for, as on the checkout; their proofs travel in payment_data. */
+  acknowledgements?: Acknowledgement[]
+  /** What is to pay now, in minor units, when it is not the order's total. */
+  amount_due?: number
+  /** The company instalment that amount is; absent for a whole order. */
+  payment_part?: PaymentPart
 }
 
 export type PageConfig = {
@@ -87,7 +93,7 @@ export function createStore(config: PageConfig, own?: Own) {
   const hosts = hostsOf(components)
   const mounted = new Mounted(components)
   const queue = M.serialQueue()
-  const marker = pendingMarker(pendingKey(config.market, config.locale_code), Boolean(config.preview), sessionStore(), sharedStore())
+  const marker = pendingMarker(pendingKey(config.market, config.locale_code, config.pay?.order?.number, config.pay?.payment_part), Boolean(config.preview), sessionStore(), sharedStore())
 
   // Bumped when an editor preview takes new page config in place.
   const revision = signal(0)
@@ -222,9 +228,7 @@ export function createStore(config: PageConfig, own?: Own) {
   const orderFields = form.fields.order.filter((f) => !f.hidden)
   const addressFields = (group: 'shipping_address' | 'billing_address'): Field[] => M.addressFields(form, countryOf(group)).filter((f) => {
     if (f.key === 'email') return false
-    const c = checkout.value
-    const simple = c?.digital_only && (!c.needs_payment || ['cod', 'bacs', 'cheque', 'merqa_test'].includes(payment.value))
-    return !simple || !['first_name', 'last_name', 'company', 'address_1', 'address_2', 'phone'].includes(f.key)
+    return !M.waivesAddress(checkout.value, payment.value) || !['first_name', 'last_name', 'company', 'address_1', 'address_2', 'phone'].includes(f.key)
   })
 
   /** The inputs on screen now, as [group, field] pairs (contact email lives in billing). */
@@ -283,14 +287,21 @@ export function createStore(config: PageConfig, own?: Own) {
   /** What the summary shows: the cart's numbers, without shipping (and its tax) until an address is in. */
   const totals = computed(() => M.shownTotals(checkout.value!.cart, selectedRates(), addressReady.value))
   const taxStatus = computed(() => M.taxStatus(t, checkout.value!))
+  /** A card on company terms pays the deposit; every other order and method settles the whole total. */
+  const part = computed<PaymentPart | undefined>(() => {
+    const c = checkout.value
+    return c?.company_deposit && c.payment_methods.includes('company_terms') && payment.value && payment.value !== 'company_terms' ? 'deposit' : undefined
+  })
+  /** What the chosen method takes now. */
+  const due = computed(() => (part.value ? checkout.value!.company_deposit!.amount : checkout.value!.cart.total))
   const deposit = computed(() => {
     const c = checkout.value
-    return c && M.depositQuote(t, c, addressReady.value && M.shippingChosen(c), config.locale || 'en')
+    return c && M.depositQuote(t, c, addressReady.value && M.shippingChosen(c), config.locale || 'en', Boolean(part.value))
   })
   /** The final review before the button, when the market asks for it. */
   const review = computed(() => {
     const c = checkout.value
-    return c && c.show_final_summary ? M.reviewLines(t, c, { ready: addressReady.value, locale: config.locale || 'en' }) : null
+    return c && c.show_final_summary ? M.reviewLines(t, c, { ready: addressReady.value, locale: config.locale || 'en', card: Boolean(part.value) }) : null
   })
   // A newer checkout keeps only boxes it still offers with the same text and links (the same proof).
   effect(() => {
@@ -308,10 +319,7 @@ export function createStore(config: PageConfig, own?: Own) {
     const c=checkout.value
     if(!c)return []
     const buyer=location.value
-    if(buyer&&c.payment_methods.includes('company_terms')){
-      const title=M.needsReview(buyer)?t('company_review'):t('company_terms',{days:buyer.terms})
-      return [{ id:'company_terms',title,description:'',has_fields:false } satisfies PaymentMethod] as PaymentMethod[]
-    }
+    if(buyer&&c.payment_methods.includes('company_terms'))return M.companyMethods(t,form,c,buyer,hosts)
     return M.paymentMethods(form,c,hosts)
   })
   const marketShippingProblem = computed(() => M.marketShippingProblem(t, form, checkout.value))
@@ -609,13 +617,15 @@ export function createStore(config: PageConfig, own?: Own) {
     clearTimeout(addressTimer)
     const shown: M.Shown = { total: M.expectedTotal(checkout.value!), label: checkout.value!.order_button_label }
     const previousLocation=location.value
+    const agreed={ due: due.value, method: payment.value }
     const refreshed = await queue.run(() => refreshAddress(true))
     if(previousLocation?.id!==location.value?.id || previousLocation?.revision!==location.value?.revision) {
       busy.value=false
       say(t('updated'))
       return
     }
-    if (!refreshed || M.moved(shown, checkout.value!)) {
+    // Nor another instalment, or another method in place of one the store no longer offers.
+    if (!refreshed || M.moved(shown, checkout.value!) || due.value !== agreed.due || payment.value !== agreed.method) {
       busy.value = false
       if (!refreshed) return
       // A market with legal places: the shopper presses again knowingly, told beside the button what changed.
@@ -628,7 +638,7 @@ export function createStore(config: PageConfig, own?: Own) {
     const final = localErrors()
     if (final.length) { busy.value = false; return void showErrors(final) }
     if (!(await recheckPoints())) { busy.value = false; return }
-    let data: { key: string; value: string }[] = []
+    let data: M.PaymentData = []
     try {
       data = await mounted.collect(payment.value, addresses().billing)
     } catch (error) {
@@ -642,8 +652,7 @@ export function createStore(config: PageConfig, own?: Own) {
       body.company_revision=location.value.revision
       body.purchase_order=purchaseOrder.value.trim()
     }
-    const generation = form.payment_methods.find(method => method.id === payment.value)?.config?.checkout_generation
-    if (typeof generation === 'string') data.push({ key: 'merqa_checkout_generation', value: generation })
+    data.push(...M.generationData(form.payment_methods.find(method => method.id === payment.value)), ...(part.value ? M.instalmentData(due.value, part.value) : []))
     if (data.length) body.payment_data = data
     if (shipping) body.shipping_address = shipping
     // Only the boxes the shopper checked in this checkout.
@@ -782,7 +791,7 @@ export function createStore(config: PageConfig, own?: Own) {
 
   return {
     config, revision, t, form, api, components, hosts, mounted, marker, ops, flow, surface, showErrors, localErrors, addresses, adopt, subscribeAfterOrder,
-    view, checkout, location, chooseCompany, locked, taxStatus, deposit, purchaseOrder, doneOrder, values, billingSame, payment, busy, updating, banner, errors, note, noteOpen, news, coupon,
+    view, checkout, location, chooseCompany, locked, taxStatus, deposit, part, due, purchaseOrder, doneOrder, values, billingSame, payment, busy, updating, banner, errors, note, noteOpen, news, coupon,
     checked, termsNotice, pressNotice, checking, review, toggleAcknowledgement,
     pickers, announce, picker, setPicker, searchPoints, markPoint, choosePoint, changePoint,
     contactFields, orderFields, addressFields, addressReady, totals, methods, catalogProblem, blocked, cartLink, money,

@@ -42,3 +42,35 @@ describe('checkout edges', () => {
     expect(rules(sheets.element, '.merqa-co-input').join()).toContain('font-size: max(16px, 1em)')
   })
 })
+
+/** One rule of checkout.css, by its whole selector. */
+const rule = (selector: string) => page.split('\n' + selector + ' {')[1]?.split('}')[0] ?? ''
+
+describe('checkout words and controls', () => {
+  it('wraps long words and names instead of cutting them', () => {
+    expect(rule('.merqa-co-pill span')).not.toMatch(/nowrap|ellipsis/)
+    for (const selector of ['.merqa-co-pill span', '.merqa-co-totals dt', '.merqa-co-tile__body', '.merqa-co-coupon-tag']) expect(rule(selector), selector).toContain('overflow-wrap: anywhere')
+  })
+
+  it('draws a link and a button of one kind alike', () => {
+    expect(rule('.merqa-co-submit')).toMatch(/text-decoration: none/)
+    for (const selector of ['.merqa-co-submit', '.merqa-co-button-link']) expect(rule(selector)).toMatch(/text-align: center/)
+    expect(page).toMatch(/\.merqa-co-button-link:hover/)
+    expect(rule('.merqa-co-button-link--btn')).toContain('font-weight: 500')
+  })
+
+  it('keeps a focused field clear of the pay bar, and small controls big enough to touch', () => {
+    expect(page).toMatch(/html:has\(\.merqa-co-paybar\.is-visible\) \{ scroll-padding-block-end: \d+px/)
+    expect(page).toMatch(/@media \(pointer: coarse\) \{[^@]*\.merqa-co-coupon-tag[^@]*min-height: 44px/)
+  })
+
+  it('keeps amounts on one line beside a long label, and the footer off a phone’s edge', () => {
+    for (const selector of ['.merqa-co-summary__total', '.merqa-co-grand__amount']) expect(rule(selector), selector).toContain('white-space: nowrap')
+    expect(rule('.merqa-co-summary__label')).toContain('flex-wrap: wrap')
+    expect(rule('body > .merqa-co-footer')).toContain('max(16px, var(--merqa-footer-pad, 0px))')
+  })
+
+  it('holds the discount field’s place while the page loads', () => {
+    expect(rule('.merqa-co-coupon-toggle')).toMatch(/height: 46px/)
+  })
+})

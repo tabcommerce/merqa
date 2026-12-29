@@ -125,10 +125,11 @@ type ExchangeSourceLine struct {
 
 // Operations is the order state the Admin acts on; CanMarkPaid and CanSendInvoice say what the store accepts now.
 type Operations struct {
-	ExchangeSource  *ExchangeSource `json:"exchange_source,omitempty"`
-	AllowedStatuses []string        `json:"allowed_statuses,omitempty"`
-	CanCancel       bool            `json:"can_cancel,omitempty"`
-	CanRefund       bool            `json:"can_refund,omitempty"`
+	InvoiceNeedsCustomerRead bool            `json:"-"`
+	ExchangeSource           *ExchangeSource `json:"exchange_source,omitempty"`
+	AllowedStatuses          []string        `json:"allowed_statuses,omitempty"`
+	CanCancel                bool            `json:"can_cancel,omitempty"`
+	CanRefund                bool            `json:"can_refund,omitempty"`
 
 	ID                     int64                `json:"id"`
 	Version                string               `json:"version"`
@@ -164,6 +165,11 @@ func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Op
 	out := Operations{ID: o.ID, Version: o.token(), EditReason: "Changing the items of a placed order is not available.", Currency: o.Currency,
 		Total: amount(o.TotalAmount, o.decimals()), CanMarkPaid: payments.markPaid, GatewayRefundAvailable: !o.offline() && o.holdsFunds() && s.deps.Ledger != nil,
 		InvoiceEmail: address(o.BillingAddress).Email, Lines: []OperationOrderLine{}, Returns: []ItemReturn{}}
+	out.InvoiceNeedsCustomerRead = o.draft() && o.CustomerID != 0
+	out.PaymentURL, out.CanSendInvoice, err = o.invoiceCheckout(ctx, q, false)
+	if err != nil {
+		return Operations{}, err
+	}
 	if o.RestockPending != "" {
 		lines, err := pendingRestockLines(ctx, q, o.ID, uuid.MustParse(o.RestockPending))
 		if err != nil {
@@ -174,11 +180,20 @@ func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Op
 		}
 	}
 	out.CanRefund = o.holdsFunds() && rat(o.TotalAmount).Cmp(rat(o.RefundedTotal)) > 0
+	if o.companyCard() {
+		out.GatewayRefundAvailable = false
+		if out.CanRefund {
+			out.CanRefund, err = q.AdminCompanyCashReturn(ctx, id)
+			if err != nil {
+				return Operations{}, err
+			}
+		}
+	}
 	out.CanReceiveDeposit = payments.receiveDeposit
 	out.CanReturnDeposit = payments.returnDeposit
-	out.CanCancel = !payments.held && allowed(o.OrderState, "cancelled") && len(o.fulfillments) == 0 && (!o.holdsFunds() || o.offline())
+	out.CanCancel = (!o.awaitingCardDeposit() || o.OrderState == "failed") && !payments.held && allowed(o.OrderState, "cancelled") && len(o.fulfillments) == 0 && (!o.holdsFunds() || o.offline())
 	for _, state := range transitions[o.OrderState] {
-		if state != "cancelled" && !(state == "completed" && len(o.FulfillmentHolds) > 0) {
+		if !o.awaitingCardDeposit() && state != "cancelled" && !(state == "completed" && len(o.FulfillmentHolds) > 0) {
 			out.AllowedStatuses = append(out.AllowedStatuses, state)
 		}
 	}
@@ -270,8 +285,8 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 			return OperationOutcome{}, ErrOperationInvalid
 		}
 	case "deposit-receive", "deposit-return", "mark-paid", "recheck", "return-authorize", "return-receive", "return-exchange", "return-close":
-	case "edit", "invoice":
-		// Changing a placed order's items and invoices have no native records yet.
+	case "edit":
+		// Changing a placed order's items has no native operation yet.
 		err := refuse(422, "order_operation_unsupported", "This operation is not available for this store yet.")
 		s.audit(ctx, actor, audit.Write{Action: audit.OperationAction("order", action), ResourceType: "order", ResourceID: ref(id), Request: map[string]any{"operation_key": in.Key, "items": len(in.Lines)}}, err)
 		return OperationOutcome{}, err

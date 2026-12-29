@@ -170,6 +170,9 @@ func (s *Service) Work(ctx context.Context, job *river.Job[domain.JobArgs]) erro
 			if err != nil {
 				return err
 			}
+			if orderVars, ok := vars["order"].(map[string]any); ok {
+				orderVars["refunded_formatted"] = format.Amount(refund.Cumulative)
+			}
 			vars["refund"] = map[string]any{"amount_formatted": format.Amount(refund.Amount), "partial": refund.Partial}
 		case "customer_fulfillment_created":
 			raw, err := q.NativeNotificationShipment(ctx, sqlc.NativeNotificationShipmentParams{OrderID: row.OrderID, EventID: a.EventID})
@@ -208,6 +211,19 @@ func (s *Service) Work(ctx context.Context, job *river.Job[domain.JobArgs]) erro
 	recipient := order.Email
 	if staff {
 		recipient = order.OwnerEmail
+	}
+	if !staff && row.OrderID > 0 && !row.Test && strings.HasPrefix(row.Template, "customer_") {
+		envelope, err := json.Marshal(map[string]any{"template": row.Template, "subject": rendered.Subject, "to": []string{recipient}, "bcc": []string{}})
+		if err != nil {
+			return err
+		}
+		transition := finish
+		finish = func(expected, state, reason, id string) error {
+			if state == "accepted" {
+				return q.AcceptCustomerOrderMail(ctx, sqlc.AcceptCustomerOrderMailParams{EventID: a.EventID, ProviderID: id, Envelope: envelope, Html: rendered.HTML})
+			}
+			return transition(expected, state, reason, id)
+		}
 	}
 	return s.deliver(ctx, job, q, cfg, recipient, rendered.Subject, rendered.HTML, finish)
 }

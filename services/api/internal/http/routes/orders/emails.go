@@ -90,10 +90,13 @@ func (h *Handler) registerEmails(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
+		if err := identity.Permit(ctx, "orders.write"); err != nil {
+			return nil, err
+		}
 		if _, err = h.sender(ctx, actor); err != nil {
 			return nil, mapError(err)
 		}
-		out, err := h.mail.InvoicePreview(ctx, actor.StoreID, in.ID, in.Body.CustomMessage)
+		out, err := h.orders.PreviewInvoice(ctx, actor.StoreID, in.ID, in.Body.CustomMessage, identity.Permit(ctx, "customers.read") == nil, h.mail)
 		if err != nil {
 			return nil, mapError(err)
 		}
@@ -108,6 +111,11 @@ func (h *Handler) registerEmails(api huma.API) {
 		if err != nil {
 			return nil, mapError(err)
 		}
+		if out.Template == "customer_invoice" {
+			if err := identity.Permit(ctx, "orders.write"); err != nil {
+				return nil, err
+			}
+		}
 		return &emailOutput{Body: platformhttp.Data(OrderSentEmail(out))}, nil
 	})
 	huma.Register(api, huma.Operation{OperationID: "resendOrderEmail", Method: http.MethodPost, Path: "/api/v1/orders/{order_id}/emails/{note_id}/resend", Summary: "Resend a kept email to the customer or to yourself", Tags: []string{"orders"}, Errors: errs}, func(ctx context.Context, in *resendInput) (*resendOutput, error) {
@@ -115,11 +123,10 @@ func (h *Handler) registerEmails(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		sender, err := h.sender(ctx, actor)
-		if err != nil {
-			return nil, mapError(err)
+		if err := identity.Permit(ctx, "orders.write"); err != nil {
+			return nil, err
 		}
-		out, err := h.orders.ResendEmail(ctx, actor, in.ID, in.NoteID, orders.ResendInput(in.Body), sender.StaffEmail)
+		out, err := h.orders.ResendEmail(ctx, actor, in.ID, in.NoteID, orders.ResendInput(in.Body), h.mail)
 		if err != nil {
 			return nil, mapError(err)
 		}

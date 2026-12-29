@@ -43,6 +43,11 @@ func checkoutAllocations(f FrozenCheckout, ids checkoutwire.CheckoutLineIDs) (ma
 		if _, exists := out[key]; id <= 0 || exists {
 			return nil, ErrCheckoutConflict
 		}
+		// The balance owns the order quantities. The deposit can return
+		// money, but never a second copy of an item.
+		if f.Quote.PaymentPart == "deposit" {
+			lines[i].Quantity = 0
+		}
 		out[key] = lines[i]
 	}
 	return out, nil

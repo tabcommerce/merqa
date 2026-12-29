@@ -517,6 +517,9 @@ VALUES (@business_purchase::jsonb,sqlc.arg(order_key)::text, sqlc.narg(customer_
     (sqlc.arg(tax_total)::text)::numeric, (sqlc.arg(total_amount)::text)::numeric, 0, false, sqlc.arg(customer_note)::text, sqlc.arg(at)::timestamptz, sqlc.arg(at)::timestamptz)
 RETURNING id;
 
+-- name: AdminSetOrderNumber :exec
+UPDATE commerce.orders SET number=id::text WHERE id=$1 AND source='admin' AND number IS NULL;
+
 -- name: AdminUpdateDraftOrder :execrows
 -- A draft is replaced whole while it is still the Admin's draft at the version the merchant saw.
 UPDATE commerce.orders
@@ -622,7 +625,7 @@ SELECT c.provider, c.mode, c.payment_reference,
        (NOT jsonb_path_exists(c.disputes, '$.* ? (@ != "cleared" && @ != "lost")'))::boolean AS lost
 FROM commerce.payment_capture_history c
 JOIN commerce.orders o ON o.id = c.woo_order_id AND o.checkout_id::text = c.checkout_id
-     AND o.provider_reference = c.payment_reference
+     AND (o.provider_reference = c.payment_reference OR o.business_purchase->>'deposit_reference'=c.payment_reference)
 WHERE o.id = sqlc.arg(order_id)::bigint AND jsonb_path_exists(c.disputes, '$.* ? (@ != "cleared")')
 LIMIT 2;
 
@@ -659,3 +662,21 @@ WITH pending AS MATERIALIZED (
 SELECT (SELECT count(*) FROM consumed) AS rows_consumed,
        (SELECT count(*) FROM released) AS lines_released,
        (SELECT count(*) FROM resolved) AS refunds_resolved;
+
+-- name: AdminCompanyCashReturn :one
+-- Only a previously recorded offline deposit can be returned as cash. All
+-- provider money must already agree with projected and posted refunds.
+SELECT EXISTS (
+ SELECT FROM commerce.orders o JOIN commerce.payment_capture_history c
+  ON c.woo_order_id=o.id AND c.checkout_id=o.checkout_id::text AND c.payment_reference=o.provider_reference
+ WHERE o.id=sqlc.arg(order_id)::bigint AND o.payment_method='merqa_stripe' AND o.paid_at IS NOT NULL
+ AND c.provider='stripe' AND c.quote_revision=2 AND c.currency=o.currency AND c.currency_scale=o.price_decimals
+ AND o.business_purchase->>'deposit_received'='true' AND NOT (o.business_purchase ? 'deposit_reference')
+ AND o.total_amount=(o.business_purchase->>'deposit_amount')::numeric+(o.business_purchase->>'balance_amount')::numeric
+ AND c.captured_minor=(o.business_purchase->>'balance_amount')::numeric*power(10::numeric,o.price_decimals)
+ AND c.captured_minor=(SELECT sum(p.amount_minor) FROM commerce.payment_refund_history p
+  JOIN commerce.order_refunds r ON r.id=p.woo_refund_id AND r.order_id=o.id AND r.ledger_refund_id IS NOT NULL
+  AND r.amount*power(10::numeric,o.price_decimals)=p.amount_minor WHERE p.receipt_id=c.id AND p.state='projected')
+ AND o.refunded_total=(SELECT sum(r.amount) FROM commerce.order_refunds r WHERE r.order_id=o.id)
+ AND NOT EXISTS(SELECT FROM commerce.payment_capture_history x WHERE x.woo_order_id=o.id AND x.id<>c.id)
+)::boolean;

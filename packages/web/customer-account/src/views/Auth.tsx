@@ -6,7 +6,7 @@ import { ApiError, errorText } from '../api'
 import { ChallengeSlot, CodeField } from '../code'
 import { useApp } from '../context'
 import { href, parse, safeReturn } from '../routes'
-import { useTitle } from '../ui'
+import { Alert, useTitle } from '../ui'
 
 /**
  * AuthView is signing in with a code (customer-account-pages.md "Sign-in
@@ -118,10 +118,11 @@ export function AuthView({ notice, createsAccounts = false }: { notice?: string;
         </div>
       }
     >
-      <form onSubmit={(e) => { e.preventDefault(); void (sentTo ? verify(code) : send()) }}>
+      {/* AuthPage is the form: Enter in a field presses its button. */}
+      <div>
         <FormLayout>
           {notice && !error ? <Banner tone="warning">{notice}</Banner> : null}
-          {error && !error.field ? <Banner tone="critical">{error.text}</Banner> : null}
+          {error && !error.field ? <Alert>{error.text}</Alert> : null}
           {sentTo ? (
             <CodeField value={code} onChange={(v) => { setCode(v); if (error?.field === 'code') setError(null) }} onComplete={(v) => void verify(v)}
               error={error?.field === 'code' ? error.text : undefined} disabled={busy} resendAfter={resendAfter} onResend={resend}
@@ -134,7 +135,7 @@ export function AuthView({ notice, createsAccounts = false }: { notice?: string;
           )}
         </FormLayout>
         <ChallengeSlot />
-      </form>
+      </div>
     </AuthPage>
   )
 }

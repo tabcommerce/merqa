@@ -119,6 +119,7 @@ type CheckoutOrderInputs struct {
 }
 
 type PrepareQuote struct {
+	PaymentPart      string              `json:"payment_part,omitempty"`
 	Inputs           CheckoutOrderInputs `json:"inputs,omitzero"`
 	Policy           *CheckoutPolicy     `json:"policy,omitempty"`
 	Currency         string              `json:"currency"`

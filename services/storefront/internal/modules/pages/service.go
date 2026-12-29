@@ -298,7 +298,7 @@ func (s *Service) Page(ctx context.Context, req Request) (Result, error) {
 		if req.Post {
 			return Result{Status: http.StatusMethodNotAllowed, Private: true}, nil
 		}
-		page, err := s.checkoutShell(ctx, req, loc)
+		page, err := s.checkoutShell(ctx, req, loc, s.checkoutPresentation(ctx, req.Theme))
 		if err != nil {
 			return Result{}, err
 		}

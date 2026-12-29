@@ -107,8 +107,20 @@ func (o *Order) minor(amounts ...string) int64 {
 	return Minor(sum.FloatString(6), int(o.PriceDecimals))
 }
 
-// AwaitingCompanyPayment covers both instalments. Neither can be collected
-// through the pay page, even if the buyer still has a link to it.
+// CompanyDue returns the current instalment from the frozen agreement.
+func (o *Order) CompanyDue() (string, int64) {
+	if o.CompanyCardEligible {
+		if p := business.Snapshot(o.BusinessPurchase); p != nil {
+			if p.DepositReceived {
+				return "balance", Minor(p.BalanceAmount, int(o.PriceDecimals))
+			}
+			return "deposit", Minor(p.DepositAmount, int(o.PriceDecimals))
+		}
+	}
+	return "", Minor(o.TotalAmount, int(o.PriceDecimals))
+}
+
+// AwaitingCompanyPayment includes offline agreements and held deposits.
 func (o *Order) AwaitingCompanyPayment() bool {
 	if o.FundsState != "unpaid" || o.OrderState == "cancelled" {
 		return false
@@ -119,7 +131,7 @@ func (o *Order) AwaitingCompanyPayment() bool {
 
 // NeedsPayment: the shopper can still pay for the order on its pay page.
 func (o *Order) NeedsPayment() bool {
-	return o.FundsState == "unpaid" && (o.OrderState == "pending" || o.OrderState == "failed") && !o.AwaitingCompanyPayment()
+	return o.FundsState == "unpaid" && (o.CompanyCardEligible || (o.OrderState == "pending" || o.OrderState == "failed") && !o.AwaitingCompanyPayment())
 }
 
 // Email is the address the order was placed with.
@@ -140,6 +152,16 @@ func ShownStatus(orderState, fundsState string) string {
 		return "refunded"
 	}
 	return orderState
+}
+
+func BuyerPaymentState(state, funds string, disputed, confirming bool) string {
+	if disputed {
+		return "disputed"
+	}
+	if confirming && state != "cancelled" && state != "failed" {
+		return "processing"
+	}
+	return PaymentState(state, funds)
 }
 
 // PaymentState is where the order's money stands, as a key: refunded, partially_refunded, paid, failed or none.
@@ -259,7 +281,7 @@ func (o *Order) Received(locale string) storeapi.ReceivedOrder {
 		out.Totals.Discount = o.minor(o.DiscountTotal, o.DiscountTax)
 		out.Totals.Shipping = o.minor(o.ShippingTotal, o.ShippingTax)
 	}
-	out.PaymentState = PaymentState(o.OrderState, o.FundsState)
+	out.PaymentState = BuyerPaymentState(o.OrderState, o.FundsState, o.Disputed, o.Confirming)
 	return out
 }
 

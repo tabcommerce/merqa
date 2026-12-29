@@ -42,7 +42,8 @@ ORDER BY r.id LIMIT @page_size::integer;
 -- it (checkout and payment reference), and its amounts are read in the capture's minor units.
 SELECT c.checkout_id, c.woo_order_id, c.captured_minor, c.currency,
        (o.id IS NOT NULL)::boolean AS order_found,
-       coalesce(o.checkout_id::text = c.checkout_id AND o.provider_reference IS NOT DISTINCT FROM c.payment_reference, false)::boolean AS same_purchase,
+       coalesce(o.checkout_id::text = c.checkout_id AND (o.provider_reference IS NOT DISTINCT FROM c.payment_reference
+         OR o.business_purchase->>'deposit_reference'=c.payment_reference), false)::boolean AS same_purchase,
        coalesce(o.currency = c.currency, false)::boolean AS same_currency,
        coalesce(o.version, 0)::bigint AS order_version,
        coalesce(o.fulfillment_holds, '{}')::text[] AS holds,
@@ -54,8 +55,20 @@ SELECT c.checkout_id, c.woo_order_id, c.captured_minor, c.currency,
 FROM commerce.payment_capture_history c
 LEFT JOIN commerce.orders o ON o.id = c.woo_order_id
 CROSS JOIN LATERAL (
-    SELECT coalesce(o.total_amount, 0) * power(10::numeric, coalesce(o.price_decimals, 0)) AS received,
-           coalesce(o.refunded_total, 0) * power(10::numeric, coalesce(o.price_decimals, 0)) AS refunded
+    SELECT CASE WHEN o.business_purchase ? 'deposit_amount' THEN
+              CASE WHEN (o.business_purchase->>'deposit_amount')::numeric+(o.business_purchase->>'balance_amount')::numeric=o.total_amount
+                      AND c.currency_scale=o.price_decimals AND o.business_purchase->>'deposit_received'='true'
+                   THEN CASE WHEN o.business_purchase->>'deposit_reference'=c.payment_reference
+                             THEN (o.business_purchase->>'deposit_amount')::numeric
+                             WHEN o.paid_at IS NOT NULL THEN (o.business_purchase->>'balance_amount')::numeric ELSE 0 END
+                   ELSE 0 END
+                ELSE coalesce(o.total_amount,0) END * power(10::numeric, coalesce(o.price_decimals, 0)) AS received,
+           CASE WHEN o.business_purchase ? 'deposit_amount' THEN
+              (SELECT CASE WHEN coalesce(sum(f.amount),0)=coalesce(o.refunded_total,0)
+                THEN coalesce(sum(f.amount) FILTER (WHERE EXISTS(
+                 SELECT FROM commerce.payment_refund_history pr WHERE pr.receipt_id=c.id AND pr.woo_refund_id=f.id)),0)
+                ELSE -1 END FROM commerce.order_refunds f WHERE f.order_id=o.id)
+                ELSE coalesce(o.refunded_total,0) END * power(10::numeric, coalesce(o.price_decimals, 0)) AS refunded
 ) m
 CROSS JOIN LATERAL (
     SELECT coalesce(sum(r.amount_minor) FILTER (WHERE r.state='projected'),0)::bigint AS projected,
@@ -66,7 +79,7 @@ WHERE c.id = @receipt_id::uuid;
 
 -- name: ReadCheckoutReviewContext :one
 SELECT attempt_version,order_version,woo_hold_reasons,stock,projection FROM commerce.checkout_review_context
-WHERE receipt_id = @receipt_id::uuid;
+WHERE receipt_id = @receipt_id::uuid AND projection<>'deposit_received';
 
 -- name: ListPaymentAccounts :many
 SELECT provider, mode, generation::text AS generation, source, merchant AS account, state::text AS state, checkout_selection

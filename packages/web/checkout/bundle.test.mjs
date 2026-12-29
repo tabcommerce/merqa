@@ -24,7 +24,10 @@ import { OUT, bundle, differences, listFiles } from './build.mjs'
 // checkout.js 60K -> 52K and checkout-payment.js 31K -> 26K (2026-12-20): the words come from the server, in the page's language only.
 // checkout.js 52K -> 53K and receipt.js 20K -> 21K (2026-12-29, +1.2K and +0.5K gzip): a company order's own billing address,
 // one-time delivery for review, tax status, and its deposit and balance on both pages.
-const BUDGET = { 'receipt.js': 21 * 1024, 'checkout.js': 53 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 26 * 1024, 'checkout-payment.css': 12 * 1024 }
+// checkout.js 53K -> 54K (2026-12-29, +0.7K gzip): the pay page's amount due, agreement, refusals and customized lines.
+// checkout.js 54K -> 55K (2026-12-29, +0.4K gzip): a company order's deposit and balance by card, each its own amount.
+// checkout-payment.js 26K -> 27K (2026-12-29, +0.2K gzip): the payment connection's generation and safe file names.
+const BUDGET = { 'receipt.js': 21 * 1024, 'checkout.js': 55 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 27 * 1024, 'checkout-payment.css': 12 * 1024 }
 
 test('bundles are fresh and within budget', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'merqa-checkout-test-'))

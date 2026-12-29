@@ -14,7 +14,7 @@ import (
 const nextCheckoutServiceDeadline = `-- name: NextCheckoutServiceDeadline :one
 SELECT due_at::timestamptz FROM (SELECT min(CASE WHEN funds='unpaid' AND version=1 THEN greatest(created_at+interval '15 minutes',now()+interval '5 seconds') ELSE now()+interval '5 seconds' END)
    AS due_at FROM commerce.checkout_attempts WHERE funds IN ('unpaid','processing','requires_action') OR
-   (funds='captured' AND projection NOT IN ('paid','mismatch') AND stock<>'stock_shortfall') OR
+   (funds='captured' AND projection NOT IN ('paid','deposit_received','mismatch') AND stock<>'stock_shortfall') OR
    (funds IN ('failed','cancelled') AND stock NOT IN ('none','released'))) earliest WHERE due_at IS NOT NULL
 `
 

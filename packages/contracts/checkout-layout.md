@@ -3,7 +3,7 @@
 > **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
 The theme's Checkout and accounts branding (shared by the platform checkout family and the account center) and the checkout page's content blocks. A
-theme may instead ship its own checkout page (`templates/checkout`,
+theme can also opt into the card layout on the trusted shell via the [checkout switch](checkout-takeover.md#which-page-checkout-serves). A theme may instead ship its own checkout page (`templates/checkout`,
 `checkout-takeover.md`); then only `external_origins` below applies. The
 platform page itself is Storefront's trusted shell: payment, required fields, totals
 and the submit button belong to the platform and cannot be replaced, and no
@@ -52,6 +52,10 @@ accounts take the checkout's branding): logo and its alignment, colours,
 field style, fonts and radius. Colours are per surface ("Branding colours"
 below); a Branding accent with no Branding button colours the button too
 unless the theme's button differs from its accent.
+
+### Theme cards
+
+With the [theme checkout switch](checkout-takeover.md#which-page-checkout-serves) on and `theme_layout` set to `cards`, Storefront adds `merqa-co-body--cards` to the trusted shell. The checkout, order payment, thank-you and recovery pages use the same brand palette. Checkout groups the form into numbered sections and gives the summary its own card. On narrow screens the summary folds above the form and keeps the item count and amount visible. The editor refreshes the layout along with the brand. Turning the switch off restores the standard layout with the same saved content.
 
 ### Branding colours
 

@@ -4,7 +4,7 @@
 
 -- name: OrderByCheckout :one
 -- The order a cart session already became: a repeated submit answers it instead of ordering twice.
-SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state
+SELECT o.id, COALESCE(NULLIF(o.number, ''), o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state
 FROM commerce.orders o WHERE o.checkout_id = sqlc.arg(checkout_id)::uuid
 ORDER BY o.id DESC LIMIT 1;
 
@@ -68,7 +68,14 @@ VALUES (sqlc.arg(order_id), sqlc.arg(intent_key), 'order.conversion', sqlc.arg(s
 
 -- name: NativeOrder :one
 -- One order by id, or by its key alone when the id is zero; the caller checks the key, email or customer.
-SELECT o.id, o.business_purchase, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
+SELECT o.id, coalesce(o.source,'')::text AS source, o.business_purchase, coalesce('dispute'=ANY(o.fulfillment_holds),false)::boolean AS disputed,
+       CASE WHEN o.business_purchase ? 'deposit_amount' THEN
+         commerce.company_card_part(o.id) IS NOT NULL AND commerce.checkout_public_tenders() @> '[{"provider":"stripe"}]'::jsonb
+         ELSE false END::boolean AS company_card_eligible,
+       CASE WHEN o.checkout_id IS NOT NULL AND o.funds_state='unpaid' AND o.payment_method IN ('merqa_stripe','merqa_paypal')
+         THEN coalesce(commerce.checkout_session_payment(o.checkout_id,'')#>>'{original,funds}' IN ('processing','requires_action','captured')
+              AND commerce.checkout_session_payment(o.checkout_id,'')#>>'{original,projection}' IS DISTINCT FROM 'deposit_received',false)
+         ELSE false END::boolean AS confirming, COALESCE(NULLIF(o.number, ''), o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
        o.guest_checkout, COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.stock_state, '')::text AS stock_state,
        COALESCE(o.market_id, '')::text AS market_id, COALESCE(o.locale, '')::text AS locale, COALESCE(o.currency, '')::text AS currency,
@@ -89,6 +96,7 @@ ORDER BY o.id LIMIT 1;
 -- Buyer summaries never read the original artwork payload.
 SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object('key', field->>'key', 'label', field->>'label', 'value', field->>'value') ORDER BY position)
                  FROM jsonb_array_elements(l.customization) WITH ORDINALITY AS fields(field, position)), '[]'::jsonb)::jsonb AS customization,
+       coalesce((SELECT d.acknowledgement FROM commerce.digital_delivery d WHERE d.product_id=l.product_id AND d.variant_id=coalesce(l.variant_id,0)),'')::text AS notice,
        coalesce(l.virtual,false)::boolean AS virtual,EXISTS(SELECT FROM commerce.download_grants g WHERE g.line_id=l.id) AS digital,l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
        COALESCE(l.owner_id, 0)::bigint AS owner_id, COALESCE(l.title, '')::text AS title, COALESCE(l.variant_title, '')::text AS variant_title,
        COALESCE(l.sku, '')::text AS sku, COALESCE(l.image_url, '')::text AS image_url, COALESCE(l.quantity, 0)::int AS quantity,
@@ -153,11 +161,33 @@ FOR UPDATE;
 UPDATE commerce.orders
 SET order_state = 'cancelled', stock_state = sqlc.arg(stock_state)::text, cancelled_at = sqlc.arg(at)::timestamptz, updated_at = sqlc.arg(at)::timestamptz, version = version + 1
 WHERE id = sqlc.arg(id) AND order_state IN ('pending', 'on-hold', 'processing') AND funds_state = 'unpaid'
-  AND business_purchase->>'deposit_received' IS DISTINCT FROM 'true';
+  AND business_purchase->>'deposit_received' IS DISTINCT FROM 'true'
+  AND NOT (business_purchase ? 'deposit_amount' AND payment_method='merqa_stripe');
 
 -- name: ReleaseOrderLines :exec
 UPDATE commerce.order_lines SET deducted_qty = 0
 WHERE order_id = sqlc.arg(order_id);
+
+-- name: StartCompanyCardPayment :one
+UPDATE commerce.orders o SET checkout_id=coalesce(o.checkout_id,gen_random_uuid()),
+ payment_method='merqa_stripe',payment_method_title= @title::text,updated_at=now(),version=o.version+1
+WHERE o.id= @order_id AND o.version= @expected_version AND commerce.company_card_part(o.id)= @payment_part::text
+  AND coalesce(o.payment_method,'') IN ('','manual','company_terms')
+RETURNING o.checkout_id::uuid AS checkout;
+
+-- name: StartOrderCardPayment :one
+-- A manual order has no cart. Give it a single stable checkout identity
+-- under the same order lock that excludes offline payment and cancellation.
+UPDATE commerce.orders o SET checkout_id=coalesce(checkout_id,gen_random_uuid()),
+ payment_method='merqa_stripe',payment_method_title= @title::text,
+ updated_at=now(),version=version+1
+WHERE o.id= @order_id AND o.version= @expected_version AND o.source='admin'
+ AND o.order_state='pending' AND o.funds_state='unpaid' AND o.paid_at IS NULL
+ AND o.cancelled_at IS NULL AND o.total_amount>0 AND coalesce(o.payment_method,'')=''
+ AND coalesce(o.provider_reference,'')='' AND coalesce(cardinality(o.fulfillment_holds),0)=0
+ AND NOT (o.business_purchase ? 'deposit_amount')
+ AND NOT EXISTS (SELECT FROM commerce.purchase_cycles pc WHERE pc.order_id=o.id)
+RETURNING o.checkout_id::uuid AS checkout;
 
 -- name: SetOrderPaymentMethod :execrows
 -- Paying an unpaid order again with another offline method.
@@ -165,14 +195,22 @@ UPDATE commerce.orders
 SET payment_method = sqlc.arg(payment_method), payment_method_title = sqlc.arg(payment_method_title), order_state = sqlc.arg(order_state),
     updated_at = sqlc.arg(at)::timestamptz, version = version + 1
 WHERE id = sqlc.arg(id) AND funds_state = 'unpaid' AND order_state IN ('pending', 'on-hold', 'failed')
+  AND coalesce(payment_method,'') NOT IN ('merqa_stripe','merqa_paypal')
   AND NOT (business_purchase ? 'deposit_amount')
   AND NOT EXISTS (SELECT FROM commerce.purchase_cycles pc WHERE pc.order_id=commerce.orders.id);
 
 -- name: AccountOrders :many
 -- Location admins may see colleagues' orders, but never their payment links.
-SELECT o.id,o.business_purchase,(o.paid_at IS NOT NULL)::boolean AS settled,
+SELECT o.id,o.business_purchase,coalesce('dispute'=ANY(o.fulfillment_holds),false)::boolean AS disputed,
+       CASE WHEN o.business_purchase ? 'deposit_amount' THEN
+         commerce.company_card_part(o.id) IS NOT NULL AND commerce.checkout_public_tenders() @> '[{"provider":"stripe"}]'::jsonb
+         ELSE false END::boolean AS company_card_eligible,
+       CASE WHEN o.checkout_id IS NOT NULL AND o.funds_state='unpaid' AND o.payment_method IN ('merqa_stripe','merqa_paypal')
+         THEN coalesce(commerce.checkout_session_payment(o.checkout_id,'')#>>'{original,funds}' IN ('processing','requires_action','captured')
+              AND commerce.checkout_session_payment(o.checkout_id,'')#>>'{original,projection}' IS DISTINCT FROM 'deposit_received',false)
+         ELSE false END::boolean AS confirming, (o.paid_at IS NOT NULL)::boolean AS settled,
        (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,
-       coalesce(o.customer_id=sqlc.arg(customer_id)::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+       coalesce(o.customer_id=sqlc.arg(customer_id)::bigint,false)::boolean AS owned, COALESCE(NULLIF(o.number, ''), o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
        COALESCE(o.total_amount, 0)::text AS total_amount, o.created_at,
        (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l WHERE l.order_id = o.id)::int AS item_count,

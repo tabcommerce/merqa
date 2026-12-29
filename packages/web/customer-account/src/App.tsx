@@ -1,11 +1,12 @@
 import { ActionList, Empty, Popover, setKitWords, ToastProvider, useToast } from '@project-w/storefront-ui'
+import { ChevronDown } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { type Account, createApi, errorText, performSignOut } from './api'
 import type { Config } from './config'
 import { Ctx, type AppContext, useApp } from './context'
-import { href, parse, signedInOnly, type View } from './routes'
+import { href, pageKey, parse, signedInOnly, type View } from './routes'
 import { sampleApi } from './sample'
 import { kitWords, translator } from './strings'
 import { PageSkeleton } from './skeletons'
@@ -123,8 +124,9 @@ export function App({ config }: { config: Config }) {
 }
 
 /** The loading shape for an address before the account state answers. */
-function skeletonFor(view: View): 'auth' | 'orders' | 'order' | 'profile' | 'wishlist' | 'other' {
+function skeletonFor(view: View): 'auth' | 'orders' | 'order' | 'profile' | 'wishlist' | 'downloads' | 'other' {
   if (view.name === 'home') return 'auth'
+  if (view.name === 'downloads') return 'downloads'
   if (view.name === 'order') return 'order'
   if (view.name === 'orders') return 'orders'
   if (view.name === 'addresses' || view.name === 'profile') return 'profile'
@@ -146,7 +148,8 @@ function section(view: View): 'downloads' | 'subscriptions' | 'orders' | 'wishli
  * Navigation lives in the shell's header (or in the bar under the theme's
  * header): Shop, Orders, Profile, the theme's extra links and the account
  * menu, as on Shopify's customer accounts. On a phone the links move into the
- * account menu, so none hides off the edge of the header.
+ * account menu, so none hides off the edge of the header, and the menu's
+ * button names the section on screen: a bare initial would not say it leads anywhere.
  */
 function Navigation() {
   const { config, t, api, account, setAccount, navigate, location } = useApp()
@@ -167,6 +170,8 @@ function Navigation() {
       href({ name: 'home' }, config.prefix),
     )
   }
+  const names = { downloads: 'downloads', subscriptions: 'subscriptions.title', orders: 'account.orders', wishlist: 'account.wishlist', profile: 'account.profile_nav' }
+  const here = t(current ? names[current] : 'account.nav')
   const c = account.customer
   const initial = (c?.first_name || c?.display_name || c?.email || '?').trim().charAt(0).toUpperCase()
   const link = (to: string, label: string, active: boolean) => (
@@ -178,7 +183,7 @@ function Navigation() {
       { content: t('account.nav_shop'), url: config.home_url },
       { content: t('account.orders'), onAction: go(href({ name: 'orders', page: 1 }, config.prefix)), active: current === 'orders' },
     ] : []),
-    ...(account.has_downloads ? [{ content: t('downloads'), onAction: go(href({ name: 'downloads' }, config.prefix)), active: current === 'downloads' }] : []),
+    ...(account.has_downloads ? [{ content: t('downloads'), onAction: go(href({ name: 'downloads' }, config.prefix)), active: narrow && current === 'downloads' }] : []),
     { content: t('subscriptions.title'), onAction: go(href({ name: 'subscriptions' }, config.prefix)), active: narrow && current === 'subscriptions' },
     { content: t('account.profile_nav'), onAction: go(href({ name: 'profile' }, config.prefix)), active: narrow && current === 'profile' },
     { content: t('account.wishlist'), onAction: go(href({ name: 'wishlist' }, config.prefix)), active: narrow && current === 'wishlist' },
@@ -201,11 +206,17 @@ function Navigation() {
           active={menu}
           onClose={() => setMenu(false)}
           preferredAlignment="right"
-          activator={
+          activator={narrow ? (
+            <button type="button" className="merqa-ac-menu-button" aria-label={`${here} · ${t('account.menu')}`} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+              <span className="merqa-ac-menu-button__initial" aria-hidden="true">{initial}</span>
+              <span className="merqa-ac-menu-button__here">{here}</span>
+              <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          ) : (
             <button type="button" className="merqa-ac-avatar" aria-label={t('account.menu')} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
               <span aria-hidden="true">{initial}</span>
             </button>
-          }
+          )}
         >
           <div className="merqa-ac-menu__who">
             <span className="merqa-ac-menu__name">{[c.first_name, c.last_name].filter(Boolean).join(' ') || c.display_name}</span>
@@ -223,11 +234,16 @@ function Router({ signedOutNotice }: { signedOutNotice: boolean }) {
   const { config, account, location, t } = useApp()
   const view = parse(location.pathname, location.search, config.prefix)
   const mainRef = useRef<HTMLElement>(null)
-  const prevPath = useRef(location.pathname)
+  // Which page is on screen: a new one replays its entrance and takes the focus, a dialog's address or a filter does not.
+  const page = view.name === 'downloads' ? `downloads ${account.customer?.id ?? 'guest'}` : view.name === 'unknown' ? 'unknown' : account.signed_in ? pageKey(view) : 'sign in'
+  const shown = useRef(page)
 
   useEffect(() => {
-    if (prevPath.current === location.pathname) return
-    prevPath.current = location.pathname
+    if (shown.current === page) return
+    shown.current = page
+    // Signing in puts the focus in its own field.
+    if (page === 'sign in') return
+    const from = document.activeElement
     const focusHeading = () => {
       const root = mainRef.current
       if (!root) return false
@@ -241,11 +257,13 @@ function Router({ signedOutNotice }: { signedOutNotice: boolean }) {
     const root = mainRef.current
     if (!root) return
     const observer = new MutationObserver(() => {
-      if (focusHeading()) observer.disconnect()
+      // The customer moved on while the page was loading: the focus stays where they put it.
+      const at = document.activeElement
+      if ((at && at !== document.body && at !== from) || focusHeading()) observer.disconnect()
     })
     observer.observe(root, { childList: true, subtree: true })
     return () => observer.disconnect()
-  }, [location.pathname, account.signed_in])
+  }, [page])
 
   if (view.name === 'unknown') {
     return (
@@ -254,11 +272,10 @@ function Router({ signedOutNotice }: { signedOutNotice: boolean }) {
       </main>
     )
   }
-  if (view.name === 'downloads') return <DownloadsPage key={account.customer?.id ?? 'guest'} />
-  if (!account.signed_in) return <AuthView createsAccounts={account.creates_accounts === true} notice={signedOutNotice && signedInOnly(view) ? t('account.signed_out') : undefined} />
-  // A new key per address replays the page's entrance on every navigation.
+  if (!account.signed_in && view.name !== 'downloads') return <AuthView createsAccounts={account.creates_accounts === true} notice={signedOutNotice && signedInOnly(view) ? t('account.signed_out') : undefined} />
   return (
-    <main ref={mainRef} tabIndex={-1} className="merqa-ac-page" key={location.pathname}>
+    <main ref={mainRef} tabIndex={-1} className="merqa-ac-page" key={page}>
+      {view.name === 'downloads' ? <DownloadsPage /> : null}
       {view.name === 'order' ? <OrderView id={view.id} /> : null}
       {view.name === 'home' ? <OrdersView page={1} /> : null}
       {view.name === 'orders' ? <OrdersView page={view.page} /> : null}

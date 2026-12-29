@@ -14,9 +14,16 @@ import (
 )
 
 const accountOrders = `-- name: AccountOrders :many
-SELECT o.id,o.business_purchase,(o.paid_at IS NOT NULL)::boolean AS settled,
+SELECT o.id,o.business_purchase,coalesce('dispute'=ANY(o.fulfillment_holds),false)::boolean AS disputed,
+       CASE WHEN o.business_purchase ? 'deposit_amount' THEN
+         commerce.company_card_part(o.id) IS NOT NULL AND commerce.checkout_public_tenders() @> '[{"provider":"stripe"}]'::jsonb
+         ELSE false END::boolean AS company_card_eligible,
+       CASE WHEN o.checkout_id IS NOT NULL AND o.funds_state='unpaid' AND o.payment_method IN ('merqa_stripe','merqa_paypal')
+         THEN coalesce(commerce.checkout_session_payment(o.checkout_id,'')#>>'{original,funds}' IN ('processing','requires_action','captured')
+              AND commerce.checkout_session_payment(o.checkout_id,'')#>>'{original,projection}' IS DISTINCT FROM 'deposit_received',false)
+         ELSE false END::boolean AS confirming, (o.paid_at IS NOT NULL)::boolean AS settled,
        (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,
-       coalesce(o.customer_id=$1::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+       coalesce(o.customer_id=$1::bigint,false)::boolean AS owned, COALESCE(NULLIF(o.number, ''), o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
        COALESCE(o.total_amount, 0)::text AS total_amount, o.created_at,
        (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l WHERE l.order_id = o.id)::int AS item_count,
@@ -37,22 +44,25 @@ type AccountOrdersParams struct {
 }
 
 type AccountOrdersRow struct {
-	ID               int64
-	BusinessPurchase []byte
-	Settled          bool
-	HasDeposit       bool
-	Owned            bool
-	Number           string
-	OrderKey         string
-	OrderState       string
-	FundsState       string
-	Currency         string
-	PriceDecimals    int32
-	TotalAmount      string
-	CreatedAt        time.Time
-	ItemCount        int32
-	Shipped          bool
-	Total            int64
+	ID                  int64
+	BusinessPurchase    []byte
+	Disputed            bool
+	CompanyCardEligible bool
+	Confirming          bool
+	Settled             bool
+	HasDeposit          bool
+	Owned               bool
+	Number              string
+	OrderKey            string
+	OrderState          string
+	FundsState          string
+	Currency            string
+	PriceDecimals       int32
+	TotalAmount         string
+	CreatedAt           time.Time
+	ItemCount           int32
+	Shipped             bool
+	Total               int64
 }
 
 // Location admins may see colleagues' orders, but never their payment links.
@@ -68,6 +78,9 @@ func (q *Queries) AccountOrders(ctx context.Context, arg AccountOrdersParams) ([
 		if err := rows.Scan(
 			&i.ID,
 			&i.BusinessPurchase,
+			&i.Disputed,
+			&i.CompanyCardEligible,
+			&i.Confirming,
 			&i.Settled,
 			&i.HasDeposit,
 			&i.Owned,
@@ -157,6 +170,7 @@ UPDATE commerce.orders
 SET order_state = 'cancelled', stock_state = $1::text, cancelled_at = $2::timestamptz, updated_at = $2::timestamptz, version = version + 1
 WHERE id = $3 AND order_state IN ('pending', 'on-hold', 'processing') AND funds_state = 'unpaid'
   AND business_purchase->>'deposit_received' IS DISTINCT FROM 'true'
+  AND NOT (business_purchase ? 'deposit_amount' AND payment_method='merqa_stripe')
 `
 
 type CancelOrderParams struct {
@@ -473,7 +487,14 @@ func (q *Queries) LockOrder(ctx context.Context, id int64) (LockOrderRow, error)
 }
 
 const nativeOrder = `-- name: NativeOrder :one
-SELECT o.id, o.business_purchase, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
+SELECT o.id, coalesce(o.source,'')::text AS source, o.business_purchase, coalesce('dispute'=ANY(o.fulfillment_holds),false)::boolean AS disputed,
+       CASE WHEN o.business_purchase ? 'deposit_amount' THEN
+         commerce.company_card_part(o.id) IS NOT NULL AND commerce.checkout_public_tenders() @> '[{"provider":"stripe"}]'::jsonb
+         ELSE false END::boolean AS company_card_eligible,
+       CASE WHEN o.checkout_id IS NOT NULL AND o.funds_state='unpaid' AND o.payment_method IN ('merqa_stripe','merqa_paypal')
+         THEN coalesce(commerce.checkout_session_payment(o.checkout_id,'')#>>'{original,funds}' IN ('processing','requires_action','captured')
+              AND commerce.checkout_session_payment(o.checkout_id,'')#>>'{original,projection}' IS DISTINCT FROM 'deposit_received',false)
+         ELSE false END::boolean AS confirming, COALESCE(NULLIF(o.number, ''), o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
        o.guest_checkout, COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.stock_state, '')::text AS stock_state,
        COALESCE(o.market_id, '')::text AS market_id, COALESCE(o.locale, '')::text AS locale, COALESCE(o.currency, '')::text AS currency,
@@ -497,40 +518,44 @@ type NativeOrderParams struct {
 }
 
 type NativeOrderRow struct {
-	ID                 int64
-	BusinessPurchase   []byte
-	Number             string
-	OrderKey           string
-	CheckoutID         pgtype.UUID
-	GuestCheckout      bool
-	CustomerID         int64
-	OrderState         string
-	FundsState         string
-	StockState         string
-	MarketID           string
-	Locale             string
-	Currency           string
-	PriceDecimals      int32
-	PricesIncludeTax   bool
-	PaymentMethod      string
-	PaymentMethodTitle string
-	ProviderReference  string
-	BillingAddress     []byte
-	ShippingAddress    []byte
-	PickupPoint        []byte
-	SubtotalAmount     string
-	DiscountTotal      string
-	DiscountTax        string
-	ShippingTotal      string
-	ShippingTax        string
-	TaxTotal           string
-	TotalAmount        string
-	RefundedTotal      string
-	CustomerNote       string
-	Version            int64
-	PaidAt             pgtype.Timestamptz
-	CancelledAt        pgtype.Timestamptz
-	CreatedAt          time.Time
+	ID                  int64
+	Source              string
+	BusinessPurchase    []byte
+	Disputed            bool
+	CompanyCardEligible bool
+	Confirming          bool
+	Number              string
+	OrderKey            string
+	CheckoutID          pgtype.UUID
+	GuestCheckout       bool
+	CustomerID          int64
+	OrderState          string
+	FundsState          string
+	StockState          string
+	MarketID            string
+	Locale              string
+	Currency            string
+	PriceDecimals       int32
+	PricesIncludeTax    bool
+	PaymentMethod       string
+	PaymentMethodTitle  string
+	ProviderReference   string
+	BillingAddress      []byte
+	ShippingAddress     []byte
+	PickupPoint         []byte
+	SubtotalAmount      string
+	DiscountTotal       string
+	DiscountTax         string
+	ShippingTotal       string
+	ShippingTax         string
+	TaxTotal            string
+	TotalAmount         string
+	RefundedTotal       string
+	CustomerNote        string
+	Version             int64
+	PaidAt              pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	CreatedAt           time.Time
 }
 
 // One order by id, or by its key alone when the id is zero; the caller checks the key, email or customer.
@@ -539,7 +564,11 @@ func (q *Queries) NativeOrder(ctx context.Context, arg NativeOrderParams) (Nativ
 	var i NativeOrderRow
 	err := row.Scan(
 		&i.ID,
+		&i.Source,
 		&i.BusinessPurchase,
+		&i.Disputed,
+		&i.CompanyCardEligible,
+		&i.Confirming,
 		&i.Number,
 		&i.OrderKey,
 		&i.CheckoutID,
@@ -714,6 +743,7 @@ func (q *Queries) NativeOrderFulfillments(ctx context.Context, orderID int64) ([
 const nativeOrderLines = `-- name: NativeOrderLines :many
 SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object('key', field->>'key', 'label', field->>'label', 'value', field->>'value') ORDER BY position)
                  FROM jsonb_array_elements(l.customization) WITH ORDINALITY AS fields(field, position)), '[]'::jsonb)::jsonb AS customization,
+       coalesce((SELECT d.acknowledgement FROM commerce.digital_delivery d WHERE d.product_id=l.product_id AND d.variant_id=coalesce(l.variant_id,0)),'')::text AS notice,
        coalesce(l.virtual,false)::boolean AS virtual,EXISTS(SELECT FROM commerce.download_grants g WHERE g.line_id=l.id) AS digital,l.order_id, l.id, COALESCE(l.product_id, 0)::bigint AS product_id, COALESCE(l.variant_id, 0)::bigint AS variant_id,
        COALESCE(l.owner_id, 0)::bigint AS owner_id, COALESCE(l.title, '')::text AS title, COALESCE(l.variant_title, '')::text AS variant_title,
        COALESCE(l.sku, '')::text AS sku, COALESCE(l.image_url, '')::text AS image_url, COALESCE(l.quantity, 0)::int AS quantity,
@@ -727,6 +757,7 @@ ORDER BY l.order_id, l.id
 
 type NativeOrderLinesRow struct {
 	Customization []byte
+	Notice        string
 	Virtual       bool
 	Digital       bool
 	OrderID       int64
@@ -759,6 +790,7 @@ func (q *Queries) NativeOrderLines(ctx context.Context, orderIds []int64) ([]Nat
 		var i NativeOrderLinesRow
 		if err := rows.Scan(
 			&i.Customization,
+			&i.Notice,
 			&i.Virtual,
 			&i.Digital,
 			&i.OrderID,
@@ -876,7 +908,7 @@ func (q *Queries) NativeOrderShippingLines(ctx context.Context, orderID int64) (
 
 const orderByCheckout = `-- name: OrderByCheckout :one
 
-SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state
+SELECT o.id, COALESCE(NULLIF(o.number, ''), o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state
 FROM commerce.orders o WHERE o.checkout_id = $1::uuid
 ORDER BY o.id DESC LIMIT 1
 `
@@ -984,6 +1016,7 @@ UPDATE commerce.orders
 SET payment_method = $1, payment_method_title = $2, order_state = $3,
     updated_at = $4::timestamptz, version = version + 1
 WHERE id = $5 AND funds_state = 'unpaid' AND order_state IN ('pending', 'on-hold', 'failed')
+  AND coalesce(payment_method,'') NOT IN ('merqa_stripe','merqa_paypal')
   AND NOT (business_purchase ? 'deposit_amount')
   AND NOT EXISTS (SELECT FROM commerce.purchase_cycles pc WHERE pc.order_id=commerce.orders.id)
 `
@@ -1009,6 +1042,61 @@ func (q *Queries) SetOrderPaymentMethod(ctx context.Context, arg SetOrderPayment
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const startCompanyCardPayment = `-- name: StartCompanyCardPayment :one
+UPDATE commerce.orders o SET checkout_id=coalesce(o.checkout_id,gen_random_uuid()),
+ payment_method='merqa_stripe',payment_method_title= $1::text,updated_at=now(),version=o.version+1
+WHERE o.id= $2 AND o.version= $3 AND commerce.company_card_part(o.id)= $4::text
+  AND coalesce(o.payment_method,'') IN ('','manual','company_terms')
+RETURNING o.checkout_id::uuid AS checkout
+`
+
+type StartCompanyCardPaymentParams struct {
+	Title           string
+	OrderID         int64
+	ExpectedVersion int64
+	PaymentPart     string
+}
+
+func (q *Queries) StartCompanyCardPayment(ctx context.Context, arg StartCompanyCardPaymentParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, startCompanyCardPayment,
+		arg.Title,
+		arg.OrderID,
+		arg.ExpectedVersion,
+		arg.PaymentPart,
+	)
+	var checkout uuid.UUID
+	err := row.Scan(&checkout)
+	return checkout, err
+}
+
+const startOrderCardPayment = `-- name: StartOrderCardPayment :one
+UPDATE commerce.orders o SET checkout_id=coalesce(checkout_id,gen_random_uuid()),
+ payment_method='merqa_stripe',payment_method_title= $1::text,
+ updated_at=now(),version=version+1
+WHERE o.id= $2 AND o.version= $3 AND o.source='admin'
+ AND o.order_state='pending' AND o.funds_state='unpaid' AND o.paid_at IS NULL
+ AND o.cancelled_at IS NULL AND o.total_amount>0 AND coalesce(o.payment_method,'')=''
+ AND coalesce(o.provider_reference,'')='' AND coalesce(cardinality(o.fulfillment_holds),0)=0
+ AND NOT (o.business_purchase ? 'deposit_amount')
+ AND NOT EXISTS (SELECT FROM commerce.purchase_cycles pc WHERE pc.order_id=o.id)
+RETURNING o.checkout_id::uuid AS checkout
+`
+
+type StartOrderCardPaymentParams struct {
+	Title           string
+	OrderID         int64
+	ExpectedVersion int64
+}
+
+// A manual order has no cart. Give it a single stable checkout identity
+// under the same order lock that excludes offline payment and cancellation.
+func (q *Queries) StartOrderCardPayment(ctx context.Context, arg StartOrderCardPaymentParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, startOrderCardPayment, arg.Title, arg.OrderID, arg.ExpectedVersion)
+	var checkout uuid.UUID
+	err := row.Scan(&checkout)
+	return checkout, err
 }
 
 const storePaymentMethods = `-- name: StorePaymentMethods :one

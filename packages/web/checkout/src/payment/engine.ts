@@ -57,7 +57,7 @@ export type Surface = {
   fields(list: FieldError[], message: string): void
   done(order: Order): void
   /** Reads the checkout again; true when the page itself then said what changed (a dropped pickup point). */
-  refresh(): Promise<void | boolean> | void | boolean
+  refresh(message?: string): Promise<void | boolean> | void | boolean
   empty(): void
   choose(component: string): void
   retry(): void
@@ -151,7 +151,7 @@ export function flow({ t, components, ops, pending, surface, cartURL, navigate, 
         return surface.fields(outcome.fields.map((f) => (f.message ? f : { ...f, message: t(f.key || 'fix_fields') })), outcome.message || t('fix_fields'))
       case 'refresh': {
         pending.set(false)
-        const explained = await surface.refresh()
+        const explained = await surface.refresh(outcome.message)
         surface.busy(false)
         if (explained === true) return
         return surface.say(outcome.message || t('updated'), 'error', cartLink())

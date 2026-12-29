@@ -13,8 +13,9 @@ import (
 )
 
 const checkoutPayable = `-- name: CheckoutPayable :one
-SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
-       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,
+SELECT o.id, COALESCE(NULLIF(o.number, ''), o.id::text)::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit, o.business_purchase,
+       CASE WHEN o.business_purchase ? 'deposit_amount' THEN coalesce(commerce.company_card_part(o.id),'') ELSE '' END::text AS payment_part,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(o.currency, '')::text AS currency,
        COALESCE(o.price_decimals, 2)::int AS price_decimals, COALESCE(o.total_amount, 0)::text AS total_amount,
        COALESCE(o.billing_address, '{}'::jsonb)::jsonb AS billing_address, statement_timestamp()::timestamptz AS read_at,
@@ -29,20 +30,22 @@ ORDER BY o.id DESC LIMIT 1
 `
 
 type CheckoutPayableRow struct {
-	ID             int64
-	Number         string
-	OrderKey       string
-	OrderState     string
-	HasDeposit     bool
-	FundsState     string
-	PaymentMethod  string
-	Currency       string
-	PriceDecimals  int32
-	TotalAmount    string
-	BillingAddress []byte
-	ReadAt         pgtype.Timestamptz
-	Lines          []byte
-	Shipping       []byte
+	ID               int64
+	Number           string
+	OrderKey         string
+	OrderState       string
+	HasDeposit       bool
+	BusinessPurchase []byte
+	PaymentPart      string
+	FundsState       string
+	PaymentMethod    string
+	Currency         string
+	PriceDecimals    int32
+	TotalAmount      string
+	BillingAddress   []byte
+	ReadAt           pgtype.Timestamptz
+	Lines            []byte
+	Shipping         []byte
 }
 
 // The cart's order as a payment provider is asked to charge it: its lines and delivery charges in order.
@@ -55,6 +58,8 @@ func (q *Queries) CheckoutPayable(ctx context.Context, checkoutID uuid.UUID) (Ch
 		&i.OrderKey,
 		&i.OrderState,
 		&i.HasDeposit,
+		&i.BusinessPurchase,
+		&i.PaymentPart,
 		&i.FundsState,
 		&i.PaymentMethod,
 		&i.Currency,

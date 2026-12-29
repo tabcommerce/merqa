@@ -371,6 +371,11 @@ func TestReceiptShellLoadsInItsOwnShape(t *testing.T) {
 		}
 		return w.Body.String()
 	}
+	form := render(&pages.CheckoutPage{Cards: true})
+	note, tile := strings.Index(form, "merqa-co-card__note"), strings.Index(form, "merqa-co-sk--tile")
+	if note < 0 || tile <= note || strings.Contains(form, "merqa-co-trust") {
+		t.Error("payment note must load above the fields, not below the payment button")
+	}
 	receipt := render(&pages.CheckoutPage{ReceiptKey: true, Strings: map[string]string{"receipt_loading": "Chargement de votre commande…"}})
 	if !strings.Contains(receipt, "merqa-co-ty-skeleton") || !strings.Contains(receipt, "Chargement de votre commande…") || !strings.Contains(receipt, "/__merqa/receipt.js") {
 		t.Fatalf("receipt shell: %s", receipt)
@@ -604,6 +609,28 @@ func TestCheckoutRendersOnlyMetaEnablement(t *testing.T) {
 		for _, private := range []string{"pixel_id", "access_token", "test_event_code", "913245678123456", "manifest-secret"} {
 			if strings.Contains(body, private) {
 				t.Fatal("checkout disclosed private settings")
+			}
+		}
+	}
+}
+
+func TestCheckoutCardsKeepPlatformControls(t *testing.T) {
+	for name, page := range map[string]*pages.CheckoutPage{
+		"checkout": {Form: &storeapi.CheckoutForm{}},
+		"pay":      {Pay: &pages.PayPage{State: "verify_email"}},
+		"receipt":  {ReceiptKey: true},
+		"recovery": {RecoveryID: "71"},
+	} {
+		for _, cards := range []bool{false, true} {
+			page.Cards = cards
+			page.Layout.ExternalOrigins = []string{"https://custom.example"}
+			w := httptest.NewRecorder()
+			if err := writeCheckout(w, page, nil, true, false, false); err != nil {
+				t.Fatal(err)
+			}
+			body := w.Body.String()
+			if strings.Contains(body, "merqa-co-body--cards") != cards || !strings.Contains(body, `id="merqa-checkout"`) || strings.Contains(w.Header().Get("Content-Security-Policy"), "custom.example") || w.Header().Get("Cache-Control") != "private, no-store" {
+				t.Errorf("%s, cards=%t: wrong layout or policy", name, cards)
 			}
 		}
 	}

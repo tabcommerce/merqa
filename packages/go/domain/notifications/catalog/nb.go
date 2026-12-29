@@ -130,5 +130,5 @@ var Bokmal = [...]Phrase{
 	{ID: "customer_code.preheader", Text: "Påloggingskoden din utløper om 10 minutter."},
 	{ID: "customer_code.heading", Text: "Påloggingskoden din"},
 	{ID: "customer_code.intro", Text: "Skriv inn denne koden for å logge inn på {shop}. Den utløper om 10 minutter."},
-	{ID: "customer_code.fine_print", Text: "Hvis du ikke prøvde å logge inn, kan du se bort fra denne e-posten."},
+	{ID: "customer_code.fine_print", Text: "Ikke del denne koden med noen. Hvis du ikke prøvde å logge inn, kan du se bort fra denne e-posten."},
 }

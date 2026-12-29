@@ -69,8 +69,24 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
  INSERT INTO commerce.digital_product_files(product_id,position,file_id) SELECT 81,1,id FROM commerce.digital_files;
  INSERT INTO commerce.orders(id,order_state,funds_state,paid_at) VALUES(901,'completed','paid',now());
  INSERT INTO commerce.order_lines(id,product_id,order_id,quantity) VALUES(902,81,901,1);
- INSERT INTO commerce.download_grants(line_id,file_id,used) SELECT 902,id,1 FROM commerce.digital_files;
- INSERT INTO commerce.download_events(grant_id,file_id,kind,transferred) SELECT id,file_id,'sent',4 FROM commerce.download_grants`); err != nil {
+ INSERT INTO commerce.download_grants(line_id,file_id,used,max_downloads,lifetime_days) SELECT 902,id,1,2,7 FROM commerce.digital_files;
+ INSERT INTO commerce.download_events(grant_id,file_id,kind,transferred) SELECT id,file_id,'sent',4 FROM commerce.download_grants;
+ INSERT INTO commerce.order_lines(id,product_id,order_id,quantity) VALUES(903,81,901,1);
+ INSERT INTO commerce.download_grants(line_id,file_id,revoked_at) SELECT 903,id,now() FROM commerce.digital_files`); err != nil {
+		t.Fatal(err)
+	}
+	var active, revoked uuid.UUID
+	var expires time.Time
+	if err := src.QueryRow(t.Context(), `SELECT a.id, a.expires, b.id FROM commerce.download_access a, commerce.download_access b WHERE a.line_id=902 AND b.line_id=903`).Scan(&active, &expires, &revoked); err != nil {
+		t.Fatal(err)
+	}
+	proof := []byte("%PDF-1.4\nShared proof\n%%EOF")
+	uploaded, err := downloads.SaveAttachment(t.Context(), src, 901, "merchant", downloads.AttachmentChange{Action: "upload", Key: uuid.New(), Filename: "proof.pdf", Body: proof})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared, err := downloads.SaveAttachment(t.Context(), src, 901, "merchant", downloads.AttachmentChange{Action: "edit", Key: uuid.New(), ID: uploaded.ID, Expected: uploaded.Revision, Name: "Proof", Visible: true})
+	if err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "store.zip")
@@ -165,6 +181,40 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 	restored.Close()
 	if err != nil || !bytes.Equal(got, payload) {
 		t.Fatalf("private bytes: %x %v", got, err)
+	}
+	var limit, used int
+	var deadline time.Time
+	if err := dst.QueryRow(t.Context(), `SELECT max_downloads,used,expires FROM commerce.download_access WHERE id=$1`, active).Scan(&limit, &used, &deadline); err != nil || limit != 2 || used != 1 || !deadline.Equal(expires) {
+		t.Fatalf("restored entitlement: %d/%d, %v, %v", used, limit, deadline, err)
+	}
+	open := func(id uuid.UUID) error {
+		stream, e := downloads.Open(t.Context(), dst, id, uuid.New(), "192.0.2.1", "restore-test")
+		if e != nil {
+			return e
+		}
+		var b bytes.Buffer
+		if _, e = stream.WriteTo(&b); e == nil && !bytes.Equal(b.Bytes(), payload) {
+			t.Fatal("restored download differs")
+		}
+		return e
+	}
+	if err := open(revoked); !errors.Is(err, downloads.ErrDenied) {
+		t.Fatalf("revoked access restored: %v", err)
+	}
+	if err := open(active); err != nil {
+		t.Fatal(err)
+	}
+	if err := open(active); !errors.Is(err, downloads.ErrDenied) {
+		t.Fatalf("download limit reset: %v", err)
+	}
+	_, reader, err := downloads.ReadAttachment(t.Context(), dst, 901, shared.ID, shared.Revision, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := io.ReadAll(reader)
+	reader.Close()
+	if err != nil || !bytes.Equal(content, proof) {
+		t.Fatalf("restored shared attachment: %v", err)
 	}
 	if err := os.WriteFile(path, []byte("truncated"), 0600); err != nil {
 		t.Fatal(err)

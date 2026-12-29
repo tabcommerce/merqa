@@ -2,7 +2,7 @@
 
 > **Transitional contract.** The [standalone baseline](README.md#standalone-baseline) governs data ownership, deployment and dependencies.
 
-A store uses the [default checkout layout](checkout-layout.md) unless the published theme supplies a checkout page. Then the
+A store uses the [default checkout layout](checkout-layout.md) unless the merchant enables a theme layout or a theme template takes over. With a template, the
 theme owns the whole page — layout, flow, copy, scripts — except one
 platform piece, the payment element `<merqa-payment>`, which owns the payment
 fields, the pay button and everything after it. Same shape as the account
@@ -13,9 +13,22 @@ default, a theme template to take over.
 
 The market prefix is resolved before template selection.
 
-A theme with `templates/checkout.json` or `templates/checkout.liquid` serves the checkout. Otherwise the platform serves its checkout. Unsupported gateways are unavailable. An empty set of eligible methods prevents payment.
+The theme editor stores the choice in the root of `config/settings_data.json`, alongside `current` and `presets`. Switching presets or overriding a market's colors leaves the choice in place. Base ships these defaults.
 
-Order-pay uses the platform shell. Thank you uses the same platform-default and explicit-template selection as checkout (see `order-received-page.md`).
+```json
+{
+  "use_theme_checkout": false,
+  "theme_layout": "cards"
+}
+```
+
+- With `use_theme_checkout: false`, all pages use the standard platform layout, even when templates exist. Branding and content blocks remain active.
+- With `true`, each page first looks for its own template. Checkout uses `templates/checkout.json` or `templates/checkout.liquid`. The receipt uses `templates/thank-you.json` or `templates/thank-you.liquid`.
+- Without a matching template, `true` and `theme_layout: "cards"` select the theme's card layout. It uses the trusted shell, including the platform's form, payment controls, receipt authorization, translations, policies and content security policy. Other layouts fall back to the standard shell.
+- An absent switch preserves existing themes' automatic template selection. Cards always require an explicit opt-in. Invalid switch values and unreadable settings use the standard shell.
+- Order pay, cart recovery and recurring purchase consent always use the trusted shell. They can use cards. Policy documents always use the platform policy viewer. The switch does not affect accounts.
+
+Unsupported gateways are unavailable. An empty set of eligible methods prevents payment.
 
 Stripe's manual attempt returns to this store's resolved checkout or order-pay address. Storefront overwrites `merqa_return_url` from the browser, using its configured scheme, resolved host, market path and the existing key for order-pay. Before rendering the password page or theme, and before forwarding to the source, Storefront redirects to that same local page with Stripe's intent, client secret and status stripped. The response is private, no-store and no-referrer. The return query does not certify payment. The existing cart session or order key and the existing completion APIs drive settlement. When that settlement finds the attempt unpaid after the shopper came back from the provider's page (they cancelled there, or the provider refused; Stripe reports Klarna's cancel as a decline), checkout and `<merqa-payment>` say the payment was not completed (`checkout.payment_retry`) as information, not an error and without the provider's reason, and the form stays usable for another attempt or method. A failed order found by status polling is that same answer, never a connection error; a request that gets no answer keeps polling, and the connection error remains for failures with nothing more to say.
 

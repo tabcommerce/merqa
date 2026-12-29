@@ -130,5 +130,5 @@ var Czech = [...]Phrase{
 	{ID: "customer_code.preheader", Text: "Váš přihlašovací kód vyprší za 10 minut."},
 	{ID: "customer_code.heading", Text: "Váš přihlašovací kód"},
 	{ID: "customer_code.intro", Text: "Zadáním tohoto kódu se přihlásíte do obchodu {shop}. Platnost kódu vyprší za 10 minut."},
-	{ID: "customer_code.fine_print", Text: "Pokud jste se nepokoušeli přihlásit, můžete tento e-mail ignorovat."},
+	{ID: "customer_code.fine_print", Text: "Tento kód nikomu nesdělujte. Pokud jste se nepokoušeli přihlásit, můžete tento e-mail ignorovat."},
 }

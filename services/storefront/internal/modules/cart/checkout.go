@@ -39,8 +39,9 @@ type Order struct {
 
 // Status is where a cart's checkout stands (storefront-api CheckoutStatus).
 type Status struct {
-	State string `json:"state"`
-	Order *Order `json:"order,omitempty"`
+	PaymentPart string `json:"payment_part,omitempty"`
+	State       string `json:"state"`
+	Order       *Order `json:"order,omitempty"`
 }
 
 // PickupSearch is a pickup point search's answer.
@@ -175,6 +176,10 @@ func (qt *quote) downloadNotice() *storeapi.CheckoutAcknowledgement {
 			notices = append(notices, notice)
 		}
 	}
+	return deliveryNotice(notices)
+}
+
+func deliveryNotice(notices []string) *storeapi.CheckoutAcknowledgement {
 	if len(notices) == 0 {
 		return nil
 	}
@@ -222,8 +227,12 @@ func (qt *quote) checkout(prefix string, methods []storeapi.PaymentMethod) store
 		out.CompanyReverseCharge = qt.purchase.ReverseCharge
 	}
 	if qt.purchase != nil && (qt.purchase.Review || qt.purchase.Terms > 0) {
+		offerCard := !qt.purchase.Review && qt.deposit != nil && slices.ContainsFunc(methods, func(m storeapi.PaymentMethod) bool { return m.ID == "merqa_stripe" })
 		methods = []storeapi.PaymentMethod{{ID: "company_terms"}}
-		out.NeedsPayment = false
+		if offerCard {
+			methods = append([]storeapi.PaymentMethod{{ID: "merqa_stripe"}}, methods...)
+		}
+		out.NeedsPayment = offerCard
 	}
 	for _, m := range methods {
 		if qt.allowsPaymentMethod(m.ID) {
@@ -418,6 +427,10 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 			}
 			if online[earlier.PaymentMethod] != "" && earlier.FundsState == "unpaid" {
 				// Its provider payment has no result yet, or was declined: carry on with it.
+				if earlier.HasDeposit && earlier.PaymentPart == "balance" {
+					out = paymentResult(earlier, resolved.sel.Prefix, "awaiting_payment", nil)
+					return nil
+				}
 				if !waiting(earlier) {
 					return errNotPayable
 				}
@@ -527,7 +540,11 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 		}
 		method := storeapi.PaymentMethod{}
 		review := qt.purchase != nil && qt.purchase.Review
-		if qt.purchase != nil && (review || qt.purchase.Terms > 0) {
+		cardDeposit := qt.deposit != nil && !review && in.PaymentMethod == "merqa_stripe"
+		if cardDeposit && !confirmedInstalment(in.PaymentData, "deposit", qt.deposit.Amount) {
+			return errNotPayable
+		}
+		if qt.purchase != nil && (review || qt.purchase.Terms > 0) && !cardDeposit {
 			if in.PaymentMethod != "company_terms" {
 				return errMethodUnavailable
 			}
@@ -552,8 +569,10 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 			}
 			if online[method.ID] != "" {
 				// Refuse a stale page before anything is placed: nothing was charged.
-				if _, generation, err := tenderOf(in.PaymentData); err != nil {
+				if tender, generation, err := tenderOf(in.PaymentData); err != nil {
 					return err
+				} else if cardDeposit && tender == "" {
+					return errMethodUnavailable
 				} else if generation != method.Config["checkout_generation"] {
 					return errSettingsChanged
 				}
@@ -566,7 +585,7 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 		}
 		if review {
 			// Draft approval publishes the order.
-		} else if provider == uuid.Nil {
+		} else if provider == uuid.Nil || cardDeposit {
 			err = platformevents.Publish(ctx, tx, "order.created", 0, placed.id)
 		} else {
 			err = platformevents.QueueProviderOrder(ctx, tx, placed.id)

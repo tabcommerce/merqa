@@ -496,3 +496,30 @@ func TestOfficialUpgradeOnlyWithinReleaseFamily(t *testing.T) {
 		t.Fatalf("code collision: %v", err)
 	}
 }
+
+func TestCheckoutSwitchRoundTrip(t *testing.T) {
+	s, pool := newService(t)
+	store := pgtest.Store(t, pool)
+	live, err := s.InstallStarter(t.Context(), store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "config/settings_data.json"
+	initial := body(t, s, store, live.ID, path)
+	on := strings.Replace(initial, `"use_theme_checkout": false`, `"use_theme_checkout": true`, 1)
+	if on == initial {
+		t.Fatal("missing checkout switch")
+	}
+	for _, doc := range []string{on, initial} {
+		edit(t, s, store, live.ID, path, doc)
+		if got := body(t, s, store, live.ID, path); got != doc {
+			t.Fatal("checkout choice or other theme settings lost on save")
+		}
+	}
+	invalid := strings.Replace(on, `"use_theme_checkout": true`, `"use_theme_checkout": "true"`, 1)
+	_, _, err = s.Save(t.Context(), store, live.ID, []Change{{Path: path, Content: []byte(invalid), ExpectedSHA256: doc(t, s, store, live.ID, path).SHA256}})
+	var refused *InvalidError
+	if !errors.As(err, &refused) || body(t, s, store, live.ID, path) != initial {
+		t.Fatalf("invalid checkout selection must leave the published document alone: %v", err)
+	}
+}

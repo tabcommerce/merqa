@@ -93,6 +93,9 @@ var checkoutMoney = regexp.MustCompile(`^(0|[1-9][0-9]{0,11})(\.[0-9]{1,3})?$`)
 var nativeDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 func validFrozen(f FrozenCheckout, provider string) bool {
+	if part := f.Quote.PaymentPart; part != "" && (provider != "stripe" || part != "deposit" && part != "balance") {
+		return false
+	}
 	if !nativeDigest.MatchString(f.Fingerprint) || !checkoutMoney.MatchString(f.Quote.Totals["total"]) || (f.Scale != 0 && f.Scale != 2 && f.Scale != 3) || len(f.Quote.Items) == 0 || len(f.Quote.Items) > 128 ||
 		f.Issued.IsZero() || !f.Expires.After(f.Issued) || f.Expires.After(f.Issued.Add(15*time.Minute)) || len(f.Quote.Currency) != 3 || strings.Trim(f.Quote.Currency, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" ||
 		(f.Quote.PaymentMethod != "merqa_"+provider && f.Quote.PaymentMethod != provider) {
@@ -397,6 +400,10 @@ func (d CheckoutDriver) Step(ctx context.Context, key CheckoutKey) (ledger.Axes,
 			if observed.Native == nil || observed.Provider != nil || observed.Order <= 0 || observed.Version <= 0 || job.NativeOrder != 0 && job.NativeOrder != observed.Order || observed.Version < job.NativeVersion {
 				return ErrCheckoutConflict
 			}
+			if job.Work.Command.Operation == ledger.SettlePaid && observed.Native.Stock == ledger.Deducted &&
+				(observed.Native.Woo == ledger.DepositReceived) != (job.Frozen.Quote.PaymentPart == "deposit") {
+				return ErrCheckoutConflict
+			}
 			observed.OriginalLines = nil
 			if (job.Work.Command.Operation == ledger.Prepare || job.Work.Command.Operation == ledger.Renew) && observed.Native.Woo == ledger.Pending && observed.Native.Stock == ledger.Reserved {
 				observed.OriginalLines, err = checkoutAllocations(job.Frozen, observed.LineIDs)
@@ -480,7 +487,9 @@ func publishCheckoutObservation(ctx context.Context, q *ledgerdb.Queries, r ledg
 		if err != nil {
 			return err
 		}
-		topic = "order.paid"
+		if job.Frozen.Quote.PaymentPart == "" {
+			topic = "order.paid"
+		}
 	case ob.Native != nil:
 		order = ob.Order
 		if r.Funds == string(ledger.Captured) && ob.Version > r.OrderVersion.Int64 {
@@ -498,9 +507,11 @@ func publishCheckoutObservation(ctx context.Context, q *ledgerdb.Queries, r ledg
 			}
 		}
 		switch {
-		case !r.OrderVersion.Valid && axes.Woo == ledger.Pending:
+		case job.Frozen.Quote.PaymentPart == "balance" && axes.Woo == ledger.Paid && r.Projection != string(ledger.Paid):
+			topic = "order.paid"
+		case !r.OrderVersion.Valid && axes.Woo == ledger.Pending && job.Frozen.Quote.PaymentPart == "":
 			topic = "order.created"
-		case axes.Woo == ledger.WooCancelled && r.Projection != string(ledger.WooCancelled):
+		case axes.Woo == ledger.WooCancelled && r.Projection != string(ledger.WooCancelled) && job.Frozen.Quote.PaymentPart == "":
 			topic = "order.cancelled"
 		}
 	}

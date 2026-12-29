@@ -326,3 +326,29 @@ func TestLateSettlementPreservesNewerReservation(t *testing.T) {
 		t.Fatalf("new reservation has %d held against balance %d", h, b)
 	}
 }
+
+func TestAbandonedPaymentKeepsManualAllocation(t *testing.T) {
+	n := newNativeCheckout(t, 3)
+	checkout, id := n.order(2)
+	n.exec(`UPDATE commerce.orders SET source='admin',stock_state='reduced' WHERE id=$1`, id)
+	n.exec(`UPDATE commerce.order_lines SET deducted_qty=2 WHERE order_id=$1`, id)
+	for _, op := range []string{"prepare", "renew"} {
+		if w := n.send(n.projection(checkout, uuid.New(), op), 200); w.Stock != "reserved" || w.Projection != "pending" {
+			t.Fatalf("%s: %+v", op, w)
+		}
+	}
+	release := n.projection(checkout, uuid.New(), "release")
+	for range 2 {
+		if w := n.send(release, 200); w.Stock != "released" || w.Projection != "cancelled" {
+			t.Fatalf("release did not close the payment attempt: %+v", w)
+		}
+	}
+	if balance, held, moves, state, funds, _ := n.stock(id); balance != 3 || held != 0 || moves != 0 || state != "failed" || funds != "unpaid" {
+		t.Fatal(balance, held, moves, state, funds)
+	}
+	var stock string
+	n.scan(`SELECT stock_state FROM commerce.orders WHERE id=$1`, []any{id}, &stock)
+	if stock != "reduced" {
+		t.Fatal(stock)
+	}
+}

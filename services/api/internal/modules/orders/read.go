@@ -348,8 +348,9 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 		if err != nil {
 			return Order{}, err
 		}
-		if len(matches) == 1 && matches[0].PaymentReference == o.ProviderReference {
+		if len(matches) == 1 {
 			payment := matches[0]
+			issues[0].Payment = payment.PaymentReference
 			issues[0].Provider = payment.Provider
 			issues[0].PaymentURL = disputePaymentURL(payment.Provider, payment.Mode, payment.PaymentReference)
 			if payment.Lost {

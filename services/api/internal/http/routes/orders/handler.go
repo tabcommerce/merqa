@@ -232,6 +232,8 @@ func mapError(err error) error {
 	switch {
 	case errors.Is(err, orders.ErrCommittedOrderUnreadable):
 		return platformhttp.NewHumaError(http.StatusConflict, "command_receipt_unavailable", err.Error())
+	case errors.Is(err, notifications.ErrInvoiceTemplate):
+		return platformhttp.NewHumaError(http.StatusConflict, "invoice_template_invalid", err.Error())
 	case errors.Is(err, notifications.ErrNoProvider):
 		return platformhttp.NewHumaError(http.StatusConflict, "email_provider_required", err.Error())
 	case errors.Is(err, orders.ErrEmailNotFound):

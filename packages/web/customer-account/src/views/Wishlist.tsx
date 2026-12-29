@@ -43,7 +43,7 @@ export function WishlistView() {
   const add = async (item: WishlistItem) => {
     if (busy === item.product_id) return
     setBusy(item.product_id)
-    const added = await api.buyAgain([{ product_id: item.product_id, variation_id: item.variant_id, quantity: 1 }]).catch(() => 0)
+    const added = await api.addToCart([{ product_id: item.product_id, variation_id: item.variant_id, quantity: 1 }]).then((r) => r.added.length, () => 0)
     setBusy(null)
     toast.show(added
       ? { content: t('wishlist.added', { name: item.title }), action: { content: t('wishlist.view_cart'), onAction: () => window.location.assign(config.cart_url) } }

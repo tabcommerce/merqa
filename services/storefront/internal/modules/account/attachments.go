@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strconv"
 	"time"
@@ -40,11 +41,17 @@ func (c call) fileOrder(ctx context.Context, v Visit, in AttachmentAccess) (int6
 		return 0, ErrNoOrder
 	}
 	o, err := orders.Read(ctx, sqlc.New(b.DB), c.store, id, in.Key)
-	if err != nil {
+	if errors.Is(err, orders.ErrNotFound) {
 		return 0, ErrNoOrder
+	}
+	if err != nil {
+		return 0, err
 	}
 	if v.Session != "" {
 		who, e := b.Resolve(ctx, b.scope, v.Session)
+		if e != nil && !errors.Is(e, ErrSignedOut) {
+			return 0, e
+		}
 		if e == nil && who.ID > 0 && who.ID == o.CustomerID {
 			return o.ID, nil
 		}

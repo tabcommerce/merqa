@@ -181,7 +181,7 @@ func ClaimRefund(ctx context.Context, db *pgxpool.Pool, r RefundRequest) (Refund
 	})
 	if err != nil {
 		var pgErr *pgconn.PgError
-		if errors.Is(err, pgx.ErrNoRows) || (errors.As(err, &pgErr) && pgErr.Code == "23505") {
+		if errors.Is(err, pgx.ErrNoRows) || (errors.As(err, &pgErr) && (pgErr.Code == "23505" || pgErr.ConstraintName == "company_card_refund")) {
 			err = ErrRefundConflict
 		}
 		return RefundBalance{}, err
@@ -235,7 +235,7 @@ func ProjectRefund(ctx context.Context, db ledgerdb.DBTX, receipt, command uuid.
 
 func refundTransition(n int64, err error) error {
 	var pgErr *pgconn.PgError
-	if (err == nil && n != 1) || (errors.As(err, &pgErr) && pgErr.Code == "23505") {
+	if (err == nil && n != 1) || (errors.As(err, &pgErr) && (pgErr.Code == "23505" || pgErr.ConstraintName == "company_card_refund")) {
 		return ErrRefundConflict
 	}
 	return err

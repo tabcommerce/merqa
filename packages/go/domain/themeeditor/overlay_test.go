@@ -27,22 +27,23 @@ func TestOverlayValidation(t *testing.T) {
 	valid := map[string]string{
 		"templates/index.json":       `{"sections":{},"order":[]}`,
 		"sections/header-group.json": `{"type":"header","name":"Header","sections":{},"order":[]}`,
-		"config/settings_data.json":  `{"current":{}}`,
+		"config/settings_data.json":  `{"current":{},"use_theme_checkout":true,"theme_layout":"cards"}`,
 		settings.CheckoutLayoutPath:  `{"branding":{"colors":{"accent":"#111111"}}}`,
 	}
 	if err := themeeditor.ValidateOverlay(valid); err != nil {
 		t.Fatalf("valid overlay refused: %v", err)
 	}
 	for name, files := range map[string]map[string]string{
-		"liquid":             {"snippets/x.liquid": "{{ x }}"},
-		"section liquid":     {"sections/hero.liquid": "<p>"},
-		"asset":              {"assets/a.json": "{}"},
-		"traversal":          {"templates/../config/x.json": "{}"},
-		"settings schema":    {"config/settings_schema.json": "[]"},
-		"bad template":       {"templates/index.json": `{"sections":`},
-		"bad settings data":  {"config/settings_data.json": `[`},
-		"bad checkout":       {settings.CheckoutLayoutPath: `{"layout":"three_columns"}`},
-		"oversized document": {"templates/index.json": `{"sections":{},"order":[]}` + strings.Repeat(" ", themeeditor.MaxOverlayFileBytes)},
+		"liquid":                  {"snippets/x.liquid": "{{ x }}"},
+		"section liquid":          {"sections/hero.liquid": "<p>"},
+		"asset":                   {"assets/a.json": "{}"},
+		"traversal":               {"templates/../config/x.json": "{}"},
+		"settings schema":         {"config/settings_schema.json": "[]"},
+		"bad template":            {"templates/index.json": `{"sections":`},
+		"bad settings data":       {"config/settings_data.json": `[`},
+		"invalid checkout switch": {themeeditor.SettingsDataPath: `{"current":{},"use_theme_checkout":"false"}`},
+		"bad checkout":            {settings.CheckoutLayoutPath: `{"layout":"three_columns"}`},
+		"oversized document":      {"templates/index.json": `{"sections":{},"order":[]}` + strings.Repeat(" ", themeeditor.MaxOverlayFileBytes)},
 	} {
 		err := themeeditor.ValidateOverlay(files)
 		paths := issuePaths(err)

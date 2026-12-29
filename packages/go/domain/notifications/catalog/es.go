@@ -260,5 +260,5 @@ var Spanish = [...]Phrase{
 	// Customer sign-in code email introduction.
 	{ID: "customer_code.intro", Text: "Introduce este código para iniciar sesión en {shop}. Caduca en 10 minutos."},
 	// Customer sign-in code email fine print.
-	{ID: "customer_code.fine_print", Text: "Si no has intentado iniciar sesión, puedes ignorar este correo."},
+	{ID: "customer_code.fine_print", Text: "No compartas este código con nadie. Si no has intentado iniciar sesión, puedes ignorar este correo."},
 }

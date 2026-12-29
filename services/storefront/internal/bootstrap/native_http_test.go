@@ -307,7 +307,7 @@ func TestStoreSellsFromItsOwnTablesOverHTTP(t *testing.T) {
 	var grants []struct{ ID, Proof, Status string }
 	keyBody := `{"key":"` + received.Query().Get("key") + `"}`
 	s.data("POST", "/api/storefront/v1/account/downloads", keyBody, "", &grants)
-	if len(grants) != 1 || grants[0].Proof != "" || grants[0].Status != "pending" {
+	if len(grants) != 1 || grants[0].Proof != "" || grants[0].Status != "unpaid" {
 		t.Fatalf("premature delivery %+v", grants)
 	}
 	store.Exec("UPDATE commerce.orders SET paid_at=now(),funds_state='paid',order_state='processing' WHERE number=$1", placed.Order.Number)

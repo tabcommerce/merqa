@@ -1,22 +1,25 @@
-import { Attachments } from './Attachments'
 import { Badge, Banner, Button, Card, CopyButton, Empty, FormLayout, Input, Layout, useToast } from '@project-w/storefront-ui'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { companyLines, isDraft, orderDeposit, waitsFor } from '../../../deposits'
+import { isDraft, orderDeposit, waitsFor } from '../../../deposits'
 import { addressLines, orderDelivery } from '../address'
 import { ORDER_STATUS_REGION, OrderStatusBlocks } from '../blocks'
 import { ApiError, type Order, type OrderLine, errorText } from '../api'
 import { useApp } from '../context'
 import { VISIBLE_LINES, date, foldedLines, lineOptions, money, newKey, reviewEntry, withdrawalHref } from '../format'
 import { href } from '../routes'
-import { type Stage, payHref, requestStatus, shownInstructions, stage, statusLabel, transferRows, unshipped, updateText } from '../order-state'
+import { type Stage, dueText, fileState, payHref, payLabel, requestStatus, shownInstructions, stage, statusLabel, transferRows, unshipped, updateText } from '../order-state'
 import { OrderSkeleton } from '../skeletons'
 import { LoadError, ParcelState, ReturnState, Thumb, useLoad, useNarrow, useTitle } from '../ui'
-import { DownloadsView } from './Downloads'
-import { BuyAgain } from './Orders'
+import { Attachments } from './Attachments'
+import { BuyAgain } from './BuyAgain'
+import { OrderDownloads } from './Downloads'
 
-/** OrderView is the order status page: where the order stands, its parcels and returns, its items and the money. */
+/**
+ * OrderView is the order status page: where the order stands, its parcels and returns, its items and the money.
+ * id is the order's address, and what everything asked about it names it by: an order read by it carries no id.
+ */
 export function OrderView({ id }: { id: string }) {
   const { config, t, api } = useApp()
   const narrow = useNarrow()
@@ -44,10 +47,21 @@ export function OrderView({ id }: { id: string }) {
   const st = stage(o)
   const split = orderDeposit(t, o, config.locale)
   const pay = payHref(o)
+  const company = o.company_purchase
+  const balanceDue = dueText(o.company_deposit?.balance_due_at, t, (d) => date(d, config.locale))
+  const digital = o.line_items.some((l) => l.digital)
+  // Files that are ready come first, and are all there is to say about an order of nothing else.
+  const files = digital && fileState(o, st) === 'ready'
+  const onlyFiles = files && !split && !o.company_payment && st.kind === 'progress' && o.line_items.every((l) => l.virtual)
+  const downloads = digital ? <OrderDownloads id={id} order={o} /> : null
   const shipping = orderDelivery(o, [])
   const billing = addressLines(o.billing_address, [])
   const details = [
-    o.company_purchase ? { term: t('company_location'), lines: companyLines(t, o.company_purchase) } : null,
+    company?.company ? { term: t('order.company'), lines: [company.company] } : null,
+    company?.location ? { term: t('order.location'), lines: [company.location] } : null,
+    company?.po ? { term: t('order.po'), lines: [company.po] } : null,
+    company && company.terms > 0 ? { term: t('order.terms'), lines: [t('company_terms', { days: company.terms })] } : null,
+    company?.reverse_charge || company?.tax_exempt ? { term: t('order.tax'), lines: [t(company.reverse_charge ? 'company_reverse_charge' : 'company_tax_exempt')] } : null,
     o.email ? { term: t('order.contact'), lines: [o.email] } : null,
     o.payment_method_title ? { term: t('order.payment'), lines: [o.payment_method_title] } : null,
     shipping.lines.length ? { term: t(shipping.pickup ? 'order.pickup_point' : 'order.shipping_address'), lines: shipping.lines } : null,
@@ -73,7 +87,7 @@ export function OrderView({ id }: { id: string }) {
   ) : null
   return (
     <div className="merqa-ac-stack">
-      <header className="merqa-ac-order-head">
+      <header className={'merqa-ac-order-head' + (pay || withdraw ? '' : ' merqa-ac-order-head--quiet')}>
         <div className="merqa-ac-head">
           {up}
           <div className="merqa-ac-head__text">
@@ -84,7 +98,7 @@ export function OrderView({ id }: { id: string }) {
           </div>
         </div>
         <div className="merqa-ac-order-head__actions">
-          {pay ? <Button variant="primary" asChild><a href={pay}>{t('order.pay_now')}</a></Button> : <BuyAgain orderId={o.id} lines={o.line_items} />}
+          {pay ? <Button variant="primary" asChild><a href={pay}>{t(payLabel(o.company_payment))}</a></Button> : <BuyAgain id={id} order={o} />}
           {withdraw ? <Button asChild><a href={withdraw}>{t('order.withdraw')}</a></Button> : null}
         </div>
       </header>
@@ -98,11 +112,12 @@ export function OrderView({ id }: { id: string }) {
           <div className="merqa-ac-stack merqa-ac-stack--tight">
             <OrderStatusBlocks blocks={config.order_status_blocks} />
             {/* The editor's Order status section (customer-account-pages.md "Editor"), marked only in a preview. */}
-            <div data-merqa-section={config.preview ? ORDER_STATUS_REGION : undefined}>
-              {o.line_items.some(l => l.digital) && <DownloadsView order={o.number} />}
-              {!(o.line_items.some(l => l.digital) && o.line_items.every(l => l.virtual) && st.kind === 'progress' && !split) && <StatusCard order={o} stage={st} money={m} />}
+            <div className="merqa-ac-stack merqa-ac-stack--tight" data-merqa-section={config.preview ? ORDER_STATUS_REGION : undefined}>
+              {files ? downloads : null}
+              {onlyFiles ? null : <StatusCard order={o} stage={st} money={m} />}
+              {files ? null : downloads}
             </div>
-            {!config.preview && <Attachments key={o.id} order={o.id} />}
+            <Attachments order={id} />
             {narrow ? facts : null}
             {o.shipments.length ? <Shipments order={o} stage={st} /> : null}
             {o.returns.length ? <Returns order={o} /> : null}
@@ -116,7 +131,12 @@ export function OrderView({ id }: { id: string }) {
                 <div><dt>{t('order.shipping')}</dt><dd className="merqa-ac-num">{o.totals.shipping ? m(o.totals.shipping) : t('order.free')}</dd></div>
                 {o.totals.tax ? <div><dt>{t(o.tax_included ? 'wishlist.tax_included' : 'order.tax')}</dt><dd className="merqa-ac-num">{m(o.totals.tax)}</dd></div> : null}
                 <div className="merqa-ac-totals__total"><dt>{t('order.total')}</dt><dd className="merqa-ac-num"><span className="merqa-ac-currency">{o.currency}</span>{m(o.totals.total)}</dd></div>
-                {split?.rows.map((r) => <div key={r.label}><dt>{r.label}</dt><dd className="merqa-ac-num">{m(r.amount)}</dd></div>)}
+                {split?.rows.map((r, i) => (
+                  <div key={r.label}>
+                    <dt>{r.label}{i === 1 && balanceDue ? <span className="merqa-ac-meta">{balanceDue}</span> : null}</dt>
+                    <dd className="merqa-ac-num">{m(r.amount)}</dd>
+                  </div>
+                ))}
                 {o.refunds.length
                   ? o.refunds.map((r) => (
                     <div key={r.id} className="merqa-ac-totals__refund">
@@ -130,7 +150,7 @@ export function OrderView({ id }: { id: string }) {
                 ) : null}
               </dl>
             </Card>
-            <ServiceRequests order={o} onChange={setOrder} />
+            <ServiceRequests id={id} order={o} onChange={setOrder} />
           </div>
         </Layout.Section>
         {!narrow && facts ? (
@@ -153,11 +173,12 @@ const STEPS = ['order.step_placed', 'order.step_processing', 'order.step_shipped
  */
 function StatusCard({ order: o, stage: st, money: m }: { order: Order; stage: Stage; money: (n: number) => string }) {
   const { config, t } = useApp()
+  const pay = payHref(o)
   const lastShipped = o.shipments.filter((s) => s.status === 'shipped' && s.shipped_at).map((s) => s.shipped_at).sort().pop()
   let title = statusLabel(o.status, o.status_name, 'none', t)
   let text: string | null = null
   if (st.kind === 'unpaid') [title, text] = [t('order.unpaid_title'), t('order.awaiting_payment')]
-  else if (st.kind === 'failed') [title, text] = [t('order.failed_title'), o.pay_url ? t('order.failed_text') : null]
+  else if (st.kind === 'failed') [title, text] = [t('order.failed_title'), pay ? t('order.failed_text') : null]
   else if (st.kind === 'on_hold') [title, text] = [t('order.on_hold_title'), t('order.on_hold_text')]
   else if (st.kind === 'bank_processing') [title, text] = [t('order.bank_processing_title'), t('order.bank_processing_text')]
   else if (st.kind === 'disputed') [title, text] = [t('order.disputed_title'), t('order.disputed_text')]
@@ -170,7 +191,11 @@ function StatusCard({ order: o, stage: st, money: m }: { order: Order; stage: St
   // A company order waiting for its deposit or balance is headed by that; one on its way keeps its own status.
   const split = orderDeposit(t, o, config.locale)
   const waits = waitsFor(t, o, split)
-  if (waits) [title, text] = [waits, split?.note || (isDraft(o) ? t('company_review_notice') : null)]
+  // An instalment paid here is not one to pay by the store's instructions: only the terms of the balance are left to say.
+  const note = pay && split && o.company_deposit ? orderDeposit(t, { ...o, company_deposit: { ...o.company_deposit, received: true } }, config.locale)!.note : split?.note
+  if (waits) [title, text] = [waits, note || (isDraft(o) ? t('company_review_notice') : null)]
+  const owed = isDraft(o) ? null : o.company_payment
+  const owedLabel = owed && (owed.part === 'full' ? t('order.payment_due') : split?.rows[owed.part === 'deposit' ? 0 : 1]?.label ?? t('order.payment_due'))
   // A provider bank transfer is told by its values, never by Bridge's English sentence.
   const transfer = st.kind === 'unpaid' || st.kind === 'on_hold' ? transferRows(o, m, config.locale) : []
   if (transfer.length) text = t('order.transfer_text')
@@ -181,8 +206,15 @@ function StatusCard({ order: o, stage: st, money: m }: { order: Order; stage: St
         <div className="merqa-ac-status__head">
           <h2 className="merqa-ac-status__title">{title}</h2>
           {text ? <p className="merqa-ac-status__text">{text}</p> : null}
-          {split && !waits ? <p className="merqa-ac-status__text">{[split.status, split.note].filter(Boolean).join(' · ')}</p> : null}
+          {split && !waits ? <p className="merqa-ac-status__text">{[split.status, note].filter(Boolean).join(' · ')}</p> : null}
         </div>
+        {owed ? (
+          <dl className="merqa-ac-owed">
+            <dt>{owedLabel}</dt>
+            <dd className="merqa-ac-owed__amount merqa-ac-num">{m(owed.amount)}</dd>
+            {owed.due_at ? <dd className="merqa-ac-meta">{dueText(owed.due_at, t, (d) => date(d, config.locale))}</dd> : null}
+          </dl>
+        ) : null}
         {st.kind === 'progress' ? (
           <ol className="merqa-ac-steps" aria-label={t('order.progress')}>
             {STEPS.map((key, i) => {
@@ -386,7 +418,7 @@ function Lines({ orderNumber, lines, money: m, display }: { orderNumber: string;
 }
 
 /** ServiceRequests: return or cancellation requests (not refunds); one key per attempt, reused on retry. */
-function ServiceRequests({ order, onChange }: { order: Order; onChange: (o: Order) => void }) {
+function ServiceRequests({ id, order, onChange }: { id: string; order: Order; onChange: (o: Order) => void }) {
   const { t, api } = useApp()
   const sr = order.service_requests
   const [kind, setKind] = useState<'return' | 'cancel' | null>(null)
@@ -397,6 +429,13 @@ function ServiceRequests({ order, onChange }: { order: Order; onChange: (o: Orde
   const errRef = useRef<HTMLDivElement>(null)
   const toast = useToast()
   useEffect(() => { if (error) errRef.current?.focus() }, [error])
+  // Going back from the form returns to the button that opened it.
+  const openers = useRef<HTMLDivElement>(null)
+  const opened = useRef<'return' | 'cancel' | null>(null)
+  useEffect(() => {
+    if (!kind && opened.current) openers.current?.querySelector<HTMLElement>(`[data-kind="${opened.current}"]`)?.focus()
+    opened.current = kind
+  }, [kind])
   const pending = sr.requests.filter((r) => r.status === 'pending' || r.status === 'requested')
   if (!sr.can_return && !sr.can_cancel && !sr.requests.length) return null
   const send = async () => {
@@ -404,7 +443,7 @@ function ServiceRequests({ order, onChange }: { order: Order; onChange: (o: Orde
     setBusy(true)
     setError(null)
     try {
-      onChange(await api.requestService(order.id, { kind, reason, idempotency_key: key }))
+      onChange(await api.requestService(id, { kind, reason, idempotency_key: key }))
       toast.show({ content: t('order.request_saved') })
       setKind(null)
       setReason('')
@@ -433,16 +472,17 @@ function ServiceRequests({ order, onChange }: { order: Order; onChange: (o: Orde
         {kind ? (
           <FormLayout>
             {error ? <div ref={errRef} tabIndex={-1}><Banner tone="critical">{error}</Banner></div> : null}
-            <Input label={t('order.request_reason')} multiline={3} maxLength={1000} value={reason} onChange={setReason} />
+            <p className="merqa-ac-step__title">{t(kind === 'return' ? 'order.request_return_label' : 'order.request_cancel_label')}</p>
+            <Input label={t('order.request_reason')} multiline={3} autoFocus maxLength={1000} value={reason} onChange={setReason} />
             <div className="merqa-ac-actions">
               <Button onClick={() => setKind(null)} disabled={busy}>{t('addresses.cancel')}</Button>
               <Button variant="primary" onClick={send} loading={busy}>{t('order.request_submit')}</Button>
             </div>
           </FormLayout>
         ) : pending.length === 0 ? (
-          <div className="merqa-ac-actions merqa-ac-actions--start">
-            {sr.can_return ? <Button onClick={() => setKind('return')}>{t('order.request_return')}</Button> : null}
-            {sr.can_cancel ? <Button onClick={() => setKind('cancel')}>{t('order.request_cancel')}</Button> : null}
+          <div ref={openers} className="merqa-ac-actions merqa-ac-actions--start">
+            {sr.can_return ? <Button data-kind="return" onClick={() => setKind('return')}>{t('order.request_return')}</Button> : null}
+            {sr.can_cancel ? <Button data-kind="cancel" onClick={() => setKind('cancel')}>{t('order.request_cancel')}</Button> : null}
           </div>
         ) : null}
       </div>

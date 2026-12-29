@@ -6,7 +6,7 @@
 // bundle.test.mjs holds the size budget.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { build } from 'vite'
@@ -29,13 +29,11 @@ export function packWords(words) {
 export default Object.fromEntries(Object.entries(${JSON.stringify(texts)}).map(([lang, texts]) => [lang, Object.fromEntries(texts.split('|').map((text, i) => [keys[i], text]))]))`
 }
 
-const WORDS = /(?:deposit|company)-words\.json$/
+const WORDS = resolve(here, 'src/words.ts')
 const packedWords = {
   name: 'merqa-packed-words',
   enforce: 'pre',
-  // An id of its own, so Vite's JSON plugin leaves it alone.
-  resolveId: (source, importer) => (WORDS.test(source) && importer ? '\0' + resolve(dirname(importer), source) + '.packed' : null),
-  load: (id) => (id.startsWith('\0') && id.endsWith('.packed') ? packWords(JSON.parse(readFileSync(id.slice(1, -7), 'utf8'))) : null),
+  load: async (id) => (id === WORDS ? packWords((await import('./src/words.ts')).default) : null),
 }
 
 export async function bundle(outDir) {

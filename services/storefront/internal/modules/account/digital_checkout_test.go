@@ -116,3 +116,45 @@ func TestSampleCheckoutReceiptDelivery(t *testing.T) {
 		t.Fatal("previous proof bypassed the usage limit")
 	}
 }
+
+func TestDigitalCompanyCheckout(t *testing.T) {
+	for _, tc := range []struct {
+		status string
+		terms  int
+		review bool
+	}{{"pending", 7, false}, {"checkout-draft", 30, true}} {
+		t.Run(tc.status, func(t *testing.T) {
+			c := newCenter(t)
+			ctx := t.Context()
+			const email = "buyer@example.test"
+			buyer := c.signIn(t, email)
+			p := c.Product("Guide", "guide", "9")
+			c.Exec("UPDATE commerce.products SET virtual=true WHERE id=$1", p)
+			c.Exec("INSERT INTO commerce.digital_files(id,name,bytes,digest) VALUES ('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','guide.pdf',9,repeat('0',64))")
+			c.Exec("INSERT INTO commerce.digital_product_offers(product_id,acknowledgement) VALUES($1,'I request immediate delivery.')", p)
+			c.Exec("INSERT INTO commerce.digital_product_files(product_id,position,file_id) VALUES($1,1,'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')", p)
+			c.Exec(`INSERT INTO commerce.company_records(id,parent_id,name,purchasing) VALUES
+ (90,NULL,'Business','{}'), (91,90,'Branch',jsonb_build_object('buyers',jsonb_build_object($1::bigint::text,'ordering'),'terms',$2::int,'review',$3::bool,'flexible',true,'address','{}'::jsonb))`, buyer.Customer.ID, tc.terms, tc.review)
+			v := cart.Visit{Host: "shop.test", Market: "us", Locale: "en_US", Customer: buyer.Session}
+			_, token, err := c.cart.Cart(ctx, v, cart.Change{Add: p, Quantity: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			v.Token = token
+			billing := map[string]any{"email": email, "first_name": "Ada", "last_name": "Lee", "address_1": "1 Main St", "city": "Austin", "state": "TX", "postcode": "73301", "country": "US"}
+			id := "91"
+			ch, _, err := c.cart.UpdateCustomer(ctx, v, storeapi.CustomerInput{BillingAddress: billing, LocationID: &id})
+			if err != nil || !ch.DigitalOnly || ch.NeedsShipping || len(ch.Locations) != 1 || len(ch.Acknowledgements) != 1 {
+				t.Fatalf("digital quote: %+v %v", ch, err)
+			}
+			input := storeapi.SubmitInput{BillingAddress: billing, LocationID: id, LocationRevision: ch.Locations[0].Revision, ExpectedTotal: ch.Cart.Total, PaymentMethod: "company_terms", AcceptedAcknowledgements: []string{ch.Acknowledgements[0].Proof}}
+			out, _, err := c.cart.Submit(ctx, v, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.Order.Status != tc.status || c.Count(`SELECT count(*) FROM commerce.orders WHERE order_state=$1 AND funds_state='unpaid' AND billing_address->>'first_name'='Ada' AND billing_address->>'last_name'='Lee' AND billing_address->>'address_1'='1 Main St'`, tc.status) != 1 {
+				t.Fatalf("company digital order: %+v", out.Order)
+			}
+		})
+	}
+}

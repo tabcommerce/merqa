@@ -11,6 +11,35 @@ import (
 	"github.com/google/uuid"
 )
 
+const acceptCustomerOrderMail = `-- name: AcceptCustomerOrderMail :exec
+WITH sent AS (
+ UPDATE notification_deliveries SET state='accepted',failure_reason='',provider_id= $3,updated_at=now(),accepted_at=now()
+ WHERE event_id= $4 AND state='sending' AND NOT test
+ RETURNING order_id,event_id
+)
+INSERT INTO commerce.order_notes(order_id,author_kind,author_name,customer_visible,body,event_key,email_meta,email_html)
+SELECT s.order_id,'system','Notifications',false,'Customer email sent.', 'mail:'||s.event_id::text,$1::jsonb,$2::text
+FROM sent s JOIN commerce.orders o ON o.id=s.order_id
+`
+
+type AcceptCustomerOrderMailParams struct {
+	Envelope   []byte
+	Html       string
+	ProviderID string
+	EventID    uuid.UUID
+}
+
+// Claim this transition and keep its private timeline copy atomically.
+func (q *Queries) AcceptCustomerOrderMail(ctx context.Context, arg AcceptCustomerOrderMailParams) error {
+	_, err := q.db.Exec(ctx, acceptCustomerOrderMail,
+		arg.Envelope,
+		arg.Html,
+		arg.ProviderID,
+		arg.EventID,
+	)
+	return err
+}
+
 const consumeNotificationEvent = `-- name: ConsumeNotificationEvent :execrows
 INSERT INTO event_consumptions(event_id,consumer) SELECT $1,'notifications' FROM public.store_identity WHERE store_id = $2::uuid ON CONFLICT DO NOTHING
 `
@@ -254,7 +283,7 @@ SELECT coalesce(o.locale,'')::text AS locale, coalesce(o.market_id,'')::text AS 
  coalesce((SELECT u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.role='owner' AND m.suspended_at IS NULL ORDER BY m.created_at,m.user_id LIMIT 1),'')::text AS owner_email,
  jsonb_build_object('shop',jsonb_build_object('name',s.name,'url','https://'||d.host),
  'customer',jsonb_build_object('name',concat_ws(' ',o.billing_address->>'first_name',o.billing_address->>'last_name'),'first_name',o.billing_address->>'first_name','email',o.billing_address->>'email'),
- 'order',jsonb_build_object('id',o.id::text,'number',o.number,'currency',o.currency,
+ 'order',jsonb_build_object('id',o.id::text,'number',coalesce(nullif(o.number,''),o.id::text),'currency',o.currency,
  'billing_address',o.billing_address,'shipping_address',o.shipping_address,'payment_method',o.payment_method_title,
  'total_formatted',round(o.total_amount,o.price_decimals)::text,'subtotal_formatted',round(o.subtotal_amount+CASE WHEN o.prices_include_tax THEN coalesce((SELECT sum(subtotal_tax) FROM commerce.order_lines WHERE order_id=o.id),0) ELSE 0 END,o.price_decimals)::text,
  'tax_formatted',round(nullif(o.tax_total,0),o.price_decimals)::text,'tax_included',coalesce(o.prices_include_tax,false),
@@ -292,8 +321,13 @@ func (q *Queries) NativeNotificationOrder(ctx context.Context, orderID int64) (N
 }
 
 const nativeNotificationRefund = `-- name: NativeNotificationRefund :one
-SELECT round(r.amount,o.price_decimals)::text AS amount, coalesce(r.amount < o.total_amount,false)::boolean AS partial
+SELECT round(r.amount,o.price_decimals)::text AS amount, round(history.total,o.price_decimals)::text AS cumulative,
+       coalesce(history.total < o.total_amount,false)::boolean AS partial
 FROM commerce.order_refunds r JOIN commerce.orders o ON o.id=r.order_id
+CROSS JOIN LATERAL (
+ SELECT sum(f.amount) AS total FROM commerce.order_refunds f
+ WHERE f.order_id=r.order_id AND (f.created_at,f.id)<=(r.created_at,r.id)
+) history
 WHERE r.order_id = $1 AND r.id = $2
 `
 
@@ -303,14 +337,16 @@ type NativeNotificationRefundParams struct {
 }
 
 type NativeNotificationRefundRow struct {
-	Amount  string
-	Partial bool
+	Amount     string
+	Cumulative string
+	Partial    bool
 }
 
+// Replaying a delayed event must not give the first refund the final one's wording.
 func (q *Queries) NativeNotificationRefund(ctx context.Context, arg NativeNotificationRefundParams) (NativeNotificationRefundRow, error) {
 	row := q.db.QueryRow(ctx, nativeNotificationRefund, arg.OrderID, arg.RefundID)
 	var i NativeNotificationRefundRow
-	err := row.Scan(&i.Amount, &i.Partial)
+	err := row.Scan(&i.Amount, &i.Cumulative, &i.Partial)
 	return i, err
 }
 

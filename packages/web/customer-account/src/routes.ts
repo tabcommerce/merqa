@@ -63,6 +63,17 @@ export function href(view: View, prefix: string): string {
   }
 }
 
+/** pageKey is which page a view is: the dialogs of Profile and the subscriptions of one list stay on theirs. */
+export function pageKey(view: View): string {
+  switch (view.name) {
+    case 'home': return 'orders 1'
+    case 'orders': return `orders ${view.page}`
+    case 'order': return `order ${view.id}`
+    case 'addresses': return 'profile'
+    default: return view.name
+  }
+}
+
 /** Views that need a signed-in customer. */
 export function signedInOnly(view: View): boolean {
   return view.name === 'subscriptions' || view.name === 'orders' || view.name === 'order' || view.name === 'addresses' || view.name === 'profile' || view.name === 'wishlist'

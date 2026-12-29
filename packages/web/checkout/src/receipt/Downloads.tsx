@@ -4,7 +4,13 @@ import { type PurchaseFile, fileDetails, isAttachment, saveFile, type OrderFile,
 import type { Store } from './store'
 
 type Row = PurchaseFile | OrderFile
-const pending = (rows: Row[]) => rows.some(f => f.status === 'pending')
+/** A payment is being confirmed: the page asks again. An order still to be paid, or closed, changes only by the shopper or the store. */
+export const confirming = (rows: Row[]) => rows.some(f => f.status === 'pending')
+// The order's own state is said in the words of the status box; the file's in its own.
+const NOTES: Record<string, string> = { unpaid: 'pending_title', failed: 'failed_title', cancelled: 'cancelled_title', refunded: 'refunded_title' }
+/** The words for a file that cannot be downloaded; a status this page does not know yet reads as unavailable. */
+export const downloadNote = (status: string) =>
+  NOTES[status] || 'download_' + (['pending', 'expired', 'exhausted', 'revoked'].includes(status) ? status : 'unavailable')
 
 export function Downloads({ store, attachments = false }: { store: Store; attachments?: boolean }) {
   const { config, t } = store
@@ -22,7 +28,7 @@ export function Downloads({ store, attachments = false }: { store: Store; attach
       if (!rows || (!attachments && !rows.length)) { error.value = true; return }
       error.value = false
       items.value = rows
-      if (pending(rows)) {
+      if (confirming(rows)) {
         if (polls++ < 12) timer = window.setTimeout(check, 2500)
       } else if (polls) store.retry()
     }
@@ -54,10 +60,10 @@ export function Downloads({ store, attachments = false }: { store: Store; attach
         {isAttachment(f) || f.status === 'ready'
           ? <button type="button" aria-label={t('get_file') + ' ' + f.name + ' ' + (f.line_title || '')} disabled={!!active.value} onClick={() => void start(f)}>
               {active.value === f.id ? t('downloading') : t('get_file')}
-            </button> : <p>{t('download_' + f.status)}</p>}
+            </button> : <p>{t(downloadNote(f.status))}</p>}
       </div>)}
       {error.value && <p role="alert">{t('download_failed')}</p>}
-      {(error.value || pending(items.value)) && <button type="button" class="merqa-co-link-button" onClick={store.retry}>{t('retry')}</button>}
+      {(error.value || confirming(items.value)) && <button type="button" class="merqa-co-link-button" onClick={store.retry}>{t('retry')}</button>}
       {!attachments && <p><a href={store.prefix + '/account/orders?view=downloads'}>{t('find_downloads')}</a></p>}
     </div>
   </section>

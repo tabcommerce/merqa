@@ -41,13 +41,13 @@ export function makeApi({ market, locale_code, preview, capabilities }: { market
   }
 }
 
-/** The key the pending marker lives under: one per checkout address and market (as before the port). */
-export function pendingKey(market?: string, locale_code?: string) {
+/** The key the pending marker lives under: one per checkout address and market, and per order and instalment on the pay page. */
+export function pendingKey(market?: string, locale_code?: string, order?: string, part?: string) {
   const q = new URLSearchParams()
   if (market) q.set('market', market)
   if (locale_code) q.set('locale', locale_code)
   const s = q.toString()
-  return 'merqa:payment:' + window.location.pathname + ':' + (s ? '?' + s : '')
+  return 'merqa:payment:' + window.location.pathname + ':' + (s ? '?' + s : '') + (order ? '#' + order + (part ? ':' + part : '') : '')
 }
 
 export const sessionStore = (): Storage | null => { try { return window.sessionStorage } catch { return null } }

@@ -28,6 +28,9 @@ func TestOrderLifecycleOnNativeTables(t *testing.T) {
 	b := s.place(ManualLine{ProductID: s.shirt, Quantity: 1})
 	c := s.place(ManualLine{ProductID: s.ebook, Quantity: 1})
 
+	if s.count(`SELECT count(*) FROM commerce.orders WHERE number=id::text`) != 3 {
+		t.Fatal("manual orders must persist their public numbers")
+	}
 	// List: newest first, paged, filtered by status and searched by number and by the buyer.
 	rows, page, err := s.svc.List(ctx, s.actor.StoreID, ListQuery{Page: 1, PerPage: 2})
 	if err != nil || page.Total != 3 || len(rows) != 2 || rows[0].ID != c || rows[1].ID != b {

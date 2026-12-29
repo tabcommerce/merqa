@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { href, parse, safeReturn } from './routes'
+import { href, pageKey, parse, safeReturn } from './routes'
 
 describe('routes', () => {
   it('maps customer account addresses to views and back', () => {
@@ -32,6 +32,14 @@ describe('routes', () => {
     expect(parse('/account/orders', '?page=0', '')).toEqual({ name: 'unknown' })
     expect(parse('/account/orders', '?view=subscriptions&subscription=../x', '')).toEqual({ name: 'unknown' })
     expect(parse('/account/login', '', '')).toEqual({ name: 'home' })
+  })
+
+  it('tells one page from another, also where only the query differs', () => {
+    const key = (path: string, search = '') => pageKey(parse(path, search, ''))
+    expect(key('/account')).toBe(key('/account/orders'))
+    expect(new Set([key('/account/orders'), key('/account/orders', '?page=2'), key('/account/orders', '?view=downloads'), key('/account/orders/41'), key('/account/orders/42')]).size).toBe(5)
+    // An address dialog opens and closes on Profile without drawing the page again.
+    expect(key('/account/addresses/billing')).toBe(key('/account/profile'))
   })
 
   it('returns only to paths on this site', () => {

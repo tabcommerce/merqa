@@ -232,6 +232,7 @@ func writeCheckout(w http.ResponseWriter, page *pages.CheckoutPage, preview *che
 		title = label("recovery_title")
 	}
 	err = checkoutTemplate.Execute(&body, map[string]any{
+		"Cards":         page.Cards,
 		"PoliciesLabel": label("policies_label"),
 		"PoliciesClose": label("policies_close"),
 		"PolicySelect":  label("policy_select"),

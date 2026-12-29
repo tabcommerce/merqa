@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"tabcommerce.io/storefront/internal/storeapi"
 	"tabcommerce.io/themeproto"
 	"tabcommerce.io/themeproto/client"
 )
@@ -81,6 +82,73 @@ func TestStoreWordingAcrossCheckoutSurfaces(t *testing.T) {
 		for _, key := range []string{"test_notice", "purchase_agree", "policies_label", "close"} {
 			if co.Strings[key] == "Unauthorized" || co.Strings[key] == "" {
 				t.Fatalf("%s: %s = %q", path, key, co.Strings[key])
+			}
+		}
+	}
+}
+
+func TestCheckoutTemplateSwitch(t *testing.T) {
+	s := newShopPages(t)
+	for _, tc := range []struct {
+		name, settings string
+		takeover       bool
+	}{
+		{"legacy", "", true},
+		{"preset", `{"current":"A","presets":{"A":{"use_theme_checkout":false}}}`, true},
+		{"off", `{"current":{},"use_theme_checkout":false,"theme_layout":"cards"}`, false},
+		{"on", `{"current":{},"use_theme_checkout":true,"theme_layout":"cards"}`, true},
+		{"invalid", `{"current":{},"use_theme_checkout":"false"}`, false},
+		{"null", `{"current":{},"use_theme_checkout":null}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s.ctx = nil
+			files := map[string][]byte{
+				"layout/theme.liquid":        []byte(`<html><head>{{ content_for_header }}</head><body>{{ content_for_layout }}</body></html>`),
+				"templates/checkout.liquid":  []byte(`<main>theme-checkout</main>`),
+				"templates/thank-you.liquid": []byte(`<main>theme-receipt</main>`),
+			}
+			if tc.settings != "" {
+				files["config/settings_data.json"] = []byte(tc.settings)
+			}
+			s.theme = themeproto.OverlayReader{Base: themeproto.NoopReader{}, Files: files}
+			for path, marker := range map[string]string{"/checkout": "theme-checkout", "/checkouts/thank-you?key=order_abc": "theme-receipt", "/checkout?purchase_plan=7": ""} {
+				p := s.page(t, path).Checkout
+				want := tc.takeover && marker != ""
+				if p == nil || (p.Takeover != nil) != want || want && !strings.Contains(string(p.Takeover), marker) {
+					t.Errorf("%s: want takeover %v", path, want)
+				}
+			}
+		})
+	}
+}
+
+func TestBaseCheckoutFamilyLayout(t *testing.T) {
+	s := newShopPages(t)
+	s.ctx = t.Context()
+	s.pay = &storeapi.OrderPay{State: "verify_email"}
+	base := s.theme
+	const path = "config/settings_data.json"
+	body, err := base.GetThemeFile(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := strings.Replace(string(body), `"use_theme_checkout": false`, `"use_theme_checkout": true`, 1)
+	for _, tc := range []struct {
+		doc   string
+		cards bool
+	}{
+		{string(body), false},
+		{on, true},
+		{`{"current":{},"theme_layout":"cards"}`, false},
+		{`{"current":{},"theme_layout":"unsupported","use_theme_checkout":true}`, false},
+		{`{"current":"A","presets":{"A":{}},"theme_layout":"cards","use_theme_checkout":true}`, true},
+		{string(body), false},
+	} {
+		s.theme = themeproto.OverlayReader{Base: base, Files: map[string][]byte{path: []byte(tc.doc)}}
+		for _, address := range []string{"/checkout", "/checkout?purchase_plan=1", "/checkouts/thank-you?key=order_abc", "/checkouts/pay?key=order_abc", "/checkouts/recover/71"} {
+			page := s.page(t, address).Checkout
+			if page == nil || page.Takeover != nil || page.Cards != tc.cards {
+				t.Fatalf("%s: expected trusted shell with cards=%t", address, tc.cards)
 			}
 		}
 	}

@@ -1,7 +1,7 @@
 // The checkout's decisions, free of the DOM so model.test.ts can prove them.
 // Data shapes: types.ts (the Storefront checkout API).
 import { depositView } from '../../deposits'
-import type { Acknowledgement, Action, Address, Answer, CartItem, Checkout, CompanyLocation, CheckoutForm, Country, DiscountDisplay, Field, FieldError, Option, Order, Outcome, PaymentMethod, Rate, TransitTime } from './types'
+import type { Acknowledgement, Action, Address, Answer, CartItem, Checkout, CompanyLocation, CheckoutForm, Country, DiscountDisplay, Field, FieldError, Option, Order, Outcome, PaymentMethod, PaymentPart, Rate, TransitTime } from './types'
 import type { T } from './strings'
 
 const isAdditional = (key: string) => key.includes('/')
@@ -89,6 +89,8 @@ export function optionMatch(options: Option[], typed: string): string {
  */
 export const paymentMethods = (form: Pick<CheckoutForm, 'payment_methods'>, checkout: Pick<Checkout, 'payment_methods' | 'needs_payment'>, hosts: (c: string) => boolean) => {
   const offered = list(checkout.payment_methods)
+  // An order on company terms is placed with its location, which only the checkout page sends (companyMethods).
+  if (offered.includes('company_terms')) return []
   return list(form.payment_methods).filter((m) => m && offered.includes(m.id) && (!m.has_fields || (m.component && hosts(m.component))))
     .map((m) => (m.component === 'test' && checkout.needs_payment === false ? { ...m, has_fields: false, component: undefined } : m))
 }
@@ -102,6 +104,18 @@ export const list = <T,>(value: T[] | null | undefined): T[] => (Array.isArray(v
  */
 export const paymentData = (values: Record<string, unknown> | null | undefined, mode?: string) =>
   [...Object.entries(values || {}).map(([key, value]) => ({ key, value: String(value) })), ...(mode ? [{ key: 'merqa_payment_mode', value: String(mode) }] : [])]
+
+export type PaymentData = { key: string; value: string }[]
+
+/** The connection the page loaded a provider's method with: the store refuses a payment made after it changed. */
+export const generationData = (method: Pick<PaymentMethod, 'config'> | undefined): PaymentData => {
+  const value = method?.config?.checkout_generation
+  return typeof value === 'string' ? [{ key: 'merqa_checkout_generation', value }] : []
+}
+
+/** What a payment settles when it is not simply the order: the amount the shopper saw and which instalment it is. The store refuses either once stale. */
+export const instalmentData = (due: number | undefined, part: PaymentPart | undefined): PaymentData =>
+  [...(due == null ? [] : [{ key: 'amount_due', value: String(due) }]), ...(part ? [{ key: 'payment_part', value: part }] : [])]
 
 /** One id per input, derived the same way from the field the page renders and from the path an error names. */
 export const inputId = (group: string, key: string) =>
@@ -423,10 +437,11 @@ export function payBilling(order: any): Record<string, string> {
     city: a.city || '', state: a.state_code || '', postcode: a.postcode || '', country: a.country_code || '', phone: a.phone || '', email: (order && order.email) || '' }
 }
 
-/** What a pay-status answer means while polling. */
-export function payPollOutcome(data: any): Outcome {
+/** What a pay-status answer means while polling; part: the instalment being paid. */
+export function payPollOutcome(data: any, part?: PaymentPart): Outcome {
   if (data && (data.state === 'paid' || data.state === 'awaiting_payment')) return { kind: 'done', order: data.order || {} }
-  if (data && data.state === 'pay') return { kind: 'wait' }
+  // Payable again, but for the balance: the deposit has arrived.
+  if (data && data.state === 'pay') return part === 'deposit' && data.payment_part === 'balance' ? { kind: 'done', order: data.order || {} } : { kind: 'wait' }
   return { kind: 'retry' }
 }
 
@@ -617,15 +632,23 @@ export function variantText(checkout: Pick<Checkout, 'shipping_packages'>, item:
   return ''
 }
 
+/**
+ * Whether the store places this order without the buyer's name and street: files only, and free or settled by the store
+ * itself. An order on company terms or awaiting approval is neither, though the page collects no payment for it.
+ */
+export const waivesAddress = (c: Pick<Checkout, 'digital_only' | 'cart'> | null | undefined, methodId: string) =>
+  Boolean(c?.digital_only && (c.cart.total === 0 || ['cod', 'bacs', 'cheque', 'merqa_test'].includes(methodId)))
+
 const OFFLINE_METHODS = new Set(['bacs', 'cheque', 'cod', 'manual', 'company_terms'])
 export const isOfflineMethod = (methodId: string | undefined) => OFFLINE_METHODS.has(String(methodId || '').toLowerCase())
 
 /** Primary submit copy: PayPal redirect, offline order completion, free order completion, or payment (the checkout page's own word, or the payment element's sentence). */
 export function submitLabel(
   t: T,
-  opts: { method?: Pick<PaymentMethod, 'component'>; methodId?: string; needsPayment?: boolean; amount: string; page?: boolean },
+  opts: { method?: Pick<PaymentMethod, 'component'>; methodId?: string; needsPayment?: boolean; amount: string; page?: boolean; part?: PaymentPart },
 ): string {
   if (opts.method?.component === 'paypal') return t('paypal_submit')
+  if (opts.part) return [t('pay_' + opts.part), opts.amount].filter(Boolean).join(' · ')
   if (opts.needsPayment === false || isOfflineMethod(opts.methodId)) return t('complete_order_amount', { amount: opts.amount })
   if (opts.page) return t('submit') + ' · ' + opts.amount
   return t('pay_amount', { amount: opts.amount })
@@ -705,11 +728,22 @@ export const needsReview = (l: CompanyLocation | undefined) => Boolean(l?.review
 export const taxStatus = (t: T, c: Pick<Checkout, 'company_tax_exempt' | 'company_reverse_charge'>) =>
   c.company_reverse_charge ? t('company_reverse_charge') : c.company_tax_exempt ? t('company_tax_exempt') : ''
 
-/** The deposit as the checkout says it; its amounts wait (null) with the total for the address and delivery. */
-export function depositQuote(t: T, c: Checkout, known: boolean, locale: string) {
+/**
+ * How an order on company terms can be placed: on the terms and, only where the server offers it, with a card for the
+ * deposit. Nothing is collected for an order the store has yet to approve.
+ */
+export function companyMethods(t: T, form: Pick<CheckoutForm, 'payment_methods'>, c: Checkout, buyer: CompanyLocation, hosts: (c: string) => boolean): PaymentMethod[] {
+  const review = needsReview(buyer)
+  const terms = { id: 'company_terms', title: review ? t('company_review') : t('company_terms', { days: buyer.terms }), description: '', has_fields: false }
+  const offered = c.payment_methods.filter((id) => id !== 'company_terms')
+  return [terms, ...(review || !c.company_deposit ? [] : paymentMethods(form, { ...c, payment_methods: offered }, hosts).filter((m) => m.component === 'stripe'))]
+}
+
+/** The deposit as the checkout says it, paid by card or to the store; its amounts wait (null) with the total for the address and delivery. */
+export function depositQuote(t: T, c: Checkout, known: boolean, locale: string, card = false) {
   if (!c.company_deposit) return null
   const buyer = c.company_locations?.find((l) => l.id === c.company_location_id)
-  const { note, rows } = depositView(t, c.company_deposit, needsReview(buyer) ? 'draft' : 'quote', locale)
+  const { note, rows } = depositView(t, { ...c.company_deposit, received: card }, needsReview(buyer) ? 'draft' : 'quote', locale)
   return { note, rows: rows.map((r): ReviewRow => (known ? r : { ...r, amount: null })) }
 }
 
@@ -722,7 +756,7 @@ export function taxLabel(t: T, included: boolean | undefined): string {
  * The final review placed directly before the placing control: each item with what the merchant says
  * about it, then the same rows and total as the summary, from the checkout's own amounts.
  */
-export function reviewLines(t: T, c: Checkout, { ready, locale }: { ready: boolean; locale: string }): { items: ReviewItem[]; rows: ReviewRow[]; total: number; deposit: ReturnType<typeof depositQuote> } {
+export function reviewLines(t: T, c: Checkout, { ready, locale, card }: { ready: boolean; locale: string; card?: boolean }): { items: ReviewItem[]; rows: ReviewRow[]; total: number; deposit: ReturnType<typeof depositQuote> } {
   const cart = c.cart
   const items = cart.items.map((item): ReviewItem => ({
     ...(item.customization?.length ? { customization: item.customization } : {}),
@@ -744,5 +778,5 @@ export function reviewLines(t: T, c: Checkout, { ready, locale }: { ready: boole
     if (!shown.tax) rows.push({ label: t('tax'), amount: 0 })
     rows[rows.length - 1]!.note = status
   }
-  return { items, rows, total: shown.total, deposit: depositQuote(t, c, known, locale) }
+  return { items, rows, total: shown.total, deposit: depositQuote(t, c, known, locale, card) }
 }

@@ -260,5 +260,5 @@ var Dutch = [...]Phrase{
 	// Customer sign-in code email introduction.
 	{ID: "customer_code.intro", Text: "Voer deze code in om in te loggen bij {shop}. De code verloopt over 10 minuten."},
 	// Customer sign-in code email fine print.
-	{ID: "customer_code.fine_print", Text: "Heb je niet geprobeerd in te loggen? Dan kun je deze e-mail negeren."},
+	{ID: "customer_code.fine_print", Text: "Deel deze code met niemand. Heb je niet geprobeerd in te loggen? Dan kun je deze e-mail negeren."},
 }

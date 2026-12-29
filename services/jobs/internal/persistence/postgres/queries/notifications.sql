@@ -62,7 +62,7 @@ SELECT coalesce(o.locale,'')::text AS locale, coalesce(o.market_id,'')::text AS 
  coalesce((SELECT u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.role='owner' AND m.suspended_at IS NULL ORDER BY m.created_at,m.user_id LIMIT 1),'')::text AS owner_email,
  jsonb_build_object('shop',jsonb_build_object('name',s.name,'url','https://'||d.host),
  'customer',jsonb_build_object('name',concat_ws(' ',o.billing_address->>'first_name',o.billing_address->>'last_name'),'first_name',o.billing_address->>'first_name','email',o.billing_address->>'email'),
- 'order',jsonb_build_object('id',o.id::text,'number',o.number,'currency',o.currency,
+ 'order',jsonb_build_object('id',o.id::text,'number',coalesce(nullif(o.number,''),o.id::text),'currency',o.currency,
  'billing_address',o.billing_address,'shipping_address',o.shipping_address,'payment_method',o.payment_method_title,
  'total_formatted',round(o.total_amount,o.price_decimals)::text,'subtotal_formatted',round(o.subtotal_amount+CASE WHEN o.prices_include_tax THEN coalesce((SELECT sum(subtotal_tax) FROM commerce.order_lines WHERE order_id=o.id),0) ELSE 0 END,o.price_decimals)::text,
  'tax_formatted',round(nullif(o.tax_total,0),o.price_decimals)::text,'tax_included',coalesce(o.prices_include_tax,false),
@@ -92,8 +92,14 @@ FROM commerce.withdrawal_receipts r JOIN stores s ON s.singleton LEFT JOIN domai
 WHERE r.customer_event= @event_id::uuid OR r.merchant_event= @event_id;
 
 -- name: NativeNotificationRefund :one
-SELECT round(r.amount,o.price_decimals)::text AS amount, coalesce(r.amount < o.total_amount,false)::boolean AS partial
+-- Replaying a delayed event must not give the first refund the final one's wording.
+SELECT round(r.amount,o.price_decimals)::text AS amount, round(history.total,o.price_decimals)::text AS cumulative,
+       coalesce(history.total < o.total_amount,false)::boolean AS partial
 FROM commerce.order_refunds r JOIN commerce.orders o ON o.id=r.order_id
+CROSS JOIN LATERAL (
+ SELECT sum(f.amount) AS total FROM commerce.order_refunds f
+ WHERE f.order_id=r.order_id AND (f.created_at,f.id)<=(r.created_at,r.id)
+) history
 WHERE r.order_id = @order_id AND r.id = @refund_id;
 
 -- name: NativeNotificationShipment :one
@@ -117,3 +123,14 @@ SELECT o.order_key::text AS receipt,
  FROM commerce.download_access a WHERE a.order_id=o.id AND a.available)::jsonb AS files
 FROM commerce.orders o WHERE o.id=$1 AND coalesce(o.order_key,'')<>''
  AND EXISTS(SELECT FROM commerce.download_access a WHERE a.order_id=o.id AND a.available);
+
+-- name: AcceptCustomerOrderMail :exec
+-- Claim this transition and keep its private timeline copy atomically.
+WITH sent AS (
+ UPDATE notification_deliveries SET state='accepted',failure_reason='',provider_id= @provider_id,updated_at=now(),accepted_at=now()
+ WHERE event_id= @event_id AND state='sending' AND NOT test
+ RETURNING order_id,event_id
+)
+INSERT INTO commerce.order_notes(order_id,author_kind,author_name,customer_visible,body,event_key,email_meta,email_html)
+SELECT s.order_id,'system','Notifications',false,'Customer email sent.', 'mail:'||s.event_id::text,@envelope::jsonb,@html::text
+FROM sent s JOIN commerce.orders o ON o.id=s.order_id;

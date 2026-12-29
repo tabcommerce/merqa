@@ -159,6 +159,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 @media (max-width: 999px) {
   .merqa-co-header__inner { min-height: 64px; padding: 10px 16px; }
   .merqa-co-shop { font-size: 20px; }
+  /* Short order-pay forms stay just below the collapsed summary. */
+  .merqa-co-grid:not(.merqa-co-grid--single) { align-content: start; }
   .merqa-co-main { padding: 24px 16px 96px; gap: 32px; }
   .merqa-co-aside { order: -1; border-block-end: 1px solid var(--co-line); }
   .merqa-co-aside__inner { max-width: var(--co-form); margin-inline: auto; }
@@ -258,6 +260,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-check input:focus-visible { outline: 2px solid var(--co-accent); outline-offset: 2px; }
 .merqa-co-check input[aria-invalid="true"] { border-color: var(--co-error); }
 .merqa-co-hint { margin: 0; color: var(--co-muted); }
+.merqa-co-field__note { margin-block-start: 8px; font-size: 13px; }
 .merqa-co-billing { margin-block-start: 20px; }
 .merqa-co-billing > .merqa-co-fields { margin-block-start: 16px; }
 
@@ -281,7 +284,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 @media (hover: hover) { .merqa-co-tile:hover { background: var(--co-fill); } }
 .merqa-co-tile__input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .merqa-co-tile__mark { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--co-line-strong); background: var(--co-field); transition: border-color 150ms var(--co-ease), border-width 150ms var(--co-ease); }
-.merqa-co-tile__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.merqa-co-tile__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .merqa-co-tile__detail { color: var(--co-muted); font-size: 13px; }
 .merqa-co-tile__price { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .merqa-co-tile:has(.merqa-co-tile__input:checked) { background: var(--co-tint); }
@@ -361,7 +364,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-pay { display: flex; flex-direction: column; gap: 14px; margin-block-start: -4px; }
 .merqa-co-submit {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; padding: 12px 20px;
-  border: 0; border-radius: var(--co-r); cursor: pointer; background: var(--co-button); color: var(--co-button-text); font-size: 16px; font-weight: 600; letter-spacing: -0.005em;
+  border: 0; border-radius: var(--co-r); cursor: pointer; background: var(--co-button); color: var(--co-button-text); font-size: 16px; font-weight: 600; letter-spacing: -0.005em; text-align: center; text-decoration: none;
   font-variant-numeric: tabular-nums; transition: background-color 150ms var(--co-ease), transform 100ms var(--co-ease), opacity 150ms var(--co-ease);
 }
 .merqa-co-submit:hover:not(:disabled) { background: color-mix(in srgb, var(--co-button) 86%, #000000); }
@@ -370,7 +373,6 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-submit[aria-busy="true"] { opacity: 1; cursor: progress; color: transparent; }
 .merqa-co-submit[aria-busy="true"]::after { content: ""; position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--co-button-text); border-inline-end-color: transparent; animation: merqa-co-spin 700ms linear infinite; }
 @keyframes merqa-co-spin { to { transform: rotate(360deg); } }
-.merqa-co-trust { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
 
 /* ---------- Messages ---------- */
 .merqa-co-banner-slot:empty { display: none; }
@@ -389,11 +391,11 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 /* The bar runs edge to edge: its outline is drawn inside, clear of the lines above and below it. */
 .merqa-co-summary__bar:focus-visible { outline-offset: -5px; border-radius: 8px; }
 .merqa-co-summary__head { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--co-link); }
-.merqa-co-summary__label { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.merqa-co-summary__label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
 .merqa-co-summary__title { font-size: 14px; font-weight: 500; }
 .merqa-co-summary__count { color: var(--co-muted); font-size: 13px; }
 .merqa-co-summary__end { display: flex; align-items: center; gap: 8px; }
-.merqa-co-summary__total { font-family: var(--co-display); font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.merqa-co-summary__total { white-space: nowrap; font-family: var(--co-display); font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .merqa-co-summary__chevron { display: grid; place-items: center; color: var(--co-muted); transition: transform 200ms var(--co-ease); }
 .merqa-co-summary__chevron .merqa-co-icon { width: 16px; height: 16px; }
 .merqa-co-summary[open] .merqa-co-summary__chevron { transform: rotate(180deg); }
@@ -428,7 +430,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-item__price { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 14px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .merqa-co-item__was { color: var(--co-muted); font-size: 12px; font-weight: 400; }
 
-/* Discount code: inline field and Apply button. */
+/* Discount code: inline field and Apply button. While the page loads, its place at its own height. */
+.merqa-co-coupon-toggle { display: flex; height: 46px; margin: 0; }
 .merqa-co-coupon { margin-block-start: 20px; }
 .merqa-co-coupon-form { margin: 0; }
 .merqa-co-coupon-row { display: flex; gap: 10px; }
@@ -444,13 +447,13 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-error--dark { color: var(--co-error); }
 .merqa-co-coupons { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 12px; }
 .merqa-co-coupons:empty { display: none; }
-.merqa-co-coupon-tag { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--co-line-strong); border-radius: calc(var(--co-r) - 2px); background: var(--co-page); color: var(--co-ink-2); font-size: 13px; cursor: pointer; transition: border-color 150ms var(--co-ease); }
+.merqa-co-coupon-tag { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--co-line-strong); border-radius: calc(var(--co-r) - 2px); background: var(--co-page); color: var(--co-ink-2); font-size: 13px; text-align: start; overflow-wrap: anywhere; cursor: pointer; transition: border-color 150ms var(--co-ease); }
 .merqa-co-coupon-tag:hover { border-color: var(--co-ink-2); }
 .merqa-co-x { font-size: 16px; line-height: 1; color: var(--co-muted); }
 
 /* Amounts: labels left, figures in one tabular column on the right. */
 .merqa-co-totals { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; align-items: center; margin: 20px 0 0; padding-block-start: 20px; border-block-start: 1px solid var(--co-line); font-size: 14px; }
-.merqa-co-totals dt { min-width: 0; color: var(--co-ink-2); }
+.merqa-co-totals dt { min-width: 0; color: var(--co-ink-2); overflow-wrap: anywhere; }
 .merqa-co-totals dd { margin: 0; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .merqa-co-totals .merqa-co-totals__saving { color: var(--co-saving); font-weight: 500; }
 .merqa-co-totals__pending { color: var(--co-muted); font-size: 13px; }
@@ -464,11 +467,11 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-deposit > p { margin: 0; font-size: 13px; line-height: 1.45; }
 .merqa-co-deposit > .merqa-co-deposit__status { color: var(--co-ink); font-size: 14px; font-weight: 600; }
 .merqa-co-ty-box .merqa-co-deposit { margin: 0; }
-.merqa-co-pill { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px; border-radius: 999px; background: var(--co-saving-bg); color: var(--co-saving); font-size: 12px; font-weight: 500; }
-.merqa-co-pill span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.merqa-co-pill { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px; border-radius: 11px; background: var(--co-saving-bg); color: var(--co-saving); font-size: 12px; font-weight: 500; }
+.merqa-co-pill span { min-width: 0; overflow-wrap: anywhere; }
 .merqa-co-grand { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-block-start: 16px; padding-block-start: 16px; border-block-start: 1px solid var(--co-line); }
 .merqa-co-grand__label { font-size: 16px; font-weight: 600; }
-.merqa-co-grand__amount { display: inline-flex; align-items: baseline; gap: 8px; font-family: var(--co-display); font-size: 22px; font-weight: 600; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
+.merqa-co-grand__amount { display: inline-flex; align-items: baseline; gap: 8px; white-space: nowrap; font-family: var(--co-display); font-size: 22px; font-weight: 600; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
 .merqa-co-grand__currency { color: var(--co-muted); font-family: var(--co-font); font-size: 12px; font-weight: 500; }
 /* While Woo recalculates, amounts dim instead of showing stale numbers as final. */
 .merqa-co.is-updating .merqa-co-totals dd, .merqa-co.is-updating .merqa-co-grand__amount, .merqa-co.is-updating .merqa-co-summary__total, .merqa-co.is-updating .merqa-co-summary__lead-amount, .merqa-co.is-updating .merqa-co-paybar__total {
@@ -501,7 +504,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-review__variant { color: var(--co-muted); font-weight: 400; }
 .merqa-co-review__amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .merqa-co-review__text { color: var(--co-ink-2); font-size: 13px; line-height: 1.45; white-space: pre-line; }
-.merqa-co-review__meta { color: var(--co-muted); font-size: 13px; line-height: 1.4; }
+.merqa-co-review__meta { color: var(--co-muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; }
 .merqa-co-review__rows { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; margin: 14px 0 0; padding-block-start: 12px; border-block-start: 1px solid var(--co-line); font-size: 14px; }
 .merqa-co-review__rows dt { min-width: 0; color: var(--co-ink-2); }
 .merqa-co-review__note { display: block; color: var(--co-muted); font-size: 13px; line-height: 1.4; }
@@ -517,6 +520,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-paybar { position: fixed; z-index: 20; inset-inline: 0; inset-block-end: 0; display: none; align-items: center; gap: 16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--co-page); border-block-start: 1px solid var(--co-line); transform: translateY(110%); transition: transform 250ms var(--co-ease); }
 @media (max-width: 999px) { .merqa-co-paybar { display: flex; } }
 .merqa-co-paybar.is-visible { transform: none; }
+/* A field reached by keyboard stops above the bar, not under it. */
+html:has(.merqa-co-paybar.is-visible) { scroll-padding-block-end: 96px; }
 .merqa-co-paybar__info { display: flex; flex-direction: column; flex: none; }
 .merqa-co-paybar__label { color: var(--co-muted); font-size: 12px; }
 .merqa-co-paybar__total { font-family: var(--co-display); font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -556,7 +561,7 @@ body.merqa-co-body:has(.merqa-co-grid--single) .merqa-co-footer__links { justify
 .merqa-co-policy-dialog:has(option:nth-child(6):checked) > section:nth-of-type(6),
 .merqa-co-policy-dialog:has(option:nth-child(7):checked) > section:nth-of-type(7),
 .merqa-co-policy-dialog:has(option:nth-child(8):checked) > section:nth-of-type(8) { display: block; }
-body > .merqa-co-footer { width: 100%; max-width: var(--co-form); margin: 0 auto; padding: 16px var(--merqa-footer-pad, 0px) 32px; }
+body > .merqa-co-footer { width: 100%; max-width: var(--co-form); margin: 0 auto; padding: 16px max(16px, var(--merqa-footer-pad, 0px)) 32px; }
 /* While the page loads it draws the footer's shape in the main column; the server copy waits
    (without scripts it stays, under the page). */
 @media (scripting: enabled) { body:has(> #merqa-checkout[aria-busy="true"]) > .merqa-co-footer { display: none; } }
@@ -578,13 +583,14 @@ body > .merqa-co-footer { width: 100%; max-width: var(--co-form); margin: 0 auto
 .merqa-co-skw-70 { width: 70%; } .merqa-co-skw-80 { width: 80%; } .merqa-co-skw-100 { width: 100%; }
 /* Text that wraps one line more on a phone. */
 @media (min-width: 560px) { .merqa-co-skt--narrow { display: none; } }
-.merqa-co-skw-title { width: 140px; } .merqa-co-skw-link { width: 48px; } .merqa-co-skw-trust { width: 240px; } .merqa-co-skw-note { width: 260px; }
+.merqa-co-skw-title { width: 140px; } .merqa-co-skw-link { width: 48px; } .merqa-co-skw-trust { width: min(100%, 240px); } .merqa-co-skw-note { width: 260px; }
 .merqa-co-skw-price { width: 56px; } .merqa-co-skw-bar { width: 120px; } .merqa-co-skw-total { width: 96px; } .merqa-co-skw-amount { width: 180px; }
 
 /* ---------- End states ---------- */
 .merqa-co-done, .merqa-co-empty { padding: 48px 0; text-align: center; }
 .merqa-co-done h1, .merqa-co-empty h1, .merqa-co-title { margin: 0 0 12px; font-family: var(--co-display); font-size: 28px; font-weight: 400; line-height: 1.25; }
-.merqa-co-button-link { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; margin-block-start: 16px; padding: 0 24px; border-radius: var(--co-r); background: var(--co-button); color: var(--co-button-text); font-weight: 500; text-decoration: none; }
+.merqa-co-button-link { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; margin-block-start: 16px; padding: 8px 24px; border-radius: var(--co-r); background: var(--co-button); color: var(--co-button-text); font-weight: 500; text-align: center; text-decoration: none; transition: background-color 150ms var(--co-ease); }
+.merqa-co-button-link:hover { background: color-mix(in srgb, var(--co-button) 86%, #000000); }
 .merqa-co-verify { display: flex; flex-direction: column; gap: 16px; max-width: 520px; }
 .merqa-co-verify .merqa-co-title { margin: 0; }
 
@@ -704,10 +710,11 @@ html:has(.merqa-co-sheet[open], .merqa-co-policy-dialog[open]) { overflow: hidde
 .merqa-co-ty-transfer { align-items: center; }
 .merqa-co-ty-transfer dd { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; user-select: auto; }
 .merqa-co-ty-transfer .merqa-co-ty-value { min-width: 0; color: var(--co-ink); font-weight: 500; overflow-wrap: anywhere; user-select: all; }
-.merqa-co-copy { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--co-muted); font: inherit; font-size: 12px; cursor: pointer; }
+.merqa-co-copy { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 28px; padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--co-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .merqa-co-copy:hover, .merqa-co-copy:focus-visible { color: var(--co-ink); }
+/* Small controls, at a finger's size on touch screens. */
+@media (pointer: coarse) { .merqa-co-coupon-tag, .merqa-co-copy { min-height: 44px; } }
 @media (max-width: 559px) { .merqa-co-ty-transfer { grid-template-columns: minmax(0, 1fr); gap: 2px; } .merqa-co-ty-transfer dd + dt { margin-block-start: 8px; } }
-.merqa-co-ty-pay { text-decoration: none; }
 .merqa-co-ty-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; margin-block-start: 12px; }
 .merqa-co-ty-detail { min-width: 0; }
 .merqa-co-ty-detail--wide { grid-column: 1 / -1; }
@@ -737,7 +744,7 @@ html:has(.merqa-co-sheet[open], .merqa-co-policy-dialog[open]) { overflow: hidde
 .merqa-co-state-icon--error { color: var(--co-error); background: var(--co-error-bg); }
 .merqa-co-state-actions { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; margin-block-start: 12px; }
 .merqa-co-state-actions .merqa-co-button-link { margin: 0; }
-.merqa-co-button-link--btn { border: 0; cursor: pointer; font: inherit; }
+.merqa-co-button-link--btn { border: 0; cursor: pointer; font: inherit; font-weight: 500; }
 @media (max-width: 559px) { .merqa-co-state-card { padding: 40px 0; } .merqa-co-state-actions .merqa-co-button-link { width: 100%; } }
 
 /* Payment's fixed note under its title (as Shopify's "All transactions are secure and encrypted."). */

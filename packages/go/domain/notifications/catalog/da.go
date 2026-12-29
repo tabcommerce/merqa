@@ -130,5 +130,5 @@ var Danish = [...]Phrase{
 	{ID: "customer_code.preheader", Text: "Din loginkode udløber om 10 minutter."},
 	{ID: "customer_code.heading", Text: "Din loginkode"},
 	{ID: "customer_code.intro", Text: "Indtast denne kode for at logge ind på {shop}. Den udløber om 10 minutter."},
-	{ID: "customer_code.fine_print", Text: "Hvis du ikke har forsøgt at logge ind, kan du se bort fra denne mail."},
+	{ID: "customer_code.fine_print", Text: "Del aldrig denne kode med andre. Hvis du ikke har forsøgt at logge ind, kan du se bort fra denne mail."},
 }

@@ -8,7 +8,7 @@ import { useSignal } from '@preact/signals'
 import * as M from '../model'
 import type { T } from '../strings'
 import { Deposit } from './Deposit'
-import type { Checkout, PolicyLink } from '../types'
+import type { PolicyLink } from '../types'
 
 /** A policy opens in a new tab, so the checkout and what the shopper typed stay where they are. */
 function Policy({ t, link }: { t: T; link: PolicyLink }) {
@@ -69,7 +69,7 @@ function FinalReview({ t, review, money, compact }: { t: T; review: Review; mone
 
 export type LegalProps = {
   t: T
-  checkout: Checkout
+  checkout: Parameters<typeof M.hasLegalPlaces>[0]
   /** Proofs of the boxes the shopper checked. */
   checked: string[]
   errors: Record<string, string>

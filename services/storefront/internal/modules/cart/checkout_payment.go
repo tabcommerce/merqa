@@ -143,7 +143,10 @@ type payable struct {
 
 // waiting says a provider may still be paid for the order.
 func waiting(o sqlc.CheckoutPayableRow) bool {
-	return !o.HasDeposit && online[o.PaymentMethod] != "" && o.FundsState == "unpaid" && (o.OrderState == "pending" || o.OrderState == "failed")
+	if o.HasDeposit {
+		return o.PaymentPart != "" && o.PaymentMethod == "merqa_stripe" && o.FundsState == "unpaid"
+	}
+	return online[o.PaymentMethod] != "" && o.FundsState == "unpaid" && (o.OrderState == "pending" || o.OrderState == "failed")
 }
 
 func (s *Service) payment(ctx context.Context, store, checkout uuid.UUID, provider string) (payable, error) {
@@ -185,6 +188,10 @@ func paymentResult(o sqlc.CheckoutPayableRow, prefix, status string, action *led
 // standing answers where the order's payment stands from what is recorded, without asking Payments.
 func standing(p payable, prefix string) (*storeapi.Result, error) {
 	switch o := p.session.Original; {
+	case p.order.HasDeposit && p.order.FundsState == "unpaid" && o != nil && o.frozen.Quote.PaymentPart == "deposit" && o.Funds == ledger.Captured && p.order.PaymentPart == "balance":
+		return paymentResult(p.order, prefix, "awaiting_payment", nil), nil
+	case p.order.HasDeposit && p.order.FundsState == "refunded":
+		return nil, errNotPayable
 	case !waiting(p.order) && p.order.FundsState != "unpaid":
 		return paymentResult(p.order, prefix, "success", nil), nil
 	case !waiting(p.order):
@@ -238,9 +245,26 @@ func (s *Service) pay(ctx context.Context, v visit, checkout uuid.UUID, in store
 	digest := ledger.CheckoutTenderDigest(method)
 	var intent ledger.CheckoutIntent
 	o := p.session.Original
+	nextPart := false
+	if p.order.HasDeposit {
+		due, balance := instalment(p.order)
+		if p.order.PaymentPart == "balance" {
+			due = balance
+		}
+		if method == "" || provider != "stripe" || due <= 0 || !confirmedInstalment(in.PaymentData, p.order.PaymentPart, due) {
+			return nil, errNotPayable
+		}
+		if o != nil && o.frozen.Quote.PaymentPart != p.order.PaymentPart {
+			if o.frozen.Quote.PaymentPart != "deposit" || p.order.PaymentPart != "balance" || o.Funds != ledger.Captured || o.frozen.TenderDigest == digest {
+				return nil, errNotPayable
+			}
+			// Only this transition may issue a fresh intent after a capture.
+			nextPart = true
+		}
+	}
 	same := o != nil && o.Provider == provider && o.frozen.TenderDigest == digest
 	switch {
-	case o != nil && (same || !o.Retryable):
+	case o != nil && !nextPart && (same || !o.Retryable):
 		// The attempt is under way, or it was declined and the shopper sent the same tender again.
 		if !same {
 			return nil, errUnconfirmed
@@ -280,6 +304,10 @@ func (s *Service) answered(ctx context.Context, v visit, checkout uuid.UUID, ans
 		return nil, errUnconfirmed
 	}
 	switch axes := answer.Axes; {
+	case o.HasDeposit && o.FundsState == "unpaid" && axes.Woo == ledger.DepositReceived:
+		return paymentResult(o, v.sel.Prefix, "awaiting_payment", nil), nil
+	case o.HasDeposit && o.FundsState == "refunded":
+		return nil, errNotPayable
 	case o.FundsState != "unpaid":
 		return paymentResult(o, v.sel.Prefix, "success", nil), nil
 	case axes.Funds == ledger.Failed || axes.Funds == ledger.Cancelled:
@@ -423,6 +451,18 @@ func newIntent(store, checkout uuid.UUID, o sqlc.CheckoutPayableRow, g sessionGr
 	if !allocate(parts, total) {
 		return ledger.CheckoutIntent{}, errPayUnavailable
 	}
+	revision := int64(1)
+	if o.HasDeposit {
+		d, b := instalment(o)
+		if d <= 0 || method != "merqa_stripe" || o.PaymentPart != "deposit" && o.PaymentPart != "balance" {
+			return ledger.CheckoutIntent{}, errNotPayable
+		}
+		splitInstalment(parts, total, d, o.PaymentPart == "balance")
+		total = d
+		if o.PaymentPart == "balance" {
+			revision, total = 2, b
+		}
+	}
 	taxes := func(c taxed) []checkoutwire.PrepareAmount {
 		out := []checkoutwire.PrepareAmount{}
 		for i, rate := range c.rates {
@@ -430,7 +470,7 @@ func newIntent(store, checkout uuid.UUID, o sqlc.CheckoutPayableRow, g sessionGr
 		}
 		return out
 	}
-	quote := checkoutwire.PrepareQuote{Currency: o.Currency, PaymentMethod: method, Billing: map[string]string{}, Totals: map[string]string{"total": decimal(total, scale)},
+	quote := checkoutwire.PrepareQuote{PaymentPart: o.PaymentPart, Currency: o.Currency, PaymentMethod: method, Billing: map[string]string{}, Totals: map[string]string{"total": decimal(total, scale)},
 		Items: []checkoutwire.PrepareItem{}, Shipping: []checkoutwire.PrepareShipping{}}
 	for key, value := range billing {
 		if text, ok := value.(string); ok && text != "" {
@@ -467,7 +507,7 @@ func newIntent(store, checkout uuid.UUID, o sqlc.CheckoutPayableRow, g sessionGr
 		return ledger.CheckoutIntent{}, err
 	}
 	name := strconv.FormatInt(o.ID, 10) + "/" + strconv.FormatInt(attempt, 10)
-	return ledger.CheckoutIntent{Store: store, Checkout: checkout.String(), Revision: 1, Attempt: attempt, Source: g.Source, Generation: 1, Quote: frozen,
+	return ledger.CheckoutIntent{Store: store, Checkout: checkout.String(), Revision: revision, Attempt: attempt, Source: g.Source, Generation: 1, Quote: frozen,
 		Inventory: inventory, Change: uuid.NewSHA1(checkout, []byte("order/"+name)), Prepare: uuid.NewSHA1(checkout, []byte("prepare/"+name)),
 		AbandonAt: issued.Add(abandonAfterPayment), Provider: g.Provider, Mode: g.Mode, Merchant: g.Merchant, ConnectionGeneration: g.Generation}, nil
 }
@@ -518,11 +558,28 @@ func (s *Service) CompletePayment(ctx context.Context, v Visit) (*storeapi.Resul
 // FinancialResume carries on with the payment the cart's order already started, after the shopper did
 // what the provider asked. It cannot start a payment, change its tender or adopt another cart's order.
 func (s *Service) FinancialResume(ctx context.Context, v Visit, key string) (*storeapi.Result, error) {
+	return s.ResumePayment(ctx, v, key, "")
+}
+
+// ResumePayment also accepts verified order-pay visits without a cart. Only
+// the original tender and the already journaled order can be continued.
+func (s *Service) ResumePayment(ctx context.Context, v Visit, key, email string) (*storeapi.Result, error) {
 	resolved, err := s.resolve(ctx, v)
 	if err != nil {
 		return nil, err
 	}
 	p, checkout, err := s.waitingPayment(ctx, resolved)
+	if key != "" && (errors.Is(err, errNoPayment) || err == nil && p.order.OrderKey != key) {
+		order, e := s.order(ctx, resolved.store, 0, key)
+		if e != nil || order.Source != "admin" && !order.AwaitingCompanyPayment() || !order.CheckoutID.Valid || access(order, resolved.customer, email, s.now()) != "order" {
+			return nil, errNoPayment
+		}
+		checkout = uuid.UUID(order.CheckoutID.Bytes)
+		p, err = s.payment(ctx, resolved.store, checkout, "")
+		if err == nil && p.order.ID != order.ID {
+			return nil, errNoPayment
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -530,7 +587,13 @@ func (s *Service) FinancialResume(ctx context.Context, v Visit, key string) (*st
 	if o == nil || key != "" && key != p.order.OrderKey {
 		return nil, errNoPayment
 	}
-	if !waiting(p.order) || s.deps.Payments == nil {
+	if o.frozen.Quote.PaymentPart == "balance" {
+		order, e := s.order(ctx, resolved.store, 0, key)
+		if e != nil || order.ID != p.order.ID || order.CustomerID <= 0 || order.CustomerID != resolved.customer.ID {
+			return nil, errNoPayment
+		}
+	}
+	if !waiting(p.order) || s.deps.Payments == nil || p.order.HasDeposit && p.order.PaymentPart != o.frozen.Quote.PaymentPart {
 		return standing(p, resolved.sel.Prefix)
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkoutDeadline)

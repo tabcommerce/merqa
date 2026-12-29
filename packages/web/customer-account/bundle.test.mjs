@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { gzipSync } from 'node:zlib'
 
 import { OUT, bundle, differences, listFiles, packWords } from './build.mjs'
+import allWords from './src/words.ts'
 
 // The gate, not a goal. React 19 is most of account.js. Measured 2026-12-18 with the
 // pages' own kit (@project-w/storefront-ui), its calendar and the subscription pages:
@@ -13,7 +14,10 @@ import { OUT, bundle, differences, listFiles, packWords } from './build.mjs'
 // account.js 148K -> 153K (2026-12-29, +4K gzip, mostly words in 16 languages): a company buyer's locations, terms and
 // partly paid orders. No theme release has these words, so the bundle carries them for every theme,
 // packed by build.mjs. Measured with the gate's Node 26: 151.9K (Node versions compress up to 0.6K apart).
-const BUDGET = { 'account.js': 153 * 1024, 'account.css': 20 * 1024 }
+// account.js 153K -> 163K (2026-12-29, +9.3K gzip, about two thirds of it words in 16 languages): what an order row says of its
+// approval, payment and fulfillment, company instalments with their day, why files wait, and buying again for a chosen
+// buyer with its price changes. Measured with the gate's Node 26: 161.3K.
+const BUDGET = { 'account.js': 163 * 1024, 'account.css': 20 * 1024 }
 
 test('bundle is fresh and within budget', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'merqa-account-test-'))
@@ -38,10 +42,12 @@ test('bundle carries no window messaging with the editor', () => {
 })
 
 test('packed words are the words of their JSON', async () => {
-  for (const file of ['../deposit-words.json', 'src/company-words.json']) {
+  for (const file of ['../deposit-words.json', 'src/company-words.json', 'src/account-words.json']) {
     const words = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'))
     const packed = await import('data:text/javascript,' + encodeURIComponent(packWords(words)))
     assert.deepEqual(packed.default, words)
+    // The one list per language the bundle packs has every word of each file.
+    for (const [lang, own] of Object.entries(words)) for (const [key, text] of Object.entries(own)) assert.equal(allWords[lang][key], text)
   }
   assert.throws(() => packWords({ en: { a: 'A', b: 'B' }, de: { a: 'A' } }))
   assert.throws(() => packWords({ en: { a: 'A|B' } }))

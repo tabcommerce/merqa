@@ -130,5 +130,5 @@ var Chinese = [...]Phrase{
 	{ID: "customer_code.preheader", Text: "您的登录验证码将在 10 分钟后失效。"},
 	{ID: "customer_code.heading", Text: "您的登录验证码"},
 	{ID: "customer_code.intro", Text: "输入此验证码即可登录 {shop}。验证码将在 10 分钟后失效。"},
-	{ID: "customer_code.fine_print", Text: "如果这不是您本人的登录操作，请忽略此邮件。"},
+	{ID: "customer_code.fine_print", Text: "请勿向任何人透露此验证码。如果这不是您本人的登录操作，请忽略此邮件。"},
 }

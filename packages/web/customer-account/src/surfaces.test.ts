@@ -24,6 +24,6 @@ describe('account styles surfaces', () => {
     // The kit's toast is an ink card: the section text colour must not reach it.
     expect(css).toMatch(/\.loom-Toast\.loom-Toast--dark \{ color: var\(--p-color-text-inverse\); \}/)
     // Cards draw the section colours, not white.
-    expect(css).toMatch(/\.merqa-ac-order-card \{[^}]*background: var\(--ac-bg\)/)
+    for (const card of ['order-card', 'product']) expect(css).toMatch(new RegExp(`\\.merqa-ac-${card} \\{[^}]*background: var\\(--ac-bg\\)`))
   })
 })

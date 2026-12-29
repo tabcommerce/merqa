@@ -133,6 +133,10 @@ func (o *record) allocate(in RefundInput) (allocation, error) {
 }
 
 func (o *record) allocateAgainst(in RefundInput, capture refundCapture) (allocation, error) {
+	return o.allocateRefund(in, capture, o.offline())
+}
+
+func (o *record) allocateRefund(in RefundInput, capture refundCapture, cash bool) (allocation, error) {
 	out := allocation{amount: rat(in.Amount), tax: new(big.Rat)}
 	if in.Restock && o.RestockPending != "" {
 		return out, restockPending()
@@ -171,7 +175,7 @@ func (o *record) allocateAgainst(in RefundInput, capture refundCapture) (allocat
 	}
 	// The payment boundary requires a fully itemized amount-only claim.
 	// An offline goodwill adjustment may remain entirely on the header.
-	all := !o.offline() && len(in.Items) == 0 && !in.RefundShipping
+	all := !cash && len(in.Items) == 0 && !in.RefundShipping
 	var selected []pricing.RefundBalance
 	for _, l := range o.lines {
 		qty := quantities[l.ID]
@@ -197,7 +201,7 @@ func (o *record) allocateAgainst(in RefundInput, capture refundCapture) (allocat
 		}
 	}
 	shares, excess, err := pricing.SplitRefund(roundMinor(out.amount, d), selected)
-	if err != nil || (!o.offline() && excess != 0) {
+	if err != nil || (!cash && excess != 0) {
 		return out, ErrRefundTooMuch
 	}
 	for _, sh := range shares {
@@ -331,7 +335,7 @@ func roundMinor(r *big.Rat, decimals int) int64 {
 
 // recordRefund writes a refund of money the store holds itself, behind the order's lock.
 func (s *Service) recordRefund(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, in RefundInput) error {
-	a, err := o.allocate(in)
+	a, err := o.allocateRefund(in, nil, true)
 	if err != nil {
 		return err
 	}
@@ -469,7 +473,10 @@ func (s *Service) refund(ctx context.Context, actor audit.Actor, id int64, in Re
 	if err != nil {
 		return err
 	}
-	if !current.offline() {
+	if current.companyCard() && (in.RefundPayment || in.Restock || in.RefundShipping || len(in.Items) > 0) {
+		return refundByReceipt()
+	}
+	if !current.offline() && !current.companyCard() {
 		return s.ledgerRefund(ctx, actor, current, in)
 	}
 	if in.RefundPayment {
@@ -480,11 +487,26 @@ func (s *Service) refund(ctx context.Context, actor audit.Actor, id int64, in Re
 		if _, found, err := replayed(ctx, q, actor.StoreID, key, "order.refund", want); err != nil || found {
 			return err
 		}
+		if o.companyCard() {
+			ok, err := q.AdminCompanyCashReturn(ctx, o.ID)
+			if err != nil {
+				return err
+			}
+			if !ok || in.RefundPayment || in.Restock || in.RefundShipping || len(in.Items) > 0 {
+				return refundByReceipt()
+			}
+		} else if !o.offline() {
+			return refundConflict()
+		}
 		if err := s.recordRefund(ctx, tx, q, o, in); err != nil {
 			return err
 		}
 		return receipt(ctx, q, actor.StoreID, id, key, "order.refund", want, "completed", map[string]any{"amount": in.Amount})
 	})
+}
+
+func refundByReceipt() error {
+	return refuse(409, "refund_by_receipt", "Refund each card payment from its original payment receipt. Record a cash deposit return only after the card balance has been refunded.")
 }
 
 func refundConflict() error {

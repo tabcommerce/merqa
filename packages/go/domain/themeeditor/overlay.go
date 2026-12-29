@@ -74,9 +74,8 @@ func ValidateOverlay(files map[string]string) error {
 				issues = append(issues, themeproto.Issue{Path: p, Message: err.Error()})
 			}
 		case SettingsDataPath:
-			var v map[string]any
-			if json.Unmarshal([]byte(content), &v) != nil {
-				issues = append(issues, themeproto.Issue{Path: p, Message: "invalid JSON"})
+			if _, err := settings.ParseCheckoutPresentation([]byte(content)); err != nil {
+				issues = append(issues, themeproto.Issue{Path: p, Message: err.Error()})
 			}
 		default:
 			if _, err := settings.ParseTemplate([]byte(content)); err != nil {

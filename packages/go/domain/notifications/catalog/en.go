@@ -261,5 +261,5 @@ var English = [...]Phrase{
 	// Customer sign-in code email introduction.
 	{ID: "customer_code.intro", Text: "Enter this code to sign in to {shop}. It expires in 10 minutes."},
 	// Customer sign-in code email fine print.
-	{ID: "customer_code.fine_print", Text: "If you didn't try to sign in, you can ignore this email."},
+	{ID: "customer_code.fine_print", Text: "Never share this code with anyone. If you didn't try to sign in, you can ignore this email."},
 }

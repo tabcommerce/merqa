@@ -106,7 +106,7 @@ GRANT SELECT, INSERT,
   UPDATE(first_name,last_name,company,address1,address2,city,state,postcode,country_code,phone,updated_at)
   ON commerce.customer_addresses TO :"role";
 GRANT SELECT, INSERT,
-  UPDATE(number,order_state,stock_state,payment_method,payment_method_title,cancelled_at,version,updated_at)
+  UPDATE(number,checkout_id,order_state,stock_state,payment_method,payment_method_title,cancelled_at,version,updated_at)
   ON commerce.orders TO :"role";
 GRANT SELECT, INSERT, UPDATE(deducted_qty) ON commerce.order_lines TO :"role";
 GRANT SELECT, INSERT ON commerce.order_shipping_lines, commerce.order_discounts, commerce.order_fulfillment_plans,
@@ -190,3 +190,5 @@ GRANT EXECUTE ON FUNCTION commerce.shipment_items(uuid), commerce.online_stock(b
 
 GRANT SELECT ON commerce.catalogs, commerce.catalog_markets, commerce.catalog_products, commerce.catalog_exclusions, commerce.catalog_price_tiers TO :"role";
 GRANT SELECT ON commerce.catalog_price_values TO :"role";
+
+GRANT EXECUTE ON FUNCTION commerce.company_card_part(bigint) TO :"role";

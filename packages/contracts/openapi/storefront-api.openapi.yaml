@@ -191,7 +191,7 @@ paths:
   /api/storefront/v1/account/downloads:
     post:
       operationId: listPurchasedFiles
-      summary: List purchases by authenticated session, receipt key or recovery code
+      summary: List purchases by authenticated session, owned order, receipt key or recovery code
       requestBody:
         required: true
         content:
@@ -199,6 +199,7 @@ paths:
             schema:
               type: object
               properties:
+                order: {type: string, maxLength: 19, description: "Owned order ID from the signed-in account route. Cannot be combined with a receipt or recovery code."}
                 key: {type: string}
                 email: {type: string}
                 code: {type: string}
@@ -1607,7 +1608,7 @@ paths:
       - { $ref: "#/components/parameters/Locale" }
     post:
       operationId: resumeCheckoutPayment
-      description: Resume the original buyer-authorized payment after provider interaction. The payment write budget and source/store abuse admission apply. The private cart identifies the checkout. The order pay page additionally supplies its original key.
+      description: Resume the original buyer-authorized payment after provider interaction. The payment write budget and source/store abuse admission apply. The private cart identifies its checkout. A manual order uses the original key and the same buyer verification as its pay page.
       requestBody:
         required: true
         content:
@@ -1739,7 +1740,7 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/TurnstileToken" }
       description: |
-        Pay an existing order from its pay page (customer-account-pages.md "Pay page"). Same-origin JSON. The Bridge first applies Woo's order-pay access rules (the order key; a customer's order only with that customer's session cookie; an older guest order only with the billing email the shopper typed, `email`); then Woo's Store API `checkout/{id}` takes the payment (the Storefront resolves the order from the key; the browser never sees its id) with the order's own billing address and checkout field values. Answers like the checkout submit (`CheckoutResult`, `payment.next_action` included). A lost answer is never resent: the answer is `checkout_unavailable` and the shopper checks the order before trying again (one payment per order runs at a time, and a Project W provider reuses the order's payment, so a retry cannot charge twice).
+        Pay the original unpaid order with a currently eligible method. The key and the buyer session or guest verification establish access. For a provider, payment_data includes the displayed amount_due in minor units, the selected generation and the provider tender. For split company payments, also supply payment_part (deposit or balance) and use the amount of that instalment. Include digital_delivery with the current acknowledgement proof when requested. The server recomputes eligibility and the charge from the stored order. A repeated provider request uses the existing payment journal. Complete and poll after an uncertain response.
       requestBody:
         required: true
         content:
@@ -1766,14 +1767,14 @@ paths:
       - { $ref: "#/components/parameters/Locale" }
     post:
       operationId: getOrderPayStatusByKey
-      description: Whether the order still needs payment, under the same access rules as `payOrderByKey`; the pay page polls it after `checkout_in_progress`, `order_not_payable` or a lost answer. Same-origin JSON; the key and the email travel in the body, never in the URL that edge and origin access logs keep. `paid` comes with `order.received_url`. Reads nothing else and changes nothing. Private, no-store.
+      description: Whether the order still needs payment, under the same access rules as `payOrderByKey`; the pay page polls it after `checkout_in_progress`, `order_not_payable` or a lost answer. Same-origin JSON; the key and the email travel in the body, never in the URL that edge and origin access logs keep. `paid` comes with `order.received_url`. For split payments, state `pay` includes the current `payment_part`. A change from deposit to balance confirms the deposit. This endpoint changes nothing. Private, no-store.
       requestBody:
         required: true
         content:
           application/json:
             schema: { type: object, required: [key], properties: { key: { type: string, minLength: 1, maxLength: 64 }, email: { type: string, maxLength: 254 } } }
       responses:
-        '200': { description: Pay state, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: object, required: [state], properties: { state: { type: string, enum: [pay, paid, awaiting_payment, verify_email, login_required] }, order: { type: object, properties: { received_url: { type: string } } } } } } } } } }
+        '200': { description: Pay state, content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: object, required: [state], properties: { state: { type: string, enum: [pay, paid, awaiting_payment, verify_email, login_required] }, payment_part: { type: string, enum: [deposit, balance] }, order: { type: object, properties: { received_url: { type: string } } } } } } } } } }
         '404': { $ref: '#/components/responses/CheckoutError' }
         '422': { $ref: '#/components/responses/CheckoutError' }
         '503': { $ref: '#/components/responses/CheckoutError' }
@@ -2126,17 +2127,19 @@ components:
             properties:
               company_purchase: {$ref: '#/components/schemas/CompanyPurchase'}
               company_deposit: {$ref: '#/components/schemas/CompanyDeposit'}
+              company_payment: {$ref: '#/components/schemas/CompanyPayment'}
               id: { type: string }
               number: { type: string }
               created_at: { type: string, format: date-time }
               status: { type: string, description: "The status key the page shows: pending, processing, on-hold, completed, cancelled, failed or refunded. The order's own state never moves on a refund, so a wholly refunded order reads refunded here unless it was cancelled or failed. A stable key: the theme translates it and does not print status_name." }
               status_name: { type: string, description: "English name of status, for a page that has no translation of the key. Not localized." }
-              payment_state: { type: string, enum: [paid, partially_refunded, refunded, failed, none], description: "Where the order's money stands, as a key: refunded (wholly), partially_refunded, paid, failed or none. A page that does not know a value leaves the order to its status." }
+              payment_state: { type: string, enum: [paid, partially_refunded, processing, disputed, refunded, failed, none], description: "Where the order's money stands, as a key: refunded (wholly), partially_refunded, paid, failed or none. A page that does not know a value leaves the order to its status." }
               total: { type: integer, format: int64, description: Minor units of currency }
               currency: { type: string }
               currency_decimals: { type: integer }
               total_formatted: { type: string }
-              item_count: { type: integer }
+              item_count: { type: integer, description: Total units across all order lines }
+              line_count: { type: integer, minimum: 0, description: Total order lines before truncating the preview to four }
               needs_payment: { type: boolean }
               pay_url: { type: string, description: "The pay page on this store while the order needs payment, else empty" }
               items:
@@ -2153,6 +2156,7 @@ components:
       properties:
         company_purchase: {$ref: '#/components/schemas/CompanyPurchase'}
         company_deposit: {$ref: '#/components/schemas/CompanyDeposit'}
+        company_payment: {$ref: '#/components/schemas/CompanyPayment'}
         withdrawal_url: { type: string, description: Enabled market order shortcut }
         discount_display: {$ref: '#/components/schemas/DiscountDisplay'}
         id: { type: string }
@@ -2659,9 +2663,17 @@ components:
       description: 'Woo address keys (`first_name`, `last_name`, `company`, `address_1`, `address_2`, `city`, `state`, `postcode`, `country`, `phone`, and `email` on billing) plus additional address fields keyed by their id (`namespace/name`). Woo validates per country.'
       additionalProperties: { oneOf: [{ type: string, maxLength: 500 }, { type: boolean }] }
       maxProperties: 40
+    CompanyPayment:
+      type: object
+      required: [part, amount]
+      properties:
+        part: {type: string, enum: [deposit, balance, full]}
+        amount: {type: integer, format: int64, description: Amount due in minor units}
+        due_at: {type: string, format: date-time}
+        pay_url: {type: string, description: Only present when the current buyer can pay this amount online}
     CompanyDeposit:
       type: object
-      description: Offline deposit and balance in order minor units. Draft amounts are proposals until approval.
+      description: Deposit and balance in order minor units. Draft amounts are proposals until approval.
       required: [percent, amount, balance, terms]
       properties:
         percent: {type: integer, minimum: 1, maximum: 99}
@@ -2670,6 +2682,7 @@ components:
         terms: {type: integer, description: Net payment days}
         received: {type: boolean}
         settled: {type: boolean}
+        balance_due_at: {type: string, format: date-time, description: Agreed balance deadline on a placed order}
     BuyerLocation:
       type: object
       required: [id, company, name, terms, review, flexible, address, revision]

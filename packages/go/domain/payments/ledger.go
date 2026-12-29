@@ -40,14 +40,15 @@ const (
 	Released  Stock = "released"
 	Shortfall Stock = "stock_shortfall"
 
-	Absent       Projection = "absent"
-	Draft        Projection = "checkout-draft"
-	Pending      Projection = "pending"
-	OnHold       Projection = "on-hold"
-	Paid         Projection = "paid"
-	WooFailed    Projection = "failed"
-	WooCancelled Projection = "cancelled"
-	Mismatch     Projection = "mismatch"
+	Absent          Projection = "absent"
+	Draft           Projection = "checkout-draft"
+	Pending         Projection = "pending"
+	OnHold          Projection = "on-hold"
+	Paid            Projection = "paid"
+	DepositReceived Projection = "deposit_received"
+	WooFailed       Projection = "failed"
+	WooCancelled    Projection = "cancelled"
+	Mismatch        Projection = "mismatch"
 
 	Blocked  Eligibility = "shipping_blocked"
 	Eligible Eligibility = "eligible"
@@ -142,7 +143,7 @@ func (n Native) confirms(op Operation) bool {
 	case Renew:
 		return n.Renewed && n.Stock == Reserved && n.Woo == Pending
 	case SettlePaid:
-		return n.Stock == Deducted && n.Woo == Paid && n.PaidMarker
+		return n.Stock == Deducted && (n.Woo == Paid && n.PaidMarker || n.Woo == DepositReceived && !n.PaidMarker)
 	case SettleAccepted:
 		return n.Stock == Deducted && n.Woo == OnHold
 	case SettleFailed:
@@ -201,7 +202,7 @@ func (l Ledger) Axes() Axes {
 	if l.native.Stock == Shortfall {
 		holds |= StockShortfall
 	}
-	if holds == 0 && l.funds == Captured && l.native.confirms(SettlePaid) {
+	if holds == 0 && l.funds == Captured && l.native.Woo == Paid && l.native.confirms(SettlePaid) {
 		e = Eligible
 	}
 	return Axes{l.funds, l.native.Stock, l.native.Woo, e, holds}
@@ -507,7 +508,7 @@ func (l *Ledger) ObserveNative(w Work, n Native, now time.Time) error {
 		return ErrConflict
 	}
 	switch n.Woo {
-	case Absent, Draft, Pending, OnHold, Paid, WooCancelled, WooFailed, Mismatch:
+	case Absent, Draft, Pending, OnHold, Paid, DepositReceived, WooCancelled, WooFailed, Mismatch:
 	default:
 		return ErrConflict
 	}
@@ -516,6 +517,9 @@ func (l *Ledger) ObserveNative(w Work, n Native, now time.Time) error {
 	}
 	if n.Woo == Absent && w.Command.Operation != WooState {
 		return l.Unknown(w, now)
+	}
+	if n.Woo == DepositReceived && (n.PaidMarker || w.Command.Operation != SettlePaid || l.funds != Captured) {
+		return ErrConflict
 	}
 	if n.Woo == Paid || n.PaidMarker {
 		if l.funds != Captured && l.funds != PartiallyRefunded && l.funds != Refunded {

@@ -659,11 +659,14 @@ type MollieOffer struct {
 // OrderPay: State is pay, paid, verify_email or login_required. Order,
 // BillingEmail and PaymentMethods come only with pay.
 type OrderPay struct {
-	State          string          `json:"state"`
-	Failed         bool            `json:"failed"`
-	Order          *ReceivedOrder  `json:"order"`
-	BillingEmail   string          `json:"billing_email"`
-	PaymentMethods []PaymentMethod `json:"payment_methods"`
+	PaymentPart      string                    `json:"payment_part,omitempty"`
+	AmountDue        int64                     `json:"amount_due,omitempty"`
+	Acknowledgements []CheckoutAcknowledgement `json:"acknowledgements,omitempty"`
+	State            string                    `json:"state"`
+	Failed           bool                      `json:"failed"`
+	Order            *ReceivedOrder            `json:"order"`
+	BillingEmail     string                    `json:"billing_email"`
+	PaymentMethods   []PaymentMethod           `json:"payment_methods"`
 	// MollieMethods: the Mollie methods for this order's total, currency and billing country.
 	MollieMethods []MollieOffer `json:"mollie_methods,omitempty"`
 	// AdditionalFields and BillingAdditional are the order's stored checkout field values, sent back when paying.
