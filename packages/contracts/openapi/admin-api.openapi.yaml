@@ -1402,6 +1402,12 @@ components:
           type: string
         catalog:
           type: string
+        catalog_ids:
+          items:
+            type: string
+          maxItems: 25
+          type: array
+          uniqueItems: true
         company:
           type: string
         deposit_amount:
@@ -3542,6 +3548,145 @@ components:
     Catalog:
       additionalProperties: false
       properties:
+        company_location_count:
+          description: Directly assigned company locations. Requires customers.read.
+          format: int64
+          minimum: 0
+          readOnly: true
+          type: integer
+        currency:
+          pattern: ^[A-Z]{3}$
+          type: string
+        currency_decimals:
+          format: int64
+          maximum: 4
+          minimum: 0
+          type: integer
+        excluded_variants:
+          description: Variants left out of products the catalog includes; a variant is sold only when its product and itself are both in the catalog
+          items:
+            $ref: "#/components/schemas/CatalogVariantExclusion"
+          maxItems: 5000
+          type: array
+        id:
+          pattern: ^[a-z][a-z0-9-]{0,47}$
+          type: string
+        include_compare_at_price:
+          default: true
+          type: boolean
+        market_ids:
+          items:
+            type: string
+          maxItems: 50
+          type: array
+          uniqueItems: true
+        name:
+          maxLength: 80
+          minLength: 1
+          type: string
+        price_adjustment_percent:
+          format: double
+          maximum: 100
+          minimum: -50
+          type: number
+        product_ids:
+          description: Excluded parent product IDs for all; included parent product IDs for selected
+          items:
+            format: int64
+            type: integer
+          maxItems: 5000
+          type: array
+          uniqueItems: true
+        selection:
+          enum:
+            - all
+            - selected
+          type: string
+      required:
+        - id
+        - name
+        - currency
+        - currency_decimals
+        - price_adjustment_percent
+        - include_compare_at_price
+        - selection
+        - product_ids
+        - market_ids
+      type: object
+    CatalogCompanyLocation:
+      additionalProperties: false
+      properties:
+        catalog_ids:
+          items:
+            type: string
+          type: array
+        company:
+          type: string
+        company_id:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        revision:
+          type: string
+      required:
+        - id
+        - company_id
+        - company
+        - name
+        - revision
+        - catalog_ids
+      type: object
+    CatalogCompanyLocationChange:
+      additionalProperties: false
+      properties:
+        assigned:
+          type: boolean
+        id:
+          pattern: ^[1-9][0-9]{0,18}$
+          type: string
+        revision:
+          pattern: ^[1-9][0-9]{0,18}$
+          type: string
+      required:
+        - id
+        - revision
+        - assigned
+      type: object
+    CatalogCompanyLocations:
+      additionalProperties: false
+      properties:
+        has_more:
+          type: boolean
+        nodes:
+          items:
+            $ref: "#/components/schemas/CatalogCompanyLocation"
+          type: array
+        total_assigned:
+          description: All locations assigned to this catalog, independent of search and pagination.
+          format: int64
+          type: integer
+        version:
+          type: string
+      required:
+        - version
+        - nodes
+        - has_more
+        - total_assigned
+      type: object
+    CatalogCompanyLocationsUpdated:
+      additionalProperties: false
+      properties:
+        updated:
+          format: int64
+          type: integer
+      required:
+        - updated
+      type: object
+    CatalogInput:
+      additionalProperties: false
+      properties:
         currency:
           pattern: ^[A-Z]{3}$
           type: string
@@ -5211,6 +5356,13 @@ components:
         catalog:
           maxLength: 48
           type: string
+        catalog_ids:
+          description: Assigned catalogs. When provided, replaces the assignment and sets catalog to the first ID. An empty list clears it.
+          items:
+            type: string
+          maxItems: 25
+          type: array
+          uniqueItems: true
         deposit_percent:
           format: int64
           maximum: 99
@@ -9749,6 +9901,22 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/CaptureComparison"
+      required:
+        - data
+      type: object
+    EnvelopeCatalogCompanyLocations:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogCompanyLocations"
+      required:
+        - data
+      type: object
+    EnvelopeCatalogCompanyLocationsUpdated:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/CatalogCompanyLocationsUpdated"
       required:
         - data
       type: object
@@ -21487,6 +21655,23 @@ components:
         - label
         - attributes
       type: object
+    SaveCatalogCompanyLocationsInputBody:
+      additionalProperties: false
+      properties:
+        changes:
+          items:
+            $ref: "#/components/schemas/CatalogCompanyLocationChange"
+          maxItems: 200
+          minItems: 1
+          type: array
+        expected_version:
+          maxLength: 64
+          minLength: 1
+          type: string
+      required:
+        - expected_version
+        - changes
+      type: object
     SaveCatalogPricesInputBody:
       additionalProperties: false
       properties:
@@ -21512,7 +21697,7 @@ components:
       properties:
         catalogs:
           items:
-            $ref: "#/components/schemas/Catalog"
+            $ref: "#/components/schemas/CatalogInput"
           maxItems: 100
           type: array
         expected_version:
@@ -27207,6 +27392,191 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Gateway Timeout
       summary: Replace catalog definitions and assignments
+      tags:
+        - catalogs
+  /api/v1/catalogs/{catalog_id}/company-locations:
+    get:
+      operationId: getCatalogCompanyLocations
+      parameters:
+        - in: path
+          name: catalog_id
+          required: true
+          schema:
+            pattern: ^[a-z][a-z0-9-]{0,47}$
+            type: string
+        - explode: false
+          in: query
+          name: q
+          schema:
+            maxLength: 160
+            type: string
+        - description: ID of the last location on the previous page.
+          explode: false
+          in: query
+          name: after
+          schema:
+            default: "0"
+            description: ID of the last location on the previous page.
+            pattern: ^(0|[1-9][0-9]{0,18})$
+            type: string
+        - explode: false
+          in: query
+          name: assigned_only
+          schema:
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeCatalogCompanyLocations"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      summary: Find company locations and their catalog assignments
+      tags:
+        - catalogs
+    put:
+      operationId: saveCatalogCompanyLocations
+      parameters:
+        - in: path
+          name: catalog_id
+          required: true
+          schema:
+            pattern: ^[a-z][a-z0-9-]{0,47}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveCatalogCompanyLocationsInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeCatalogCompanyLocationsUpdated"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      summary: Assign or remove one catalog for selected company locations
       tags:
         - catalogs
   /api/v1/catalogs/{catalog_id}/prices:

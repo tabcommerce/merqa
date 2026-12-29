@@ -305,13 +305,13 @@ func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder
 		return out, err
 	}
 	var market catalogstock.Market
-	if in.purchase != nil && in.purchase.Catalog != "" {
+	if in.purchase != nil && len(in.purchase.CatalogIDs) > 0 {
 		current := q.CatalogStock()
 		shop, e := current.NativeShop(ctx)
 		if e != nil {
 			return out, e
 		}
-		market, _, e = catalogstock.LoadBuyerMarket(ctx, current, shop, "", nil, in.purchase.Catalog)
+		market, _, e = catalogstock.LoadBuyerCatalogs(ctx, current, shop, "", nil, in.purchase.CatalogIDs)
 		if e != nil || market.Money.Currency != out.settings.Currency || market.Money.Decimals != decimals {
 			return out, failure("The company catalog must be available in the store currency.")
 		}
@@ -324,7 +324,7 @@ func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder
 		if row.SalePrice != "" && (unit == "" || rat(row.SalePrice).Cmp(rat(unit)) < 0) {
 			unit = row.SalePrice
 		}
-		if in.purchase != nil && in.purchase.Catalog != "" {
+		if in.purchase != nil && len(in.purchase.CatalogIDs) > 0 {
 			offer, e := market.Price(l.ProductID, l.VariationID, row.RegularPrice, row.SalePrice, int64(l.Quantity))
 			if e != nil || !offer.Visible {
 				return out, failure("The selected product is not available to this location.")

@@ -64,7 +64,7 @@ func applyCompanyPolicy(ctx context.Context, q *sqlc.Queries, order *ManualOrder
 	if billing := address(location.BillingAddress); billing.Country != "" {
 		order.Billing = companyAddress(billing, order.Billing, location.Company, quote)
 	}
-	order.purchase = &business.BusinessPurchase{Company: location.Company, Location: location.Location, LocationID: order.LocationID, Revision: ref(location.Revision), Terms: policy.Terms, Catalog: policy.Catalog, PO: strings.TrimSpace(order.PO), Review: policy.RequiresReview()}
+	order.purchase = &business.BusinessPurchase{Company: location.Company, Location: location.Location, LocationID: order.LocationID, Revision: ref(location.Revision), Terms: policy.Terms, PO: strings.TrimSpace(order.PO), Review: policy.RequiresReview()}
 	var origin string
 	if policy.ReverseCharge {
 		origin, err = q.CatalogStock().OnlineOrigin(ctx)

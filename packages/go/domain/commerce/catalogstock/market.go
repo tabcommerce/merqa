@@ -36,11 +36,22 @@ func LoadMarket(ctx context.Context, q *Queries, shop NativeShopRow, id string, 
 
 // LoadBuyerMarket applies the assigned location catalog after membership has been checked.
 func LoadBuyerMarket(ctx context.Context, q *Queries, shop NativeShopRow, id string, concrete []int64, assigned string) (Market, []MarketRow, error) {
+	var ids []string
+	if assigned != "" {
+		ids = []string{assigned}
+	}
+	return LoadBuyerCatalogs(ctx, q, shop, id, concrete, ids)
+}
+
+// LoadBuyerCatalogs overlays an authorized location's catalogs on the explicit
+// market lineage. A missing or incompatible assignment invalidates the whole
+// snapshot, so a partial read can never grant access to the store default.
+func LoadBuyerCatalogs(ctx context.Context, q *Queries, shop NativeShopRow, id string, concrete []int64, assigned []string) (Market, []MarketRow, error) {
 	own := Market{Money: pricing.CatalogMarket{Currency: shop.Currency, Rate: "1", Rounding: "none", Decimals: int(shop.PriceDecimals)}}
 	own.taxDisplay(shop, nil, MarketRow{})
 	doc, err := q.NativeMarkets(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
-		if id != "" || assigned != "" {
+		if id != "" || len(assigned) > 0 {
 			return Market{}, nil, ErrUnavailable
 		}
 		return own, nil, nil
@@ -53,7 +64,7 @@ func LoadBuyerMarket(ctx context.Context, q *Queries, shop NativeShopRow, id str
 		return Market{}, nil, ErrUnavailable
 	}
 	if len(rows) == 0 {
-		if id != "" || assigned != "" {
+		if id != "" || len(assigned) > 0 {
 			return Market{}, nil, ErrUnavailable
 		}
 		return own, rows, nil
@@ -97,16 +108,20 @@ func LoadBuyerMarket(ctx context.Context, q *Queries, shop NativeShopRow, id str
 	if json.Unmarshal(cat.Catalogs, &defs) != nil || json.Unmarshal(cat.ItemPrices, &prices) != nil {
 		return Market{}, nil, ErrUnavailable
 	}
+	pending := make(map[string]bool, len(assigned))
+	for _, catalog := range assigned {
+		if catalog == "" {
+			return Market{}, nil, ErrUnavailable
+		}
+		pending[catalog] = true
+	}
 	out := Market{ID: id, Money: money(byID, row, shop), stack: make(map[string]pricing.CatalogStackMarket, len(rows))}
 	for _, m := range rows {
 		node := pricing.CatalogStackMarket{ParentID: m.ParentID, InheritCatalogs: m.Inheritance.Catalogs == "inherit" && !m.Primary}
 		for _, c := range defs {
-			if assigned != "" && m.ID == id {
-				if c.ID != assigned {
-					continue
-				}
-				node.InheritCatalogs = false
-			} else if node.InheritCatalogs || node.Direct != nil || !slices.Contains(c.Markets, m.ID) {
+			location := m.ID == id && pending[c.ID]
+			regional := !node.InheritCatalogs && node.Direct == nil && slices.Contains(c.Markets, m.ID)
+			if !location && !regional {
 				continue
 			}
 			source := money(byID, m, shop)
@@ -133,12 +148,19 @@ func LoadBuyerMarket(ctx context.Context, q *Queries, shop NativeShopRow, id str
 					direct.ExcludedVariants[ex.Parent] = ex.IDs
 				}
 			}
-			node.Direct = direct
-		}
-		if assigned != "" && m.ID == id && node.Direct == nil {
-			return Market{}, nil, ErrUnavailable
+			if location {
+				// NativeCatalogs returns creation order, independent of assignment order.
+				node.Location = append(node.Location, direct)
+				delete(pending, c.ID)
+			}
+			if regional {
+				node.Direct = direct
+			}
 		}
 		out.stack[m.ID] = node
+	}
+	if len(pending) > 0 {
+		return Market{}, nil, ErrUnavailable
 	}
 	for _, m := range rows {
 		if m.IsActive() && StorefrontOf(rows, m.ID) == id {
@@ -299,32 +321,17 @@ func SellingPrice(regular, sale string) string {
 	return regular
 }
 
-// restriction lists the products the market's catalogs admit when every
-// catalog of its lineage selects products by hand. open: no catalog narrows
-// the market, or one excludes by hand and each product must be asked.
+// Restriction returns a product allow list when one can be used without
+// checking exclusions. Use ListingFilter to also apply variant exclusions.
 func (m Market) Restriction() (only []int64, open bool) {
-	id, found := m.ID, false
-	for range len(m.stack) + 1 {
-		node, ok := m.stack[id]
-		if !ok {
-			break
-		}
-		if !node.InheritCatalogs && node.Direct != nil {
-			if node.Direct.Selection != "selected" {
-				return nil, true
-			}
-			found = true
-			only = append(only, node.Direct.ProductIDs...)
-		}
-		id = node.ParentID
+	filter, err := m.ListingFilter()
+	if err != nil || !filter.Open && len(filter.Products) == 0 {
+		return []int64{-1}, false
 	}
-	if !found {
+	if filter.Open {
 		return nil, true
 	}
-	if len(only) == 0 {
-		only = []int64{-1}
-	}
-	return only, false
+	return filter.Products, false
 }
 
 func (m *Market) taxDisplay(shop NativeShopRow, rows map[string]MarketRow, row MarketRow) {

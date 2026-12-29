@@ -20,6 +20,7 @@ type CatalogMarket struct {
 type CatalogCandidate struct {
 	ID                            string
 	Included                      bool
+	Location                      bool // peer location assignments precede the market lineage
 	Source                        CatalogMarket
 	CompareAtPrice                string
 	FixedPrice, AdjustmentPercent string // empty: no fixed price, zero adjustment respectively
@@ -91,19 +92,17 @@ func catalogDecimal(value string, pattern *regexp.Regexp) (*big.Rat, error) {
 // ResolveCatalogOffer prices one published simple product or concrete variation.
 // The caller must resolve the stack for the same store, source and market,
 // without appending Store default to a restricted stack. A failed read is not
-// an empty stack. Only the nearest including catalog supplies price policy.
+// an empty stack. The lowest location base price wins before quantity breaks;
+// otherwise the nearest including market supplies the price policy.
 func ResolveCatalogOffer(in CatalogOfferInput) (CatalogOffer, error) {
 	if in.Catalogs == nil {
 		return CatalogOffer{}, fmt.Errorf("catalog stack not resolved")
 	}
-	var selected *CatalogCandidate
-	for i := range in.Catalogs {
-		if in.Catalogs[i].Included {
-			selected = &in.Catalogs[i]
-			break
-		}
+	first := 0
+	for first < len(in.Catalogs) && !in.Catalogs[first].Included {
+		first++
 	}
-	if len(in.Catalogs) > 0 && selected == nil {
+	if first > 0 && first == len(in.Catalogs) {
 		return CatalogOffer{}, nil
 	}
 	out := CatalogOffer{Visible: true}
@@ -126,11 +125,9 @@ func ResolveCatalogOffer(in CatalogOfferInput) (CatalogOffer, error) {
 	if err != nil || rate.Sign() <= 0 {
 		return CatalogOffer{}, fmt.Errorf("invalid destination rate")
 	}
-	if selected != nil {
-		if selected.ID == "" {
-			return CatalogOffer{}, fmt.Errorf("missing catalog identity")
-		}
-		out.CatalogID = selected.ID
+	var selected *CatalogCandidate
+	if first < len(in.Catalogs) {
+		selected = &in.Catalogs[first]
 	}
 	surcharge := new(big.Rat)
 	for _, selection := range in.Selections {
@@ -144,26 +141,33 @@ func ResolveCatalogOffer(in CatalogOfferInput) (CatalogOffer, error) {
 		surcharge.Add(surcharge, price)
 	}
 	surcharge.Mul(surcharge, rate)
-	if selected != nil && selected.FixedPrice != "" {
-		out.UnitMinor, err = selected.explicitMinor(selected.FixedPrice, in.Market, rate, surcharge)
-	} else {
-		amount, e := catalogDecimal(in.ShopPrice, catalogAmount)
-		if e != nil {
-			return CatalogOffer{}, e
-		}
-		amount.Mul(amount, rate)
-		if selected != nil && selected.AdjustmentPercent != "" {
-			adj, e := catalogDecimal(selected.AdjustmentPercent, catalogAdjustment)
-			if e != nil || adj.Cmp(big.NewRat(-50, 1)) < 0 || adj.Cmp(big.NewRat(100, 1)) > 0 {
-				return CatalogOffer{}, fmt.Errorf("invalid catalog adjustment")
+	// Resolve peers before customizations, gifts and tiers. Equal destination
+	// amounts retain the first (oldest) assignment's complete price policy.
+	if selected != nil && selected.Location {
+		var lowest int64
+		for i := first; i < len(in.Catalogs) && in.Catalogs[i].Location; i++ {
+			c := &in.Catalogs[i]
+			if !c.Included {
+				continue
 			}
-			adj.Add(adj, big.NewRat(100, 1))
-			amount.Mul(amount, adj.Quo(adj, big.NewRat(100, 1)))
+			unit, err := in.baseMinor(c, rate, new(big.Rat))
+			if err != nil {
+				return CatalogOffer{}, err
+			}
+			if i == first || unit < lowest {
+				selected, lowest = c, unit
+			}
 		}
-		out.UnitMinor, err = catalogMinor(amount.Add(amount, surcharge), in.Market)
+		out.UnitMinor = lowest
 	}
-	if err != nil {
-		return CatalogOffer{}, err
+	if selected == nil || !selected.Location || surcharge.Sign() != 0 {
+		out.UnitMinor, err = in.baseMinor(selected, rate, surcharge)
+		if err != nil {
+			return CatalogOffer{}, err
+		}
+	}
+	if selected != nil {
+		out.CatalogID = selected.ID
 	}
 	if in.Gift {
 		out.UnitMinor = 0
@@ -181,6 +185,31 @@ func ResolveCatalogOffer(in CatalogOfferInput) (CatalogOffer, error) {
 		}
 	}
 	return out, nil
+}
+
+func (in CatalogOfferInput) baseMinor(selected *CatalogCandidate, rate, surcharge *big.Rat) (int64, error) {
+	if selected != nil {
+		if selected.ID == "" {
+			return 0, fmt.Errorf("missing catalog identity")
+		}
+		if selected.FixedPrice != "" {
+			return selected.explicitMinor(selected.FixedPrice, in.Market, rate, surcharge)
+		}
+	}
+	amount, err := catalogDecimal(in.ShopPrice, catalogAmount)
+	if err != nil {
+		return 0, err
+	}
+	amount.Mul(amount, rate)
+	if selected != nil && selected.AdjustmentPercent != "" {
+		adj, err := catalogDecimal(selected.AdjustmentPercent, catalogAdjustment)
+		if err != nil || adj.Cmp(big.NewRat(-50, 1)) < 0 || adj.Cmp(big.NewRat(100, 1)) > 0 {
+			return 0, fmt.Errorf("invalid catalog adjustment")
+		}
+		adj.Add(adj, big.NewRat(100, 1))
+		amount.Mul(amount, adj.Quo(adj, big.NewRat(100, 1)))
+	}
+	return catalogMinor(amount.Add(amount, surcharge), in.Market)
 }
 
 func (c CatalogCandidate) reachedTier(quantity int64) (string, error) {

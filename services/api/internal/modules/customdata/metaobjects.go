@@ -39,6 +39,7 @@ type Metaobjects struct {
 	Usage                UsageAdmission
 	ProductFieldsChanged ProductFieldHook
 	CursorRoot           string
+	canAssignCatalogs    bool
 	wire                 *wireCommand // per-call copy, never shared between callers
 }
 

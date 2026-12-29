@@ -2,6 +2,7 @@ package business
 
 import (
 	"math/big"
+	"slices"
 	"strings"
 
 	"tabcommerce.io/domain/commerce/catalogstock"
@@ -24,8 +25,13 @@ func CrossBorderVAT(origin, destination string) bool {
 	return catalogstock.EUCountry(origin) && origin != destination && (catalogstock.EUCountry(destination) || destination == "GB")
 }
 
-// ApplyPolicy records the effective exemption, never an unchecked request.
+// ApplyPolicy freezes the location catalogs and the effective tax and deposit terms.
 func (p LocationPolicy) ApplyPolicy(order *BusinessPurchase, origin, destination string) {
+	order.CatalogIDs = slices.Clone(p.AssignedCatalogs())
+	order.Catalog = ""
+	if len(order.CatalogIDs) > 0 {
+		order.Catalog = order.CatalogIDs[0]
+	}
 	order.unsplitPercent = 0
 	order.DepositPercent = p.DepositPercent
 	order.TaxExempt = p.TaxExempt

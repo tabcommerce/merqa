@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"tabcommerce.io/api/internal/modules/audit"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/domain/commerce/business"
 	"tabcommerce.io/domain/commerce/catalogstock"
@@ -145,6 +146,7 @@ func companyRecords(ctx context.Context, q *sqlc.Queries, in CompanyQuery) (Comp
 				if err := json.Unmarshal(r.Purchasing, &policy); err != nil {
 					return CompanyPage{}, err
 				}
+				policy.SetCatalogs(policy.AssignedCatalogs())
 				record.Purchasing = &policy.CompanyPurchasing
 				record.VATStatus, record.VATCheckedAt = policy.VATStatus, policy.VATCheckedAt
 			}
@@ -172,6 +174,15 @@ func companyOrderSummaries(ctx context.Context, q *sqlc.Queries, rows []sqlc.Lis
 		byID[s.ID] = &CompanyOrderSummary{TotalOrders: s.TotalOrders, DraftOrders: s.DraftOrders, TotalSales: s.TotalSales, Currency: shop.Currency}
 	}
 	return byID, nil
+}
+
+var ErrCatalogPermission = errors.New("changing catalog assignments requires markets.read")
+
+// SaveCompany passes the request's additional catalog permission to the
+// writer on a copy. Editing unrelated customer data needs no markets grant.
+func (s Service) SaveCompany(ctx context.Context, actor audit.Actor, body json.RawMessage, out *CompanyRecord, canAssignCatalogs bool) error {
+	s.deps.Metaobjects.canAssignCatalogs = canAssignCatalogs
+	return s.Write(ctx, actor, "companies/save", body, out)
 }
 
 func (w Metaobjects) saveCompany(ctx context.Context, store uuid.UUID, body json.RawMessage) error {
@@ -252,14 +263,25 @@ func saveCompanyRecord(ctx context.Context, q *sqlc.Queries, id, parent, revisio
 	}
 	if policy != nil {
 		ids = policy.buyerIDs
-		if !policy.revocation && policy.Catalog != "" {
+		if !policy.revocation && len(policy.CatalogIDs) > 0 {
+			// Serialize with catalog edits until this location's revision and
+			// assignments have been saved. Validation needs no item prices.
+			if _, err := q.LockNativeCatalogSettings(ctx); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return Version{}, ErrInvalidEntry
+				}
+				return Version{}, err
+			}
 			catalog := q.CatalogStock()
 			shop, err := catalog.NativeShop(ctx)
 			if err != nil {
 				return Version{}, err
 			}
-			if _, _, err = catalogstock.LoadBuyerMarket(ctx, catalog, shop, "", nil, policy.Catalog); err != nil {
-				return Version{}, ErrInvalidEntry
+			if _, _, err = catalogstock.LoadBuyerCatalogs(ctx, catalog, shop, "", []int64{0}, policy.CatalogIDs); err != nil {
+				if errors.Is(err, catalogstock.ErrUnavailable) {
+					return Version{}, ErrInvalidEntry
+				}
+				return Version{}, err
 			}
 		}
 		params.Purchasing, _ = json.Marshal(policy.LocationPolicy)

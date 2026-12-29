@@ -41,19 +41,11 @@ func (m Market) ListingFilter() (ListingFilter, error) {
 	delta := map[int64]int{}
 	type variation struct{ product, id int64 }
 	blocked := map[variation]int{}
-	id := m.ID
-	catalogs := 0
-	for depth := 0; id != ""; depth++ {
-		node, ok := m.stack[id]
-		if !ok || depth >= len(m.stack) {
-			return ListingFilter{}, ErrUnavailable
-		}
-		id = node.ParentID
-		c := node.Direct
-		if node.InheritCatalogs || c == nil {
-			continue
-		}
-		catalogs++
+	catalogs, err := pricing.CatalogAssignments(m.stack, m.ID)
+	if err != nil {
+		return ListingFilter{}, ErrUnavailable
+	}
+	for _, c := range catalogs {
 		all := c.Selection == "all"
 		if all {
 			defaults++
@@ -85,7 +77,7 @@ func (m Market) ListingFilter() (ListingFilter, error) {
 			}
 		}
 	}
-	if catalogs == 0 {
+	if len(catalogs) == 0 {
 		return out, nil
 	}
 	out.Open = defaults > 0

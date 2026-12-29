@@ -224,6 +224,7 @@ The last column applies to the authenticated **whole-instance** ZIP only. The me
 | `commerce.translation_search_texts` | derived and rebuildable | Maintained by the database from products, published variant SKUs and the platform-owned field values in the translations export as those are restored. | derived and rebuildable |
 | `commerce.metaobject_definitions` | `custom-data.json` | Stable definition ID, type, name, access and revision. | `custom-data.json` |
 | `commerce.custom_field_definitions` | `custom-data.json` | Stable field ID, parent, key, name, value type, visibility, required, list and filterable flags. | `custom-data.json` |
+| `commerce.company_catalog_assignments` | derived and rebuildable | Location membership is regenerated from purchasing policies on restore. | derived and rebuildable |
 | `commerce.company_records` | `custom-data.json` | Company and location identities, parent links, names, revisions, external IDs, notes, main contact, billing address, tax ID and purchasing policies. The catalog foreign key is derived from the policy on restore. | `custom-data.json` |
 | `commerce.native_field_definitions` | `custom-data.json` | Merchant field IDs, native owner kind, namespace/key, value type and cardinality. | `custom-data.json` |
 | `commerce.native_metafield_documents` | `custom-data.json` | Private values, stable ID, revision and timestamps under the original Woo source UUID and owner identity, including disconnected sources. | `custom-data.json` |

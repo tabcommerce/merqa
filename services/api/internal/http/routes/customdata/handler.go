@@ -54,6 +54,8 @@ func mapError(err error) error {
 			field = "body.initial_location.external_id"
 		}
 		return platformhttp.NewHumaError(409, "company_external_id_in_use", conflict.Error(), platformhttp.ErrorDetail{Field: field, Message: conflict.Error()})
+	case errors.Is(err, customdata.ErrCatalogPermission):
+		return platformhttp.NewHumaError(http.StatusForbidden, "permission_required", "This role cannot change company catalog assignments.")
 	case errors.Is(err, customdata.ErrEditConflict):
 		return platformhttp.NewHumaError(409, "merqa_custom_data_revision_conflict", "The resource or command changed.")
 	case errors.Is(err, customdata.ErrSchemaConflict):
@@ -456,7 +458,11 @@ func (h *Handler) CompanySave(ctx context.Context, in *CompanySaveInput) (*outpu
 	if err != nil {
 		return nil, err
 	}
-	err = h.service.Write(ctx, actor, "companies/save", appendIdentity(in.RawBody, nil), &result)
+	access, err := identity.Access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = h.service.SaveCompany(ctx, actor, in.RawBody, &result, access.Can("markets.read"))
 	return reply(result, err)
 }
 

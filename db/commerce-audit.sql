@@ -66,6 +66,9 @@ $digest$,false,false,'') COLUMNS missing bigint, refs bigint, digest text) m
         (SELECT count(*) FROM pg_attribute WHERE attrelid=to_regclass('commerce.company_records')
          AND attname IN ('external_id','note','main_contact_id','tax_id','billing_address')
          AND NOT attisdropped) AS company_fields,
+        to_regclass('commerce.company_catalog_assignments') IS NOT NULL AS company_catalogs,
+        EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('commerce.catalogs')
+                AND attname='created_at' AND NOT attisdropped) AS catalog_creation,
         EXISTS (SELECT FROM pg_attribute WHERE attrelid='commerce.orders'::regclass
                 AND attname='archived' AND NOT attisdropped) AS annotations,
         to_regclass('commerce.sale_items') IS NOT NULL AS sales,
@@ -457,7 +460,8 @@ $checks$,false,false,'') COLUMNS mismatches bigint) x
 SELECT jsonb_build_object(
  'version',j.version,'dirty',j.dirty,
  'recognized',coalesce((SELECT count(*)=1 FROM journal) AND NOT j.dirty AND
-     (j.version IN (59,60) OR j.version BETWEEN 71 AND 90) AND s.gallery=(j.version>=60)
+     (j.version IN (59,60) OR j.version BETWEEN 71 AND 91) AND s.gallery=(j.version>=60)
+     AND s.company_catalogs=(j.version>=91) AND s.catalog_creation=(j.version>=91)
      AND s.company_fields=CASE WHEN j.version>=90 THEN 5 ELSE 0 END
      AND s.annotations=(j.version>=61) AND s.sales=(j.version>=73)
      AND s.allocations=(j.version>=76) AND s.inventory=(j.version>=82)

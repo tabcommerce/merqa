@@ -110,3 +110,29 @@ func TestCatalogInvalidInputsDoNotYieldAnOffer(t *testing.T) {
 		})
 	}
 }
+
+func TestLocationCatalogBasePriceChoosesOnePolicy(t *testing.T) {
+	m := CatalogMarket{Currency: "USD", Rate: "1", Decimals: 2, Rounding: "none"}
+	older := CatalogCandidate{ID: "older", Location: true, Included: true, Source: m, FixedPrice: "8", CompareAtPrice: "15", Tiers: []CatalogTier{{3, "2"}}}
+	newer := CatalogCandidate{ID: "newer", Location: true, Included: true, Source: m, AdjustmentPercent: "-25", Tiers: []CatalogTier{{3, "6"}}}
+	regional := CatalogCandidate{ID: "market", Included: true, Source: m, FixedPrice: "1"}
+	in := CatalogOfferInput{Market: m, ShopPrice: "10", PaidQuantity: 3, Catalogs: []CatalogCandidate{older, newer, regional}}
+	check := func(id string, unit, compare int64) {
+		t.Helper()
+		got, err := ResolveCatalogOffer(in)
+		if err != nil || got != (CatalogOffer{Visible: true, CatalogID: id, UnitMinor: unit}) {
+			t.Fatalf("got %+v, %v; want %s at %d", got, err, id, unit)
+		}
+		was, err := in.CompareAt(got, "14")
+		if err != nil || was == nil || *was != compare {
+			t.Fatalf("comparison for %s: got %v, %v; want %d", id, was, err, compare)
+		}
+	}
+	check("newer", 600, 1050) // regular price must use the winning adjustment too
+	in.Catalogs[0].FixedPrice = "7.50"
+	check("older", 200, 1500)
+	in.Catalogs[0].Included = false
+	in.Catalogs[1].Included = false
+	in.Catalogs[2].CompareAtPrice = "3"
+	check("market", 100, 300)
+}

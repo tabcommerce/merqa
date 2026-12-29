@@ -19,6 +19,7 @@ type CompanyPurchasing struct {
 	ReverseCharge  bool              `json:"reverse_charge,omitempty"`
 	Buyers         map[string]string `json:"buyers" maxProperties:"200"`
 	Catalog        string            `json:"catalog" maxLength:"48"`
+	CatalogIDs     []string          `json:"catalog_ids,omitempty" maxItems:"25" uniqueItems:"true" doc:"Assigned catalogs. When provided, replaces the assignment and sets catalog to the first ID. An empty list clears it."`
 	Terms          int               `json:"terms" minimum:"0" maximum:"90"`
 	Review         bool              `json:"review"`
 	Flexible       bool              `json:"flexible"`
@@ -30,7 +31,7 @@ func (p CompanyPurchasing) Validate() ([]int64, bool) {
 		return nil, false
 	}
 	fixed := !p.Flexible && (len(p.Address) > 0 || len(p.Buyers) > 0 && !p.Review)
-	if p.Buyers == nil || len(p.Buyers) > 200 || p.Address == nil || !ValidCompanyAddress(p.Address, fixed) || len(p.Catalog) > 48 {
+	if p.Buyers == nil || len(p.Buyers) > 200 || p.Address == nil || !ValidCompanyAddress(p.Address, fixed) || !validCatalogs(p.AssignedCatalogs()) {
 		return nil, false
 	}
 	// A buyer can complete a one-time shipping address at checkout.
@@ -89,20 +90,21 @@ func ShippingAddressErrors(p CompanyPurchasing) []postal.Issue {
 // BusinessPurchase records the terms agreed when the order was submitted. Never include buyer lists.
 type BusinessPurchase struct {
 	unsplitPercent  int
-	DepositPercent  int    `json:"deposit_percent,omitempty" minimum:"0" maximum:"99"`
-	TaxExempt       bool   `json:"tax_exempt,omitempty"`
-	ReverseCharge   bool   `json:"reverse_charge,omitempty"`
-	DepositAmount   string `json:"deposit_amount,omitempty"`
-	BalanceAmount   string `json:"balance_amount,omitempty"`
-	DepositReceived bool   `json:"deposit_received,omitempty"`
-	LocationID      string `json:"location_id"`
-	Company         string `json:"company"`
-	Location        string `json:"location"`
-	Catalog         string `json:"catalog"`
-	Terms           int    `json:"terms"`
-	Review          bool   `json:"review"`
-	PO              string `json:"po"`
-	Revision        string `json:"revision"`
+	DepositPercent  int      `json:"deposit_percent,omitempty" minimum:"0" maximum:"99"`
+	TaxExempt       bool     `json:"tax_exempt,omitempty"`
+	ReverseCharge   bool     `json:"reverse_charge,omitempty"`
+	DepositAmount   string   `json:"deposit_amount,omitempty"`
+	BalanceAmount   string   `json:"balance_amount,omitempty"`
+	DepositReceived bool     `json:"deposit_received,omitempty"`
+	LocationID      string   `json:"location_id"`
+	Company         string   `json:"company"`
+	Location        string   `json:"location"`
+	Catalog         string   `json:"catalog"`
+	CatalogIDs      []string `json:"catalog_ids,omitempty" maxItems:"25" uniqueItems:"true"`
+	Terms           int      `json:"terms"`
+	Review          bool     `json:"review"`
+	PO              string   `json:"po"`
+	Revision        string   `json:"revision"`
 }
 
 // Keep the agreement for an unsplittable quote in storage only. Payment
@@ -117,6 +119,7 @@ func Snapshot(raw []byte) *BusinessPurchase {
 	if json.Unmarshal(raw, &p) != nil || p.LocationID == "" {
 		return nil
 	}
+	p.CatalogIDs = assignedCatalogs(p.CatalogIDs, p.Catalog)
 	p.unsplitPercent = p.UnsplitPercent
 	return &p.BusinessPurchase
 }

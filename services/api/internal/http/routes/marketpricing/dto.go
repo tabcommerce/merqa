@@ -8,6 +8,11 @@ import (
 )
 
 type Catalog struct {
+	CatalogInput
+	CompanyLocationCount *int64 `json:"company_location_count,omitempty" minimum:"0" readOnly:"true" doc:"Directly assigned company locations. Requires customers.read."`
+}
+
+type CatalogInput struct {
 	ID                     string                           `json:"id" pattern:"^[a-z][a-z0-9-]{0,47}$"`
 	Name                   string                           `json:"name" minLength:"1" maxLength:"80"`
 	Currency               string                           `json:"currency" pattern:"^[A-Z]{3}$"`
@@ -25,8 +30,8 @@ type CatalogSettings struct {
 	Catalogs []Catalog `json:"catalogs"`
 }
 type SaveCatalogsInput struct {
-	ExpectedVersion string    `json:"expected_version" minLength:"1" maxLength:"64"`
-	Catalogs        []Catalog `json:"catalogs" maxItems:"100"`
+	ExpectedVersion string         `json:"expected_version" minLength:"1" maxLength:"64"`
+	Catalogs        []CatalogInput `json:"catalogs" maxItems:"100"`
 }
 type CatalogQuantityPrice struct {
 	MinimumQuantity int    `json:"minimum_quantity" minimum:"2" maximum:"999"`
@@ -81,8 +86,15 @@ func mapDTO[A, B any](values []A, convert func(A) B) []B {
 	}
 	return out
 }
-func catalogsDTO(v module.CatalogSettings) CatalogSettings {
-	return CatalogSettings{Version: v.Version, Catalogs: mapDTO(v.Catalogs, func(x module.Catalog) Catalog { return Catalog(x) })}
+func catalogsDTO(v module.CatalogSettings, counts map[string]int64) CatalogSettings {
+	return CatalogSettings{Version: v.Version, Catalogs: mapDTO(v.Catalogs, func(x module.Catalog) Catalog {
+		out := Catalog{CatalogInput: CatalogInput(x)}
+		if counts != nil {
+			n := counts[x.ID]
+			out.CompanyLocationCount = &n
+		}
+		return out
+	})}
 }
 func catalogPricesDTO(v module.CatalogPrices) CatalogPrices {
 	return CatalogPrices{Catalog: v.Catalog, Prices: mapDTO(v.Prices, catalogPriceDTO)}
@@ -210,4 +222,45 @@ func nonNil(values []string) []string {
 		return []string{}
 	}
 	return values
+}
+
+type catalogCompanyLocationsInput struct {
+	Catalog      string `path:"catalog_id" pattern:"^[a-z][a-z0-9-]{0,47}$"`
+	Query        string `query:"q" maxLength:"160"`
+	After        string `query:"after" default:"0" pattern:"^(0|[1-9][0-9]{0,18})$" doc:"ID of the last location on the previous page."`
+	AssignedOnly bool   `query:"assigned_only"`
+}
+
+type CatalogCompanyLocation struct {
+	ID         string   `json:"id"`
+	CompanyID  string   `json:"company_id"`
+	Company    string   `json:"company"`
+	Name       string   `json:"name"`
+	Revision   string   `json:"revision"`
+	CatalogIDs []string `json:"catalog_ids"`
+}
+
+type CatalogCompanyLocations struct {
+	Version       string                   `json:"version"`
+	Nodes         []CatalogCompanyLocation `json:"nodes"`
+	HasMore       bool                     `json:"has_more"`
+	TotalAssigned int64                    `json:"total_assigned" doc:"All locations assigned to this catalog, independent of search and pagination."`
+}
+
+type CatalogCompanyLocationChange struct {
+	ID       string `json:"id" pattern:"^[1-9][0-9]{0,18}$"`
+	Revision string `json:"revision" pattern:"^[1-9][0-9]{0,18}$"`
+	Assigned bool   `json:"assigned"`
+}
+
+type saveCatalogCompanyLocationsInput struct {
+	Catalog string `path:"catalog_id" pattern:"^[a-z][a-z0-9-]{0,47}$"`
+	Body    struct {
+		ExpectedVersion string                         `json:"expected_version" minLength:"1" maxLength:"64"`
+		Changes         []CatalogCompanyLocationChange `json:"changes" minItems:"1" maxItems:"200"`
+	}
+}
+
+type CatalogCompanyLocationsUpdated struct {
+	Updated int64 `json:"updated"`
 }

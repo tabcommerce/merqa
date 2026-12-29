@@ -27,7 +27,7 @@ var ErrUnavailable = catalogstock.ErrUnavailable
 
 // BuyerCatalog resolves the cart selection and current membership in the
 // same snapshot as the prices. Only attach it to a request-local Reader.
-type BuyerCatalog func(context.Context, *sqlc.Queries, uuid.UUID) (string, error)
+type BuyerCatalog func(context.Context, *sqlc.Queries, uuid.UUID) ([]string, error)
 
 type Reader struct {
 	BuyerCatalog BuyerCatalog
@@ -71,15 +71,15 @@ func (r Reader) read(ctx context.Context, store uuid.UUID, mc data.Context, f fu
 			return err
 		}
 		s.shop = shop
-		assigned := ""
+		var assigned []string
 		if r.BuyerCatalog != nil {
 			assigned, err = r.BuyerCatalog(ctx, s.q, store)
 			if err != nil {
 				return err
 			}
 		}
-		market, rows, err := catalogstock.LoadBuyerMarket(ctx, s.q.CatalogStock(), shop, mc.Market, nil, assigned)
-		if assigned != "" && errors.Is(err, catalogstock.ErrUnavailable) {
+		market, rows, err := catalogstock.LoadBuyerCatalogs(ctx, s.q.CatalogStock(), shop, mc.Market, nil, assigned)
+		if len(assigned) > 0 && errors.Is(err, catalogstock.ErrUnavailable) {
 			// The catalog may have been withdrawn or use another market's money.
 			market, rows, err = catalogstock.LoadMarket(ctx, s.q.CatalogStock(), shop, mc.Market, nil)
 		}

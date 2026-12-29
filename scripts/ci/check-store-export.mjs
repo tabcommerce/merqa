@@ -49,6 +49,7 @@ const auxiliaryDecisions = new Map([
   ...['inventory_operation_receipts', 'order_operation_receipts'].map(name => [name, 'operational/ephemeral']),
   ['analytics_pending_sessions', 'operational/ephemeral'], ['analytics_conversions', 'operational/ephemeral'],
   ['cdn_purge_outbox', 'operational/ephemeral'],
+  ['company_catalog_assignments', 'derived and rebuildable'],
   ['metafield_filter_values', 'derived and rebuildable'],
   ['theme_media', 'derived and rebuildable'],
   ['store_brand_media', 'derived and rebuildable'],

@@ -170,12 +170,12 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 	if err != nil {
 		return nil, err
 	}
-	assigned := ""
+	var assigned []string
 	if purchase != nil {
-		assigned = purchase.Catalog
+		assigned = purchase.CatalogIDs
 	}
-	market, rows, err := catalogstock.LoadBuyerMarket(ctx, catalog, shop, in.sel.Market.ID, ids, assigned)
-	unavailable := assigned != "" && errors.Is(err, catalogstock.ErrUnavailable)
+	market, rows, err := catalogstock.LoadBuyerCatalogs(ctx, catalog, shop, in.sel.Market.ID, ids, assigned)
+	unavailable := len(assigned) > 0 && errors.Is(err, catalogstock.ErrUnavailable)
 	if unavailable {
 		// Match storefront browsing when the selected catalog is unavailable
 		// in this market. Keep the choice visible, but never accept a new
@@ -184,7 +184,7 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 			return nil, errCompanyCatalog
 		}
 		market, rows, err = catalogstock.LoadMarket(ctx, catalog, shop, in.sel.Market.ID, ids)
-		assigned, purchase = "", nil
+		assigned, purchase = nil, nil
 	}
 	if errors.Is(err, catalogstock.ErrUnavailable) {
 		return nil, ErrMarket
@@ -210,7 +210,7 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 		}
 	}
 	if len(ids) > paidIDs {
-		market, _, err = catalogstock.LoadBuyerMarket(ctx, catalog, shop, market.ID, ids, assigned)
+		market, _, err = catalogstock.LoadBuyerCatalogs(ctx, catalog, shop, market.ID, ids, assigned)
 		if err != nil {
 			return nil, err
 		}
@@ -753,7 +753,7 @@ func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]st
 		// flexible location at its own destination, then honor buyer edits.
 		useDefaultAddress := in.state.Buyer == 0 && in.state.Shipping == nil
 		in.state.Buyer = in.customer.ID
-		picked = &business.BusinessPurchase{LocationID: item.ID, Location: item.Name, Revision: item.Revision, Company: item.Company, Terms: item.Terms, Catalog: policy.Catalog, Review: item.Review}
+		picked = &business.BusinessPurchase{LocationID: item.ID, Location: item.Name, Revision: item.Revision, Company: item.Company, Terms: item.Terms, Review: item.Review}
 		if len(item.Address) > 0 && (!policy.Flexible || useDefaultAddress) {
 			if in.state.Point != nil {
 				return nil, nil, errCompanyLocation

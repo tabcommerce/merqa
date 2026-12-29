@@ -293,11 +293,15 @@ func (c Catalog) Window(ctx context.Context, in data.ProductQuery) (*data.Produc
 	if in.Search != "" {
 		out.ResultsLimit = 1000
 	}
-	only, open := c.Market.Restriction()
-	if open {
-		only = []int64{}
+	filter, err := c.Market.ListingFilter()
+	if err != nil {
+		return nil, nil, err
 	}
-	ids, err := c.Q.Candidates(ctx, CandidatesParams{Prefix: in.Prefix, OnlyIds: only, MarketID: c.Market.ID, Locale: c.Locale, Search: in.Search, CollectionID: in.Collection, Sort: in.Sort, WindowSize: int32(out.ResultsLimit + 1)})
+	ids, err := c.Q.Candidates(ctx, CandidatesParams{
+		OpenCatalog: filter.Open, ProductIds: filter.Products, ExcludedVariants: filter.ExcludedVariants,
+		Prefix: in.Prefix, MarketID: c.Market.ID, Locale: c.Locale, Search: in.Search,
+		CollectionID: in.Collection, Sort: in.Sort, WindowSize: int32(out.ResultsLimit + 1),
+	})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -326,11 +330,14 @@ func (c Catalog) Window(ctx context.Context, in data.ProductQuery) (*data.Produc
 // RelatedIDs uses the same visibility and manual ordering as the listing.
 // Prices and stock are projected once when the caller loads these IDs.
 func (q *Queries) RelatedIDs(ctx context.Context, market catalogstock.Market, collection, exclude int64) ([]int64, error) {
-	only, open := market.Restriction()
-	if open {
-		only = []int64{}
+	filter, err := market.ListingFilter()
+	if err != nil {
+		return nil, err
 	}
-	rows, err := q.Candidates(ctx, CandidatesParams{CollectionID: collection, OnlyIds: only, Sort: "manual", WindowSize: 5})
+	rows, err := q.Candidates(ctx, CandidatesParams{
+		OpenCatalog: filter.Open, ProductIds: filter.Products, ExcludedVariants: filter.ExcludedVariants,
+		CollectionID: collection, Sort: "manual", WindowSize: 5,
+	})
 	if err != nil {
 		return nil, err
 	}

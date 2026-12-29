@@ -372,4 +372,6 @@ GRANT SELECT ON commerce.order_line_sales, commerce.order_line_fulfillment, comm
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON commerce.catalogs, commerce.catalog_markets, commerce.catalog_products, commerce.catalog_exclusions, commerce.catalog_price_tiers TO :"role";
 GRANT SELECT ON commerce.catalog_price_values TO :"role";
+GRANT SELECT ON commerce.company_catalog_assignments TO :"role";
+GRANT EXECUTE ON FUNCTION commerce.company_catalog_ids(jsonb) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.replace_catalogs(jsonb) TO :"role";

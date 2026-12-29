@@ -4,7 +4,22 @@ PostgreSQL stores catalog identity, currency, precision, assignment and product 
 
 ## Choosing an offer
 
-The catalog reader resolves the market and the applicable company or market catalog before computing an offer. Inherited prices use the source and destination rates and destination rounding. A catalog exclusion hides the item. An included item without a fixed price uses automatic conversion. The Woo REST v3 ERP adapter edits base product prices through the product service. It cannot set catalog prices.
+The catalog reader resolves the market and the applicable company or market catalog before computing an offer. Inherited prices use the source and destination rates and destination rounding. An item is hidden when every applicable catalog excludes it. An included item without a fixed price uses automatic conversion. The Woo REST v3 ERP adapter edits base product prices through the product service. It cannot set catalog prices.
+
+A buyer sees the union of the [location catalogs](customer-workspace.md#location-catalog-assignments)
+and explicit market catalogs. A location offer takes precedence over a market
+offer for the same variant. Among location offers the lowest base price wins
+before quantity breaks and customization charges. Equal prices use the oldest
+catalog, including its comparison price and quantity breaks. For catalogs that
+predate creation timestamps, the display order at upgrade establishes this
+precedence. Reordering the list or the assignments never changes a tie.
+
+A location without assignments uses the normal market policy. All assigned
+catalogs must match the primary market currency and precision when assigned.
+A different shopping market must support the whole assignment. A missing or
+incompatible catalog invalidates the company quote. Storefront prices and
+order calculations use the same selection, and orders record the assignment
+set at purchase time.
 
 The [price list contract](catalog-price-lists.md) defines the direct and batch commands, settings version, per-item versions, preview binding and retry behavior. The catalog stores fixed and compare-at amounts and each tier in integer minor units. The API accepts decimal strings in the catalog currency. A catalog keeps its currency and precision throughout its lifetime.
 

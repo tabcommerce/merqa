@@ -145,14 +145,16 @@ func (in CatalogOfferInput) CompareAt(unit CatalogOffer, regular string) (*int64
 		return nil, nil
 	}
 	for _, c := range in.Catalogs {
-		if !c.Included {
+		if !c.Included || c.ID != unit.CatalogID {
 			continue
 		}
 		if c.CompareAtPrice != "" {
 			c.FixedPrice = c.CompareAtPrice
-			in.Catalogs = []CatalogCandidate{c}
 			regular = in.ShopPrice
 		}
+		// A sale's regular price must use the same assignment, even if
+		// another catalog would be cheaper at the regular shop price.
+		in.Catalogs = []CatalogCandidate{c}
 		break
 	}
 	if regular == "" {

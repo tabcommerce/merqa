@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -125,14 +126,26 @@ func (w Metaobjects) prepareCompanyPolicy(ctx context.Context, c CompanyChange, 
 			return nil, err
 		}
 		oldTaxID = row.TaxID
-		if policy != nil && profile.TaxID == nil && profile.BillingAddress == nil && onlyRemovesBuyers(out.CompanyPurchasing, *policy) {
+		out.SetCatalogs(out.AssignedCatalogs())
+	}
+	if policy != nil {
+		next := *policy
+		ids := next.AssignedCatalogs()
+		// Single-catalog clients echo the first ID when editing other fields.
+		// An explicit list, including [], always replaces the assignment.
+		if next.CatalogIDs == nil && next.Catalog == out.Catalog {
+			ids = out.CatalogIDs
+		}
+		if !w.canAssignCatalogs && !slices.Equal(ids, out.CatalogIDs) {
+			return nil, ErrCatalogPermission
+		}
+		next.SetCatalogs(ids)
+		if id != 0 && profile.TaxID == nil && profile.BillingAddress == nil && onlyRemovesBuyers(out.CompanyPurchasing, next) {
 			out.Buyers = policy.Buyers
 			out.revocation = true
 			return &out, nil
 		}
-	}
-	if policy != nil {
-		out.CompanyPurchasing = *policy
+		out.CompanyPurchasing = next
 	}
 	if err := validateLocationAddresses(c.InitialLocation != nil, &out.CompanyPurchasing, profile.BillingAddress); err != nil {
 		return nil, err

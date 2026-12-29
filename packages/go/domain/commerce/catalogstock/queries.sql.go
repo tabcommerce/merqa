@@ -168,7 +168,10 @@ func (q *Queries) LockStockBalances(ctx context.Context, ownerIds []int64) ([]Co
 }
 
 const nativeCatalogs = `-- name: NativeCatalogs :one
-SELECT COALESCE((SELECT commerce.catalog_document() FROM commerce.catalog_settings c LIMIT 1), '[]'::jsonb)::jsonb AS catalogs,
+SELECT COALESCE((SELECT jsonb_agg(d.value ORDER BY c.created_at,c.catalog_id)
+                 FROM jsonb_array_elements(commerce.catalog_document()) d(value)
+                 JOIN commerce.catalogs c ON c.catalog_id=d.value->>'id'
+                 WHERE EXISTS (SELECT FROM commerce.catalog_settings)), '[]'::jsonb)::jsonb AS catalogs,
        COALESCE((SELECT jsonb_object_agg(g.catalog_id, g.items) FROM (
             SELECT cp.catalog_id, jsonb_object_agg(coalesce(si.variant_id,si.product_id)::text, jsonb_build_object('price', cp.price, 'compare_at_price', cp.compare_at_price, 'quantity_prices', cp.quantity_prices)) AS items
             FROM commerce.catalog_price_values cp JOIN commerce.sale_items si ON si.id=cp.sale_item_id

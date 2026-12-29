@@ -37,14 +37,14 @@ WITH needle AS MATERIALIZED (
          AND cp.collection_id = sqlc.arg(collection_id)::bigint
     WHERE p.status = 'active' AND COALESCE(p.online_store, true)
       AND (sqlc.arg(collection_id)::bigint = 0 OR cp.product_id IS NOT NULL)
-      AND (cardinality(sqlc.arg(only_ids)::bigint[]) = 0 OR p.id = ANY(sqlc.arg(only_ids)::bigint[]))
+      AND (@open_catalog::boolean <> (p.id = ANY(@product_ids::bigint[])))
       AND (sqlc.arg(search)::text = '' OR p.id IN (SELECT f.product_id FROM found f))
-      AND (p.product_kind <> 'variable' OR EXISTS (SELECT FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish'))
+      AND (p.product_kind <> 'variable' OR EXISTS (SELECT FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish' AND v.id <> ALL(@excluded_variants::bigint[])))
 ORDER BY CASE WHEN sqlc.arg(sort)::text IN ('','manual') THEN position END NULLS LAST,
          CASE WHEN sqlc.arg(sort)::text = 'title-ascending' THEN title END,
          CASE WHEN sqlc.arg(sort)::text = 'title-descending' THEN title END DESC,
-         CASE WHEN sqlc.arg(sort)::text = 'price-ascending' THEN CASE WHEN p.product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish') ELSE least(p.sale_price,p.regular_price) END END,
-         CASE WHEN sqlc.arg(sort)::text = 'price-descending' THEN CASE WHEN p.product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish') ELSE least(p.sale_price,p.regular_price) END END DESC NULLS LAST,
+         CASE WHEN sqlc.arg(sort)::text = 'price-ascending' THEN CASE WHEN p.product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish' AND v.id <> ALL(@excluded_variants::bigint[])) ELSE least(p.sale_price,p.regular_price) END END,
+         CASE WHEN sqlc.arg(sort)::text = 'price-descending' THEN CASE WHEN p.product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish' AND v.id <> ALL(@excluded_variants::bigint[])) ELSE least(p.sale_price,p.regular_price) END END DESC NULLS LAST,
          CASE WHEN sqlc.arg(sort)::text = 'created-ascending' THEN created_at END,
          CASE WHEN sqlc.arg(sort)::text IN ('created-descending', 'best-selling') THEN created_at END DESC,
          coalesce(p.featured,false) DESC, p.id

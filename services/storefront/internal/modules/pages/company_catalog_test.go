@@ -19,16 +19,19 @@ func TestBuyerCatalogAcrossThemeAndSearch(t *testing.T) {
 	s := newShopPages(t)
 	ctx := t.Context()
 	item := s.Product("Linen Tee", "linen-tee", "39")
+	pen := s.Product("Trade Pen", "trade-pen", "8")
 	s.Product("Retail Mug", "retail-mug", "12")
 	buyer, other := s.Customer("ada@example.test"), s.Customer("other@example.test")
 	s.Exec(`INSERT INTO commerce.catalog_settings DEFAULT VALUES;
- INSERT INTO commerce.catalogs(catalog_id,currency,currency_decimals,position,properties) VALUES('trade','USD',2,1,'{"name":"Trade","selection":"selected"}');
+ INSERT INTO commerce.catalogs(catalog_id,currency,currency_decimals,position,properties) VALUES('trade','USD',2,1,'{"name":"Trade","selection":"selected"}'),
+ ('supplies','USD',2,3,'{"name":"Supplies","selection":"selected"}');
  INSERT INTO commerce.company_records(id,name) VALUES(90,'Private Company')`)
-	s.Exec(`INSERT INTO commerce.catalog_products(catalog_id,product_id,position) VALUES('trade',$1,1)`, item)
+	s.Exec(`INSERT INTO commerce.catalog_products(catalog_id,product_id,position) VALUES('trade',$1,1),('supplies',$1,1),('supplies',$2,2)`, item, pen)
 	s.Exec(`INSERT INTO commerce.catalog_prices(catalog_id,sale_item_id,price_minor)
- SELECT 'trade',id,1725 FROM commerce.sale_items WHERE product_id=$1`, item)
+ SELECT 'trade',id,2499 FROM commerce.sale_items WHERE product_id=$1
+ UNION ALL SELECT 'supplies',id,1725 FROM commerce.sale_items WHERE product_id=$1`, item)
 	s.Exec(`INSERT INTO commerce.company_records(id,parent_id,name,purchasing) VALUES(91,90,'Private Office',
- jsonb_build_object('buyers',jsonb_build_object($1::bigint::text,'ordering',$2::bigint::text,'admin'),'catalog','trade','flexible',true,'address','{}'::jsonb))`, buyer, other)
+ jsonb_build_object('buyers',jsonb_build_object($1::bigint::text,'ordering',$2::bigint::text,'admin'),'catalog','trade','catalog_ids',jsonb_build_array('trade','supplies'),'flexible',true,'address','{}'::jsonb))`, buyer, other)
 	host := func(context.Context, string) (uuid.UUID, error) { return s.ID, nil }
 	carts := cart.New(cart.Deps{DB: s.DB, Host: host, Markets: s.svc.deps.Markets, Customer: func(_ context.Context, _ uuid.UUID, session string) (cart.Customer, error) {
 		switch session {
@@ -65,6 +68,9 @@ func TestBuyerCatalogAcrossThemeAndSearch(t *testing.T) {
 	parts, err := s.svc.Sections(s.ctx, req, []string{"main"})
 	if err != nil || !parts.Private || !parts.Dynamic || len(parts.Tags) != 0 || !strings.Contains(string(parts.Sections["main"]), "17.25") {
 		t.Fatalf("company section: status %d, private %t, error %v", parts.Status, parts.Private, err)
+	}
+	if page := s.page(t, "/products/trade-pen", browse(v.Customer)); page.Status != 200 || !page.Private {
+		t.Fatalf("item exclusive to second catalog: %d", page.Status)
 	}
 	if page := s.page(t, "/products/retail-mug", browse(v.Customer)); page.Status != 404 || !page.Private {
 		t.Fatalf("excluded item: %d", page.Status)

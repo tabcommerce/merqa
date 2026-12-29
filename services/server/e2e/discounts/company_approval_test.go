@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -53,6 +54,7 @@ func TestCompanyApprovalEndToEnd(t *testing.T) {
 		note, newPrice, euro, discount           bool
 		virtual, noTracking, editStreet          bool
 		personal, newTerms, fixedShip, revoked   bool
+		catalogs, replaceSecond                  bool
 	}{
 		{name: "shipping only", total: 500, free: true, note: true},
 		{name: "rounded to zero", total: 501, cents: 1},
@@ -76,6 +78,8 @@ func TestCompanyApprovalEndToEnd(t *testing.T) {
 		{name: "two engravings and street edit", total: 2500, deposit: 500, editStreet: true},
 		{name: "personal draft", total: 1500, deposit: 250, personal: true},
 		{name: "terms changed", total: 1500, deposit: 250, newTerms: true},
+		{name: "catalogs reordered", total: 1200, deposit: 175, catalogs: true},
+		{name: "catalogs second replaced", total: 1200, deposit: 175, catalogs: true, replaceSecond: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := startStore(t)
@@ -126,7 +130,14 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 			if tc.percent > 0 {
 				policy["deposit_percent"] = tc.percent
 			}
+			if tc.catalogs {
+				createCompanyCatalogs(t, admin)
+				policy["catalog"] = "base"
+			}
 			admin("POST", directory, create, &location)
+			if tc.catalogs {
+				location.Revision = assignTradeCatalog(t, admin, location.ID, location.Revision)
+			}
 			shop := func(method, path string, body, out any) {
 				t.Helper()
 				if err := b.must(method, path+query, body, out); err != nil {
@@ -140,6 +151,18 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 			}
 			for _, name := range names {
 				shop("POST", "cart/items", map[string]any{"id": product, "quantity": 1, "customization": map[string]string{"name": name}}, nil)
+			}
+			if tc.catalogs {
+				var result struct {
+					Products []struct {
+						Slug  string
+						Price int64 `json:"price_min"`
+					}
+				}
+				shop("POST", "products/query", map[string]string{"search": "Badge"}, &result)
+				if len(result.Products) != 1 || result.Products[0].Slug != "badge" || result.Products[0].Price != 700 {
+					t.Fatalf("search must use the lower price from the second catalog: %+v", result)
+				}
 			}
 			if tc.discount || tc.free {
 				points := 1000
@@ -190,6 +213,29 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 				return raw
 			}
 			before := snapshot()
+			if tc.catalogs {
+				var matched bool
+				if err := s.scalar(&matched, `SELECT business_purchase->>'catalog'='base' AND business_purchase->'catalog_ids'='["base","trade"]'::jsonb
+					 FROM commerce.orders WHERE id=$1`, id); err != nil || !matched {
+					t.Fatalf("missing assigned catalogs on checkout draft: %s (%v)", before, err)
+				}
+				// The replacement offers the same prices, but the agreement changed.
+				ids := []string{"trade", "base"}
+				if tc.replaceSecond {
+					ids = []string{"base", "alternate"}
+				}
+				policy["catalog"], policy["catalog_ids"] = ids[0], ids
+				create["id"], create["expected_revision"], create["idempotency_key"] = location.ID, location.Revision, uuid.NewString()
+				var saved struct {
+					Purchasing struct {
+						CatalogIDs []string `json:"catalog_ids"`
+					}
+				}
+				admin("POST", directory, create, &saved)
+				if !slices.Equal(saved.Purchasing.CatalogIDs, ids) {
+					t.Fatalf("wanted assignment %v, got %+v", ids, saved)
+				}
+			}
 			for _, name := range names {
 				if !strings.Contains(before, `"value": "`+name+`"`) {
 					t.Fatalf("missing engraving: %s", before)
@@ -245,7 +291,10 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 			var result struct{ Status, Message string }
 			admin("POST", "orders/manual", request, &result)
 			wantStock := 10
-			if tc.personal || tc.newTerms || tc.revoked || tc.newPercent || tc.moved {
+			if tc.personal || tc.newTerms || tc.revoked || tc.newPercent || tc.moved || tc.replaceSecond {
+				if tc.replaceSecond && !strings.Contains(result.Message, "catalog") {
+					t.Fatalf("expected catalog change refusal: %+v", result)
+				}
 				if result.Status != "failed" || result.Message == "" {
 					t.Fatalf("unsafe edit: %+v", result)
 				}
@@ -283,4 +332,38 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 			}
 		})
 	}
+}
+
+func createCompanyCatalogs(t *testing.T, admin func(string, string, any, any)) {
+	t.Helper()
+	var current struct{ Version string }
+	admin("GET", "catalogs", nil, &current)
+	catalog := func(id string, percent int) map[string]any {
+		return map[string]any{"id": id, "name": id, "currency": "USD", "currency_decimals": 2,
+			"price_adjustment_percent": percent, "include_compare_at_price": true,
+			"selection": "all", "product_ids": []int64{}, "market_ids": []string{}}
+	}
+	admin("PUT", "catalogs", map[string]any{"expected_version": current.Version,
+		"catalogs": []any{catalog("base", -10), catalog("trade", -30), catalog("alternate", -30)}}, nil)
+}
+
+func assignTradeCatalog(t *testing.T, admin func(string, string, any, any), id, revision string) string {
+	t.Helper()
+	const path = "catalogs/trade/company-locations"
+	var page struct {
+		Version string
+		Nodes   []struct {
+			ID, Revision string
+			CatalogIDs   []string `json:"catalog_ids"`
+		}
+	}
+	admin("GET", path, nil, &page)
+	change := map[string]any{"id": id, "revision": revision, "assigned": true}
+	admin("PUT", path, map[string]any{"expected_version": page.Version, "changes": []any{change}}, nil)
+	admin("GET", path+"?assigned_only=true", nil, &page)
+	if len(page.Nodes) != 1 || page.Nodes[0].ID != id || page.Nodes[0].Revision == revision ||
+		!slices.Equal(page.Nodes[0].CatalogIDs, []string{"base", "trade"}) {
+		t.Fatalf("expected a second catalog on the existing location, got %+v", page)
+	}
+	return page.Nodes[0].Revision
 }

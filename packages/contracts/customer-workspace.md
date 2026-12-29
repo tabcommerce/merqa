@@ -73,6 +73,32 @@ are retained. Repeating the same command key never repeats a write.
 A create or edit retry reads the current company or location, returning 409 if
 it was deleted. Command receipts do not cache the contact directory.
 
+### Location catalog assignments
+
+Assign catalogs to locations. Each location accepts up to 25 distinct catalog IDs.
+Send the full list in `purchasing.catalog_ids` and its first ID in `catalog`
+(or an empty string for no assignment). An explicit empty list clears the
+assignment. Omitting the list and echoing the existing first ID preserves the
+other IDs for older clients. Changing assignments in the company editor
+requires `markets.read` in addition to the company write permission.
+
+From a catalog, use `GET /api/v1/catalogs/{catalog_id}/company-locations`
+with `markets.read` and `customers.read`. Search names and external IDs with
+`q`, optionally filter to `assigned_only=true`, and pass the last location ID
+as `after` while `has_more` is true. The response includes the catalog settings
+`version`, the unfiltered `total_assigned` and each location's `revision` and
+`catalog_ids`. Catalog list entries include a read-only `company_location_count`
+for customer readers. Omit that field when replacing catalog definitions.
+
+To assign or remove this catalog across companies, send a PUT to the same
+path with `expected_version` and 1–200 `changes`. Each change contains a
+location `id`, its `revision` and a boolean `assigned`. Both read and write
+permissions for customers and markets are required. The batch commits
+atomically. A stale revision or version returns 409. Unchanged memberships
+leave the revision unchanged. The result counts changed locations in `updated`.
+The operation preserves every other catalog and purchasing setting.
+Remove all assignments before deleting a catalog.
+
 ### Location tax and payment settings
 
 New locations default to a fixed shipping address. A location without one
@@ -130,7 +156,7 @@ counting and paging, using the location on the order.
 A cart can return a signed-in buyer's `company_locations` and
 `company_location_id` even before the first item is added. Offer a personal
 option alongside authorized locations. A location-only update starts a cart
-for browsing that catalog. Removing the last item keeps the location until
+for browsing the [combined catalog selection](catalog-pricing.md#choosing-an-offer). Removing the last item keeps the location until
 the buyer switches, the cart expires or the buyer loses access.
 Use the opaque decimal string IDs without converting them to JavaScript numbers.
 Send `PUT /api/storefront/v1/checkout/customer` with
@@ -139,7 +165,7 @@ Use the same market, locale, cookies and write queue as the cart. Redraw from
 the returned checkout's `cart`. The server decides which products and prices
 apply. Do not persist the directory or calculate company prices in a theme.
 
-When the market cannot use the selected catalog, cart and checkout reads
+When the market cannot use all assigned catalogs, cart and checkout reads
 return a retail preview with `company_catalog_unavailable`. The original cart
 is preserved. Return to the original market, switch to a compatible location
 or select personal shopping before editing or submitting the cart.

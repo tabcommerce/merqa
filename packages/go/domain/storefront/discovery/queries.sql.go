@@ -20,17 +20,17 @@ func (q *Queries) Budget(ctx context.Context) error {
 
 const candidates = `-- name: Candidates :many
 WITH needle AS MATERIALIZED (
-    SELECT lower(btrim(regexp_replace($3::text, '[[:space:]]+', ' ', 'g'))) AS term,
-           CASE WHEN $6::text = '' AND $7::text = '' THEN ARRAY['']
-                ELSE commerce.translation_locales($6::text, $7::text) END AS locales
+    SELECT lower(btrim(regexp_replace($4::text, '[[:space:]]+', ' ', 'g'))) AS term,
+           CASE WHEN $8::text = '' AND $9::text = '' THEN ARRAY['']
+                ELSE commerce.translation_locales($8::text, $9::text) END AS locales
 ), found AS MATERIALIZED (
     SELECT DISTINCT s.product_id FROM commerce.translation_search_texts s CROSS JOIN needle n
-    WHERE n.term <> '' AND s.market_id IN ('', $6::text) AND s.locale = ANY(n.locales)
+    WHERE n.term <> '' AND s.market_id IN ('', $8::text) AND s.locale = ANY(n.locales)
       -- Match literal prefixes at word boundaries and at each newline-delimited SKU.
-      AND (($8::boolean AND (
+      AND (($10::boolean AND (
                starts_with(s.title_lower, n.term) OR strpos(s.title_lower, ' ' || n.term) > 0
             OR starts_with(s.sku_lower, n.term) OR strpos(s.sku_lower, E'\n' || n.term) > 0))
-        OR (NOT $8 AND (strpos(s.title_lower, n.term) > 0 OR strpos(s.summary_lower, n.term) > 0
+        OR (NOT $10 AND (strpos(s.title_lower, n.term) > 0 OR strpos(s.summary_lower, n.term) > 0
             OR strpos(s.sku_lower, n.term) > 0)))
 )
  SELECT p.id
@@ -39,36 +39,40 @@ WITH needle AS MATERIALIZED (
          AND cp.collection_id = $1::bigint
     WHERE p.status = 'active' AND COALESCE(p.online_store, true)
       AND ($1::bigint = 0 OR cp.product_id IS NOT NULL)
-      AND (cardinality($2::bigint[]) = 0 OR p.id = ANY($2::bigint[]))
-      AND ($3::text = '' OR p.id IN (SELECT f.product_id FROM found f))
-      AND (p.product_kind <> 'variable' OR EXISTS (SELECT FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish'))
-ORDER BY CASE WHEN $4::text IN ('','manual') THEN position END NULLS LAST,
-         CASE WHEN $4::text = 'title-ascending' THEN title END,
-         CASE WHEN $4::text = 'title-descending' THEN title END DESC,
-         CASE WHEN $4::text = 'price-ascending' THEN CASE WHEN p.product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish') ELSE least(p.sale_price,p.regular_price) END END,
-         CASE WHEN $4::text = 'price-descending' THEN CASE WHEN p.product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish') ELSE least(p.sale_price,p.regular_price) END END DESC NULLS LAST,
-         CASE WHEN $4::text = 'created-ascending' THEN created_at END,
-         CASE WHEN $4::text IN ('created-descending', 'best-selling') THEN created_at END DESC,
+      AND ($2::boolean <> (p.id = ANY($3::bigint[])))
+      AND ($4::text = '' OR p.id IN (SELECT f.product_id FROM found f))
+      AND (p.product_kind <> 'variable' OR EXISTS (SELECT FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish' AND v.id <> ALL($5::bigint[])))
+ORDER BY CASE WHEN $6::text IN ('','manual') THEN position END NULLS LAST,
+         CASE WHEN $6::text = 'title-ascending' THEN title END,
+         CASE WHEN $6::text = 'title-descending' THEN title END DESC,
+         CASE WHEN $6::text = 'price-ascending' THEN CASE WHEN p.product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish' AND v.id <> ALL($5::bigint[])) ELSE least(p.sale_price,p.regular_price) END END,
+         CASE WHEN $6::text = 'price-descending' THEN CASE WHEN p.product_kind='variable' THEN (SELECT min(least(v.sale_price,v.regular_price)) FROM commerce.product_variants v WHERE v.product_id=p.id AND v.status='publish' AND v.id <> ALL($5::bigint[])) ELSE least(p.sale_price,p.regular_price) END END DESC NULLS LAST,
+         CASE WHEN $6::text = 'created-ascending' THEN created_at END,
+         CASE WHEN $6::text IN ('created-descending', 'best-selling') THEN created_at END DESC,
          coalesce(p.featured,false) DESC, p.id
-LIMIT $5::int
+LIMIT $7::int
 `
 
 type CandidatesParams struct {
-	CollectionID int64
-	OnlyIds      []int64
-	Search       string
-	Sort         string
-	WindowSize   int32
-	MarketID     string
-	Locale       string
-	Prefix       bool
+	CollectionID     int64
+	OpenCatalog      bool
+	ProductIds       []int64
+	Search           string
+	ExcludedVariants []int64
+	Sort             string
+	WindowSize       int32
+	MarketID         string
+	Locale           string
+	Prefix           bool
 }
 
 func (q *Queries) Candidates(ctx context.Context, arg CandidatesParams) ([]int64, error) {
 	rows, err := q.db.Query(ctx, candidates,
 		arg.CollectionID,
-		arg.OnlyIds,
+		arg.OpenCatalog,
+		arg.ProductIds,
 		arg.Search,
+		arg.ExcludedVariants,
 		arg.Sort,
 		arg.WindowSize,
 		arg.MarketID,

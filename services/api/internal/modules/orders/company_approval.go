@@ -20,7 +20,7 @@ import (
 func (s *Service) saveCompanyQuote(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, store uuid.UUID, draft *record, in ManualOrder, submittedShipping OrderAddress, key uuid.UUID, want []byte) (int64, error) {
 	old := draft.manualForm().Order
 	p, current := business.Snapshot(draft.BusinessPurchase), in.purchase
-	if p.Terms != current.Terms || p.Review != current.Review || p.Catalog != current.Catalog || p.TaxExempt != current.TaxExempt || p.ReverseCharge != current.ReverseCharge || !p.MatchesDepositPolicy(*current) {
+	if p.Terms != current.Terms || p.Review != current.Review || !p.MatchesCatalogs(*current) || p.TaxExempt != current.TaxExempt || p.ReverseCharge != current.ReverseCharge || !p.MatchesDepositPolicy(*current) {
 		return 0, failure("Company payment, catalog, review or tax terms changed. Restore the original terms or request a new checkout.")
 	}
 	if !slices.Equal(old.LineItems, in.LineItems) || old.Billing != in.Billing {

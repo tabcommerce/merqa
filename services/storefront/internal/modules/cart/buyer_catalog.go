@@ -32,25 +32,25 @@ func (s *Service) BuyerCatalog(ctx context.Context, store uuid.UUID, token, sess
 		return nil, err
 	}
 	id, hash := customer.ID, sessionHash(token)
-	return func(ctx context.Context, q *sqlc.Queries, source uuid.UUID) (string, error) {
+	return func(ctx context.Context, q *sqlc.Queries, source uuid.UUID) ([]string, error) {
 		if source != store {
-			return "", nil
+			return nil, nil
 		}
 		row, err := q.ReadCart(ctx, sqlc.ReadCartParams{SourceID: store, SessionHash: hash})
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", nil
+			return nil, nil
 		}
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		var selected selection
 		if !row.QuoteExpires.After(s.now()) || json.Unmarshal(row.Selection, &selected) != nil || selected.Buyer != id || selected.LocationID == "" {
-			return "", nil
+			return nil, nil
 		}
 		buyer := strconv.FormatInt(id, 10)
 		locations, err := q.BuyerLocations(ctx, buyer)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		for _, location := range locations {
 			if strconv.FormatInt(location.ID, 10) != selected.LocationID {
@@ -58,9 +58,9 @@ func (s *Service) BuyerCatalog(ctx context.Context, store uuid.UUID, token, sess
 			}
 			var policy business.CompanyPurchasing
 			if json.Unmarshal(location.Purchasing, &policy) == nil && (policy.Buyers[buyer] == "ordering" || policy.Buyers[buyer] == "admin") {
-				return policy.Catalog, nil
+				return policy.AssignedCatalogs(), nil
 			}
 		}
-		return "", nil
+		return nil, nil
 	}, nil
 }

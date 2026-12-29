@@ -152,6 +152,7 @@ type CommerceCatalog struct {
 	CurrencyDecimals int32
 	Position         int32
 	Properties       []byte
+	CreatedAt        time.Time
 }
 
 type CommerceCatalogExclusion struct {
@@ -394,6 +395,11 @@ type CommerceCollectionPublication struct {
 	TermID    int64
 	Published bool
 	Revision  uuid.UUID
+}
+
+type CommerceCompanyCatalogAssignment struct {
+	LocationID int64
+	CatalogID  string
 }
 
 type CommerceCompanyRecord struct {

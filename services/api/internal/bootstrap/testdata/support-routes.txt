@@ -14,6 +14,8 @@ view GET /api/v1/blog
 edit PATCH /api/v1/blog
 view GET /api/v1/catalogs
 edit PUT /api/v1/catalogs
+deny GET /api/v1/catalogs/{catalog_id}/company-locations
+deny PUT /api/v1/catalogs/{catalog_id}/company-locations
 view GET /api/v1/catalogs/{catalog_id}/prices
 edit PUT /api/v1/catalogs/{catalog_id}/prices
 deny POST /api/v1/catalogs/{catalog_id}/prices/apply

@@ -64,8 +64,8 @@ catalog_price_receipts AS (
     WHERE r.section='catalog_price_receipts' RETURNING 1
 ),
 catalogs AS (
- INSERT INTO commerce.catalogs(catalog_id,currency,currency_decimals,position,properties)
- SELECT v.catalog_id,v.currency,v.currency_decimals,v.position,v.properties FROM records r
+ INSERT INTO commerce.catalogs(catalog_id,currency,currency_decimals,position,properties,created_at)
+ SELECT v.catalog_id,v.currency,v.currency_decimals,v.position,v.properties,v.created_at FROM records r
  CROSS JOIN LATERAL jsonb_populate_record(NULL::commerce.catalogs,r.fact) v
  WHERE r.section='catalogs' RETURNING 1
 ),

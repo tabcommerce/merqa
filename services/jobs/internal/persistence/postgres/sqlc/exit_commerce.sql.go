@@ -48,7 +48,7 @@ ORDER BY t.request_key LIMIT 256
 UNION ALL
 (
 SELECT jsonb_build_array(t.catalog_id) AS row_key,row_number() OVER (ORDER BY t.catalog_id) AS position,
- jsonb_build_object('catalog_id',t.catalog_id,'currency',t.currency,'currency_decimals',t.currency_decimals,'position',t.position,'properties',t.properties) AS fact
+ jsonb_build_object('catalog_id',t.catalog_id,'currency',t.currency,'currency_decimals',t.currency_decimals,'position',t.position,'properties',t.properties,'created_at',t.created_at) AS fact
 FROM commerce.catalogs t
 WHERE $1::text='catalogs' AND ($2::jsonb IS NULL OR (t.catalog_id)>(($2::jsonb->>0)::text))
 ORDER BY t.catalog_id LIMIT 256
