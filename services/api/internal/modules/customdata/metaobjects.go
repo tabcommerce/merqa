@@ -128,6 +128,11 @@ func (w Metaobjects) command(ctx context.Context, store uuid.UUID, op, key strin
 			}
 			result = Version{r.ResultID, r.ResultRevision}
 			if w.wire != nil {
+				// Replay the write identity, never a saved copy of contacts that
+				// might since have been removed or erased.
+				if w.wire.readOp == "companies/get" {
+					return readResource(ctx, q, store, w.wire.readOp, result, w.wire.out)
+				}
 				return json.Unmarshal(r.ResultJson, w.wire.out)
 			}
 			return nil
@@ -153,6 +158,9 @@ func (w Metaobjects) command(ctx context.Context, store uuid.UUID, op, key strin
 				}
 			}
 			saved := w.wire.out
+			if w.wire.readOp == "companies/get" {
+				saved = struct{}{}
+			}
 			if doc, ok := saved.(*CDMetafieldsGetResult); ok {
 				snapshot := *doc
 				snapshot.Values = maps.Clone(doc.Values)

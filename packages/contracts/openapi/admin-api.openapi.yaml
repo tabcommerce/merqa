@@ -5078,11 +5078,21 @@ components:
     CompanyChange:
       additionalProperties: false
       properties:
+        billing_address:
+          additionalProperties:
+            type: string
+          maxProperties: 10
+          type: object
+        delete:
+          type: boolean
         expected_revision:
           pattern: ^(0|[1-9][0-9]{0,18})$
           type: string
         expected_schema_revision:
           pattern: ^(0|[1-9][0-9]{0,18})$
+          type: string
+        external_id:
+          maxLength: 100
           type: string
         id:
           pattern: ^(0|[1-9][0-9]{0,18})$
@@ -5091,15 +5101,26 @@ components:
           maxLength: 100
           minLength: 1
           type: string
+        initial_location:
+          $ref: "#/components/schemas/InitialCompanyLocation"
+        main_contact_id:
+          pattern: ^([1-9][0-9]{0,18})?$
+          type: string
         name:
           maxLength: 160
           minLength: 1
+          type: string
+        note:
+          maxLength: 5000
           type: string
         parent:
           pattern: ^(0|[1-9][0-9]{0,18})$
           type: string
         purchasing:
           $ref: "#/components/schemas/CompanyPurchasing"
+        tax_id:
+          maxLength: 100
+          type: string
       required:
         - id
         - parent
@@ -5157,13 +5178,37 @@ components:
     CompanyRecord:
       additionalProperties: false
       properties:
+        billing_address:
+          additionalProperties:
+            type: string
+          type: object
+        buyer_emails:
+          additionalProperties:
+            type: string
+          type: object
         buyer_names:
           additionalProperties:
             type: string
           type: object
+        contact_count:
+          format: int64
+          type: integer
+        external_id:
+          type: string
         id:
           type: string
+        location_count:
+          format: int64
+          type: integer
+        main_contact_email:
+          type: string
+        main_contact_id:
+          type: string
+        main_contact_name:
+          type: string
         name:
+          type: string
+        note:
           type: string
         parent:
           type: string
@@ -5171,7 +5216,11 @@ components:
           $ref: "#/components/schemas/CompanyPurchasing"
         revision:
           type: string
+        tax_id:
+          type: string
       required:
+        - location_count
+        - contact_count
         - id
         - parent
         - name
@@ -12990,6 +13039,33 @@ components:
       required:
         - rule
         - plugin
+      type: object
+    InitialCompanyLocation:
+      additionalProperties: false
+      properties:
+        billing_address:
+          additionalProperties:
+            type: string
+          maxProperties: 10
+          type: object
+        external_id:
+          maxLength: 100
+          type: string
+        name:
+          maxLength: 160
+          minLength: 1
+          type: string
+        note:
+          maxLength: 5000
+          type: string
+        purchasing:
+          $ref: "#/components/schemas/CompanyPurchasing"
+        tax_id:
+          maxLength: 100
+          type: string
+      required:
+        - name
+        - purchasing
       type: object
     InspectInputBody:
       additionalProperties: false

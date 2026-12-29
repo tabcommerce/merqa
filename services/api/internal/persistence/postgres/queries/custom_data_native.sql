@@ -95,19 +95,64 @@ JOIN commerce.native_metafield_documents d ON d.owner_type= @owner_type AND d.id
 ORDER BY path;
 
 -- name: ListCompanyRecords :many
-SELECT id,name,purchasing,
- coalesce((SELECT jsonb_object_agg(b.id::text,coalesce(nullif(trim(concat_ws(' ',b.first_name,b.last_name)),''),b.email)) FROM commerce.customers b WHERE purchasing->'buyers' ? b.id::text),'{}'::jsonb)::jsonb AS buyer_names,
- coalesce(parent_id,0)::bigint AS parent,revision FROM commerce.company_records
-WHERE (@buyer::text='0' OR purchasing->'buyers' ? @buyer::text) AND ((@only_id::bigint>0 AND id= @only_id) OR (@only_id=0 AND (@buyer<>'0' OR coalesce(parent_id,0)= @parent::bigint) AND id> @after_id::bigint AND strpos(lower(name),lower(@query::text))>0))
-ORDER BY id LIMIT 51;
+SELECT c.id,c.name,c.purchasing,c.external_id,c.note,c.tax_id,c.billing_address,
+ coalesce(c.parent_id,0)::bigint AS parent,c.revision,
+ coalesce(m.id::text,'')::text AS main_contact_id,
+ coalesce(nullif(trim(concat_ws(' ',m.first_name,m.last_name)),''),m.email,'')::text AS main_contact_name,
+ coalesce(m.email,'')::text AS main_contact_email,
+ coalesce(buyers.names,'{}')::jsonb AS buyer_names,coalesce(buyers.emails,'{}')::jsonb AS buyer_emails,
+ (SELECT count(*) FROM commerce.company_records l WHERE l.parent_id=c.id)::bigint AS location_count,
+ CASE WHEN c.parent_id IS NOT NULL THEN buyers.total ELSE (
+   SELECT count(*) FROM (
+     SELECT c.main_contact_id::text WHERE c.main_contact_id IS NOT NULL
+     UNION
+     SELECT jsonb_object_keys(l.purchasing->'buyers') FROM commerce.company_records l WHERE l.parent_id=c.id
+   ) contacts
+ ) END::bigint AS contact_count
+FROM commerce.company_records c
+LEFT JOIN commerce.customers m ON m.id=c.main_contact_id
+CROSS JOIN LATERAL (
+ SELECT jsonb_object_agg(k.id,coalesce(nullif(trim(concat_ws(' ',b.first_name,b.last_name)),''),b.email)) AS names,
+        jsonb_object_agg(k.id,b.email) AS emails,count(*) AS total
+ FROM jsonb_object_keys(c.purchasing->'buyers') k(id)
+ JOIN commerce.customers b ON b.id=k.id::bigint
+) buyers
+WHERE (@buyer::text='0' OR c.purchasing->'buyers' ? @buyer::text)
+ AND ((@only_id::bigint>0 AND c.id= @only_id) OR
+   (@only_id=0 AND (@buyer<>'0' OR coalesce(c.parent_id,0)= @parent::bigint) AND c.id> @after_id::bigint
+    AND strpos(lower(concat_ws(' ',c.name,c.external_id,m.first_name,m.last_name,m.email)),lower(@query::text))>0))
+ORDER BY c.id LIMIT 51;
 
 -- name: CreateCompanyRecord :one
-INSERT INTO commerce.company_records(parent_id,name,purchasing)
-SELECT nullif(@parent::bigint,0),@name::text,coalesce(sqlc.narg(purchasing)::jsonb,'{}') WHERE @parent=0 OR EXISTS(SELECT FROM commerce.company_records WHERE id= @parent AND parent_id IS NULL)
+INSERT INTO commerce.company_records(parent_id,name,purchasing,external_id,note,main_contact_id,tax_id,billing_address)
+SELECT nullif(@parent::bigint,0),@name::text,coalesce(sqlc.narg(purchasing)::jsonb,'{}'),
+ @external_id::text,@note::text,nullif(@contact::bigint,0),@tax_id::text,coalesce(sqlc.narg(billing)::jsonb,'{}')
+WHERE @parent=0 OR EXISTS(SELECT FROM commerce.company_records WHERE id= @parent AND parent_id IS NULL)
 RETURNING id,revision;
 
--- name: RenameCompanyRecord :one
-UPDATE commerce.company_records SET name= @name,purchasing=coalesce(sqlc.narg(purchasing)::jsonb,purchasing),revision=revision+1 WHERE id= @id AND coalesce(parent_id,0)= @parent::bigint AND revision= @revision RETURNING id,revision;
+-- name: UpdateCompanyRecord :one
+UPDATE commerce.company_records SET name= @name,purchasing=coalesce(sqlc.narg(purchasing)::jsonb,purchasing),
+ external_id=coalesce(sqlc.narg(external_id)::text,external_id),note=coalesce(sqlc.narg(note)::text,note),
+ main_contact_id=nullif(coalesce(sqlc.narg(contact)::bigint,main_contact_id),0),
+ tax_id=coalesce(sqlc.narg(tax_id)::text,tax_id),billing_address=coalesce(sqlc.narg(billing)::jsonb,billing_address),
+ revision=revision+1
+WHERE id= @id AND coalesce(parent_id,0)= @parent::bigint AND revision= @revision RETURNING id,revision;
+
+-- Lock before looking for orders, so a placement holding FOR SHARE is
+-- visible in the next statement's snapshot. Lock the target alias as well:
+-- PostgreSQL must recheck its revision if a contact was revoked while we waited.
+-- name: LockCompanyForDeletion :many
+SELECT c.id,c.name FROM commerce.company_records c
+JOIN commerce.company_records target ON (c.id=target.id OR c.parent_id=target.id)
+WHERE target.id= @id AND target.revision= @revision AND coalesce(target.parent_id,0)= @parent::bigint
+ORDER BY c.id FOR UPDATE OF target,c;
+
+-- name: CompanyHasOrders :one
+SELECT EXISTS(SELECT FROM commerce.orders o
+ WHERE o.business_purchase ? 'location_id' AND o.business_purchase->>'location_id'=ANY(@ids::text[])) AS present;
+
+-- name: DeleteCompanyRecords :exec
+DELETE FROM commerce.company_records WHERE id=ANY(@ids::bigint[]);
 
 -- name: PairOrderFields :one
 WITH original AS (
@@ -131,7 +176,7 @@ UPDATE commerce.native_field_definitions SET copy_to_order= @enabled::boolean,re
 WHERE id= @id AND revision= @revision AND owner_type IN ('order','draft_order') AND external_app_id IS NULL RETURNING id,revision;
 
 -- name: CheckCompanyBuyers :one
-SELECT count(*) FROM commerce.customers WHERE id=ANY(@ids::bigint[]) AND email<>'';
+SELECT count(*) FROM (SELECT id FROM commerce.customers WHERE id=ANY(@ids::bigint[]) AND email<>'' ORDER BY id FOR SHARE) buyers;
 
 -- name: BusinessLocation :one
 SELECT c.name AS company,l.name AS location,l.purchasing,l.revision FROM commerce.company_records l

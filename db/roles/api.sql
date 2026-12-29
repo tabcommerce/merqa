@@ -352,7 +352,7 @@ GRANT UPDATE ON commerce.support_capacity TO :"role";
 GRANT SELECT ON commerce.support_capacity TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.support_cutoff(timestamptz), commerce.support_bigrams(text) TO :"role";
 
-GRANT SELECT, INSERT, UPDATE(name,purchasing,revision) ON commerce.company_records TO :"role";
+GRANT SELECT, INSERT, DELETE, UPDATE(name,purchasing,revision,external_id,note,main_contact_id,tax_id,billing_address) ON commerce.company_records TO :"role";
 GRANT USAGE ON SEQUENCE commerce.company_records_id_seq TO :"role";
 
 GRANT SELECT, INSERT ON commerce.catalog_price_receipts TO :"role";

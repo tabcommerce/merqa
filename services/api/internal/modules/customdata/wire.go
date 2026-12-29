@@ -25,7 +25,8 @@ var (
 	ErrQuota          = errors.New("extension data allowance exceeded")
 )
 
-// Original HTTP results, not the current row, are replayed after a lost reply.
+// Commands replay the original HTTP result after a lost reply. Company saves
+// resolve the current record so the receipt cannot expose removed contacts.
 type wireCommand struct {
 	payload  map[string]any
 	schema   int64

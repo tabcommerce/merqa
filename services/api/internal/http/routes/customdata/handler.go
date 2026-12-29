@@ -39,7 +39,14 @@ func reply[T any](data T, err error) (*output[T], error) {
 }
 func mapError(err error) error {
 	var invalid *customdata.InvalidMetafield
+	var conflict *customdata.CompanyIDConflict
 	switch {
+	case errors.As(err, &conflict):
+		field := "body.external_id"
+		if conflict.InitialLocation {
+			field = "body.initial_location.external_id"
+		}
+		return platformhttp.NewHumaError(409, "company_external_id_in_use", conflict.Error(), platformhttp.ErrorDetail{Field: field, Message: conflict.Error()})
 	case errors.Is(err, customdata.ErrEditConflict):
 		return platformhttp.NewHumaError(409, "merqa_custom_data_revision_conflict", "The resource or command changed.")
 	case errors.Is(err, customdata.ErrSchemaConflict):

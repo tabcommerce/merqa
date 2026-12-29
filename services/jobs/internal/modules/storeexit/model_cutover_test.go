@@ -30,8 +30,9 @@ func TestOrderAnnotationsRoundTrip(t *testing.T) {
 	if _, err = src.Exec(ctx, `INSERT INTO commerce.customers(id,email,tags) VALUES(91,'buyer@example.test','["buyer"]');
  INSERT INTO commerce.catalog_settings DEFAULT VALUES;
  INSERT INTO commerce.catalogs(catalog_id,currency,currency_decimals,position,properties) VALUES('trade','EUR',2,1,'{"name":"Trade"}');
- INSERT INTO commerce.company_records(id,name) VALUES(81,'Co');
+ INSERT INTO commerce.company_records(id,name,external_id,main_contact_id,note) VALUES(81,'Co','ACME',91,'Wholesale');
  INSERT INTO commerce.company_records(id,parent_id,name,purchasing) VALUES(82,81,'Branch','{"buyers":{"91":true},"catalog":"trade"}');
+ UPDATE commerce.company_records SET tax_id='TX',billing_address='{"city":"Berlin"}' WHERE id=82;
  INSERT INTO commerce.orders(id,number,order_state,currency,total_amount,archived,tags,guest_checkout,customer_id,business_purchase) VALUES
  (813,'A','processing','EUR',123.45,true,ARRAY['priority','配送'],false,91,'{"location_id":"82","company":"Original","location":"Branch","po":"PO-1","revision":"1"}'),
  (814,'B','completed','JPY',50,false,'{}',true,NULL,'{}'),
@@ -75,6 +76,8 @@ func TestOrderAnnotationsRoundTrip(t *testing.T) {
 	var ok bool
 	if err = dst.QueryRow(ctx, `SELECT o.archived AND o.tags=ARRAY['priority','配送'] AND NOT o.guest_checkout
  AND o.business_purchase->>'company'='Original' AND c.purchasing->'buyers' ? u.id::text AND c.purchasing_catalog='trade'
+ AND c.tax_id='TX' AND c.billing_address->>'city'='Berlin'
+ AND EXISTS (SELECT FROM commerce.company_records p WHERE p.id=c.parent_id AND p.external_id='ACME' AND p.main_contact_id=u.id AND p.note='Wholesale')
  AND d.values_json->'merchant'->>'po'='PO-1'
  AND EXISTS (SELECT FROM commerce.order_operation_receipts r WHERE r.order_id=o.id
    AND r.intent_key='51000000-0000-4000-8000-000000000001' AND r.intent_digest=sha256('order')

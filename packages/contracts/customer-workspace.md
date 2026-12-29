@@ -35,3 +35,32 @@ Database fixtures prove registered and guest edits, unchanged historical orders,
 Use `GET /api/v1/custom-data/companies?buyer={profile_id}` to list a customer's locations. A location's `purchasing.buyers` maps profile identifiers to `ordering` or `admin`. Changing the email or deleting a profile revokes its assignments. Saving a manual order with a location requires an assigned customer. A draft retains its company selection and purchase order number when reopened.
 
 An authenticated checkout offers `company_locations`. Select one by sending `company_location_id` with the checkout customer update, or the empty string for a personal order. Submit the selected ID and `company_revision` with the current quote. A client can also include `purchase_order`. The server checks membership, price, destination and revision again at submission. Only an eligible company checkout offers `company_terms`.
+
+## Company directory
+
+`GET /api/v1/custom-data/companies` requires `customers.read`. With no filters it lists
+companies. Use `parent` for locations, `id` for a single record, and `buyer` for
+purchasing assignments. Search with `q` by name, external ID or primary contact.
+Results are ordered by ID. When `has_more` is true, pass the last of the 50 IDs
+as `after`. Company counts include distinct location buyers and the main contact.
+A main contact alone has no purchasing rights. Only a customer's current profile
+ID can be assigned. Contact names and emails come from the customer directory.
+
+`POST /api/v1/custom-data/companies` requires `customers.write`, an idempotency key,
+the expected schema revision and the record revision (ID and revision "0" for
+creation). Set parent "0" for a company. A company may include an
+`initial_location` with its own name and purchasing policy on creation.
+Both records commit together. An existing company can also have no locations.
+Companies and locations each have a separate, case-insensitive external ID
+namespace. Each accepts a private note. Omit optional profile fields on edit
+to preserve them. Use an empty string to clear a text field or main contact.
+A location can record a tax ID and a separate billing address (empty object
+for the shipping address). These are administrative details and do not grant
+a tax exemption or change existing order addresses.
+
+Send `delete: true` with the record's name, parent, ID and expected revisions
+to delete it. Deleting a company removes its locations. An order or draft
+referencing any affected location blocks the whole deletion. Customer profiles
+are retained. Repeating the same command key never repeats a write.
+A create or edit retry reads the current company or location, returning 409 if
+it was deleted. Command receipts do not cache the contact directory.

@@ -147,3 +147,10 @@ with a versioned asset URL for the browser. Hosted checkout accepts text only.
 To [move a store](docs/self-hosting/move-your-store.md), transfer its logical data,
 media and manifest together. Preserve the key material needed to reseal credentials.
 Keep independent [backups](docs/self-hosting/backup-and-restore.md) for recovery.
+
+### Company profiles
+
+Companies and their locations share stable identities in `commerce.company_records`.
+A company can designate a customer as the main contact. Only explicit location
+assignments authorize a company purchase. The [company directory](packages/contracts/customer-workspace.md#company-directory)
+keeps administrative profile fields separate from checkout policy and order snapshots.

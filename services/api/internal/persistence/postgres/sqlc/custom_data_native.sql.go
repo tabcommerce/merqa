@@ -87,7 +87,7 @@ func (q *Queries) BusinessLocation(ctx context.Context, arg BusinessLocationPara
 }
 
 const checkCompanyBuyers = `-- name: CheckCompanyBuyers :one
-SELECT count(*) FROM commerce.customers WHERE id=ANY($1::bigint[]) AND email<>''
+SELECT count(*) FROM (SELECT id FROM commerce.customers WHERE id=ANY($1::bigint[]) AND email<>'' ORDER BY id FOR SHARE) buyers
 `
 
 func (q *Queries) CheckCompanyBuyers(ctx context.Context, ids []int64) (int64, error) {
@@ -117,6 +117,18 @@ func (q *Queries) ClearAppValues(ctx context.Context, arg ClearAppValuesParams) 
 	var credit int64
 	err := row.Scan(&credit)
 	return credit, err
+}
+
+const companyHasOrders = `-- name: CompanyHasOrders :one
+SELECT EXISTS(SELECT FROM commerce.orders o
+ WHERE o.business_purchase ? 'location_id' AND o.business_purchase->>'location_id'=ANY($1::text[])) AS present
+`
+
+func (q *Queries) CompanyHasOrders(ctx context.Context, ids []string) (bool, error) {
+	row := q.db.QueryRow(ctx, companyHasOrders, ids)
+	var present bool
+	err := row.Scan(&present)
+	return present, err
 }
 
 const createAppField = `-- name: CreateAppField :one
@@ -153,8 +165,10 @@ func (q *Queries) CreateAppField(ctx context.Context, arg CreateAppFieldParams) 
 }
 
 const createCompanyRecord = `-- name: CreateCompanyRecord :one
-INSERT INTO commerce.company_records(parent_id,name,purchasing)
-SELECT nullif($1::bigint,0),$2::text,coalesce($3::jsonb,'{}') WHERE $1=0 OR EXISTS(SELECT FROM commerce.company_records WHERE id= $1 AND parent_id IS NULL)
+INSERT INTO commerce.company_records(parent_id,name,purchasing,external_id,note,main_contact_id,tax_id,billing_address)
+SELECT nullif($1::bigint,0),$2::text,coalesce($3::jsonb,'{}'),
+ $4::text,$5::text,nullif($6::bigint,0),$7::text,coalesce($8::jsonb,'{}')
+WHERE $1=0 OR EXISTS(SELECT FROM commerce.company_records WHERE id= $1 AND parent_id IS NULL)
 RETURNING id,revision
 `
 
@@ -162,6 +176,11 @@ type CreateCompanyRecordParams struct {
 	Parent     int64
 	Name       string
 	Purchasing []byte
+	ExternalID string
+	Note       string
+	Contact    int64
+	TaxID      string
+	Billing    []byte
 }
 
 type CreateCompanyRecordRow struct {
@@ -170,7 +189,16 @@ type CreateCompanyRecordRow struct {
 }
 
 func (q *Queries) CreateCompanyRecord(ctx context.Context, arg CreateCompanyRecordParams) (CreateCompanyRecordRow, error) {
-	row := q.db.QueryRow(ctx, createCompanyRecord, arg.Parent, arg.Name, arg.Purchasing)
+	row := q.db.QueryRow(ctx, createCompanyRecord,
+		arg.Parent,
+		arg.Name,
+		arg.Purchasing,
+		arg.ExternalID,
+		arg.Note,
+		arg.Contact,
+		arg.TaxID,
+		arg.Billing,
+	)
 	var i CreateCompanyRecordRow
 	err := row.Scan(&i.ID, &i.Revision)
 	return i, err
@@ -271,6 +299,15 @@ func (q *Queries) DeleteAppField(ctx context.Context, arg DeleteAppFieldParams) 
 	return namespace, err
 }
 
+const deleteCompanyRecords = `-- name: DeleteCompanyRecords :exec
+DELETE FROM commerce.company_records WHERE id=ANY($1::bigint[])
+`
+
+func (q *Queries) DeleteCompanyRecords(ctx context.Context, ids []int64) error {
+	_, err := q.db.Exec(ctx, deleteCompanyRecords, ids)
+	return err
+}
+
 const knownNativeCustomIdentities = `-- name: KnownNativeCustomIdentities :many
 WITH wanted AS (SELECT (x.val->>'kind')::text AS kind,(x.val->>'id')::bigint AS id FROM jsonb_array_elements($1::jsonb) AS x(val))
 SELECT w.kind,w.id,coalesce(mo.definition_id,0)::bigint AS definition_id FROM wanted w
@@ -321,11 +358,33 @@ func (q *Queries) KnownNativeCustomIdentities(ctx context.Context, identities []
 }
 
 const listCompanyRecords = `-- name: ListCompanyRecords :many
-SELECT id,name,purchasing,
- coalesce((SELECT jsonb_object_agg(b.id::text,coalesce(nullif(trim(concat_ws(' ',b.first_name,b.last_name)),''),b.email)) FROM commerce.customers b WHERE purchasing->'buyers' ? b.id::text),'{}'::jsonb)::jsonb AS buyer_names,
- coalesce(parent_id,0)::bigint AS parent,revision FROM commerce.company_records
-WHERE ($1::text='0' OR purchasing->'buyers' ? $1::text) AND (($2::bigint>0 AND id= $2) OR ($2=0 AND ($1<>'0' OR coalesce(parent_id,0)= $3::bigint) AND id> $4::bigint AND strpos(lower(name),lower($5::text))>0))
-ORDER BY id LIMIT 51
+SELECT c.id,c.name,c.purchasing,c.external_id,c.note,c.tax_id,c.billing_address,
+ coalesce(c.parent_id,0)::bigint AS parent,c.revision,
+ coalesce(m.id::text,'')::text AS main_contact_id,
+ coalesce(nullif(trim(concat_ws(' ',m.first_name,m.last_name)),''),m.email,'')::text AS main_contact_name,
+ coalesce(m.email,'')::text AS main_contact_email,
+ coalesce(buyers.names,'{}')::jsonb AS buyer_names,coalesce(buyers.emails,'{}')::jsonb AS buyer_emails,
+ (SELECT count(*) FROM commerce.company_records l WHERE l.parent_id=c.id)::bigint AS location_count,
+ CASE WHEN c.parent_id IS NOT NULL THEN buyers.total ELSE (
+   SELECT count(*) FROM (
+     SELECT c.main_contact_id::text WHERE c.main_contact_id IS NOT NULL
+     UNION
+     SELECT jsonb_object_keys(l.purchasing->'buyers') FROM commerce.company_records l WHERE l.parent_id=c.id
+   ) contacts
+ ) END::bigint AS contact_count
+FROM commerce.company_records c
+LEFT JOIN commerce.customers m ON m.id=c.main_contact_id
+CROSS JOIN LATERAL (
+ SELECT jsonb_object_agg(k.id,coalesce(nullif(trim(concat_ws(' ',b.first_name,b.last_name)),''),b.email)) AS names,
+        jsonb_object_agg(k.id,b.email) AS emails,count(*) AS total
+ FROM jsonb_object_keys(c.purchasing->'buyers') k(id)
+ JOIN commerce.customers b ON b.id=k.id::bigint
+) buyers
+WHERE ($1::text='0' OR c.purchasing->'buyers' ? $1::text)
+ AND (($2::bigint>0 AND c.id= $2) OR
+   ($2=0 AND ($1<>'0' OR coalesce(c.parent_id,0)= $3::bigint) AND c.id> $4::bigint
+    AND strpos(lower(concat_ws(' ',c.name,c.external_id,m.first_name,m.last_name,m.email)),lower($5::text))>0))
+ORDER BY c.id LIMIT 51
 `
 
 type ListCompanyRecordsParams struct {
@@ -337,12 +396,22 @@ type ListCompanyRecordsParams struct {
 }
 
 type ListCompanyRecordsRow struct {
-	ID         int64
-	Name       string
-	Purchasing []byte
-	BuyerNames []byte
-	Parent     int64
-	Revision   int64
+	ID               int64
+	Name             string
+	Purchasing       []byte
+	ExternalID       string
+	Note             string
+	TaxID            string
+	BillingAddress   []byte
+	Parent           int64
+	Revision         int64
+	MainContactID    string
+	MainContactName  string
+	MainContactEmail string
+	BuyerNames       []byte
+	BuyerEmails      []byte
+	LocationCount    int64
+	ContactCount     int64
 }
 
 func (q *Queries) ListCompanyRecords(ctx context.Context, arg ListCompanyRecordsParams) ([]ListCompanyRecordsRow, error) {
@@ -364,9 +433,19 @@ func (q *Queries) ListCompanyRecords(ctx context.Context, arg ListCompanyRecords
 			&i.ID,
 			&i.Name,
 			&i.Purchasing,
-			&i.BuyerNames,
+			&i.ExternalID,
+			&i.Note,
+			&i.TaxID,
+			&i.BillingAddress,
 			&i.Parent,
 			&i.Revision,
+			&i.MainContactID,
+			&i.MainContactName,
+			&i.MainContactEmail,
+			&i.BuyerNames,
+			&i.BuyerEmails,
+			&i.LocationCount,
+			&i.ContactCount,
 		); err != nil {
 			return nil, err
 		}
@@ -398,6 +477,47 @@ func (q *Queries) LockAppNamespace(ctx context.Context, arg LockAppNamespacePara
 	var i LockAppNamespaceRow
 	err := row.Scan(&i.MetafieldNamespace, &i.Scopes)
 	return i, err
+}
+
+const lockCompanyForDeletion = `-- name: LockCompanyForDeletion :many
+SELECT c.id,c.name FROM commerce.company_records c
+JOIN commerce.company_records target ON (c.id=target.id OR c.parent_id=target.id)
+WHERE target.id= $1 AND target.revision= $2 AND coalesce(target.parent_id,0)= $3::bigint
+ORDER BY c.id FOR UPDATE OF target,c
+`
+
+type LockCompanyForDeletionParams struct {
+	ID       int64
+	Revision int64
+	Parent   int64
+}
+
+type LockCompanyForDeletionRow struct {
+	ID   int64
+	Name string
+}
+
+// Lock before looking for orders, so a placement holding FOR SHARE is
+// visible in the next statement's snapshot. Lock the target alias as well:
+// PostgreSQL must recheck its revision if a contact was revoked while we waited.
+func (q *Queries) LockCompanyForDeletion(ctx context.Context, arg LockCompanyForDeletionParams) ([]LockCompanyForDeletionRow, error) {
+	rows, err := q.db.Query(ctx, lockCompanyForDeletion, arg.ID, arg.Revision, arg.Parent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockCompanyForDeletionRow{}
+	for rows.Next() {
+		var i LockCompanyForDeletionRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const metafieldMarketVersion = `-- name: MetafieldMarketVersion :one
@@ -615,36 +735,6 @@ func (q *Queries) PairOrderFields(ctx context.Context, arg PairOrderFieldsParams
 	return matched, err
 }
 
-const renameCompanyRecord = `-- name: RenameCompanyRecord :one
-UPDATE commerce.company_records SET name= $1,purchasing=coalesce($2::jsonb,purchasing),revision=revision+1 WHERE id= $3 AND coalesce(parent_id,0)= $4::bigint AND revision= $5 RETURNING id,revision
-`
-
-type RenameCompanyRecordParams struct {
-	Name       string
-	Purchasing []byte
-	ID         int64
-	Parent     int64
-	Revision   int64
-}
-
-type RenameCompanyRecordRow struct {
-	ID       int64
-	Revision int64
-}
-
-func (q *Queries) RenameCompanyRecord(ctx context.Context, arg RenameCompanyRecordParams) (RenameCompanyRecordRow, error) {
-	row := q.db.QueryRow(ctx, renameCompanyRecord,
-		arg.Name,
-		arg.Purchasing,
-		arg.ID,
-		arg.Parent,
-		arg.Revision,
-	)
-	var i RenameCompanyRecordRow
-	err := row.Scan(&i.ID, &i.Revision)
-	return i, err
-}
-
 const saveNativeCustomDocument = `-- name: SaveNativeCustomDocument :one
 UPDATE commerce.native_metafield_documents SET values_json=$3,updated_at=now(),revision=revision+1 WHERE id=$1 AND revision=$2 AND source_id=$4 RETURNING id,revision
 `
@@ -727,6 +817,51 @@ func (q *Queries) UpdateAppField(ctx context.Context, arg UpdateAppFieldParams) 
 	var revision int64
 	err := row.Scan(&revision)
 	return revision, err
+}
+
+const updateCompanyRecord = `-- name: UpdateCompanyRecord :one
+UPDATE commerce.company_records SET name= $1,purchasing=coalesce($2::jsonb,purchasing),
+ external_id=coalesce($3::text,external_id),note=coalesce($4::text,note),
+ main_contact_id=nullif(coalesce($5::bigint,main_contact_id),0),
+ tax_id=coalesce($6::text,tax_id),billing_address=coalesce($7::jsonb,billing_address),
+ revision=revision+1
+WHERE id= $8 AND coalesce(parent_id,0)= $9::bigint AND revision= $10 RETURNING id,revision
+`
+
+type UpdateCompanyRecordParams struct {
+	Name       string
+	Purchasing []byte
+	ExternalID pgtype.Text
+	Note       pgtype.Text
+	Contact    pgtype.Int8
+	TaxID      pgtype.Text
+	Billing    []byte
+	ID         int64
+	Parent     int64
+	Revision   int64
+}
+
+type UpdateCompanyRecordRow struct {
+	ID       int64
+	Revision int64
+}
+
+func (q *Queries) UpdateCompanyRecord(ctx context.Context, arg UpdateCompanyRecordParams) (UpdateCompanyRecordRow, error) {
+	row := q.db.QueryRow(ctx, updateCompanyRecord,
+		arg.Name,
+		arg.Purchasing,
+		arg.ExternalID,
+		arg.Note,
+		arg.Contact,
+		arg.TaxID,
+		arg.Billing,
+		arg.ID,
+		arg.Parent,
+		arg.Revision,
+	)
+	var i UpdateCompanyRecordRow
+	err := row.Scan(&i.ID, &i.Revision)
+	return i, err
 }
 
 const updateNativeFieldSettings = `-- name: UpdateNativeFieldSettings :one

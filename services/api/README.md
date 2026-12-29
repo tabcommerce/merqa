@@ -12,6 +12,8 @@ to check drift. Development API documentation is available at `/api/docs`.
 
 ## Access and data
 
+- [Company management](../../packages/contracts/customer-workspace.md#company-directory) uses customer read and write permissions. Company and first location creation share one transaction.
+
 - Admin requests use the [Admin origin and session](../../packages/contracts/admin-host.md).
   [Team permissions](../../packages/contracts/team.md) cover staff roles, refunds
   and product deletion. Invitations and role changes are audited transactionally.

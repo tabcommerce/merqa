@@ -403,6 +403,11 @@ type CommerceCompanyRecord struct {
 	Revision          int64
 	Purchasing        []byte
 	PurchasingCatalog pgtype.Text
+	ExternalID        string
+	Note              string
+	MainContactID     pgtype.Int8
+	TaxID             string
+	BillingAddress    []byte
 }
 
 type CommerceContentEntry struct {

@@ -20,7 +20,7 @@ type CompanyPurchasing struct {
 }
 
 func (p CompanyPurchasing) Validate() ([]int64, bool) {
-	if p.Buyers == nil || len(p.Buyers) > 200 || p.Address == nil || len(p.Address) > 10 || len(p.Catalog) > 48 {
+	if p.Buyers == nil || len(p.Buyers) > 200 || p.Address == nil || !ValidCompanyAddress(p.Address, len(p.Buyers) > 0 && !p.Flexible) || len(p.Catalog) > 48 {
 		return nil, false
 	}
 	switch p.Terms {
@@ -36,20 +36,29 @@ func (p CompanyPurchasing) Validate() ([]int64, bool) {
 		}
 		ids = append(ids, id)
 	}
-	for k, v := range p.Address {
+	return ids, true
+}
+
+// ValidCompanyAddress checks both the shipping and billing address formats.
+// A required address must have a destination, even when it has no recipient.
+func ValidCompanyAddress(address map[string]string, required bool) bool {
+	if len(address) > 10 {
+		return false
+	}
+	for k, v := range address {
 		switch k {
 		case "country", "state", "postcode", "city", "address_1", "address_2", "first_name", "last_name", "phone", "company":
 		default:
-			return nil, false
+			return false
 		}
 		if utf8.RuneCountInString(v) > 200 || strings.ContainsRune(v, 0) {
-			return nil, false
+			return false
 		}
 	}
-	if len(ids) > 0 && !p.Flexible && (len(p.Address["country"]) != 2 || strings.TrimSpace(p.Address["address_1"]) == "" || strings.TrimSpace(p.Address["city"]) == "") {
-		return nil, false
+	if required && (len(address["country"]) != 2 || strings.TrimSpace(address["address_1"]) == "" || strings.TrimSpace(address["city"]) == "") {
+		return false
 	}
-	return ids, true
+	return true
 }
 
 // BusinessPurchase records the terms agreed when the order was submitted. Never include buyer lists.
