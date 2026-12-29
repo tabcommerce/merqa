@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"time"
 
@@ -42,34 +43,55 @@ func (*InvalidCompanyAddress) Error() string {
 }
 func (*InvalidCompanyAddress) Unwrap() error { return ErrInvalidEntry }
 
-func validateFixedAddresses(first bool, policy *business.CompanyPurchasing, billing map[string]string) error {
+func validateLocationAddresses(first bool, policy *business.CompanyPurchasing, billing map[string]string) error {
 	prefix := ""
 	if first {
 		prefix = "initial_location."
 	}
 	var invalid InvalidCompanyAddress
-	check := func(path string, a map[string]string) {
-		if len(a) == 0 {
-			return
-		}
-		for _, issue := range business.FixedAddressErrors(a) {
+	add := func(path string, issues []postal.Issue) {
+		for _, issue := range issues {
 			issue.Field = prefix + path + "." + issue.Field
 			invalid.Fields = append(invalid.Fields, issue)
 		}
 	}
-	if policy != nil && !policy.Flexible {
-		check("purchasing.address", policy.Address)
+	if policy != nil && len(policy.Address) > 0 {
+		add("purchasing.address", business.ShippingAddressErrors(*policy))
 	}
-	check("billing_address", billing)
+	if len(billing) > 0 {
+		add("billing_address", business.FixedAddressErrors(billing))
+	}
 	if len(invalid.Fields) > 0 {
 		return &invalid
 	}
 	return nil
 }
 
+type preparedCompanyPolicy struct {
+	business.LocationPolicy
+	buyerIDs   []int64
+	revocation bool
+}
+
+// An address that predates destination checks must never prevent a merchant
+// from revoking access. Keep the entire policy, including registry evidence,
+// and allow only removal of entries from the current buyer map.
+func onlyRemovesBuyers(old, next business.CompanyPurchasing) bool {
+	if next.Buyers == nil || len(next.Buyers) >= len(old.Buyers) {
+		return false
+	}
+	for id, role := range next.Buyers {
+		if previous, ok := old.Buyers[id]; !ok || previous != role {
+			return false
+		}
+	}
+	old.Buyers = next.Buyers
+	return reflect.DeepEqual(old, next)
+}
+
 // The registry runs before taking database locks. The revision in the eventual
 // UPDATE binds this evidence to the same address and registration number.
-func (w Metaobjects) prepareCompanyPolicy(ctx context.Context, c CompanyChange, id, parent, revision int64) (*business.LocationPolicy, error) {
+func (w Metaobjects) prepareCompanyPolicy(ctx context.Context, c CompanyChange, id, parent, revision int64) (*preparedCompanyPolicy, error) {
 	if c.Delete || c.InitialLocation == nil && (parent == 0 || c.Purchasing == nil && c.TaxID == nil && c.BillingAddress == nil) {
 		return nil, nil
 	}
@@ -87,9 +109,9 @@ func (w Metaobjects) prepareCompanyPolicy(ctx context.Context, c CompanyChange, 
 		return nil, err
 	}
 	if policy == nil && profile.TaxID == nil {
-		return nil, validateFixedAddresses(false, nil, profile.BillingAddress)
+		return nil, validateLocationAddresses(false, nil, profile.BillingAddress)
 	}
-	var out business.LocationPolicy
+	var out preparedCompanyPolicy
 	var oldTaxID string
 	if id != 0 {
 		row, err := q.CompanyVATProfile(ctx, sqlc.CompanyVATProfileParams{ID: id, Parent: parent, Revision: revision})
@@ -99,22 +121,28 @@ func (w Metaobjects) prepareCompanyPolicy(ctx context.Context, c CompanyChange, 
 		if err != nil {
 			return nil, err
 		}
-		if err = json.Unmarshal(row.Purchasing, &out); err != nil {
+		if err = json.Unmarshal(row.Purchasing, &out.LocationPolicy); err != nil {
 			return nil, err
 		}
 		oldTaxID = row.TaxID
+		if policy != nil && profile.TaxID == nil && profile.BillingAddress == nil && onlyRemovesBuyers(out.CompanyPurchasing, *policy) {
+			out.Buyers = policy.Buyers
+			out.revocation = true
+			return &out, nil
+		}
 	}
 	if policy != nil {
 		out.CompanyPurchasing = *policy
 	}
-	if err := validateFixedAddresses(c.InitialLocation != nil, &out.CompanyPurchasing, profile.BillingAddress); err != nil {
+	if err := validateLocationAddresses(c.InitialLocation != nil, &out.CompanyPurchasing, profile.BillingAddress); err != nil {
 		return nil, err
 	}
 	if out.Address == nil && out.Buyers == nil && policy == nil {
 		return nil, nil
 	}
 	out.Review = out.RequiresReview()
-	if _, ok := out.Validate(); !ok {
+	var ok bool
+	if out.buyerIDs, ok = out.Validate(); !ok {
 		return nil, ErrInvalidEntry
 	}
 	country := strings.ToUpper(strings.TrimSpace(out.Address["country"]))

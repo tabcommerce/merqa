@@ -3,6 +3,7 @@ package business
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -33,7 +34,7 @@ func (p CompanyPurchasing) Validate() ([]int64, bool) {
 		return nil, false
 	}
 	// A buyer can complete a one-time shipping address at checkout.
-	if p.Flexible && len(p.Address) > 0 && (len(p.Address["country"]) != 2 || strings.TrimSpace(p.Address["address_1"]) == "" || strings.TrimSpace(p.Address["city"]) == "") {
+	if p.Flexible && len(p.Address) > 0 && len(ShippingAddressErrors(p)) > 0 {
 		return nil, false
 	}
 	switch p.Terms {
@@ -73,6 +74,16 @@ func ValidCompanyAddress(address map[string]string, required bool) bool {
 
 func FixedAddressErrors(a map[string]string) []postal.Issue {
 	return postal.DestinationErrors(a["country"], a["address_1"], a["city"], a["state"], a["postcode"])
+}
+
+// A one-time destination may be completed at checkout. Only the street,
+// country and (where used) city identify the location's starting address.
+func ShippingAddressErrors(p CompanyPurchasing) []postal.Issue {
+	issues := FixedAddressErrors(p.Address)
+	if !p.Flexible {
+		return issues
+	}
+	return slices.DeleteFunc(issues, func(issue postal.Issue) bool { return issue.Field == "postcode" || issue.Field == "state" })
 }
 
 // BusinessPurchase records the terms agreed when the order was submitted. Never include buyer lists.

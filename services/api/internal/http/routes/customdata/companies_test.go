@@ -135,4 +135,17 @@ func TestCompanyDirectory(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM commerce.customers WHERE id IN (31,32)").Scan(&profiles); err != nil || profiles != 2 {
 		t.Fatal(profiles, err)
 	}
+	// Older locations might be missing a required postcode. Removing access
+	// must still work, but a new grant or any address change needs correction.
+	exec(`INSERT INTO commerce.company_records(id,name) VALUES(400,'Old');
+ INSERT INTO commerce.company_records(id,parent_id,name,purchasing) VALUES(401,400,'Books','{"buyers":{"31":"ordering"},"terms":0,"flexible":false,"review":false,"address":` + missingZip + `}')`)
+	call("", command("replace-legacy", "401", "400", "1", strings.Replace(fixed, `"buyers":{}`, `"buyers":{"32":"ordering"}`, 1)), 422, "body.purchasing.address.postcode")
+	call("", command("revoke-legacy", "401", "400", "1", fixed), 200)
+	if len(list("?buyer=31")) != 0 {
+		t.Fatal("legacy address prevented access removal")
+	}
+	call("", command("grant-legacy", "401", "400", "2", strings.Replace(fixed, `"buyers":{}`, `"buyers":{"31":"ordering"}`, 1)), 422, "body.purchasing.address.postcode")
+	const once = `,"purchasing":{"buyers":{},"catalog":"","review":false,"terms":0,"flexible":true,"address":{"country":"AE","address_1":"1 Main"}}`
+	call("", command("emirates", "0", "400", "0", once), 200)
+	call("", command("missing-city", "0", "400", "0", strings.Replace(once, "AE", "US", 1)), 422, "body.purchasing.address.city")
 }

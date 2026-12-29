@@ -195,7 +195,7 @@ func (w Metaobjects) saveCompany(ctx context.Context, store uuid.UUID, body json
 	if err != nil {
 		return err
 	}
-	var locationPolicy *business.LocationPolicy
+	var locationPolicy *preparedCompanyPolicy
 	if parent != 0 {
 		locationPolicy = policy
 	}
@@ -223,7 +223,7 @@ func profileText(s *string) pgtype.Text {
 	return pgtype.Text{String: strings.TrimSpace(value(s, "")), Valid: s != nil}
 }
 
-func saveCompanyRecord(ctx context.Context, q *sqlc.Queries, id, parent, revision int64, name string, profile CompanyProfile, main *string, policy *business.LocationPolicy) (Version, error) {
+func saveCompanyRecord(ctx context.Context, q *sqlc.Queries, id, parent, revision int64, name string, profile CompanyProfile, main *string, policy *preparedCompanyPolicy) (Version, error) {
 	if parent == 0 && (policy != nil || profile.TaxID != nil || profile.BillingAddress != nil) || parent != 0 && main != nil {
 		return Version{}, ErrInvalidEntry
 	}
@@ -251,12 +251,8 @@ func saveCompanyRecord(ctx context.Context, q *sqlc.Queries, id, parent, revisio
 		}
 	}
 	if policy != nil {
-		var valid bool
-		ids, valid = policy.Validate()
-		if !valid {
-			return Version{}, ErrInvalidEntry
-		}
-		if policy.Catalog != "" {
+		ids = policy.buyerIDs
+		if !policy.revocation && policy.Catalog != "" {
 			catalog := q.CatalogStock()
 			shop, err := catalog.NativeShop(ctx)
 			if err != nil {
@@ -266,7 +262,7 @@ func saveCompanyRecord(ctx context.Context, q *sqlc.Queries, id, parent, revisio
 				return Version{}, ErrInvalidEntry
 			}
 		}
-		params.Purchasing, _ = json.Marshal(policy)
+		params.Purchasing, _ = json.Marshal(policy.LocationPolicy)
 	}
 	if len(ids) > 0 {
 		count, err := q.CheckCompanyBuyers(ctx, ids)

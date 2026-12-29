@@ -94,7 +94,10 @@ Fixed shipping addresses and separate billing addresses must pass checkout's
 country-specific destination checks when saved. A 422 response identifies the
 field, such as `body.initial_location.billing_address.postcode`. Buyers with
 a legacy incomplete fixed address see `company_address_invalid` and can
-choose another location or ask the store to correct it.
+choose another location or ask the store to correct it. Removing buyers alone
+remains possible while the address needs correction. A one-time destination
+can be completed at checkout. If supplied, its starting address needs a street,
+country and a city where the country requires one.
 
 A location with net terms can require an integer `purchasing.deposit_percent`
 from 1 through 99. Zero disables collection. The server rounds once to the
