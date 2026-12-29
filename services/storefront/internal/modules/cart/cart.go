@@ -131,14 +131,14 @@ func (s *Service) change(ctx context.Context, v visit, edit func(*selection) err
 				}
 			}
 			switch {
-			case h.found && h.state.empty() && len(h.state.Codes) == 0 && h.state.Note == "":
+			case h.found && h.state.empty() && h.state.LocationID == "" && len(h.state.Codes) == 0 && h.state.Note == "":
 				_, err = q.DeleteCart(ctx, sqlc.DeleteCartParams{SourceID: v.store, SessionHash: sessionHash(v.Token)})
 				token = ""
 			case h.found && original == nil && edit == nil && !out.changed && previousLocation == h.state.LocationID:
 				// A read that dropped a revoked or previous buyer's selection
 				// must persist the reset even when the prices are identical.
 				token = v.Token
-			case h.found || !h.state.empty():
+			case h.found || !h.state.empty() || h.state.LocationID != "":
 				token, _, err = s.save(ctx, q, v.store, v.Token, h, out.summary())
 			default:
 				// Nothing to keep: an empty cart needs no row and no cookie.
@@ -321,7 +321,7 @@ func (qt *quote) cart(prefix string) storeapi.Cart {
 	if out.Problems == nil {
 		out.Problems = []storeapi.Problem{}
 	}
-	if len(qt.lines) != 0 && len(qt.locations) != 0 {
+	if len(qt.locations) != 0 {
 		out.LocationID = qt.state.LocationID
 		out.Locations = make([]storeapi.CartCompanyLocation, len(qt.locations))
 		for i, loc := range qt.locations {

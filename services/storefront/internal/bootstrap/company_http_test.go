@@ -39,7 +39,7 @@ func testCompanyPurchase(t *testing.T, s, guest *shopper, store nativefixture.St
 		Total     int                   `json:"total"`
 	}
 	var basket cart
-	s.data("POST", api+"cart/items", fmt.Sprintf(`{"id":%d,"quantity":1}`, item), "", &basket)
+	s.data("GET", api+"cart", "", "", &basket)
 	if len(basket.Locations) != 1 || basket.Locations[0].ID != id || basket.Selected != "" {
 		t.Fatalf("cart: %+v", basket)
 	}
@@ -47,6 +47,10 @@ func testCompanyPurchase(t *testing.T, s, guest *shopper, store nativefixture.St
 	s.data("PUT", api+"checkout/customer", `{"company_location_id":"`+id+`"}`, "", &selected)
 	if selected.Cart.Selected != id {
 		t.Fatal("company selection did not reach the cart")
+	}
+	s.data("POST", api+"cart/items", fmt.Sprintf(`{"id":%d,"quantity":1}`, item), "", &basket)
+	if basket.Selected != id {
+		t.Fatal("first item did not use the selected catalog")
 	}
 	if w := s.send("GET", api+"cart", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), id) || strings.Contains(w.Body.String(), "12 Market St") || strings.Contains(w.Body.String(), "private-") {
 		t.Fatal("unexpected public cart fields")

@@ -112,8 +112,11 @@ counting and paging, using the location on the order.
 
 ### Theme carts and shared checkout
 
-A non-empty cart can return a signed-in buyer's `company_locations` and
-`company_location_id`. Offer a personal option alongside authorized locations.
+A cart can return a signed-in buyer's `company_locations` and
+`company_location_id` even before the first item is added. Offer a personal
+option alongside authorized locations. A location-only update starts a cart
+for browsing that catalog. Removing the last item keeps the location until
+the buyer switches, the cart expires or the buyer loses access.
 Use the opaque decimal string IDs without converting them to JavaScript numbers.
 Send `PUT /api/storefront/v1/checkout/customer` with
 `{"company_location_id":"71"}` or an empty string to switch to personal shopping.

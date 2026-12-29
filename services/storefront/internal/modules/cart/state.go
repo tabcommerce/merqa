@@ -135,7 +135,7 @@ func lock(ctx context.Context, q *sqlc.Queries, store uuid.UUID, token string) (
 	return out, nil
 }
 
-// save stores the selection under the token, creating the cart on its first line.
+// save creates the cart on its first line or an explicit company selection.
 func (s *Service) save(ctx context.Context, q *sqlc.Queries, store uuid.UUID, token string, h held, summary any) (string, uuid.UUID, error) {
 	now := s.now()
 	state, err := json.Marshal(h.state)

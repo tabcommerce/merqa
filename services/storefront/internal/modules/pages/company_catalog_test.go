@@ -40,15 +40,12 @@ func TestBuyerCatalogAcrossThemeAndSearch(t *testing.T) {
 	s.svc.deps.Cart = carts
 	search := catalog.New(catalog.Deps{Cart: carts, CatalogReader: s.svc.deps.CatalogReader, Host: host, Markets: s.svc.deps.Markets})
 	v := cart.Visit{Host: "shop.test", Market: "us", Locale: "en_US", Customer: "ada-session"}
-	_, token, err := carts.Cart(ctx, v, cart.Change{Add: item, Quantity: 1})
-	if err != nil {
-		t.Fatal(err)
+	location := "91"
+	_, token, err := carts.UpdateCustomer(ctx, v, storeapi.CustomerInput{LocationID: &location})
+	if err != nil || token == "" {
+		t.Fatalf("select company before browsing: %v", err)
 	}
 	v.Token = token
-	location := "91"
-	if _, _, err := carts.UpdateCustomer(ctx, v, storeapi.CustomerInput{LocationID: &location}); err != nil {
-		t.Fatal(err)
-	}
 	browse := func(session string) func(*Request) {
 		return func(req *Request) {
 			req.CartToken, req.Customer = token, session

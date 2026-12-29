@@ -1632,7 +1632,7 @@ paths:
       - { $ref: "#/components/parameters/CheckoutCapabilities" }
     put:
       operationId: updateCheckoutCustomer
-      description: Saves addresses on the Woo session and recalculates shipping and tax. Omitted addresses are kept. Woo keeps only values it accepts (an invalid email, for example, is stored empty) and answers 200; invalid input is reported by the submit.
+      description: Updates the cart and recalculates pricing, shipping and tax. A signed-in buyer may select an authorized company location before adding any items by sending only company_location_id. Changing locations resets the previous destination. Address updates require a nonempty cart.
       requestBody:
         required: true
         content:

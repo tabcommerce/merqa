@@ -38,6 +38,26 @@ func TestCompanyCartUsesAccountCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := browser{api: a, cookies: []*http.Cookie{cookie}}
+	empty := b.cart(t, "GET", cartPath, "")
+	if len(empty.Locations) != 1 || empty.LocationID != "" || b.cookie != nil {
+		t.Fatal("the buyer should see locations before adding a product, without starting a cart")
+	}
+	b.refused(t, "PUT", changePath, `{"company_location_id":"91","billing_address":{"city":"Austin"}}`, 409, "cart_empty")
+	b.refused(t, "PUT", changePath, `{"company_location_id":"92"}`, 409, "cart_changed")
+	if got := b.do(t, "PUT", changePath, choose); got.Code != 200 || b.cookie == nil {
+		t.Fatalf("could not start company shopping: %d %s", got.Code, got.Raw)
+	}
+	first := b.cart(t, "POST", cartPath+"/items", fmt.Sprintf(`{"id":%d,"quantity":1}`, item))
+	if first.LocationID != "91" || len(first.Items) != 1 {
+		t.Fatal("first product did not use the selected location")
+	}
+	b.cart(t, "DELETE", cartPath+"/items/"+first.Items[0].Key, "")
+	if got := b.cart(t, "GET", cartPath, ""); got.LocationID != "91" || len(got.Items) != 0 {
+		t.Fatal("removing the last product lost the company catalog")
+	}
+	if got := b.do(t, "PUT", changePath, `{"company_location_id":""}`); got.Code != 200 || b.cookie != nil {
+		t.Fatal("personal shopping did not clear the empty company cart")
+	}
 	added := b.cart(t, "POST", cartPath+"/items", fmt.Sprintf(`{"id":%d,"quantity":1}`, item))
 	if len(added.Locations) != 1 || added.Locations[0].ID != "91" || added.LocationID != "" {
 		t.Fatalf("add did not use account cookie: %+v", added)

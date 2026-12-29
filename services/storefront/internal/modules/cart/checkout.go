@@ -291,7 +291,9 @@ func (s *Service) Checkout(ctx context.Context, v Visit) (*storeapi.Checkout, st
 // UpdateCustomer sets the cart's addresses; a nil address keeps the one it has.
 func (s *Service) UpdateCustomer(ctx context.Context, v Visit, in storeapi.CustomerInput) (*storeapi.Checkout, string, error) {
 	return s.checkoutWith(ctx, v, func(sel *selection) error {
-		if sel.empty() {
+		// A buyer may need the location's catalog to find the first item.
+		// Address writes still require a cart with merchandise.
+		if sel.empty() && (in.LocationID == nil || in.BillingAddress != nil || in.ShippingAddress != nil) {
 			return errCartEmpty
 		}
 		if in.LocationID != nil && *in.LocationID != sel.LocationID {
