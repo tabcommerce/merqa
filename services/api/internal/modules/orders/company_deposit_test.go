@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"tabcommerce.io/domain/commerce/business"
 )
 
 func TestCompanyDepositSettlement(t *testing.T) {
@@ -140,5 +142,16 @@ func TestCompanyDepositReturn(t *testing.T) {
 	}
 	if s.balance(s.shirt, 12) != 8 || s.count(`SELECT count(*) FROM commerce.order_notes WHERE order_id=$1 AND kind='company_deposit_returned'`, id) != 1 || !slices.Contains(s.audit.actions(), "order.deposit_return") {
 		t.Fatal("returned deposit did not permit a normal cancellation")
+	}
+}
+
+func TestUnsplitCompanyDepositAllowsFullPayment(t *testing.T) {
+	p := business.BusinessPurchase{LocationID: "71", Terms: 30, DepositPercent: 25}
+	p.FreezeDeposit(500, 0, 2)
+	var o record
+	o.BusinessPurchase = p.Encode()
+	o.OrderState, o.FundsState, o.TotalAmount = "pending", "unpaid", "5.00"
+	if got := o.paymentActions(); got != (paymentActions{markPaid: true}) {
+		t.Fatalf("expected full payment only, got %+v", got)
 	}
 }

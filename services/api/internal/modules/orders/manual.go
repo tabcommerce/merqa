@@ -536,8 +536,10 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 			return 0, errStale()
 		}
 	}
+	var quote *business.BusinessPurchase
 	if draft != nil && draft.Source == "storefront" {
-		if old := business.Snapshot(draft.BusinessPurchase); old == nil || old.LocationID != in.Order.LocationID || draft.CustomerID != in.Order.CustomerID {
+		quote = business.Snapshot(draft.BusinessPurchase)
+		if quote == nil || quote.LocationID != in.Order.LocationID || draft.CustomerID != in.Order.CustomerID {
 			return 0, failure("Keep the original company location and buyer on this checkout draft. Create a new order for a different buyer or location.")
 		}
 	}
@@ -558,10 +560,10 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 		}
 	}
 	submittedShipping := in.Order.Shipping
-	if err := applyCompanyPolicy(ctx, q, &in.Order); err != nil {
+	if err := applyCompanyPolicy(ctx, q, &in.Order, quote); err != nil {
 		return 0, err
 	}
-	if draft != nil && draft.Source == "storefront" {
+	if quote != nil {
 		return s.saveCompanyQuote(ctx, tx, q, store, draft, in.Order, submittedShipping, key, want)
 	}
 	p, err := price(ctx, q, store, in.Order)
@@ -846,7 +848,7 @@ func (s *Service) QuoteManualShipping(ctx context.Context, store uuid.UUID, in M
 			if err != nil || in.LocationID == "" || ref(order.CustomerID) != in.CustomerID {
 				return ErrManualInvalid
 			}
-			if err = applyCompanyPolicy(ctx, q, &order); err != nil {
+			if err = applyCompanyPolicy(ctx, q, &order, nil); err != nil {
 				return err
 			}
 		}

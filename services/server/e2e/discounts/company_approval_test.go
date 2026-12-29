@@ -2,6 +2,7 @@ package discounts
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -45,12 +46,25 @@ func companyBuyer(t *testing.T, s *store) (*shopper, string, string) {
 // trip through the order editor. Never create or modify an order with SQL.
 func TestCompanyApprovalEndToEnd(t *testing.T) {
 	for _, tc := range []struct {
-		name                                   string
-		total, deposit                         int64
-		note, newPrice, euro, discount         bool
-		virtual, noTracking, editStreet        bool
-		personal, newTerms, fixedShip, revoked bool
+		name                                     string
+		total, deposit                           int64
+		cents, percent                           int
+		free, newPercent, rename, billing, moved bool
+		note, newPrice, euro, discount           bool
+		virtual, noTracking, editStreet          bool
+		personal, newTerms, fixedShip, revoked   bool
 	}{
+		{name: "shipping only", total: 500, free: true, note: true},
+		{name: "rounded to zero", total: 501, cents: 1},
+		{name: "digital rounded to zero", total: 1, cents: 1, virtual: true},
+		{name: "digital rounded to full", total: 1, cents: 1, percent: 75, virtual: true},
+		{name: "half cent rounds up", total: 502, deposit: 1, cents: 2},
+		{name: "changed percent still rounds to zero", total: 501, cents: 1, newPercent: true},
+		{name: "renamed fixed shipping", total: 1500, deposit: 250, rename: true, fixedShip: true},
+		{name: "renamed billing", total: 1500, deposit: 250, rename: true, billing: true},
+		{name: "renamed with moved shipping", total: 1500, deposit: 250, rename: true, fixedShip: true, moved: true},
+		{name: "renamed with moved billing", total: 1500, deposit: 250, rename: true, billing: true, moved: true},
+		{name: "discounted market engravings", total: 1150, deposit: 225, euro: true, discount: true, editStreet: true, newPrice: true, note: true},
 		{name: "price changed", total: 1500, deposit: 250, newPrice: true},
 		{name: "fixed physical discount", total: 1400, deposit: 225, discount: true, fixedShip: true},
 		{name: "buyer revoked", total: 1500, deposit: 250, revoked: true},
@@ -79,6 +93,9 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 '{"customization_fields":[{"key":"name","type":"text","required":true,"label":"Name","max_length":24}]}') RETURNING id`, tc.virtual); err != nil {
 				t.Fatal(err)
 			}
+			if tc.cents > 0 {
+				s.exec("UPDATE commerce.products SET regular_price=$1::int/100.0 WHERE id=$2", tc.cents, product)
+			}
 			s.exec("INSERT INTO commerce.stock_locations(location_id,rank,active,fulfills_online,country_code) VALUES(1,1,true,true,'US')")
 			s.exec("INSERT INTO commerce.stock_owners(owner_id) VALUES($1) ON CONFLICT DO NOTHING", product)
 			s.exec("INSERT INTO commerce.stock_balances(owner_id,location_id,quantity) VALUES($1,1,10)", product)
@@ -103,6 +120,12 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 			create := map[string]any{"id": "0", "parent": "0", "name": "Acme", "expected_revision": "0", "expected_schema_revision": "0", "idempotency_key": uuid.NewString()}
 			admin("POST", directory, create, &company)
 			create["parent"], create["name"], create["purchasing"], create["idempotency_key"] = company.ID, "Office", policy, uuid.NewString()
+			if tc.billing {
+				create["billing_address"] = home
+			}
+			if tc.percent > 0 {
+				policy["deposit_percent"] = tc.percent
+			}
 			admin("POST", directory, create, &location)
 			shop := func(method, path string, body, out any) {
 				t.Helper()
@@ -118,8 +141,12 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 			for _, name := range names {
 				shop("POST", "cart/items", map[string]any{"id": product, "quantity": 1, "customization": map[string]string{"name": name}}, nil)
 			}
-			if tc.discount {
-				if _, _, err := s.rule(map[string]any{"method": "code", "title": "Welcome", "code": "WELCOME10", "definition": map[string]any{"version": 1, "action": map[string]any{"kind": "percent", "basis_points": 1000}}}); err != nil {
+			if tc.discount || tc.free {
+				points := 1000
+				if tc.free {
+					points = 10000
+				}
+				if _, _, err := s.rule(map[string]any{"method": "code", "title": "Welcome", "code": "WELCOME10", "definition": map[string]any{"version": 1, "action": map[string]any{"kind": "percent", "basis_points": points}}}); err != nil {
 					t.Fatal(err)
 				}
 				shop("POST", "cart/coupons", map[string]string{"code": "WELCOME10"}, nil)
@@ -156,7 +183,7 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 			snapshot := func() string {
 				t.Helper()
 				var raw string
-				if err := s.scalar(&raw, `SELECT jsonb_build_array(o.market_id,o.currency,o.exchange_rate,o.total_amount,o.discount_total,o.shipping_total,o.shop_total_minor,o.business_purchase->'deposit_amount',o.business_purchase->'balance_amount',
+				if err := s.scalar(&raw, `SELECT jsonb_build_array(o.market_id,o.currency,o.exchange_rate,o.total_amount,o.discount_total,o.shipping_total,o.shop_total_minor,o.business_purchase,o.billing_address,o.shipping_address->'company',
 (SELECT jsonb_agg(jsonb_build_array(id,quantity,total_net,customization) ORDER BY id) FROM commerce.order_lines WHERE order_id=o.id))::text FROM commerce.orders o WHERE o.id=$1`, id); err != nil {
 					t.Fatal(err)
 				}
@@ -171,8 +198,25 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 			if tc.newPrice {
 				s.exec("UPDATE commerce.products SET regular_price=20 WHERE id=$1", product)
 			}
-			if tc.note || tc.newTerms || tc.revoked {
+			if tc.rename {
+				admin("POST", directory, map[string]any{"id": company.ID, "parent": "0", "name": "New Acme", "expected_revision": company.Revision, "expected_schema_revision": "0", "idempotency_key": uuid.NewString()}, nil)
+			}
+			if tc.note || tc.newTerms || tc.revoked || tc.newPercent || tc.moved {
 				update := map[string]any{"parent": company.ID, "id": location.ID, "name": "Office", "expected_revision": location.Revision, "expected_schema_revision": "0", "idempotency_key": uuid.NewString(), "note": "Internal note"}
+				if tc.newPercent {
+					policy["deposit_percent"] = 30
+					update["purchasing"] = policy
+				}
+				if tc.moved {
+					moved := maps.Clone(home)
+					moved["address_1"] = "10 Main St"
+					if tc.billing {
+						update["billing_address"] = moved
+					} else {
+						policy["address"] = moved
+						update["purchasing"] = policy
+					}
+				}
 				if tc.revoked {
 					policy["buyers"] = map[string]string{}
 					update["purchasing"] = policy
@@ -201,7 +245,7 @@ VALUES ('Badge','badge','active',true,'simple',10,'instock','taxable','',true,'n
 			var result struct{ Status, Message string }
 			admin("POST", "orders/manual", request, &result)
 			wantStock := 10
-			if tc.personal || tc.newTerms || tc.revoked {
+			if tc.personal || tc.newTerms || tc.revoked || tc.newPercent || tc.moved {
 				if result.Status != "failed" || result.Message == "" {
 					t.Fatalf("unsafe edit: %+v", result)
 				}

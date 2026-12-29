@@ -12,9 +12,13 @@ import (
 	"tabcommerce.io/domain/commerce/business"
 )
 
-func companyAddress(fixed, contact OrderAddress, company string) OrderAddress {
+func companyAddress(fixed, contact OrderAddress, company string, quote *business.BusinessPurchase) OrderAddress {
 	fixed.Email = contact.Email
 	if fixed.Company == "" {
+		// Keep checkout's default label while checking the current fixed address.
+		if quote != nil {
+			company = quote.Company
+		}
 		fixed.Company = company
 	}
 	if fixed.FirstName == "" {
@@ -30,7 +34,7 @@ func companyAddress(fixed, contact OrderAddress, company string) OrderAddress {
 }
 
 // Pricing a charge and saving an order must resolve the same buyer, destination and tax rules.
-func applyCompanyPolicy(ctx context.Context, q *sqlc.Queries, order *ManualOrder) error {
+func applyCompanyPolicy(ctx context.Context, q *sqlc.Queries, order *ManualOrder, quote *business.BusinessPurchase) error {
 	if order.LocationID == "" {
 		if order.PO != "" {
 			return ErrManualInvalid
@@ -55,10 +59,10 @@ func applyCompanyPolicy(ctx context.Context, q *sqlc.Queries, order *ManualOrder
 	order.fixedShipping = !policy.Flexible
 	if !policy.Flexible && len(policy.Address) > 0 {
 		addr, _ := json.Marshal(policy.Address)
-		order.Shipping = companyAddress(address(addr), order.Shipping, location.Company)
+		order.Shipping = companyAddress(address(addr), order.Shipping, location.Company, quote)
 	}
 	if billing := address(location.BillingAddress); billing.Country != "" {
-		order.Billing = companyAddress(billing, order.Billing, location.Company)
+		order.Billing = companyAddress(billing, order.Billing, location.Company, quote)
 	}
 	order.purchase = &business.BusinessPurchase{Company: location.Company, Location: location.Location, LocationID: order.LocationID, Revision: ref(location.Revision), Terms: policy.Terms, Catalog: policy.Catalog, PO: strings.TrimSpace(order.PO), Review: policy.RequiresReview()}
 	var origin string

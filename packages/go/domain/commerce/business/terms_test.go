@@ -38,3 +38,44 @@ func TestLocationTaxAndTerms(t *testing.T) {
 		t.Fatal("reverse charge scope")
 	}
 }
+
+func TestDepositAgreement(t *testing.T) {
+	for _, tc := range []struct {
+		total, base int64
+		percent     int
+	}{
+		{500, 0, 25}, {501, 1, 25}, {1, 1, 75},
+	} {
+		p := BusinessPurchase{LocationID: "2", Revision: "1", Terms: 30, DepositPercent: tc.percent}
+		if p.FreezeDeposit(tc.total, tc.base, 2) != 0 {
+			t.Fatal("unexpected charge")
+		}
+		saved := Snapshot(p.Encode())
+		current := BusinessPurchase{Revision: "2", DepositPercent: tc.percent}
+		if saved == nil || saved.DepositPercent != 0 || saved.DepositAmount != "" || saved.BalanceAmount != "" || !saved.MatchesDepositPolicy(current) {
+			t.Fatalf("lost agreement or created an unpayable deposit: %+v", saved)
+		}
+		for _, changed := range []int{0, 30} {
+			current.DepositPercent = changed
+			if saved.MatchesDepositPolicy(current) {
+				t.Fatalf("accepted changed policy %d", changed)
+			}
+		}
+	}
+}
+
+func TestLegacyDepositAgreement(t *testing.T) {
+	p := Snapshot([]byte(`{"location_id":"2","revision":"1","terms":30}`))
+	current := BusinessPurchase{Revision: "1", DepositPercent: 25}
+	if !p.MatchesDepositPolicy(current) {
+		t.Fatal("unchanged location rejected")
+	}
+	current.Revision = "2"
+	if p.MatchesDepositPolicy(current) {
+		t.Fatal("unverified legacy policy accepted")
+	}
+	current.DepositPercent = 0
+	if !p.MatchesDepositPolicy(current) {
+		t.Fatal("unchanged zero percent rejected")
+	}
+}

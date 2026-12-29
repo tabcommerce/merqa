@@ -88,6 +88,7 @@ func ShippingAddressErrors(p CompanyPurchasing) []postal.Issue {
 
 // BusinessPurchase records the terms agreed when the order was submitted. Never include buyer lists.
 type BusinessPurchase struct {
+	unsplitPercent  int
 	DepositPercent  int    `json:"deposit_percent,omitempty" minimum:"0" maximum:"99"`
 	TaxExempt       bool   `json:"tax_exempt,omitempty"`
 	ReverseCharge   bool   `json:"reverse_charge,omitempty"`
@@ -104,18 +105,26 @@ type BusinessPurchase struct {
 	Revision        string `json:"revision"`
 }
 
+// Keep the agreement for an unsplittable quote in storage only. Payment
+// clients must see deposit fields only when there is an amount to collect.
+type purchaseSnapshot struct {
+	BusinessPurchase
+	UnsplitPercent int `json:"unsplit_deposit_percent,omitempty"`
+}
+
 func Snapshot(raw []byte) *BusinessPurchase {
-	var p BusinessPurchase
+	var p purchaseSnapshot
 	if json.Unmarshal(raw, &p) != nil || p.LocationID == "" {
 		return nil
 	}
-	return &p
+	p.unsplitPercent = p.UnsplitPercent
+	return &p.BusinessPurchase
 }
 func (p *BusinessPurchase) Encode() []byte {
 	if p == nil {
 		return []byte("{}")
 	}
-	b, _ := json.Marshal(p)
+	b, _ := json.Marshal(purchaseSnapshot{BusinessPurchase: *p, UnsplitPercent: p.unsplitPercent})
 	return b
 }
 func (p CompanyPurchasing) Match(addr map[string]any) bool {
