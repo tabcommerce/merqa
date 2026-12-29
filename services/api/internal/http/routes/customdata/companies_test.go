@@ -55,7 +55,13 @@ func TestCompanyDirectory(t *testing.T) {
 		return out.Data
 	}
 	list := func(query string) []any { t.Helper(); return call(query, "", 200)["nodes"].([]any) }
-	const create = `{"id":"0","parent":"0","expected_revision":"0","expected_schema_revision":"0","idempotency_key":"create","name":"Books","external_id":"ERP-1","note":"VIP","main_contact_id":"31","initial_location":{"name":"Branch","external_id":"LOC-1","tax_id":"TX","billing_address":{"country":"US","address_1":"12 Main","city":"Chicago"},"purchasing":{"buyers":{"32":"admin"},"catalog":"","review":false,"flexible":true,"terms":30,"address":{}}}}`
+	const create = `{"id":"0","parent":"0","expected_revision":"0","expected_schema_revision":"0","idempotency_key":"create","name":"Books","external_id":"ERP-1","note":"VIP","main_contact_id":"31","initial_location":{"name":"Branch","external_id":"LOC-1","tax_id":"TX","billing_address":{"country":"US","address_1":"12 Main","city":"Chicago","state":"IL","postcode":"60601"},"purchasing":{"buyers":{"32":"admin"},"catalog":"","review":false,"flexible":true,"terms":30,"address":{}}}}`
+	const missingZip = `{"country":"US","address_1":"12 Main","city":"Chicago","state":"IL"}`
+	call("", strings.Replace(create, `,"postcode":"60601"`, "", 1), 422, "body.initial_location.billing_address.postcode")
+	call("", strings.NewReplacer(`"flexible":true`, `"flexible":false`, `"address":{}`, `"address":`+missingZip).Replace(create), 422, "body.initial_location.purchasing.address.postcode")
+	if len(list("")) != 0 {
+		t.Fatal("created the company despite an unusable address")
+	}
 	company := call("", create, 200)
 	if company["main_contact_name"] != "Alex" || company["location_count"] != float64(1) || company["contact_count"] != float64(2) {
 		t.Fatal(company)
@@ -87,6 +93,11 @@ func TestCompanyDirectory(t *testing.T) {
 	command := func(key, id, parent, revision, extra string) string {
 		return fmt.Sprintf(`{"id":%q,"parent":%q,"expected_revision":%q,"expected_schema_revision":"0","idempotency_key":%q,"name":"Books"%s}`, id, parent, revision, key, extra)
 	}
+	const fixed = `,"purchasing":{"buyers":{},"catalog":"","review":false,"flexible":false,"terms":0,"address":` + missingZip + `}`
+	call("", command("invalid-address", "0", id, "0", fixed), 422, "body.purchasing.address.postcode")
+	call("", command("invalid-edit", branchID, id, "1", fixed), 422, "body.purchasing.address.postcode")
+	call("", command("invalid-bill", branchID, id, "1", `,"billing_address":`+missingZip), 422, "body.billing_address.postcode")
+	call("", command("invalid-state", branchID, id, "1", strings.Replace(fixed, `"IL"`, `"ZZ"`, 1)), 422, "body.purchasing.address.state", "body.purchasing.address.postcode")
 	changed := call("", command("edit", id, "0", "1", `,"main_contact_id":"32"`), 200)
 	if changed["contact_count"] != float64(1) || changed["note"] != "VIP" || changed["external_id"] != "ERP-1" {
 		t.Fatal(changed)

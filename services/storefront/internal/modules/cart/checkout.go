@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"tabcommerce.io/domain/commerce/postal"
 	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/domain/storefront"
 	"tabcommerce.io/domain/storefront/data"
@@ -52,6 +53,7 @@ type PickupSearch struct {
 }
 
 var (
+	errCompanyCatalog  = &storeapi.CheckoutError{Status: 409, Code: "cart_changed", Message: "This location’s catalog is unavailable in this market. Choose another location or shop as an individual."}
 	errCompanyLocation = &storeapi.CheckoutError{Status: 409, Code: "cart_changed", Message: "This company location is no longer available. Review your cart."}
 	ErrStockUnassigned = &storeapi.CheckoutError{Status: 409, Code: "stock_unassigned", Message: "Some items have no stock assigned to a shipping location. Contact the store for help."}
 	errCartEmpty       = &storeapi.CheckoutError{Status: 409, Code: "cart_empty", Message: "Your cart is empty."}
@@ -211,6 +213,9 @@ func (qt *quote) checkout(prefix string, methods []storeapi.PaymentMethod) store
 	if out.ShippingAddress == nil {
 		out.ShippingAddress = map[string]any{}
 	}
+	if qt.catalogUnavailable {
+		return out
+	}
 	if qt.purchase != nil {
 		out.CompanyDeposit = qt.deposit
 		out.CompanyTaxExempt = qt.purchase.TaxExempt
@@ -349,15 +354,7 @@ func validContactEmail(email string) bool {
 }
 
 func invalidUSState(country, code string) bool {
-	if country != "US" || code == "" {
-		return false
-	}
-	for postal := range storefront.Subdivisions("US") {
-		if strings.EqualFold(postal, code) {
-			return false
-		}
-	}
-	return true
+	return postal.InvalidUSState(country, code)
 }
 
 // addressErrors checks what every order needs of an address.
@@ -373,29 +370,8 @@ func addressErrors(kind string, a map[string]any, email bool) []storeapi.FieldEr
 	}
 	missing("first_name", "First name")
 	missing("last_name", "Last name")
-	missing("address_1", "Address")
-	country := strings.ToUpper(address(a, "country"))
-	policy := countryAddressPolicy(country)
-	if invalidUSState(country, address(a, "state")) {
-		out = append(out, storeapi.FieldError{Field: kind + ".state", Message: "Select a valid state."})
-	}
-	if strings.Contains(policy.required, "C") {
-		missing("city", "City")
-	}
-	if strings.Contains(policy.required, "S") {
-		missing("state", "State")
-	}
-
-	if len(country) != 2 || strings.Trim(country, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
-		out = append(out, storeapi.FieldError{Field: kind + ".country", Message: "Select a country."})
-	}
-	if strings.Contains(policy.layout, "Z") {
-		zip := strings.ToUpper(address(a, "postcode"))
-		if zip == "" {
-			missing("postcode", "Postal code")
-		} else if zip != "" && policy.postal != nil && !policy.postal.MatchString(zip) {
-			out = append(out, storeapi.FieldError{Field: kind + ".postcode", Message: "Enter a valid postal code."})
-		}
+	for _, issue := range postal.DestinationErrors(address(a, "country"), address(a, "address_1"), address(a, "city"), address(a, "state"), address(a, "postcode")) {
+		out = append(out, storeapi.FieldError{Field: kind + "." + issue.Field, Message: issue.Message})
 	}
 	return out
 }
@@ -475,7 +451,11 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 		if note := strings.TrimSpace(in.CustomerNote); note != "" {
 			h.state.Note = note
 		}
-		qt, err := price(ctx, q, quoteInput{pickup: resolved.Pickup, store: resolved.store, sel: resolved.sel, state: h.state, customer: resolved.customer, checkout: h.checkout, lockStock: true, now: s.now()})
+		now := s.now()
+		if h.state.LocationID != "" && !h.quoteExpires.After(now) {
+			return errCompanyLocation
+		}
+		qt, err := price(ctx, q, quoteInput{pickup: resolved.Pickup, store: resolved.store, sel: resolved.sel, state: h.state, customer: resolved.customer, checkout: h.checkout, lockStock: true, now: now})
 		if err != nil {
 			return err
 		}

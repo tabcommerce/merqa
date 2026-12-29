@@ -90,6 +90,12 @@ in the delivery country, an EU fulfillment origin and a different EU or UK
 destination. Unknown or mixed origins keep the standard tax rules. Exempt
 locations pay the listed price with no additional merchandise or shipping tax.
 
+Fixed shipping addresses and separate billing addresses must pass checkout's
+country-specific destination checks when saved. A 422 response identifies the
+field, such as `body.initial_location.billing_address.postcode`. Buyers with
+a legacy incomplete fixed address see `company_address_invalid` and can
+choose another location or ask the store to correct it.
+
 A location with net terms can require an integer `purchasing.deposit_percent`
 from 1 through 99. Zero disables collection. The server rounds once to the
 currency's minor unit, using the order total for automatic checkout and
@@ -98,8 +104,14 @@ An amount rounding to zero or the full order cannot be split. A review
 draft shows the proposed amounts and takes no payment. The final order
 freezes the deposit and balance in its currency. The full order total
 remains unchanged. See [recording offline payments](company-deposits.md).
-Approving an unchanged storefront quote retains the buyer's discounts.
-A changed draft with checkout discounts cannot be repriced as a manual order.
+Saving or approving a storefront company draft preserves its original currency,
+exchange rate, charges, discounts, deposit, line IDs and customization. The store
+checks current purchasing access and effective terms. A private location note
+or a product price change alone does not invalidate the quote. The merchant can
+edit the PO and order note, and can correct the street for a one-time delivery
+within the same city, region, country and postal code. Changes requiring a new
+quote, including switching to personal shopping, are declined without changing
+the draft or inventory. Create a separate order for those changes.
 When quoting shipping for a company in the order editor, include the decimal
 strings `customer_id` and `company_location_id` together. The server checks
 the buyer's assignment and applies the location's tax treatment.
@@ -123,6 +135,13 @@ Send `PUT /api/storefront/v1/checkout/customer` with
 Use the same market, locale, cookies and write queue as the cart. Redraw from
 the returned checkout's `cart`. The server decides which products and prices
 apply. Do not persist the directory or calculate company prices in a theme.
+
+When the market cannot use the selected catalog, cart and checkout reads
+return a retail preview with `company_catalog_unavailable`. The original cart
+is preserved. Return to the original market, switch to a compatible location
+or select personal shopping before editing or submitting the cart.
+An expired quote clears the company selection and its addresses on refresh
+or the next cart edit. Reload before reselecting a location or checking out.
 
 The shared checkout reads the selected location and revision again. Submit
 `company_location_id`, `company_revision` and any `purchase_order` with the

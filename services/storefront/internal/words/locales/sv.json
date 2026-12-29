@@ -1,4 +1,7 @@
 {
+  "This company location is no longer available. Review your cart.": "Den här företagsplatsen är inte längre tillgänglig. Kontrollera din varukorg.",
+  "Ask the store to correct this company address or choose another location.": "Be butiken rätta företagets adress eller välj en annan plats.",
+  "This location’s catalog is unavailable in this market. Choose another location or shop as an individual.": "Katalogen för den här företagsplatsen är inte tillgänglig på den här marknaden. Välj en annan plats eller handla som privatperson.",
   "An item in your cart is no longer available and was removed.": "En vara i din varukorg är inte längre tillgänglig och har tagits bort.",
   "%[1]s is out of stock and was removed from your cart.": "%[1]s är slutsåld och har tagits bort från din varukorg.",
   "Only %[2]d of %[1]s are left; your cart was updated.": "Det finns bara %[2]d kvar av %[1]s. Din varukorg har uppdaterats.",

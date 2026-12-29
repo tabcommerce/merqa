@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"tabcommerce.io/domain/commerce/postal"
 )
 
 // CompanyPurchasing belongs to one location. Only customer primary keys confer access.
@@ -26,7 +28,12 @@ func (p CompanyPurchasing) Validate() ([]int64, bool) {
 	if p.TaxExempt && p.ReverseCharge || p.DepositPercent < 0 || p.DepositPercent > 99 || p.DepositPercent != 0 && p.Terms == 0 {
 		return nil, false
 	}
-	if p.Buyers == nil || len(p.Buyers) > 200 || p.Address == nil || !ValidCompanyAddress(p.Address, len(p.Address) > 0 || len(p.Buyers) > 0 && !p.Flexible && !p.Review) || len(p.Catalog) > 48 {
+	fixed := !p.Flexible && (len(p.Address) > 0 || len(p.Buyers) > 0 && !p.Review)
+	if p.Buyers == nil || len(p.Buyers) > 200 || p.Address == nil || !ValidCompanyAddress(p.Address, fixed) || len(p.Catalog) > 48 {
+		return nil, false
+	}
+	// A buyer can complete a one-time shipping address at checkout.
+	if p.Flexible && len(p.Address) > 0 && (len(p.Address["country"]) != 2 || strings.TrimSpace(p.Address["address_1"]) == "" || strings.TrimSpace(p.Address["city"]) == "") {
 		return nil, false
 	}
 	switch p.Terms {
@@ -61,10 +68,11 @@ func ValidCompanyAddress(address map[string]string, required bool) bool {
 			return false
 		}
 	}
-	if required && (len(address["country"]) != 2 || strings.TrimSpace(address["address_1"]) == "" || strings.TrimSpace(address["city"]) == "") {
-		return false
-	}
-	return true
+	return !required || len(FixedAddressErrors(address)) == 0
+}
+
+func FixedAddressErrors(a map[string]string) []postal.Issue {
+	return postal.DestinationErrors(a["country"], a["address_1"], a["city"], a["state"], a["postcode"])
 }
 
 // BusinessPurchase records the terms agreed when the order was submitted. Never include buyer lists.

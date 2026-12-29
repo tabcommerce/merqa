@@ -87,7 +87,7 @@ func TestCompanyReceiptsExcludeContactDetails(t *testing.T) {
 		return row
 	}
 	company := save("company", "0", `"main_contact_id":"71","note":"Private note"`)
-	location := save("location", company.ID, `"purchasing":{"buyers":{"71":"ordering"},"flexible":true,"address":{}},"billing_address":{"address_1":"Private road","country":"US","city":"Chicago"}`)
+	location := save("location", company.ID, `"purchasing":{"buyers":{"71":"ordering"},"flexible":true,"address":{}},"billing_address":{"address_1":"Private road","country":"US","city":"Chicago","state":"IL","postcode":"60601"}`)
 	if company.MainContactEmail != "contact@example.test" || location.BuyerNames["71"] != "Marin" {
 		t.Fatal("expected live contact details on both responses")
 	}

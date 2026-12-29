@@ -1,4 +1,7 @@
 {
+  "This company location is no longer available. Review your cart.": "Tämä toimipaikka ei ole enää käytettävissä. Tarkista ostoskorisi.",
+  "Ask the store to correct this company address or choose another location.": "Pyydä kauppaa korjaamaan yrityksen osoite tai valitse toinen toimipaikka.",
+  "This location’s catalog is unavailable in this market. Choose another location or shop as an individual.": "Tämän toimipaikan valikoima ei ole saatavilla tällä markkina-alueella. Valitse toinen toimipaikka tai osta yksityishenkilönä.",
   "An item in your cart is no longer available and was removed.": "Yksi ostoskorisi tuotteista ei ole enää saatavilla, ja se poistettiin.",
   "%[1]s is out of stock and was removed from your cart.": "%[1]s on loppunut varastosta ja poistettiin ostoskoristasi.",
   "Only %[2]d of %[1]s are left; your cart was updated.": "%[1]s: jäljellä vain %[2]d. Ostoskorisi päivitettiin.",

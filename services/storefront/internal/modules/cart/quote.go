@@ -64,10 +64,11 @@ type granted struct {
 
 // quote is a priced cart: every amount Go computed for one selection at one instant.
 type quote struct {
-	locations    []storeapi.BuyerLocation
-	purchase     *business.BusinessPurchase
-	deposit      *storeapi.CompanyDeposit
-	acceptedText string
+	catalogUnavailable bool
+	locations          []storeapi.BuyerLocation
+	purchase           *business.BusinessPurchase
+	deposit            *storeapi.CompanyDeposit
+	acceptedText       string
 	// locale is the language problems are said in.
 	locale         string
 	displayChoices map[int64][]discovery.DisplayChoice
@@ -112,6 +113,8 @@ type quoteInput struct {
 	state    selection
 	customer Customer
 	checkout uuid.UUID
+	// Only reads may preview an incompatible catalog at market prices.
+	allowCatalogPreview bool
 	// lockStock takes the stock rows FOR UPDATE: the order transaction's read.
 	lockStock bool
 	now       time.Time
@@ -172,6 +175,17 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 		assigned = purchase.Catalog
 	}
 	market, rows, err := catalogstock.LoadBuyerMarket(ctx, catalog, shop, in.sel.Market.ID, ids, assigned)
+	unavailable := assigned != "" && errors.Is(err, catalogstock.ErrUnavailable)
+	if unavailable {
+		// Match storefront browsing when the selected catalog is unavailable
+		// in this market. Keep the choice visible, but never accept a new
+		// invalid selection or place an order at the preview price.
+		if !in.allowCatalogPreview {
+			return nil, errCompanyCatalog
+		}
+		market, rows, err = catalogstock.LoadMarket(ctx, catalog, shop, in.sel.Market.ID, ids)
+		assigned, purchase = "", nil
+	}
 	if errors.Is(err, catalogstock.ErrUnavailable) {
 		return nil, ErrMarket
 	}
@@ -183,6 +197,7 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 	}
 	out := &quote{locations: locations, purchase: purchase, locale: in.sel.Locale, shop: shop, market: market, decimals: market.Money.Decimals, state: in.state, refused: map[string]string{}, taxNames: map[int64]string{}}
 	out.state.Lines = nil
+	out.catalogUnavailable = unavailable
 
 	discounts, err := loadDiscountRules(ctx, q, in, out, rows)
 	if err != nil {
@@ -411,6 +426,19 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 	}
 	if len(out.lines) == 0 {
 		return out, nil
+	}
+	// Existing locations can predate the checkout's destination validation.
+	if purchase != nil {
+		for _, loc := range locations {
+			if loc.ID != purchase.LocationID {
+				continue
+			}
+			invalid := func(a map[string]string) bool { return len(a) > 0 && len(business.FixedAddressErrors(a)) > 0 }
+			if invalid(loc.BillingAddress) || out.needsShipping && !loc.Flexible && invalid(loc.Address) {
+				out.problem("company_address_invalid", "Ask the store to correct this company address or choose another location.")
+			}
+			break
+		}
 	}
 	baseProblems := len(out.problems)
 	facts := catalogstock.SettlementFacts{

@@ -86,6 +86,16 @@ func TestCompanyCartFollowsBuyerSession(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(*cartPage, check.Cart) || cartPage.LocationID != "91" || cartPage.Total != business.Cart.Total {
 		t.Fatalf("selection lost after navigation: %+v %v", cartPage, err)
 	}
+	// A legacy address can predate the location editor's destination checks.
+	c.Exec(`UPDATE commerce.company_records SET billing_address=billing_address-'postcode' WHERE id=91`)
+	legacy, _, err := c.cart.Checkout(ctx, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(legacy.Problems) == 0 || legacy.Problems[0].Code != "company_address_invalid" {
+		t.Fatalf("no guidance for a locked legacy address: %+v %v", legacy.Problems, err)
+	}
+	c.Exec(`UPDATE commerce.company_records SET billing_address=billing_address||'{"postcode":"78701"}' WHERE id=91`)
 	personal := selectLocation("")
 	if personal.Cart.Total != retail.Total || personal.Cart.TaxTotal != retail.TaxTotal || len(personal.BillingAddress) != 0 || len(personal.ShippingAddress) != 0 {
 		t.Fatalf("personal purchase retained company details: %+v", personal)

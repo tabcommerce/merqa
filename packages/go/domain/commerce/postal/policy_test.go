@@ -1,4 +1,4 @@
-package cart
+package postal
 
 import (
 	"regexp"
@@ -9,7 +9,7 @@ func TestPostalPatterns(t *testing.T) {
 	seen := map[string]*regexp.Regexp{}
 	count := 0
 	for country, p := range addressPolicies {
-		pattern := localeFields(country)["postcode"].Pattern
+		pattern := ForCountry(country).PostalPattern()
 		if pattern == "" {
 			continue
 		}

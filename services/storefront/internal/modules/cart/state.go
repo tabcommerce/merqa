@@ -109,10 +109,11 @@ func sessionHash(token string) []byte {
 
 // held is a cart row read inside a transaction.
 type held struct {
-	checkout uuid.UUID
-	revision int64
-	state    selection
-	found    bool
+	checkout     uuid.UUID
+	revision     int64
+	state        selection
+	found        bool
+	quoteExpires time.Time
 }
 
 // lock reads and locks the cart a token names. A token that names no cart is an empty one.
@@ -127,7 +128,7 @@ func lock(ctx context.Context, q *sqlc.Queries, store uuid.UUID, token string) (
 	if err != nil {
 		return held{}, err
 	}
-	out := held{checkout: row.CheckoutID, revision: row.Revision, found: true}
+	out := held{checkout: row.CheckoutID, revision: row.Revision, found: true, quoteExpires: row.QuoteExpires}
 	if json.Unmarshal(row.Selection, &out.state) != nil {
 		// A row this code did not write holds no cart.
 		out.state = selection{}

@@ -67,7 +67,7 @@ func TestCompanyVATProfile(t *testing.T) {
 	if _, err := db.Exec(ctx, "INSERT INTO commerce.company_records(id,name) VALUES(71,'Books')"); err != nil {
 		t.Fatal(err)
 	}
-	const policy = `"purchasing":{"buyers":{},"catalog":"","address":{"country":"FR","city":"Paris","address_1":"1 Place"},"flexible":false,"terms":30,"review":false,"deposit_percent":30,"reverse_charge":true}`
+	const policy = `"purchasing":{"buyers":{},"catalog":"","address":{"country":"FR","city":"Paris","postcode":"75001","address_1":"1 Place"},"flexible":false,"terms":30,"review":false,"deposit_percent":30,"reverse_charge":true}`
 	const create = `{"id":"0","name":"North","parent":"71","expected_revision":"0","expected_schema_revision":"0","idempotency_key":"new","tax_id":"FR123",` + policy + `}`
 	l := call("", create, "customers.write", 200)
 	if l.VATStatus != "valid" || l.VATCheckedAt == "" || !l.Purchasing.ReverseCharge {

@@ -82,15 +82,24 @@ func (s *Service) change(ctx context.Context, v visit, edit func(*selection) err
 				}
 			}
 			previousLocation := h.state.LocationID
-			if h.state.Buyer != 0 && h.state.Buyer != v.customer.ID {
+			// Match BuyerCatalog before the first edit can extend an expired
+			// quote. Keep the lines, never the old company's prices or addresses.
+			now := s.now()
+			stale := previousLocation != "" && (h.state.Buyer != v.customer.ID || !h.quoteExpires.After(now))
+			if stale {
 				h.state.selectLocation("")
 			}
 			if edit != nil {
 				if err := edit(&h.state); err != nil {
 					return err
 				}
+				// An in-flight checkout update must not restore the old location
+				// or copy its addresses to a personal order. Reload first.
+				if stale && (h.state.LocationID == previousLocation || h.state.Billing != nil || h.state.Shipping != nil) {
+					return errCompanyLocation
+				}
 			}
-			out, err = price(ctx, q, quoteInput{pickup: v.Pickup, store: v.store, sel: v.sel, state: h.state, customer: v.customer, checkout: h.checkout, now: s.now()})
+			out, err = price(ctx, q, quoteInput{pickup: v.Pickup, store: v.store, sel: v.sel, state: h.state, customer: v.customer, checkout: h.checkout, now: now, allowCatalogPreview: edit == nil})
 			if err != nil {
 				return err
 			}
@@ -112,6 +121,13 @@ func (s *Service) change(ctx context.Context, v visit, edit func(*selection) err
 			}
 			if out.displayTitles, err = translatedTitles(ctx, q, v.sel, products); err != nil {
 				return err
+			}
+			if out.catalogUnavailable {
+				// A retail preview may omit company-only items. Do not report
+				// them as removed or write this view back to the buyer's cart.
+				out.problems = nil
+				out.problem("company_catalog_unavailable", errCompanyCatalog.Message)
+				return nil
 			}
 			h.state = out.state
 			if original != nil {

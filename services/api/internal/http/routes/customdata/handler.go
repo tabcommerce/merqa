@@ -40,7 +40,14 @@ func reply[T any](data T, err error) (*output[T], error) {
 func mapError(err error) error {
 	var invalid *customdata.InvalidMetafield
 	var conflict *customdata.CompanyIDConflict
+	var address *customdata.InvalidCompanyAddress
 	switch {
+	case errors.As(err, &address):
+		details := make([]platformhttp.ErrorDetail, 0, len(address.Fields))
+		for _, issue := range address.Fields {
+			details = append(details, platformhttp.ErrorDetail{Field: "body." + issue.Field, Message: issue.Message})
+		}
+		return platformhttp.NewHumaError(422, "merqa_custom_data_invalid", address.Error(), details...)
 	case errors.As(err, &conflict):
 		field := "body.external_id"
 		if conflict.InitialLocation {
