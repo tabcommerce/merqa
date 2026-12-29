@@ -462,9 +462,9 @@ test('money prints the shop money_format exactly as the server does (N-4: "70,21
 });
 
 // The cart page with the real controller and model: only the network and the DOM are stand-ins.
-async function cartPage({code = 'out_of_stock', refuse = () => false, lose = () => false, refuseRead = () => false, buyer = null} = {}) {
+async function cartPage({code = 'out_of_stock', refuse = () => false, lose = () => false, refuseRead = () => false, buyer = null, quantity = 1} = {}) {
   const listeners = new Map(), writes = [], visits = [], windowEvents = new Map();
-  let quantity = 1, note = '';
+  let note = '';
   class Node {
     dataset = {}; children = []; attrs = {}; on = {}; hidden = false; isConnected = true; value = ''; style = {};
     append(...nodes) { this.children.push(...nodes); }
@@ -523,7 +523,7 @@ async function cartPage({code = 'out_of_stock', refuse = () => false, lose = () 
   await rest(10);
   const control = (action) => part('[data-cart-items]').all.find((c) => c.dataset.cartAction === action);
   return {
-    writes, visits, error, slot, rest, part, choose(id) { select.value = id; return select.fire('change'); }, product, edit(value, type = 'input') { amount.value = value; listeners.get(type)?.({target: amount}); }, add: () => listeners.get('click')({target: add, preventDefault() {}}), windowEvents, server: () => ({quantity, note}),
+    writes, visits, error, slot, rest, part, root, choose(id) { select.value = id; return select.fire('change'); }, product, edit(value, type = 'input') { amount.value = value; listeners.get(type)?.({target: amount}); }, add: () => listeners.get('click')({target: add, preventDefault() {}}), windowEvents, server: () => ({quantity, note}),
     reload: () => listeners.get('click')({target: {closest: (s) => s === '[data-cart-reload]'}, preventDefault() {}}),
     plus: () => control('increase').fire('click'), quantity: () => control('quantity'),
     type(value) { control('quantity').value = value; return control('quantity').fire('change'); },
@@ -660,4 +660,20 @@ test('a refused company choice goes back and is explained beside it; a lost one 
   assert.equal(select.value, '8'); assert.equal(select.disabled, true); assert.equal(lost.error.textContent, 'Try again.');
   lost.reload(); await lost.rest(40);
   assert.equal(select.disabled, false); assert.equal(lost.writes.length, 1);
+});
+test('an empty cart offers the company choice, and Continue shopping leaves only once it is saved', async () => {
+  for (const refused of [false, true]) {
+    const page = await cartPage({quantity: 0, buyer: buyer(), refuse: () => refused}), on = Object.assign(page.part('[data-continue]'), {href: '/shop'});
+    on.closest = () => on;
+    const press = () => { const event = {target: on, button: 0, prevented: false}; page.root.fire('click', event); return event.prevented; };
+    assert.equal(page.part('[data-cart-empty]').hidden, false); assert.equal(page.part('[data-cart-company]').hidden, false);
+    assert.equal(press(), false);
+    page.choose('8'); assert.equal(press(), true); press();
+    assert.deepEqual(page.visits, []); await page.rest(40);
+    assert.deepEqual(page.visits, refused ? [] : ['/shop']);
+  }
+  for (const section of ['cart-drawer', 'main-cart']) {
+    const source = readFileSync(new URL(`./theme/sections/${section}.liquid`, import.meta.url), 'utf8');
+    assert.match(source, /data-cart-empty[\s\S]*render 'cart-company', id: '\w+-empty', in_empty: true[\s\S]*cart\.continue[\s\S]*data-cart-content[\s\S]*render 'cart-company', id: '\w+' %}/);
+  }
 });

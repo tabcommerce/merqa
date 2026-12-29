@@ -13,6 +13,7 @@
     {% render 'cart-skeleton' %}
     <div class="empty-state" data-cart-empty hidden>
       <p class="t-lead">{{ 'cart.empty' | t }}</p>
+      {% render 'cart-company', id: 'page-empty', in_empty: true %}
       <a class="btn" href="{{ empty_link | escape }}">{{ 'cart.continue' | t }}</a>
     </div>
     <div class="cart-layout" data-cart-content hidden>

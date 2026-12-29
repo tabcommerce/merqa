@@ -21,8 +21,9 @@
       <button type="button" class="btn btn-secondary btn-sm self-start" data-cart-reload hidden>{{ 'cart.reload' | t }}</button>
     </div>
     {% render 'cart-skeleton' %}
-    <div class="cart-drawer__empty" data-cart-empty hidden>
+    <div class="cart-drawer__empty" style="overflow-y: auto; justify-content: safe center" data-cart-empty hidden>
       <p class="t-h4">{{ 'cart.empty' | t }}</p>
+      {% render 'cart-company', id: 'drawer-empty', in_empty: true %}
       <a class="btn btn-lg" href="{{ empty_link | escape }}">{{ 'cart.continue' | t }}</a>
     </div>
     <div class="cart-drawer__content" data-cart-content hidden>

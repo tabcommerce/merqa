@@ -2,8 +2,9 @@
   Who the cart is for: a personal order or one of the company locations the store lists for this signed-in buyer
   (cart company_locations). Hidden for everyone else. cart-company.js, loaded for
   such a cart only, fills it and saves the choice; the store prices the cart.
+  in_empty: in the empty cart, so a buyer can enter the company's catalog before adding anything.
 {%- endcomment -%}
-<div class="cart-company" data-cart-company data-src="{{ 'cart-company.js' | asset_url }}" data-personal="{{ 'cart.company_personal' | t | escape }}" data-terms="{{ 'cart.company_terms' | t: days: '%days%' | escape }}" data-deposit="{{ 'cart.company_deposit' | t: percent: '%percent%' | escape }}" data-review="{{ 'cart.company_review' | t | escape }}" hidden>
+<div class="cart-company{% if in_empty %} w-full text-ink text-start{% endif %}"{% if in_empty %} style="max-width: 24rem"{% endif %} data-cart-company data-src="{{ 'cart-company.js' | asset_url }}" data-personal="{{ 'cart.company_personal' | t | escape }}" data-terms="{{ 'cart.company_terms' | t: days: '%days%' | escape }}" data-deposit="{{ 'cart.company_deposit' | t: percent: '%percent%' | escape }}" data-review="{{ 'cart.company_review' | t | escape }}" hidden>
   <div class="field">
     <label class="label" for="cart-company-{{ id }}">{{ 'cart.company_for' | t }}</label>
     <select class="select" id="cart-company-{{ id }}" data-company-select autocomplete="off" aria-describedby="cart-company-{{ id }}-terms cart-company-{{ id }}-error"></select>

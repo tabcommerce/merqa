@@ -2,8 +2,10 @@
 // answer lists locations; the store prices the cart for the choice, and nothing about the buyer is kept here.
 window.MerqaCompany = ({cart, save, root, element}) => {
   const company = {saving: null, draw};
+  let bound, leaving = false;
   function draw() {
     const {data, error, needsRead} = cart.state;
+    if (bound !== root()) { bound = root(); bound?.addEventListener('click', leave); }
     root()?.querySelectorAll('[data-cart-company]').forEach(box => {
       const rows = data?.company_locations || [], label = box.dataset;
       const select = box.querySelector('[data-company-select]'), terms = box.querySelector('[data-company-terms]'), refusal = box.querySelector('[data-company-error]');
@@ -38,6 +40,18 @@ window.MerqaCompany = ({cart, save, root, element}) => {
       if (held && (!document.activeElement || document.activeElement === document.body)) select.focus({preventScroll: true});
       return ok;
     });
+  }
+  // A link pressed in the cart while a choice is being saved waits for it: the next page shows that company's catalog.
+  // A choice that fails keeps the shopper here. Checkout waits by itself (cart.js).
+  async function leave(event) {
+    const link = event.target.closest?.('a[href]:not([data-cart-checkout])');
+    if (!company.saving || !link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (leaving) return;
+    leaving = true; link.setAttribute('aria-busy', 'true');
+    const saved = await company.saving;
+    leaving = false; link.removeAttribute('aria-busy');
+    if (saved) location.assign(link.href);
   }
   return company;
 };
