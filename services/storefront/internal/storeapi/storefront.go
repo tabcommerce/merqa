@@ -506,6 +506,7 @@ type DiscountDisplay struct {
 }
 
 type ReceivedOrder struct {
+	CompanyDeposit   *CompanyDeposit  `json:"company_deposit,omitempty"`
 	ConfirmationSent bool             `json:"confirmation_sent,omitempty"`
 	WithdrawalURL    string           `json:"withdrawal_url,omitempty"`
 	DiscountDisplay  *DiscountDisplay `json:"discount_display,omitempty"`

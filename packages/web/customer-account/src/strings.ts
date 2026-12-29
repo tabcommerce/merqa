@@ -1,9 +1,11 @@
 // English defaults for the theme's customer.* translations: a theme's own
 // string wins (starter ships them in six languages). Placeholders are
 // {{ name }}, {{ email }}, {{ date }}, {{ number }}.
+import depositWords from '../../deposit-words.json'
 import { downloadWords } from '../../downloads'
 export const defaults: Record<string, string> = {
   ...downloadWords,
+  ...depositWords.en,
   downloads_sent: 'If you purchased files with {{ email }}, enter the six-digit code we sent there.',
   download_email: 'Use the email address from checkout. No account needed.',
   downloads_loading: 'Loading downloads…', downloads_empty: 'No files found for this purchase.',
@@ -343,10 +345,17 @@ function pluralKey(locale: string | undefined, key: string, count: unknown): str
   return form && form != 'one' && form != 'other' ? key + '_' + form : ''
 }
 
-/** translator over the theme's strings, falling back to the defaults, then the key. */
+/** The platform's own words for a company order's deposit, in the page's language: no theme release has them yet. */
+function platformWords(locale: string | undefined): Record<string, string> {
+  const lang = (locale || '').toLowerCase().split(/[-_]/)[0]!
+  return (depositWords as Record<string, Record<string, string>>)[lang === 'no' || lang === 'nn' ? 'nb' : lang] ?? {}
+}
+
+/** translator over the theme's strings, falling back to the platform's words and the English defaults, then the key. */
 export function translator(theme: Record<string, string>, locale?: string): T {
+  const platform = platformWords(locale)
   return (key, vars) => {
-    let text = theme[pluralKey(locale, key, vars?.count)] || theme[key] || defaults[key] || key
+    let text = theme[pluralKey(locale, key, vars?.count)] || theme[key] || platform[key] || defaults[key] || key
     if (vars) text = text.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match))
     return text
   }

@@ -389,6 +389,10 @@ func TestAbandonUnattemptedProviderOrders(t *testing.T) {
  VALUES(gen_random_uuid(),'pending','unpaid','none','merqa_stripe',now()-interval '61 minutes'),
  (gen_random_uuid(),'pending','unpaid','none','merqa_paypal',now()),
  (gen_random_uuid(),'pending','unpaid','none','cod',now()-interval '2 hours')`)
+	// A stale online payment method must not allow abandonment of a held deposit.
+	f.exec(t, `INSERT INTO commerce.orders(checkout_id,order_state,funds_state,stock_state,payment_method,created_at,business_purchase)
+ VALUES(gen_random_uuid(),'pending','unpaid','none','merqa_stripe',now()-interval '2 hours',
+ '{"location_id":"91","terms":30,"deposit_percent":20,"deposit_amount":"2.50","balance_amount":"10.00","deposit_received":true}')`)
 	// A checkout with a journaled attempt belongs to the payment driver.
 	n := nativeCheckoutOn(t, f.db, 5)
 	_, attempted := n.order(1)
@@ -396,5 +400,5 @@ func TestAbandonUnattemptedProviderOrders(t *testing.T) {
 	s.Sweep(t.Context())
 	s.Sweep(t.Context())
 	f.count(t, 1, `SELECT count(*) FROM commerce.orders WHERE order_state='cancelled' AND payment_method='merqa_stripe' AND version=2`)
-	f.count(t, 3, `SELECT count(*) FROM commerce.orders WHERE order_state='pending'`)
+	f.count(t, 4, `SELECT count(*) FROM commerce.orders WHERE order_state='pending'`)
 }

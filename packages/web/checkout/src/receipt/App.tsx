@@ -7,10 +7,12 @@ import { useSignal, useSignalEffect } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 
+import { isDraft, orderDeposit } from '../../../deposits'
 import * as M from '../model'
 import { FooterSlot } from '../ui/footer'
 import type { BlockTarget } from '../types'
 import { Blocks } from '../ui/blocks'
+import { Deposit } from '../ui/Deposit'
 import { Icon } from '../ui/shared-icons'
 import { addressLines, bankAccountRows, date, confirmationRecipient, delivery, heading, orderAccountHref, rows, summaryTotal, shownAccounts, shownInstructions, stage, statusName, transferRows, twoColumns, variant, withdrawalHref, type ReceiptOrder, type Stage } from './model'
 import type { Store } from './store'
@@ -122,7 +124,7 @@ function Bank({ store, order }: { store: Store; order: ReceiptOrder }) {
           key={i}
           store={store}
           rows={bankAccountRows(
-            i === 0 ? { ...order, bank_accounts: [account] } : { ...order, number: '', totals: { ...order.totals, total: 0 }, bank_accounts: [account] },
+            i === 0 ? { ...order, bank_accounts: [account] } : { ...order, number: '', company_deposit: null, totals: { ...order.totals, total: 0 }, bank_accounts: [account] },
             store.money,
             locale,
           )}
@@ -136,12 +138,16 @@ function Bank({ store, order }: { store: Store; order: ReceiptOrder }) {
 function Status({ store, order, now }: { store: Store; order: ReceiptOrder; now: Stage }) {
   const { t } = store
   const key = now === 'awaiting_payment' ? 'pending' : now
-  const title = now === 'other' ? t('status', { status: statusName(order, t) }) : t(`${key}_title`)
-  const hasText = ['pending', 'bank_processing', 'disputed', 'failed', 'on_hold'].includes(key)
+  const split = orderDeposit(t, order, store.config.locale || 'en')
+  // An order waiting for its deposit or balance is headed by that; one already on its way keeps its own status.
+  const waits = Boolean(split?.rows.length && split.status && order.status === 'pending')
+  const title = waits ? split!.status : now === 'other' ? t('status', { status: statusName(order, t) }) : t(`${key}_title`)
+  const hasText = !waits && ['pending', 'bank_processing', 'disputed', 'failed', 'on_hold'].includes(key)
   const recipient = confirmationRecipient(order)
   const confirmation = recipient ? t('confirmation', { email: recipient }) : ''
-  const instructions = shownInstructions(order)
-  const accounts = shownAccounts(order)
+  // A draft waits for the store's approval: it says nothing about how to pay.
+  const instructions = split && isDraft(order) ? '' : shownInstructions(order)
+  const accounts = split && isDraft(order) ? [] : shownAccounts(order)
   const transfer = transferRows(order, store.money, store.config.locale || 'en')
   // A provider transfer says how to pay in the shopper's words; its values follow under How to pay.
   const text = hasText ? t(transfer.length && key === 'pending' ? 'transfer_text' : `${key}_text`) : ''
@@ -153,11 +159,12 @@ function Status({ store, order, now }: { store: Store; order: ReceiptOrder; now:
         {text ? <p>{text}</p> : null}
         {confirmation ? <p>{confirmation}</p> : null}
       </div>
+      {split ? <div class="merqa-co-ty-box__part"><Deposit {...split} status={waits ? '' : split.status} t={t} money={store.money} /></div> : null}
       {instructions || accounts.length || transfer.length ? (
         <div class="merqa-co-ty-box__part">
           <h3 class="merqa-co-ty-label">{t('instructions')}</h3>
           {instructions ? <p class="merqa-co-ty-pre">{instructions}</p> : null}
-          <Bank store={store} order={order} />
+          {accounts.length ? <Bank store={store} order={order} /> : null}
           {transfer.length ? <BankRows store={store} rows={transfer} /> : null}
         </div>
       ) : null}

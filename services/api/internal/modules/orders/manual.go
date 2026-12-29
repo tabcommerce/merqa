@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"tabcommerce.io/domain/commerce/business"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -20,6 +19,7 @@ import (
 
 	"tabcommerce.io/api/internal/modules/audit"
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
+	"tabcommerce.io/domain/commerce/business"
 	"tabcommerce.io/domain/commerce/catalogstock"
 	"tabcommerce.io/domain/commerce/inventory"
 	"tabcommerce.io/domain/commerce/pricing"
@@ -51,15 +51,17 @@ var manualMoney = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,4})?$`)
 type ManualShippingLine struct {
 	MethodTitle string `json:"method_title" minLength:"1" maxLength:"200"`
 	Amount      string `json:"amount" pattern:"^[0-9]{1,10}([.][0-9]{1,4})?$" doc:"Shipping charge before tax in order currency"`
-	Tax         string `json:"tax,omitempty" pattern:"^[0-9]{1,10}([.][0-9]{1,4})?$" doc:"Absolute shipping tax in order currency. Omit it and the charge is taxed by the store's shipping tax rates for the order's tax address, as the checkout taxes shipping; a stated tax, 0 included, is kept as stated."`
+	Tax         string `json:"tax,omitempty" pattern:"^[0-9]{1,10}([.][0-9]{1,4})?$" doc:"Absolute shipping tax in order currency. Omit it and the charge is taxed by the store's shipping tax rates for the order's tax address, as the checkout taxes shipping; a stated tax is kept unless the company is exempt."`
 }
 
 // ManualShippingQuote asks what tax a shipping charge would carry on the order being written.
 type ManualShippingQuote struct {
-	Amount    string       `json:"amount" pattern:"^[0-9]{1,10}([.][0-9]{1,4})?$" doc:"Shipping charge before tax in the store currency"`
-	Billing   OrderAddress `json:"billing"`
-	Shipping  OrderAddress `json:"shipping"`
-	LineItems []ManualLine `json:"line_items" maxItems:"100" doc:"The order's items so far; their tax class decides the shipping class when the store inherits it"`
+	LocationID string       `json:"company_location_id,omitempty" pattern:"^[1-9][0-9]{0,18}$"`
+	CustomerID string       `json:"customer_id,omitempty" pattern:"^[1-9][0-9]{0,18}$"`
+	Amount     string       `json:"amount" pattern:"^[0-9]{1,10}([.][0-9]{1,4})?$" doc:"Shipping charge before tax in the store currency"`
+	Billing    OrderAddress `json:"billing"`
+	Shipping   OrderAddress `json:"shipping"`
+	LineItems  []ManualLine `json:"line_items" maxItems:"100" doc:"The order's items so far; their tax class decides the shipping class when the store inherits it"`
 }
 
 // ManualShippingTax is the tax a manual shipping charge carries.
@@ -320,6 +322,9 @@ func price(ctx context.Context, q *sqlc.Queries, store uuid.UUID, in ManualOrder
 	if err != nil {
 		return out, err
 	}
+	if in.purchase.Exempt() {
+		rules = nil
+	}
 	taxed := len(rules) > 0
 	cart := pricing.NativeCart{MarketDecimals: &decimals, Inclusive: taxed && out.settings.PricesIncludeTax}
 	for i := range out.items {
@@ -528,30 +533,8 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 			in.Order.Billing.Email = found.Email
 		}
 	}
-	if in.Order.LocationID != "" {
-		loc, e := strconv.ParseInt(in.Order.LocationID, 10, 64)
-		if e != nil || loc <= 0 || !customer.Valid {
-			return 0, failure("Choose an authorized company buyer.")
-		}
-		location, e := q.BusinessLocation(ctx, sqlc.BusinessLocationParams{Buyer: strconv.FormatInt(customer.Int64, 10), LocationID: loc})
-		if errors.Is(e, pgx.ErrNoRows) {
-			return 0, failure("This customer cannot purchase for the selected location.")
-		}
-		if e != nil {
-			return 0, e
-		}
-		var policy business.CompanyPurchasing
-		if e = json.Unmarshal(location.Purchasing, &policy); e != nil {
-			return 0, e
-		}
-		if !policy.Flexible {
-			addr, _ := json.Marshal(policy.Address)
-			in.Order.Shipping = address(addr)
-			in.Order.Shipping.Company = location.Company
-		}
-		in.Order.purchase = &business.BusinessPurchase{Company: location.Company, Location: location.Location, LocationID: in.Order.LocationID, Revision: strconv.FormatInt(location.Revision, 10), Terms: policy.Terms, Catalog: policy.Catalog, PO: strings.TrimSpace(in.Order.PO), Review: policy.Review}
-	} else if in.Order.PO != "" {
-		return 0, ErrManualInvalid
+	if err := applyCompanyPolicy(ctx, q, &in.Order); err != nil {
+		return 0, err
 	}
 	p, err := price(ctx, q, store, in.Order)
 	if err != nil {
@@ -576,6 +559,11 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 		net, whole := minor(amount, decimals)
 		if !whole {
 			return failure("A shipping charge has more decimals than " + p.settings.Currency + " has.")
+		}
+		if in.Order.purchase.Exempt() {
+			tax, byRate = "0", nil
+		} else if draft != nil && business.Snapshot(draft.BusinessPurchase).Exempt() {
+			tax, byRate = "", nil
 		}
 		var levy int64
 		if tax == "" {
@@ -634,6 +622,19 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 		}
 	}
 
+	if draft != nil && draft.Source == "storefront" {
+		keep, err := sameCompanyQuote(ctx, q, draft, in.Order, p.items)
+		if err != nil {
+			return 0, err
+		}
+		if keep {
+			ids, err := s.approveCompanyQuote(ctx, q, draft, in.Order, stockState, deducted)
+			if err != nil {
+				return 0, err
+			}
+			return finishManual(ctx, tx, q, store, in.ID, in.Order.Status, plan, ids, moves, key, want)
+		}
+	}
 	type rateTax struct {
 		RateID   int64  `json:"rate_id"`
 		Name     string `json:"name"`
@@ -691,6 +692,12 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 		return 0, err
 	}
 	now := stamp(s.now())
+	total := p.amounts.Total + shippingTotal + shippingTax
+	base := total
+	if draft != nil || in.Order.Status == "checkout-draft" {
+		base = p.amounts.MerchandiseNet
+	}
+	in.Order.purchase.FreezeDeposit(total, base, decimals)
 	totals := struct{ subtotal, shipping, shippingTax, tax, total string }{
 		decimal(scaled(subtotal, micro)), decimal(scaled(shippingTotal, decimals)), decimal(scaled(shippingTax, decimals)),
 		decimal(scaled(p.amounts.Tax+shippingTax, decimals)), decimal(scaled(p.amounts.Total+shippingTotal+shippingTax, decimals))}
@@ -749,11 +756,16 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 			return 0, err
 		}
 	}
+	return finishManual(ctx, tx, q, store, id, in.Order.Status, plan, lineIDs, moves, key, want)
+}
+
+func finishManual(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, store uuid.UUID, id int64, status string, plan []plannedRow, lineIDs []int64, moves []movement, key uuid.UUID, want []byte) (int64, error) {
 	if len(plan) > 0 {
 		for i := range plan {
 			plan[i].Position, plan[i].LineID = i, lineIDs[plan[i].line]
 		}
-		if raw, err = json.Marshal(plan); err != nil {
+		raw, err := json.Marshal(plan)
+		if err != nil {
 			return 0, err
 		}
 		if err := q.AdminInsertOrderPlan(ctx, sqlc.AdminInsertOrderPlanParams{OrderID: id, Plan: raw}); err != nil {
@@ -763,7 +775,7 @@ func (s *Service) saveManual(ctx context.Context, tx pgx.Tx, store uuid.UUID, in
 	if err := journal(ctx, tx, q, store, "order_placed", id, moves); err != nil {
 		return 0, err
 	}
-	if in.Order.Status == "pending" {
+	if status == "pending" {
 		if err := platformevents.Publish(ctx, tx, "order.created", 0, id); err != nil {
 			return 0, err
 		}
@@ -813,14 +825,27 @@ func (s *Service) QuoteManualShipping(ctx context.Context, store uuid.UUID, in M
 	err := pgx.BeginFunc(ctx, s.deps.DB, func(tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		var err error
+		order := ManualOrder{Billing: in.Billing, Shipping: in.Shipping, LineItems: in.LineItems, LocationID: in.LocationID}
+		if in.LocationID != "" || in.CustomerID != "" {
+			order.CustomerID, err = strconv.ParseInt(in.CustomerID, 10, 64)
+			if err != nil || in.LocationID == "" || ref(order.CustomerID) != in.CustomerID {
+				return ErrManualInvalid
+			}
+			if err = applyCompanyPolicy(ctx, q, &order); err != nil {
+				return err
+			}
+		}
 		if len(in.LineItems) > 0 {
-			p, err = price(ctx, q, store, ManualOrder{Billing: in.Billing, Shipping: in.Shipping, LineItems: in.LineItems})
+			p, err = price(ctx, q, store, order)
 			return err
 		}
 		if p.settings, err = q.AdminOrderSettings(ctx); err != nil {
 			return err
 		}
-		rules, address, err := p.taxation(ctx, q, in.Billing, in.Shipping)
+		if order.purchase.Exempt() {
+			return nil
+		}
+		rules, address, err := p.taxation(ctx, q, order.Billing, order.Shipping)
 		if err != nil {
 			return err
 		}

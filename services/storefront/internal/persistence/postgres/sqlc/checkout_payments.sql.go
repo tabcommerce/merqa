@@ -14,6 +14,7 @@ import (
 
 const checkoutPayable = `-- name: CheckoutPayable :one
 SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(o.currency, '')::text AS currency,
        COALESCE(o.price_decimals, 2)::int AS price_decimals, COALESCE(o.total_amount, 0)::text AS total_amount,
        COALESCE(o.billing_address, '{}'::jsonb)::jsonb AS billing_address, statement_timestamp()::timestamptz AS read_at,
@@ -32,6 +33,7 @@ type CheckoutPayableRow struct {
 	Number         string
 	OrderKey       string
 	OrderState     string
+	HasDeposit     bool
 	FundsState     string
 	PaymentMethod  string
 	Currency       string
@@ -52,6 +54,7 @@ func (q *Queries) CheckoutPayable(ctx context.Context, checkoutID uuid.UUID) (Ch
 		&i.Number,
 		&i.OrderKey,
 		&i.OrderState,
+		&i.HasDeposit,
 		&i.FundsState,
 		&i.PaymentMethod,
 		&i.Currency,

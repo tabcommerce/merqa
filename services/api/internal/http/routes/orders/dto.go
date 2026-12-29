@@ -38,7 +38,40 @@ type OrderBulkAnnotationInput orders.BulkAnnotationInput
 type OrderBulkAnnotationResult orders.BulkAnnotationResult
 type OrderPackingSlips orders.PackingSlips
 
+// CompanyOrderFilters is shared by the order workspace and the draft list.
+// Keep identifiers as decimal strings on the wire to preserve every bigint.
+type CompanyOrderFilters struct {
+	CompanyID         string `query:"company_id" pattern:"^[1-9][0-9]{0,18}$" doc:"Orders placed for any location of this company. Requires customers.read."`
+	CompanyLocationID string `query:"company_location_id" pattern:"^[1-9][0-9]{0,18}$" doc:"Orders placed for this company location. Requires customers.read."`
+	company, location int64
+}
+
+// Resolve rejects empty or ambiguous selection instead of listing every order.
+func (f *CompanyOrderFilters) Resolve(ctx huma.Context) []error {
+	u := ctx.URL()
+	q := u.Query()
+	for _, param := range []struct {
+		key, raw string
+		target   *int64
+	}{
+		{"company_id", f.CompanyID, &f.company},
+		{"company_location_id", f.CompanyLocationID, &f.location},
+	} {
+		values := q[param.key]
+		if len(values) == 0 && param.raw == "" {
+			continue
+		}
+		id, err := strconv.ParseInt(param.raw, 10, 64)
+		if len(values) != 1 || err != nil || id <= 0 || strconv.FormatInt(id, 10) != param.raw {
+			return []error{huma.Error422UnprocessableEntity("Expected one positive decimal ID for " + param.key + ".")}
+		}
+		*param.target = id
+	}
+	return nil
+}
+
 type listInput struct {
+	CompanyOrderFilters
 	Page       int    `query:"page" minimum:"1" default:"1"`
 	PerPage    int    `query:"per_page" minimum:"1" maximum:"100" default:"25"`
 	Q          string `query:"q" maxLength:"200" doc:"Order number, customer name or email"`
@@ -103,6 +136,7 @@ type updateShipmentInput struct {
 }
 
 type workspaceInput struct {
+	CompanyOrderFilters
 	IncludeUnmatchedWithdrawals bool   `query:"include_unmatched_withdrawals"`
 	Page                        int    `query:"page" minimum:"1" maximum:"100000" default:"1"`
 	PerPage                     int    `query:"per_page" minimum:"1" maximum:"100" default:"25"`

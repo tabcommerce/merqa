@@ -456,6 +456,14 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-totals__pending { color: var(--co-muted); font-size: 13px; }
 /* Tax the amounts above already hold: named, not one more amount to add. */
 .merqa-co-totals .merqa-co-totals__included { color: var(--co-muted); }
+.merqa-co-totals .merqa-co-totals__note { grid-column: 1 / -1; margin-block-start: -6px; color: var(--co-muted); font-size: 13px; line-height: 1.4; text-align: start; white-space: normal; }
+/* A company order's deposit and balance: a quiet box of its own, so the total above stays the order's. */
+.merqa-co-deposit { display: grid; gap: 8px; margin-block-start: 16px; padding: 14px 16px; border-radius: var(--co-r); background: var(--co-fill); font-size: 14px; }
+.merqa-co-deposit .merqa-co-totals { margin: 0; padding: 0; border: 0; }
+.merqa-co-deposit .merqa-co-totals dt { overflow-wrap: anywhere; }
+.merqa-co-deposit > p { margin: 0; font-size: 13px; line-height: 1.45; }
+.merqa-co-deposit > .merqa-co-deposit__status { color: var(--co-ink); font-size: 14px; font-weight: 600; }
+.merqa-co-ty-box .merqa-co-deposit { margin: 0; }
 .merqa-co-pill { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px; border-radius: 999px; background: var(--co-saving-bg); color: var(--co-saving); font-size: 12px; font-weight: 500; }
 .merqa-co-pill span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .merqa-co-grand { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-block-start: 16px; padding-block-start: 16px; border-block-start: 1px solid var(--co-line); }
@@ -496,6 +504,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .merqa-co-review__meta { color: var(--co-muted); font-size: 13px; line-height: 1.4; }
 .merqa-co-review__rows { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; margin: 14px 0 0; padding-block-start: 12px; border-block-start: 1px solid var(--co-line); font-size: 14px; }
 .merqa-co-review__rows dt { min-width: 0; color: var(--co-ink-2); }
+.merqa-co-review__note { display: block; color: var(--co-muted); font-size: 13px; line-height: 1.4; }
 .merqa-co-review__rows dd { margin: 0; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .merqa-co-review__rows .merqa-co-review__total { padding-block-start: 6px; color: var(--co-ink); font-size: 16px; font-weight: 600; }
 .merqa-co-review--compact { padding: 14px; }

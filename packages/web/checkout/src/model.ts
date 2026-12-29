@@ -1,6 +1,7 @@
 // The checkout's decisions, free of the DOM so model.test.ts can prove them.
 // Data shapes: types.ts (the Storefront checkout API).
-import type { Acknowledgement, Action, Answer, CartItem, Checkout, CheckoutForm, Country, DiscountDisplay, Field, FieldError, Option, Order, Outcome, PaymentMethod, Rate, TransitTime } from './types'
+import { depositView } from '../../deposits'
+import type { Acknowledgement, Action, Address, Answer, CartItem, Checkout, CompanyLocation, CheckoutForm, Country, DiscountDisplay, Field, FieldError, Option, Order, Outcome, PaymentMethod, Rate, TransitTime } from './types'
 import type { T } from './strings'
 
 const isAdditional = (key: string) => key.includes('/')
@@ -616,7 +617,7 @@ export function variantText(checkout: Pick<Checkout, 'shipping_packages'>, item:
   return ''
 }
 
-const OFFLINE_METHODS = new Set(['bacs', 'cheque', 'cod', 'manual'])
+const OFFLINE_METHODS = new Set(['bacs', 'cheque', 'cod', 'manual', 'company_terms'])
 export const isOfflineMethod = (methodId: string | undefined) => OFFLINE_METHODS.has(String(methodId || '').toLowerCase())
 
 /** Primary submit copy: PayPal redirect, offline order completion, free order completion, or payment (the checkout page's own word, or the payment element's sentence). */
@@ -689,7 +690,28 @@ export function subscriptionTerm(t: T, s: NonNullable<CartItem['subscription']>,
 
 export type ReviewItem = { customization?: CartItem['customization']; key: string; title: string; quantity: number; variant: string; characteristics: string; delivery: string; term: string; price: number }
 /** A total row; a null amount is shipping still waiting for the address. */
-export type ReviewRow = { label: string; amount: number | null; kind?: 'shipping' | 'tax_included' }
+export type ReviewRow = { label: string; amount: number | null; kind?: 'shipping' | 'tax_included'; note?: string }
+
+// ----- Purchasing for a company (customer-workspace.md "Location tax and payment settings") -----
+const filled = (a: Address | undefined) => Object.values(a || {}).some((v) => String(v ?? '').trim())
+/** The location's own delivery address, which the buyer cannot change. */
+export const fixedDelivery = (l: CompanyLocation | undefined) => Boolean(l && !l.flexible && filled(l.address))
+export const fixedBilling = (l: CompanyLocation | undefined) => Boolean(l && filled(l.billing_address))
+/** Neither a saved address nor one-time delivery: the address typed is for this order alone, as a draft. */
+export const onceAddress = (l: CompanyLocation | undefined) => Boolean(l && !l.flexible && !filled(l.address))
+export const needsReview = (l: CompanyLocation | undefined) => Boolean(l?.review || onceAddress(l))
+
+/** Why a company order carries no tax, as the server decided; '' for the standard rules. */
+export const taxStatus = (t: T, c: Pick<Checkout, 'company_tax_exempt' | 'company_reverse_charge'>) =>
+  c.company_reverse_charge ? t('company_reverse_charge') : c.company_tax_exempt ? t('company_tax_exempt') : ''
+
+/** The deposit as the checkout says it; its amounts wait (null) with the total for the address and delivery. */
+export function depositQuote(t: T, c: Checkout, known: boolean, locale: string) {
+  if (!c.company_deposit) return null
+  const buyer = c.company_locations?.find((l) => l.id === c.company_location_id)
+  const { note, rows } = depositView(t, c.company_deposit, needsReview(buyer) ? 'draft' : 'quote', locale)
+  return { note, rows: rows.map((r): ReviewRow => (known ? r : { ...r, amount: null })) }
+}
 
 /** The tax row's label: amounts shown with tax name the tax they hold instead of adding one more amount. */
 export function taxLabel(t: T, included: boolean | undefined): string {
@@ -700,7 +722,7 @@ export function taxLabel(t: T, included: boolean | undefined): string {
  * The final review placed directly before the placing control: each item with what the merchant says
  * about it, then the same rows and total as the summary, from the checkout's own amounts.
  */
-export function reviewLines(t: T, c: Checkout, { ready, locale }: { ready: boolean; locale: string }): { items: ReviewItem[]; rows: ReviewRow[]; total: number } {
+export function reviewLines(t: T, c: Checkout, { ready, locale }: { ready: boolean; locale: string }): { items: ReviewItem[]; rows: ReviewRow[]; total: number; deposit: ReturnType<typeof depositQuote> } {
   const cart = c.cart
   const items = cart.items.map((item): ReviewItem => ({
     ...(item.customization?.length ? { customization: item.customization } : {}),
@@ -717,5 +739,10 @@ export function reviewLines(t: T, c: Checkout, { ready, locale }: { ready: boole
   if (c.needs_shipping) rows.push({ label: t('shipping'), amount: known ? cart.shipping_total : null, kind: 'shipping' })
   for (const fee of c.fees || []) rows.push({ label: fee.name, amount: fee.total })
   if (shown.tax) rows.push(cart.tax_included ? { label: taxLabel(t, true), amount: shown.tax, kind: 'tax_included' } : { label: t('tax'), amount: shown.tax })
-  return { items, rows, total: shown.total }
+  const status = taxStatus(t, c)
+  if (status) {
+    if (!shown.tax) rows.push({ label: t('tax'), amount: 0 })
+    rows[rows.length - 1]!.note = status
+  }
+  return { items, rows, total: shown.total, deposit: depositQuote(t, c, known, locale) }
 }

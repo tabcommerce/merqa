@@ -228,6 +228,7 @@ WHERE r.intent_key = @command_id AND r.action = @action::text AND r.status='comp
 
 -- name: LockNativeCheckoutOrder :one
 SELECT o.id, o.version, coalesce(o.number,'')::text AS number, coalesce(o.order_state,'')::text AS order_state,
+       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,
        coalesce(o.funds_state,'')::text AS funds_state, coalesce(o.stock_state,'')::text AS stock_state,
        coalesce(o.currency,'')::text AS currency, coalesce(o.total_amount,0)::text AS total_amount,
        coalesce(o.provider_reference,'')::text AS provider_reference, coalesce(o.fulfillment_holds,'{}')::text[] AS fulfillment_holds,

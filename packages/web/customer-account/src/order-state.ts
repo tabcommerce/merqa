@@ -127,6 +127,9 @@ export function shownInstructions(o: Pick<Order, 'payment_instructions' | 'bank_
   return (st.kind === 'unpaid' || st.kind === 'on_hold') && o.payment_instructions ? o.payment_instructions : ''
 }
 
+/** The online payment takes the whole total: a company's deposit and balance are paid to the store directly. */
+export const payHref = (o: Pick<Order, 'pay_url' | 'company_deposit'>): string => (o.company_deposit ? '' : o.pay_url)
+
 export type TransferRow = { key: 'order.transfer_amount' | 'order.transfer_reference' | 'order.transfer_holder' | 'order.iban' | 'order.bic'; shown: string; copy: string }
 
 /**

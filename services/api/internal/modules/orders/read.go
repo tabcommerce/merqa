@@ -414,6 +414,7 @@ func (o *record) detail(ctx context.Context, q *sqlc.Queries, store uuid.UUID) (
 }
 
 type filter struct {
+	company, companyLocation                     int64
 	page, perPage                                int
 	archive, tag                                 string
 	search, status, payment, fulfilment, service string
@@ -450,6 +451,7 @@ func (s *Service) page(ctx context.Context, store uuid.UUID, f filter) (rows []s
 	}
 	limit := ((start+f.perPage)/countAhead + 1) * countAhead
 	rows, err = sqlc.New(unprepared{s.deps.DB}).AdminOrders(ctx, sqlc.AdminOrdersParams{ServiceFilter: f.service, Payment: f.payment, Fulfillment: f.fulfilment, StartAt: int32(start),
+		CompanyID: f.company, CompanyLocationID: f.companyLocation,
 		PageSize: int32(f.perPage), CountLimit: int32(limit + 1), Status: f.status, CustomerID: f.customer, CreatedFrom: at(f.from), CreatedBefore: at(f.before),
 		ArchiveFilter: f.archive, Tag: f.tag, Disputed: f.disputed, ClearHolds: f.clear, Search: search, SearchPattern: pattern})
 	if err != nil {
@@ -457,6 +459,10 @@ func (s *Service) page(ctx context.Context, store uuid.UUID, f filter) (rows []s
 	}
 	if len(rows) > 0 {
 		total = int(rows[0].Total)
+		if start >= total {
+			// The requested company page was empty. Only its count was returned.
+			return nil, total, false, nil
+		}
 	}
 	if total > limit {
 		return rows, limit, true, nil

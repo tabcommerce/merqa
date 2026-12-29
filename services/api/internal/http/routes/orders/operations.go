@@ -42,6 +42,15 @@ func (a *cancelRefundAmount) UnmarshalJSON(raw []byte) error {
 	return json.Unmarshal(raw, (*string)(a))
 }
 
+type companyDepositInput struct {
+	ID   int64 `path:"order_id" minimum:"1"`
+	Body struct {
+		Key             string `json:"key" format:"uuid"`
+		ExpectedVersion string `json:"expected_version" pattern:"^[a-f0-9]{64}$"`
+		Action          string `json:"action" enum:"receive,return"`
+	}
+}
+
 type cancelOrderInput struct {
 	ID   int64 `path:"order_id" minimum:"1"`
 	Body struct {
@@ -60,6 +69,22 @@ type restockResolutionInput struct {
 }
 
 func (h *Handler) registerOperations(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "recordCompanyDeposit", Method: http.MethodPost, Path: "/api/v1/orders/{order_id}/company-deposit",
+		Summary:     "Record a company deposit received or returned offline",
+		Description: "Requires orders.write and, for a return, orders.refund. Use the version from GET operations. The amount is fixed on the order. No payment provider is called.",
+		Tags:        []string{"orders"}, Errors: []int{401, 403, 404, 409, 422, 503, 504},
+	}, func(ctx context.Context, in *companyDepositInput) (*operationOutput, error) {
+		if err := identity.Permit(ctx, "orders.write"); err != nil {
+			return nil, err
+		}
+		if in.Body.Action == "return" {
+			if err := identity.Permit(ctx, "orders.refund"); err != nil {
+				return nil, err
+			}
+		}
+		return h.operate(ctx, in.ID, "deposit-"+in.Body.Action, "", OrderOperationInput{Key: in.Body.Key, ExpectedVersion: in.Body.ExpectedVersion})
+	})
 	huma.Register(api, huma.Operation{OperationID: "resolveOrderRefundRestock", Method: http.MethodPost, Path: "/api/v1/orders/{order_id}/refund-restocks/resolve", Summary: "Resolve a confirmed refund’s pending stock adjustment", Description: "Requires orders.write and products.write. Post the original quantities after warehouse repair or write them off with a reason. No payment is submitted.", Tags: []string{"orders"}, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, func(ctx context.Context, in *restockResolutionInput) (*operationOutput, error) {
 		for _, p := range []string{"orders.write", "products.write"} {
 			if err := identity.Permit(ctx, p); err != nil {
@@ -97,7 +122,15 @@ func (h *Handler) registerOperations(api huma.API) {
 		if err != nil {
 			return nil, mapError(err)
 		}
+		if identity.Permit(ctx, "orders.write") != nil {
+			out.CanReceiveDeposit = false
+			out.CanReturnDeposit = false
+		} else if identity.Permit(ctx, "orders.refund") != nil {
+			out.CanReturnDeposit = false
+		}
 		if _, ok := identity.Support(ctx); ok {
+			out.CanReceiveDeposit = false
+			out.CanReturnDeposit = false
 			out.PaymentURL = ""
 			out.CanMarkPaid = false
 			out.CanSendInvoice = false

@@ -11,16 +11,22 @@ import (
 // CompanyPurchasing belongs to one location. Only customer primary keys confer access.
 // Neither a billing address nor an email claim identifies an authorized buyer.
 type CompanyPurchasing struct {
-	Buyers   map[string]string `json:"buyers" maxProperties:"200"`
-	Catalog  string            `json:"catalog" maxLength:"48"`
-	Terms    int               `json:"terms" minimum:"0" maximum:"90"`
-	Review   bool              `json:"review"`
-	Flexible bool              `json:"flexible"`
-	Address  map[string]string `json:"address" maxProperties:"10"`
+	DepositPercent int               `json:"deposit_percent,omitempty" minimum:"0" maximum:"99"`
+	TaxExempt      bool              `json:"tax_exempt,omitempty"`
+	ReverseCharge  bool              `json:"reverse_charge,omitempty"`
+	Buyers         map[string]string `json:"buyers" maxProperties:"200"`
+	Catalog        string            `json:"catalog" maxLength:"48"`
+	Terms          int               `json:"terms" minimum:"0" maximum:"90"`
+	Review         bool              `json:"review"`
+	Flexible       bool              `json:"flexible"`
+	Address        map[string]string `json:"address" maxProperties:"10"`
 }
 
 func (p CompanyPurchasing) Validate() ([]int64, bool) {
-	if p.Buyers == nil || len(p.Buyers) > 200 || p.Address == nil || !ValidCompanyAddress(p.Address, len(p.Buyers) > 0 && !p.Flexible) || len(p.Catalog) > 48 {
+	if p.TaxExempt && p.ReverseCharge || p.DepositPercent < 0 || p.DepositPercent > 99 || p.DepositPercent != 0 && p.Terms == 0 {
+		return nil, false
+	}
+	if p.Buyers == nil || len(p.Buyers) > 200 || p.Address == nil || !ValidCompanyAddress(p.Address, len(p.Address) > 0 || len(p.Buyers) > 0 && !p.Flexible && !p.Review) || len(p.Catalog) > 48 {
 		return nil, false
 	}
 	switch p.Terms {
@@ -63,14 +69,20 @@ func ValidCompanyAddress(address map[string]string, required bool) bool {
 
 // BusinessPurchase records the terms agreed when the order was submitted. Never include buyer lists.
 type BusinessPurchase struct {
-	LocationID string `json:"location_id"`
-	Company    string `json:"company"`
-	Location   string `json:"location"`
-	Catalog    string `json:"catalog"`
-	Terms      int    `json:"terms"`
-	Review     bool   `json:"review"`
-	PO         string `json:"po"`
-	Revision   string `json:"revision"`
+	DepositPercent  int    `json:"deposit_percent,omitempty" minimum:"0" maximum:"99"`
+	TaxExempt       bool   `json:"tax_exempt,omitempty"`
+	ReverseCharge   bool   `json:"reverse_charge,omitempty"`
+	DepositAmount   string `json:"deposit_amount,omitempty"`
+	BalanceAmount   string `json:"balance_amount,omitempty"`
+	DepositReceived bool   `json:"deposit_received,omitempty"`
+	LocationID      string `json:"location_id"`
+	Company         string `json:"company"`
+	Location        string `json:"location"`
+	Catalog         string `json:"catalog"`
+	Terms           int    `json:"terms"`
+	Review          bool   `json:"review"`
+	PO              string `json:"po"`
+	Revision        string `json:"revision"`
 }
 
 func Snapshot(raw []byte) *BusinessPurchase {

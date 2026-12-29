@@ -63,8 +63,8 @@ Companies and locations each have a separate, case-insensitive external ID
 namespace. Each accepts a private note. Omit optional profile fields on edit
 to preserve them. Use an empty string to clear a text field or main contact.
 A location can record a tax ID and a separate billing address (empty object
-for the shipping address). These are administrative details and do not grant
-a tax exemption or change existing order addresses.
+for the shipping address). These settings apply to future purchases. Existing
+orders retain their original addresses and tax amounts.
 
 Send `delete: true` with the record's name, parent, ID and expected revisions
 to delete it. Deleting a company removes its locations. An order or draft
@@ -72,3 +72,40 @@ referencing any affected location blocks the whole deletion. Customer profiles
 are retained. Repeating the same command key never repeats a write.
 A create or edit retry reads the current company or location, returning 409 if
 it was deleted. Command receipts do not cache the contact directory.
+
+### Location tax and payment settings
+
+New locations default to a fixed shipping address. A location without one
+must submit orders for review unless one-time shipping is enabled. Its
+separate billing address supplies the billing destination without replacing
+the signed-in buyer's email. Selecting a personal order clears company terms.
+
+An administrator with `customers.write` can preview a VAT check with
+`POST /api/v1/custom-data/companies/validate-vat` using `country` and `tax_id`.
+Saving the location independently verifies the number. A location can return
+`vat_status` and `vat_checked_at`. Neither is writable. A tax ID by itself
+does not remove tax. A merchant can select either `purchasing.tax_exempt`
+or `purchasing.reverse_charge`. Reverse charge requires verified registration
+in the delivery country, an EU fulfillment origin and a different EU or UK
+destination. Unknown or mixed origins keep the standard tax rules. Exempt
+locations pay the listed price with no additional merchandise or shipping tax.
+
+A location with net terms can require an integer `purchasing.deposit_percent`
+from 1 through 99. Zero disables collection. The server rounds once to the
+currency's minor unit, using the order total for automatic checkout and
+the discounted merchandise subtotal before tax and shipping for drafts.
+An amount rounding to zero or the full order cannot be split. A review
+draft shows the proposed amounts and takes no payment. The final order
+freezes the deposit and balance in its currency. The full order total
+remains unchanged. See [recording offline payments](company-deposits.md).
+Approving an unchanged storefront quote retains the buyer's discounts.
+A changed draft with checkout discounts cannot be repriced as a manual order.
+When quoting shipping for a company in the order editor, include the decimal
+strings `customer_id` and `company_location_id` together. The server checks
+the buyer's assignment and applies the location's tax treatment.
+See [VAT configuration](company-vat.md) for registry requirements.
+
+Order lists accept positive decimal string `company_id` and
+`company_location_id` filters, including draft orders. Both require
+`customers.read` and `orders.read`. The intersection is applied before
+counting and paging, using the location on the order.

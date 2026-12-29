@@ -210,6 +210,11 @@ func (qt *quote) checkout(prefix string, methods []storeapi.PaymentMethod) store
 	if out.ShippingAddress == nil {
 		out.ShippingAddress = map[string]any{}
 	}
+	if qt.purchase != nil {
+		out.CompanyDeposit = qt.deposit
+		out.CompanyTaxExempt = qt.purchase.TaxExempt
+		out.CompanyReverseCharge = qt.purchase.ReverseCharge
+	}
 	if qt.purchase != nil && (qt.purchase.Review || qt.purchase.Terms > 0) {
 		methods = []storeapi.PaymentMethod{{ID: "company_terms"}}
 		out.NeedsPayment = false
@@ -289,6 +294,9 @@ func (s *Service) UpdateCustomer(ctx context.Context, v Visit, in storeapi.Custo
 			return errCartEmpty
 		}
 		if in.LocationID != nil && *in.LocationID != sel.LocationID {
+			if sel.LocationID != "" {
+				sel.Billing = nil
+			}
 			sel.LocationID = *in.LocationID
 			sel.Buyer = 0
 			sel.Method = ""
@@ -501,6 +509,7 @@ func (s *Service) Submit(ctx context.Context, v Visit, in storeapi.SubmitInput) 
 			}
 			qt.purchase.PO = strings.TrimSpace(in.PO)
 			h.state.Shipping = qt.state.Shipping
+			h.state.Billing = qt.state.Billing
 		} else if in.PO != "" || in.PaymentMethod == "company_terms" {
 			return errMethodUnavailable
 		}

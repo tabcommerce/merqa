@@ -9,7 +9,7 @@ import { flow as makeFlow, pendingMarker, type Action, type Surface } from '../p
 import { hosts as hostsOf, providers, type Providers } from '../payment/providers'
 import { CHECKOUT_SHELL as SHELL, startLiveRefresh } from '../preview-refresh'
 import { translator } from '../strings'
-import type { Address, BlockTarget, Checkout, CheckoutForm, ContentBlock, Field, Order, PaymentMethod } from '../types'
+import type { Address, BlockTarget, Checkout, CheckoutForm, CompanyLocation, ContentBlock, Field, Order, PaymentMethod } from '../types'
 import { Mounted } from '../ui/PaymentMethods'
 
 export type PayConfig = {
@@ -95,27 +95,74 @@ export function createStore(config: PageConfig, own?: Own) {
   const checkout = signal<Checkout | null>(null)
   const location = computed(() => checkout.value?.company_locations?.find(l=>l.id===checkout.value?.company_location_id))
   const purchaseOrder = signal('')
-  // Each destination owns its draft address for this checkout session.
-  const deliveryAddresses = new Map<string, Address>()
-  const chooseCompany = (id: string) => queue.run(() => withUpdating(async () => {
-    const selected = checkout.value?.company_locations?.find(l => l.id === id)
-    const current = location.value
-    if (!current || current.flexible) deliveryAddresses.set(current?.id ?? '', {...values.value.shipping_address})
-    const shipping = deliveryAddresses.get(id) ?? {
-      country: firstCountry('shipping'),
-      ...(selected && {company: selected.company, ...selected.address}),
+  // Each destination owns what was typed for it in this checkout: '' is the personal order, else the location's id.
+  type Destination = { shipping: Address; billing: Address; same: boolean }
+  const typed = new Map<string, Destination>()
+  /** The buyer's name and phone in an address; what a location filled in itself is the location's, not the buyer's. */
+  const person = (a: Record<string, any> = {}, own: Address = {}) =>
+    Object.fromEntries(['first_name', 'last_name', 'phone'].filter((k) => String(a[k] ?? '').trim() && a[k] !== own[k]).map((k) => [k, a[k]])) as Address
+  /**
+   * The addresses to show on the way from one destination to another: the location's own, else what was typed for it,
+   * never another destination's. The buyer's contact goes along; a different name on a kept billing address stays.
+   */
+  function destination(from: CompanyLocation | undefined, l: CompanyLocation | undefined, needsShipping: boolean): Destination {
+    const kept = typed.get(l?.id ?? '')
+    const own = (a?: Address): Address => ({ country: firstCountry('shipping'), ...(l && { company: l.company }), ...a })
+    const shipping = !M.fixedDelivery(l) && kept ? kept.shipping : own(l?.address)
+    const mine = M.fixedBilling(l) ? undefined : kept?.billing
+    const now = values.value
+    const payer = billingSame.value ? {} : person(now.billing_address, from?.billing_address ?? from?.address)
+    const buyer = { ...person(typed.get('')?.shipping), ...payer, ...person(now.shipping_address, from?.address) }
+    return {
+      shipping: { ...shipping, ...buyer },
+      billing: {
+        ...(mine ? { ...buyer, ...mine, ...payer } : { ...(M.fixedBilling(l) ? own(l!.billing_address) : l ? shipping : { country: firstCountry('billing') }), ...buyer, ...payer }),
+        email: now.billing_address.email ?? '',
+      },
+      same: needsShipping && !M.fixedBilling(l) && (kept?.same ?? true),
     }
-    const res = await api('PUT', 'checkout/customer', {company_location_id: id, shipping_address: shipping})
+  }
+  const show = (d: Destination) => batch(() => {
+    values.value = { ...values.value, shipping_address: d.shipping, billing_address: d.billing }
+    billingSame.value = d.same
+  })
+  const chooseCompany = (id: string) => queue.run(() => withUpdating(async () => {
+    const c = checkout.value
+    if (!c) return
+    clearTimeout(addressTimer)
+    typed.set(location.value?.id ?? '', { shipping: { ...values.value.shipping_address }, billing: { ...values.value.billing_address }, same: billingSame.value })
+    const next = destination(location.value, c.company_locations?.find((l) => l.id === id), c.needs_shipping)
+    const billing = next.same ? { ...next.shipping, email: next.billing.email } : next.billing
+    const res = await api('PUT', 'checkout/customer', { company_location_id: id, shipping_address: next.shipping, billing_address: billing })
     if (res.status !== 200 || !res.body?.data) {
       say(M.shownMessage(res.status, res.body) || t('network'), 'error')
       return
     }
+    const answer: Checkout = res.body.data
     batch(() => {
-      checkout.value = res.body.data
-      values.value = {...values.value, shipping_address: res.body.data.shipping_address ?? shipping}
+      checkout.value = answer
+      show({
+        shipping: answer.shipping_address ?? next.shipping,
+        // The email may have been typed on while the store answered.
+        billing: { ...(next.same ? next.billing : answer.billing_address ?? next.billing), email: values.value.billing_address.email ?? '' },
+        same: next.same,
+      })
       purchaseOrder.value = ''
+      errors.value = {}
+      if (addressProblem && banner.peek()?.message === addressProblem) say('')
+      addressProblem = ''
     })
   }))
+  /** A newer checkout. When the store took the location away or changed its address, the page follows it. */
+  function take(next: Checkout) {
+    const was = location.value
+    checkout.value = next
+    const now = location.value
+    if (was && (now?.id !== was.id || (now.revision !== was.revision && (M.fixedDelivery(now) || M.fixedBilling(now))))) show(destination(was, now, next.needs_shipping))
+  }
+  /** Address lines the location decides; the contact stays the buyer's. */
+  const locked = (group: Group, key: string) => [...ADDRESS_KEYS, 'address_2'].includes(key)
+    && (group === 'shipping_address' ? M.fixedDelivery(location.value) : group === 'billing_address' && M.fixedBilling(location.value))
   const doneOrder = signal<Order | null>(null)
   const values = signal<Record<Group, Record<string, any>>>({ billing_address: {}, shipping_address: {}, additional_fields: {} })
   const billingSame = signal(true)
@@ -222,6 +269,11 @@ export function createStore(config: PageConfig, own?: Own) {
   const selectedRates = () => (checkout.value?.shipping_packages || []).flatMap((p) => p.rates.filter((r) => r.selected))
   /** What the summary shows: the cart's numbers, without shipping (and its tax) until an address is in. */
   const totals = computed(() => M.shownTotals(checkout.value!.cart, selectedRates(), addressReady.value))
+  const taxStatus = computed(() => M.taxStatus(t, checkout.value!))
+  const deposit = computed(() => {
+    const c = checkout.value
+    return c && M.depositQuote(t, c, addressReady.value && M.shippingChosen(c), config.locale || 'en')
+  })
   /** The final review before the button, when the market asks for it. */
   const review = computed(() => {
     const c = checkout.value
@@ -248,7 +300,7 @@ export function createStore(config: PageConfig, own?: Own) {
     if(!c)return []
     const buyer=location.value
     if(buyer&&c.payment_methods.includes('company_terms')){
-      const title=buyer.review?t('company_review'):t('company_terms',{days:buyer.terms})
+      const title=M.needsReview(buyer)?t('company_review'):t('company_terms',{days:buyer.terms})
       return [{ id:'company_terms',title,description:'',has_fields:false } satisfies PaymentMethod] as PaymentMethod[]
     }
     return M.paymentMethods(form,c,hosts)
@@ -302,7 +354,7 @@ export function createStore(config: PageConfig, own?: Own) {
       } else say(M.shownMessage(res.status, res.body) || t('network'), 'error', undefined, !submitting)
       return false
     }
-    checkout.value = res.body.data
+    take(res.body.data)
     // Points listed for the address as it was typed follow a new postcode or town (never a place the shopper searched).
     const place = typedPlace()
     for (const { packageId, rate } of P.selectedPickups(checkout.value!)) {
@@ -339,7 +391,7 @@ export function createStore(config: PageConfig, own?: Own) {
     if (!M.refreshReadsCart(config)) return
     const res = await api('GET', 'checkout')
     if (res.status === 200 && res.body) {
-      checkout.value = res.body.data
+      take(res.body.data)
       if (!checkout.value!.cart.items.length && !marker.get()) view.value = 'empty'
     }
   }
@@ -617,6 +669,12 @@ export function createStore(config: PageConfig, own?: Own) {
         errors.value = { ...errors.value, [M.inputId('shipping_address', 'country')]: shippingState.error }
       }
       if (!c.needs_shipping) billingSame.value = false
+      // Loaded with a location already chosen: its own billing address is not the delivery address.
+      const l = location.value
+      if (M.fixedBilling(l)) {
+        values.value = { ...values.value, billing_address: { ...values.value.billing_address, ...l!.billing_address, ...person(values.value.billing_address) } }
+        billingSame.value = false
+      }
     })
   }
 
@@ -675,7 +733,7 @@ export function createStore(config: PageConfig, own?: Own) {
 
   return {
     config, revision, t, form, api, components, hosts, mounted, marker, ops, flow, surface, showErrors, localErrors, addresses, adopt, subscribeAfterOrder,
-    view, checkout, location, chooseCompany, purchaseOrder, doneOrder, values, billingSame, payment, busy, updating, banner, errors, note, noteOpen, news, coupon,
+    view, checkout, location, chooseCompany, locked, taxStatus, deposit, purchaseOrder, doneOrder, values, billingSame, payment, busy, updating, banner, errors, note, noteOpen, news, coupon,
     checked, termsNotice, pressNotice, checking, review, toggleAcknowledgement,
     pickers, announce, picker, setPicker, searchPoints, markPoint, choosePoint, changePoint,
     contactFields, orderFields, addressFields, addressReady, totals, methods, marketShippingProblem, money,

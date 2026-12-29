@@ -1,0 +1,72 @@
+package orders
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+func TestCompanyDraftTaxAndDeposit(t *testing.T) {
+	for _, tc := range []struct{ name, origin, flags, tax, total, balance string }{
+		{"exempt", "DE", `"tax_exempt":true`, "0.00", "25.00", "20.00"},
+		{"intra EU", "FR", `"reverse_charge":true,"vat_status":"valid","vat_country":"DE"`, "0.00", "25.00", "20.00"},
+		{"domestic", "DE", `"reverse_charge":true,"vat_status":"valid","vat_country":"DE"`, "4.75", "29.75", "24.75"},
+		{"unverified", "FR", `"reverse_charge":true,"vat_status":"unavailable","vat_country":"DE"`, "4.75", "29.75", "24.75"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newShop(t)
+			s.exec("UPDATE commerce.stock_locations SET country_code=$1", tc.origin)
+			s.exec(`INSERT INTO commerce.customers(id,email) VALUES(20,'buyer@example.test');
+ INSERT INTO commerce.company_records(id,parent_id,name,purchasing,billing_address) VALUES (88,NULL,'Acme','{}','{}'),(89,88,'HQ','{"buyers":{"20":"ordering"},"terms":30,"review":true,"flexible":false,"address":{"city":"Berlin","address_1":"Company St","country":"DE"},"deposit_percent":25,` + tc.flags + `}','{"country":"DE","city":"Bonn","address_1":"Accounts St"}')`)
+			lines := []ManualLine{{ProductID: s.shirt, Quantity: 1}}
+			quote, err := s.svc.QuoteManualShipping(t.Context(), s.actor.StoreID, ManualShippingQuote{CustomerID: "20", LocationID: "89", Amount: "5", LineItems: lines})
+			if err != nil || (quote.Tax == "0.00") != (tc.tax == "0.00") {
+				t.Fatal(quote, err)
+			}
+			in := ManualInput{Key: uuid.NewString(), Order: ManualOrder{Status: "checkout-draft", CustomerID: 20, LocationID: "89", Billing: german, Shipping: german, LineItems: lines, ShippingLines: &[]ManualShippingLine{{MethodTitle: "Courier", Amount: "5", Tax: "0.95"}}}}
+			saved, err := s.svc.SaveManual(t.Context(), s.actor, in)
+			if err != nil || saved.Status != "saved" {
+				t.Fatal(saved, err)
+			}
+			draft, err := s.svc.ManualDraft(t.Context(), s.actor.StoreID, saved.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			draft.Order.Status = "pending"
+			out, err := s.svc.SaveManual(t.Context(), s.actor, ManualInput{ID: saved.ID, Key: uuid.NewString(), ExpectedVersion: draft.Version, Order: draft.Order})
+			if err != nil || out.Status != "saved" {
+				t.Fatal(out, err)
+			}
+			o := s.order(out.ID)
+			if o.Business == nil || o.Business.DepositAmount != "5.00" || o.Business.BalanceAmount != tc.balance || o.Total != tc.total || o.TotalTax != tc.tax || o.Billing.Address1 != "Accounts St" || o.Billing.Email != german.Email || o.Shipping.Address1 != "Company St" || o.Shipping.LastName != german.LastName {
+				t.Fatalf("agreement %+v tax %s total %s addresses %+v / %+v", o.Business, o.TotalTax, o.Total, o.Billing, o.Shipping)
+			}
+		})
+	}
+}
+
+func TestCompanyApprovalKeepsDiscountedDeposit(t *testing.T) {
+	s := newShop(t)
+	s.exec(`INSERT INTO commerce.customers(id,email) VALUES(20,'buyer@example.test');
+ INSERT INTO commerce.company_records(id,parent_id,name,purchasing) VALUES (88,NULL,'Acme','{}'),(89,88,'HQ','{"buyers":{"20":"ordering"},"terms":30,"review":true,"flexible":true,"address":{},"tax_exempt":true,"deposit_percent":25}')`)
+	in := ManualInput{Key: uuid.NewString(), Order: ManualOrder{Status: "checkout-draft", CustomerID: 20, LocationID: "89", Billing: german, Shipping: german, LineItems: []ManualLine{{ProductID: s.shirt, Quantity: 1}}}}
+	saved, err := s.svc.SaveManual(t.Context(), s.actor, in)
+	if err != nil || saved.Status != "saved" {
+		t.Fatal(saved, err)
+	}
+	s.exec(`UPDATE commerce.orders SET source='storefront',payment_method='company_terms',discount_total=2,total_amount=18,shop_total_minor=1800,business_purchase=business_purchase || '{"deposit_amount":"4.50","balance_amount":"13.50"}'::jsonb WHERE id=$1`, saved.ID)
+	s.exec(`UPDATE commerce.order_lines SET total_net=18 WHERE order_id=$1`, saved.ID)
+	draft, err := s.svc.ManualDraft(t.Context(), s.actor.StoreID, saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft.Order.Status = "pending"
+	out, err := s.svc.SaveManual(t.Context(), s.actor, ManualInput{ID: saved.ID, Key: uuid.NewString(), ExpectedVersion: draft.Version, Order: draft.Order})
+	if err != nil || out.Status != "saved" {
+		t.Fatal(out, err)
+	}
+	o := s.order(out.ID)
+	if o.Business == nil || o.Business.DepositAmount != "4.50" || o.Business.BalanceAmount != "13.50" || o.Total != "18.00" || o.DiscountTotal != "2.00" || o.LineItems[0].Total != "18.00" || s.balance(s.shirt, 12) != 7 {
+		t.Fatalf("approval changed the offer %+v %s %s", o.Business, o.Total, o.DiscountTotal)
+	}
+}

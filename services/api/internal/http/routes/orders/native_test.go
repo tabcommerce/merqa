@@ -200,6 +200,7 @@ func TestOrderRoutesRefuseUnauthenticatedRequests(t *testing.T) {
 		"POST /api/v1/orders/shipments-preview":                                  fmt.Sprintf(`{"ids":[%d]}`, id),
 		"POST /api/v1/orders/shipments-batch":                                    fmt.Sprintf(`{"key":%q,"items":[{"id":%d,"expected_version":%q,"shipment":%s}]}`, key, id, version, shipment),
 		"POST /api/v1/orders/{order_id}/cancel":                                  fmt.Sprintf(`{"key":%q,"expected_version":%q,"restock":true,"notify_customer":false}`, key, version),
+		"POST /api/v1/orders/{order_id}/company-deposit":                         fmt.Sprintf(`{"key":%q,"expected_version":%q,"action":"receive"}`, key, version),
 		"POST /api/v1/orders/{order_id}/mark-paid":                               operation,
 		"PUT /api/v1/orders/{order_id}/lines":                                    operation,
 		"POST /api/v1/orders/{order_id}/returns":                                 operation,
@@ -283,6 +284,7 @@ func TestOrderRoutesAreScopedToTheStore(t *testing.T) {
 		{"PATCH", path + "/customer-note", `{"text":"x"}`},
 		{"POST", path + "/shipments", fmt.Sprintf(`{"items":[{"line_item_id":%d,"quantity":1}],"carrier":"","tracking_number":"","tracking_url":"","notify_customer":false}`, line)},
 		{"POST", path + "/refunds", `{"amount":"1.00","restock":false,"refund_payment":false,"idempotency_key":"refund-key-000000001"}`},
+		{"POST", path + "/company-deposit", fmt.Sprintf(`{"key":%q,"expected_version":%q,"action":"receive"}`, uuid.NewString(), version)},
 		{"POST", path + "/mark-paid", fmt.Sprintf(`{"key":%q,"expected_version":%q}`, uuid.NewString(), version)},
 	} {
 		peer.want(peer.call(other, tc.method, tc.path, tc.body), 404, "order_not_found")

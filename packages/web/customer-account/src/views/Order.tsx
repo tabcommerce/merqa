@@ -3,13 +3,14 @@ import { Badge, Banner, Button, Card, CopyButton, Empty, FormLayout, Input, Layo
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { orderDeposit } from '../../../deposits'
 import { addressLines, orderDelivery } from '../address'
 import { ORDER_STATUS_REGION, OrderStatusBlocks } from '../blocks'
 import { ApiError, type Order, type OrderLine, errorText } from '../api'
 import { useApp } from '../context'
 import { VISIBLE_LINES, date, foldedLines, lineOptions, money, newKey, reviewEntry, withdrawalHref } from '../format'
 import { href } from '../routes'
-import { type Stage, requestStatus, shownInstructions, stage, statusLabel, transferRows, unshipped, updateText } from '../order-state'
+import { type Stage, payHref, requestStatus, shownInstructions, stage, statusLabel, transferRows, unshipped, updateText } from '../order-state'
 import { OrderSkeleton } from '../skeletons'
 import { LoadError, ParcelState, ReturnState, Thumb, useLoad, useNarrow, useTitle } from '../ui'
 import { DownloadsView } from './Downloads'
@@ -41,6 +42,8 @@ export function OrderView({ id }: { id: string }) {
   const o = current
   const m = (n: number) => money(n, o.currency, o.currency_decimals, config.locale)
   const st = stage(o)
+  const split = orderDeposit(t, o, config.locale)
+  const pay = payHref(o)
   const shipping = orderDelivery(o, [])
   const billing = addressLines(o.billing_address, [])
   const details = [
@@ -80,7 +83,7 @@ export function OrderView({ id }: { id: string }) {
           </div>
         </div>
         <div className="merqa-ac-order-head__actions">
-          {o.pay_url ? <Button variant="primary" asChild><a href={o.pay_url}>{t('order.pay_now')}</a></Button> : <BuyAgain orderId={o.id} lines={o.line_items} />}
+          {pay ? <Button variant="primary" asChild><a href={pay}>{t('order.pay_now')}</a></Button> : <BuyAgain orderId={o.id} lines={o.line_items} />}
           {withdraw ? <Button asChild><a href={withdraw}>{t('order.withdraw')}</a></Button> : null}
         </div>
       </header>
@@ -96,7 +99,7 @@ export function OrderView({ id }: { id: string }) {
             {/* The editor's Order status section (customer-account-pages.md "Editor"), marked only in a preview. */}
             <div data-merqa-section={config.preview ? ORDER_STATUS_REGION : undefined}>
               {o.line_items.some(l => l.digital) && <DownloadsView order={o.number} />}
-              {!(o.line_items.some(l => l.digital) && o.line_items.every(l => l.virtual) && st.kind === 'progress') && <StatusCard order={o} stage={st} money={m} />}
+              {!(o.line_items.some(l => l.digital) && o.line_items.every(l => l.virtual) && st.kind === 'progress' && !split) && <StatusCard order={o} stage={st} money={m} />}
             </div>
             {!config.preview && <Attachments key={o.id} order={o.id} />}
             {narrow ? facts : null}
@@ -112,6 +115,7 @@ export function OrderView({ id }: { id: string }) {
                 <div><dt>{t('order.shipping')}</dt><dd className="merqa-ac-num">{o.totals.shipping ? m(o.totals.shipping) : t('order.free')}</dd></div>
                 {o.totals.tax ? <div><dt>{t(o.tax_included ? 'wishlist.tax_included' : 'order.tax')}</dt><dd className="merqa-ac-num">{m(o.totals.tax)}</dd></div> : null}
                 <div className="merqa-ac-totals__total"><dt>{t('order.total')}</dt><dd className="merqa-ac-num"><span className="merqa-ac-currency">{o.currency}</span>{m(o.totals.total)}</dd></div>
+                {split?.rows.map((r) => <div key={r.label}><dt>{r.label}</dt><dd className="merqa-ac-num">{m(r.amount)}</dd></div>)}
                 {o.refunds.length
                   ? o.refunds.map((r) => (
                     <div key={r.id} className="merqa-ac-totals__refund">
@@ -162,6 +166,10 @@ function StatusCard({ order: o, stage: st, money: m }: { order: Order; stage: St
     title = st.step === 3 ? t('order.step_completed') : st.step === 2 ? (st.shipping === 'partial' ? t('order.partially_shipped') : t('order.step_shipped')) : t('order.step_processing')
     text = st.step >= 2 && lastShipped ? t('order.shipped_on', { date: date(lastShipped, config.locale) }) : null
   }
+  // A company order waiting for its deposit or balance is headed by that; one on its way keeps its own status.
+  const split = orderDeposit(t, o, config.locale)
+  const waits = Boolean(split?.rows.length && split.status && st.kind === 'unpaid')
+  if (waits) [title, text] = [split!.status, split!.note]
   // A provider bank transfer is told by its values, never by Bridge's English sentence.
   const transfer = st.kind === 'unpaid' || st.kind === 'on_hold' ? transferRows(o, m, config.locale) : []
   if (transfer.length) text = t('order.transfer_text')
@@ -172,6 +180,7 @@ function StatusCard({ order: o, stage: st, money: m }: { order: Order; stage: St
         <div className="merqa-ac-status__head">
           <h2 className="merqa-ac-status__title">{title}</h2>
           {text ? <p className="merqa-ac-status__text">{text}</p> : null}
+          {split && !waits ? <p className="merqa-ac-status__text">{[split.status, split.note].filter(Boolean).join(' · ')}</p> : null}
         </div>
         {st.kind === 'progress' ? (
           <ol className="merqa-ac-steps" aria-label={t('order.progress')}>

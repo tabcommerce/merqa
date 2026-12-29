@@ -143,7 +143,7 @@ type payable struct {
 
 // waiting says a provider may still be paid for the order.
 func waiting(o sqlc.CheckoutPayableRow) bool {
-	return online[o.PaymentMethod] != "" && o.FundsState == "unpaid" && (o.OrderState == "pending" || o.OrderState == "failed")
+	return !o.HasDeposit && online[o.PaymentMethod] != "" && o.FundsState == "unpaid" && (o.OrderState == "pending" || o.OrderState == "failed")
 }
 
 func (s *Service) payment(ctx context.Context, store, checkout uuid.UUID, provider string) (payable, error) {

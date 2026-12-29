@@ -13,6 +13,7 @@ import type { BlockTarget, ContentBlock, Field } from '../types'
 import { Combobox } from '../ui/Combobox'
 import { FooterSlot } from '../ui/footer'
 import { Block, Blocks } from '../ui/blocks'
+import { Deposit } from '../ui/Deposit'
 import { Icon } from '../ui/icons'
 import { Legal } from '../ui/legal'
 import { lockPanels, PaymentMethods, paymentWords } from '../ui/PaymentMethods'
@@ -92,7 +93,7 @@ function Control({ store, group, field: f, kind, width }: { store: Store; group:
   const id = M.inputId(group, f.key)
   const error = store.errors.value[id]
   const value = store.values.value[group][f.key]
-  const busy = store.busy.value || (group==='shipping_address' && store.location.value?.flexible===false && ['country','state','city','address_1','address_2','postcode'].includes(f.key))
+  const busy = store.busy.value || store.locked(group, f.key)
   const label = f.required ? f.label : (f.optional_label && /\(/.test(f.optional_label) ? f.optional_label : t('optional', { label: f.label }))
   const size = width ? ` merqa-co-field--${width}` : ''
   const set = (v: unknown) => store.setField(group, f.key, v)
@@ -246,10 +247,11 @@ function Payment({ store }: { store: Store }) {
           onMountError={(message, m) => { if (m === store.payment.value) store.say(message || t('payment_unavailable')) }} />
       </div>
       <ErrorLine id={id + '-error'} message={store.errors.value[id]} />
+      {store.deposit.value ? <Deposit {...store.deposit.value} t={t} money={store.money} /> : null}
       <div class="merqa-co-billing">
         {c.needs_shipping ? (
           <label class="merqa-co-check">
-            <input type="checkbox" checked={store.billingSame.value} disabled={store.busy.value}
+            <input type="checkbox" checked={store.billingSame.value} disabled={store.busy.value || M.fixedBilling(store.location.value)}
               onChange={(e) => { store.billingSame.value = e.currentTarget.checked; store.scheduleAddressUpdate() }} />
             <span>{t('same_as_delivery')}</span>
           </label>
@@ -268,7 +270,7 @@ function Pay({ store, slots, buttonRef }: { store: Store; slots?: Slots; buttonR
   const amount = store.money(store.totals.value.total)
   const selectedMethod = store.methods.value.find((m) => m.id === store.payment.value)
   const blocked = Boolean(store.marketShippingProblem.value)
-  const label = store.location.value?.review ? t('company_review') : M.submitLabel(t, {
+  const label = M.needsReview(store.location.value) ? t('company_review') : M.submitLabel(t, {
     method: selectedMethod,
     methodId: store.payment.value,
     needsPayment: c.needs_payment,
@@ -405,12 +407,15 @@ export function Summary({ store, wide, slots, detailsRef }: { store: Store; wide
           )) : []),
         ] : null}
         {(c.fees || []).map((fee, i) => [<dt key={'fdt' + i}><span>{fee.name}</span></dt>, <dd key={'fdd' + i}><span>{store.money(fee.total)}</span></dd>])}
+        {!shown.tax && store.taxStatus.value ? [<dt key="t0"><span>{t('tax')}</span></dt>, <dd key="d0"><span>{store.money(0)}</span></dd>] : null}
         {shown.tax ? [<dt key="tdt" class={cart.tax_included ? 'merqa-co-totals__included' : undefined}><span>{M.taxLabel(t, cart.tax_included)}</span></dt>, <dd key="tdd" class={cart.tax_included ? 'merqa-co-totals__included' : undefined}><span>{store.money(shown.tax)}</span></dd>] : null}
+        {store.taxStatus.value ? <dd class="merqa-co-totals__note">{store.taxStatus.value}</dd> : null}
       </dl>
       <div class="merqa-co-grand">
         <span class="merqa-co-grand__label">{total}</span>
         <span class="merqa-co-grand__amount"><span class="merqa-co-grand__currency">{cart.currency}</span><span>{store.money(shown.total)}</span></span>
       </div>
+      {store.deposit.value ? <Deposit rows={store.deposit.value.rows} t={t} money={store.money} /> : null}
       {slots?.due}
       <ContentBlocks store={store} target="checkout_order_summary" region="summary" />
     </OrderSummary>
@@ -464,7 +469,7 @@ function PayBar({ store, watch }: { store: Store; watch: { button: { current: HT
       <div class="merqa-co-paybar__info"><span class="merqa-co-paybar__label">{store.t('total')}</span><span class="merqa-co-paybar__total">{store.money(store.totals.value.total)}</span></div>
       <button type="button" class="merqa-co-submit merqa-co-submit--compact" disabled={store.busy.value || Boolean(store.marketShippingProblem.value)}
         onClick={() => { const b = watch.button.current as HTMLButtonElement | null; b?.scrollIntoView({ block: 'center', behavior: 'smooth' }); b?.click() }}>
-        <span>{M.isOfflineMethod(store.payment.value) || store.checkout.value?.needs_payment === false ? store.t('complete_order') : store.t('pay_short')}</span>
+        <span>{M.needsReview(store.location.value) ? store.t('company_review') : M.isOfflineMethod(store.payment.value) || store.checkout.value?.needs_payment === false ? store.t('complete_order') : store.t('pay_short')}</span>
       </button>
     </div>
   )
@@ -498,7 +503,8 @@ function CheckoutForm({ store, wide, slots }: { store: Store; wide: boolean; slo
                   <label for="company-po">{t('company_po')}</label>
                   <input id="company-po" class="merqa-co-input" value={store.purchaseOrder.value} disabled={store.busy.value} maxLength={100} onInput={e=>{store.purchaseOrder.value=e.currentTarget.value}} />
                   {store.location.value.terms>0&&<p>{t('company_terms',{days:store.location.value.terms})}</p>}
-                  {store.location.value.review&&<p>{t('company_review_notice')}</p>}
+                  {c.needs_shipping&&M.onceAddress(store.location.value)?<p>{t('company_once_address')}</p>:null}
+                  {M.needsReview(store.location.value)&&<p>{t('company_review_notice')}</p>}
                 </div>}
               </div>
             </Section>:null}

@@ -14,7 +14,7 @@ import (
 )
 
 const accountOrders = `-- name: AccountOrders :many
-SELECT o.id,coalesce(o.customer_id=$1::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+SELECT o.id,(o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,coalesce(o.customer_id=$1::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
        COALESCE(o.total_amount, 0)::text AS total_amount, o.created_at,
        (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l WHERE l.order_id = o.id)::int AS item_count,
@@ -36,6 +36,7 @@ type AccountOrdersParams struct {
 
 type AccountOrdersRow struct {
 	ID            int64
+	HasDeposit    bool
 	Owned         bool
 	Number        string
 	OrderKey      string
@@ -62,6 +63,7 @@ func (q *Queries) AccountOrders(ctx context.Context, arg AccountOrdersParams) ([
 		var i AccountOrdersRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.HasDeposit,
 			&i.Owned,
 			&i.Number,
 			&i.OrderKey,
@@ -86,17 +88,18 @@ func (q *Queries) AccountOrders(ctx context.Context, arg AccountOrdersParams) ([
 }
 
 const buyerLocations = `-- name: BuyerLocations :many
-SELECT l.id,c.name AS company,l.name AS location,l.purchasing,l.revision FROM commerce.company_records l
+SELECT l.id,c.name AS company,l.name AS location,l.purchasing,l.revision,l.billing_address FROM commerce.company_records l
  JOIN commerce.company_records c ON c.id=l.parent_id
  WHERE l.purchasing->'buyers' ? $1::text ORDER BY c.name,l.name,l.id
 `
 
 type BuyerLocationsRow struct {
-	ID         int64
-	Company    string
-	Location   string
-	Purchasing []byte
-	Revision   int64
+	ID             int64
+	Company        string
+	Location       string
+	Purchasing     []byte
+	Revision       int64
+	BillingAddress []byte
 }
 
 func (q *Queries) BuyerLocations(ctx context.Context, buyer string) ([]BuyerLocationsRow, error) {
@@ -114,6 +117,7 @@ func (q *Queries) BuyerLocations(ctx context.Context, buyer string) ([]BuyerLoca
 			&i.Location,
 			&i.Purchasing,
 			&i.Revision,
+			&i.BillingAddress,
 		); err != nil {
 			return nil, err
 		}
@@ -146,6 +150,7 @@ const cancelOrder = `-- name: CancelOrder :execrows
 UPDATE commerce.orders
 SET order_state = 'cancelled', stock_state = $1::text, cancelled_at = $2::timestamptz, updated_at = $2::timestamptz, version = version + 1
 WHERE id = $3 AND order_state IN ('pending', 'on-hold', 'processing') AND funds_state = 'unpaid'
+  AND business_purchase->>'deposit_received' IS DISTINCT FROM 'true'
 `
 
 type CancelOrderParams struct {
@@ -462,7 +467,7 @@ func (q *Queries) LockOrder(ctx context.Context, id int64) (LockOrderRow, error)
 }
 
 const nativeOrder = `-- name: NativeOrder :one
-SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
+SELECT o.id, o.business_purchase, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
        o.guest_checkout, COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.stock_state, '')::text AS stock_state,
        COALESCE(o.market_id, '')::text AS market_id, COALESCE(o.locale, '')::text AS locale, COALESCE(o.currency, '')::text AS currency,
@@ -487,6 +492,7 @@ type NativeOrderParams struct {
 
 type NativeOrderRow struct {
 	ID                 int64
+	BusinessPurchase   []byte
 	Number             string
 	OrderKey           string
 	CheckoutID         pgtype.UUID
@@ -527,6 +533,7 @@ func (q *Queries) NativeOrder(ctx context.Context, arg NativeOrderParams) (Nativ
 	var i NativeOrderRow
 	err := row.Scan(
 		&i.ID,
+		&i.BusinessPurchase,
 		&i.Number,
 		&i.OrderKey,
 		&i.CheckoutID,
@@ -971,6 +978,7 @@ UPDATE commerce.orders
 SET payment_method = $1, payment_method_title = $2, order_state = $3,
     updated_at = $4::timestamptz, version = version + 1
 WHERE id = $5 AND funds_state = 'unpaid' AND order_state IN ('pending', 'on-hold', 'failed')
+  AND NOT (business_purchase ? 'deposit_amount')
   AND NOT EXISTS (SELECT FROM commerce.purchase_cycles pc WHERE pc.order_id=commerce.orders.id)
 `
 

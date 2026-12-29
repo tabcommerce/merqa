@@ -422,6 +422,7 @@ func (h *Handler) Register(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "customDataDefinitionsList", Method: "GET", Path: "/api/v1/metaobject-definitions", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.DefinitionsList)
 	huma.Register(api, huma.Operation{OperationID: "customDataFieldsCreate", Method: "POST", Path: "/api/v1/metafield-definitions", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.FieldsCreate)
 	huma.Register(api, huma.Operation{OperationID: "saveCompanyRecord", Method: "POST", Path: "/api/v1/custom-data/companies", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.CompanySave)
+	huma.Register(api, huma.Operation{OperationID: "validateCompanyVAT", Method: "POST", Path: "/api/v1/custom-data/companies/validate-vat", Tags: []string{"custom-data"}, MaxBodyBytes: 4096, Errors: []int{401, 403, 422}}, h.CompanyVAT)
 	huma.Register(api, huma.Operation{OperationID: "customDataFieldsUpdate", Method: "PATCH", Path: "/api/v1/metafield-definitions/{id}", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.FieldsUpdate)
 	huma.Register(api, huma.Operation{OperationID: "customDataFieldsReindex", Method: "POST", Path: "/api/v1/metafield-definitions/{id}/reindex", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.FieldsReindex)
 	huma.Register(api, huma.Operation{OperationID: "customDataFieldsDelete", Method: "DELETE", Path: "/api/v1/metafield-definitions/{id}", Tags: []string{"custom-data"}, MaxBodyBytes: 300000, Errors: []int{401, 403, 404, 409, 422, 503, 504}}, h.FieldsDelete)
@@ -462,4 +463,21 @@ func (h *Handler) CompanyList(ctx context.Context, in *customdata.CompanyQuery) 
 	in.IncludeOrders = access.Can("orders.read")
 	err = h.service.Read(ctx, access.StoreID, "companies/list", in, &result)
 	return reply(result, err)
+}
+
+type CompanyVATInput struct {
+	Body struct {
+		Country string `json:"country" pattern:"^[A-Za-z]{2}$"`
+		TaxID   string `json:"tax_id" minLength:"1" maxLength:"100"`
+	}
+}
+type CompanyVATResult struct {
+	Status string `json:"status" enum:"valid,invalid,unavailable,not_applicable"`
+}
+
+func (h *Handler) CompanyVAT(ctx context.Context, in *CompanyVATInput) (*output[CompanyVATResult], error) {
+	if err := identity.Permit(ctx, "customers.write"); err != nil {
+		return nil, err
+	}
+	return reply(CompanyVATResult{Status: h.service.CheckCompanyVAT(ctx, in.Body.Country, in.Body.TaxID)}, nil)
 }

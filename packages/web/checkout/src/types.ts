@@ -1,6 +1,8 @@
 // Data shapes of the Storefront checkout API (packages/contracts/openapi/storefront-api.openapi.yaml:
 // CheckoutForm, Checkout, CheckoutResult, CheckoutStatus, CheckoutError) as the page reads them.
 
+import type { Deposit } from '../../deposits'
+
 export type Option = { value: string; label: string }
 
 export type Field = {
@@ -103,9 +105,19 @@ export type PolicyLink = {type: 'terms' | 'returns' | 'privacy' | 'shipping'; ti
 /** A merchant acknowledgement box (checkout-layout.md): its proof binds the text, links and policy content shown. */
 export type Acknowledgement = { id: string; required: boolean; text: string; links: PolicyLink[]; proof: string }
 
+/** Where a signed-in buyer may order for a company. An absent billing_address is the delivery address. */
+export type CompanyLocation = {
+  id: string; company: string; name: string; terms: number; review: boolean; flexible: boolean; revision: string
+  address: Address; billing_address?: Address; deposit_percent?: number
+}
+
 export type Checkout = {
   company_location_id?: string
-  company_locations?: {id:string; company:string; name:string; terms:number; review:boolean; flexible:boolean; address:Record<string,string>; revision:string}[]
+  company_locations?: CompanyLocation[]
+  /** For the chosen location, in the cart currency's minor units; collected by the store outside the site. */
+  company_deposit?: Deposit
+  company_tax_exempt?: boolean
+  company_reverse_charge?: boolean
   policy_links?: PolicyLink[]
   policy_introduction?: string
   acknowledgements?: Acknowledgement[]

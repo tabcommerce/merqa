@@ -38,6 +38,13 @@ WITH shipping AS NOT MATERIALIZED (
            OR (sqlc.arg(archive_filter)::text = 'open' AND NOT o.archived AND o.order_state <> 'cancelled'))
       AND (sqlc.arg(tag)::text = '' OR sqlc.arg(tag)::text = ANY(o.tags))
       AND (sqlc.arg(customer_id)::bigint = 0 OR o.customer_id = sqlc.arg(customer_id)::bigint)
+      AND ((sqlc.arg(company_id)::bigint = 0 AND sqlc.arg(company_location_id)::bigint = 0)
+           OR (o.business_purchase ? 'location_id' AND o.business_purchase->>'location_id' IN (
+               SELECT l.id::text FROM commerce.company_records l
+               WHERE l.parent_id IS NOT NULL
+                 AND (sqlc.arg(company_id)::bigint = 0 OR l.parent_id = sqlc.arg(company_id)::bigint)
+                 AND (sqlc.arg(company_location_id)::bigint = 0 OR l.id = sqlc.arg(company_location_id)::bigint)
+           )))
       AND (sqlc.narg(created_from)::timestamptz IS NULL OR o.created_at >= sqlc.narg(created_from)::timestamptz)
       AND (sqlc.narg(created_before)::timestamptz IS NULL OR o.created_at < sqlc.narg(created_before)::timestamptz)
       AND (NOT sqlc.arg(clear_holds)::boolean OR (coalesce(cardinality(o.fulfillment_holds),0)=0
@@ -58,7 +65,12 @@ WITH shipping AS NOT MATERIALIZED (
     LIMIT sqlc.arg(count_limit)::int
 ), page AS (
     SELECT m.id FROM matched m ORDER BY m.created_at DESC, m.id DESC
-    LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(start_at)::int
+    -- If a company page has emptied since the previous request, keep one
+    -- row to carry the total. The caller drops it when start_at >= total.
+    LIMIT sqlc.arg(page_size)::int OFFSET CASE
+      WHEN sqlc.arg(company_id)::bigint = 0 AND sqlc.arg(company_location_id)::bigint = 0 THEN sqlc.arg(start_at)::int
+      ELSE least(sqlc.arg(start_at)::int, greatest(0, (SELECT count(*) FROM matched) - 1))
+    END
 )
 SELECT o.id, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.source, '')::text AS source,

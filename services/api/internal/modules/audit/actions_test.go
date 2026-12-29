@@ -102,7 +102,7 @@ func TestAuditActionsPersist(t *testing.T) {
 		}
 	}
 	for resource, operations := range map[string]string{
-		"order":     "cancel review mark-paid recheck edit return-authorize return-receive return-exchange return-close invoice",
+		"order":     "cancel review mark-paid deposit-receive deposit-return recheck edit return-authorize return-receive return-exchange return-close invoice",
 		"inventory": "location.save stock.allocate stock.count document.create document.transition",
 	} {
 		for _, operation := range strings.Fields(operations) {

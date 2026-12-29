@@ -209,9 +209,10 @@ func (s *Service) lockedTx(ctx context.Context, store uuid.UUID, id int64, fn fu
 }
 
 type ListQuery struct {
-	Page    int
-	PerPage int
-	Search  string
+	CompanyID, CompanyLocationID int64
+	Page                         int
+	PerPage                      int
+	Search                       string
 	// Status is one status or "" for all (except the Admin's unfinished drafts).
 	Status     string
 	CustomerID int64
@@ -225,7 +226,10 @@ type Page struct {
 }
 
 func (s *Service) List(ctx context.Context, storeID uuid.UUID, q ListQuery) ([]OrderSummary, Page, error) {
-	rows, total, more, err := s.page(ctx, storeID, filter{page: q.Page, perPage: q.PerPage, search: q.Search, status: q.Status, customer: q.CustomerID})
+	rows, total, more, err := s.page(ctx, storeID, filter{
+		company: q.CompanyID, companyLocation: q.CompanyLocationID,
+		page: q.Page, perPage: q.PerPage, search: q.Search, status: q.Status, customer: q.CustomerID,
+	})
 	if err != nil {
 		return nil, Page{}, err
 	}
@@ -330,6 +334,9 @@ func (s *Service) SetStatusAt(ctx context.Context, actor audit.Actor, id int64, 
 // cancel closes the order behind its lock: shipments must be gone, and with restock the stock the
 // order still holds goes back to the balances it came from.
 func (s *Service) cancel(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record, restock bool, reason string, visible bool) error {
+	if o.paymentActions().held {
+		return refuse(409, "order_paid", "Record the return of the company deposit before cancelling this order.")
+	}
 	if err := platformevents.Publish(ctx, tx, "order.cancelled", 0, o.ID); err != nil {
 		return err
 	}

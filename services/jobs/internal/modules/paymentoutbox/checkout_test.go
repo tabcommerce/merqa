@@ -282,6 +282,21 @@ func TestFirstPaymentAnnouncesThePendingConversionOnce(t *testing.T) {
 	}
 }
 
+func TestCompanyDepositRejectsProviderCommands(t *testing.T) {
+	n := newNativeCheckout(t, 5)
+	checkout, order := n.order(2)
+	// A journaled command must still respect the order's offline terms.
+	n.exec(`UPDATE commerce.orders SET payment_method='company_terms',
+ business_purchase='{"location_id":"91","terms":30,"deposit_percent":20,"deposit_amount":"2.50","balance_amount":"10.00","deposit_received":true}'
+ WHERE id=$1`, order)
+	for _, operation := range []string{"prepare", "settle_paid", "release"} {
+		n.send(n.projection(checkout, uuid.New(), operation), http.StatusServiceUnavailable)
+	}
+	if b, h, m, state, funds, version := n.stock(order); b != 5 || h != 0 || m != 0 || state != "pending" || funds != "unpaid" || version != 1 {
+		t.Fatal("provider changed deposit order", b, h, m, state, funds, version)
+	}
+}
+
 func TestLookupAndStaleCommandLeaveOrderUntouched(t *testing.T) {
 	n := newNativeCheckout(t, 5)
 	checkout, order := n.order(2)

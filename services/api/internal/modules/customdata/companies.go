@@ -33,6 +33,8 @@ func companyWriteError(err error, initial bool) error {
 // Companies and their locations have separate identities. A location always has
 // a company parent. Renaming a record cannot move it or change its field owner.
 type CompanyRecord struct {
+	VATStatus        string                      `json:"vat_status,omitempty" enum:"valid,invalid,unavailable,not_applicable"`
+	VATCheckedAt     string                      `json:"vat_checked_at,omitempty"`
 	OrderingApproved bool                        `json:"ordering_approved"`
 	OrderSummary     *CompanyOrderSummary        `json:"order_summary,omitempty"`
 	ExternalID       string                      `json:"external_id,omitempty"`
@@ -139,9 +141,12 @@ func companyRecords(ctx context.Context, q *sqlc.Queries, in CompanyQuery) (Comp
 				return CompanyPage{}, err
 			}
 			if string(r.Purchasing) != "{}" {
-				if err := json.Unmarshal(r.Purchasing, &record.Purchasing); err != nil {
+				var policy business.LocationPolicy
+				if err := json.Unmarshal(r.Purchasing, &policy); err != nil {
 					return CompanyPage{}, err
 				}
+				record.Purchasing = &policy.CompanyPurchasing
+				record.VATStatus, record.VATCheckedAt = policy.VATStatus, policy.VATCheckedAt
 			}
 		}
 		out.Nodes = append(out.Nodes, record)
@@ -183,16 +188,27 @@ func (w Metaobjects) saveCompany(ctx context.Context, store uuid.UUID, body json
 		// There is no live resource to read after a successful delete.
 		w.wire.readOp = ""
 	}
-	_, err := w.command(ctx, store, "company.save", c.Key, c, func(_ pgx.Tx, q *sqlc.Queries) (Version, error) {
+	if parent == 0 && c.Purchasing != nil {
+		return ErrInvalidEntry
+	}
+	policy, err := w.prepareCompanyPolicy(ctx, c, id, parent, revision)
+	if err != nil {
+		return err
+	}
+	var locationPolicy *business.LocationPolicy
+	if parent != 0 {
+		locationPolicy = policy
+	}
+	_, err = w.command(ctx, store, "company.save", c.Key, c, func(_ pgx.Tx, q *sqlc.Queries) (Version, error) {
 		if c.Delete {
 			return deleteCompany(ctx, q, sqlc.LockCompanyForDeletionParams{ID: id, Parent: parent, Revision: revision}, w.wire.out.(*CompanyRecord))
 		}
-		saved, err := saveCompanyRecord(ctx, q, id, parent, revision, c.Name, c.CompanyProfile, c.MainContactID, c.Purchasing)
+		saved, err := saveCompanyRecord(ctx, q, id, parent, revision, c.Name, c.CompanyProfile, c.MainContactID, locationPolicy)
 		if err != nil {
 			return Version{}, companyWriteError(err, false)
 		}
 		if loc := c.InitialLocation; loc != nil {
-			_, err = saveCompanyRecord(ctx, q, 0, saved.ID, 0, loc.Name, loc.CompanyProfile, nil, &loc.Purchasing)
+			_, err = saveCompanyRecord(ctx, q, 0, saved.ID, 0, loc.Name, loc.CompanyProfile, nil, policy)
 		}
 		return saved, companyWriteError(err, true)
 	})
@@ -207,7 +223,7 @@ func profileText(s *string) pgtype.Text {
 	return pgtype.Text{String: strings.TrimSpace(value(s, "")), Valid: s != nil}
 }
 
-func saveCompanyRecord(ctx context.Context, q *sqlc.Queries, id, parent, revision int64, name string, profile CompanyProfile, main *string, policy *business.CompanyPurchasing) (Version, error) {
+func saveCompanyRecord(ctx context.Context, q *sqlc.Queries, id, parent, revision int64, name string, profile CompanyProfile, main *string, policy *business.LocationPolicy) (Version, error) {
 	if parent == 0 && (policy != nil || profile.TaxID != nil || profile.BillingAddress != nil) || parent != 0 && main != nil {
 		return Version{}, ErrInvalidEntry
 	}

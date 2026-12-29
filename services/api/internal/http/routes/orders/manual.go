@@ -56,6 +56,11 @@ func (h *Handler) quoteManualShipping(ctx context.Context, in *manualShippingQuo
 	if err != nil {
 		return nil, err
 	}
+	if in.Body.LocationID != "" || in.Body.CustomerID != "" {
+		if err := identity.Permit(ctx, "customers.read"); err != nil {
+			return nil, err
+		}
+	}
 	out, err := h.orders.QuoteManualShipping(ctx, store, orders.ManualShippingQuote(in.Body))
 	if err != nil {
 		return nil, mapError(err)

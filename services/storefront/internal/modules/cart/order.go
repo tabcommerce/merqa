@@ -545,7 +545,7 @@ func (s *Service) OrderReceived(ctx context.Context, store uuid.UUID, customer C
 	return out, nil
 }
 
-// OrderPay is what the pay page of an existing order may show: state pay, paid, verify_email or login_required.
+// OrderPay is what the pay page of an existing order may show: pay, paid, awaiting_payment, verify_email or login_required.
 func (s *Service) OrderPay(ctx context.Context, store uuid.UUID, customer Customer, sel markets.Selection, id int64, key, email string) (*storeapi.OrderPay, error) {
 	o, err := s.order(ctx, store, id, key)
 	if err != nil {
@@ -558,6 +558,9 @@ func (s *Service) OrderPay(ctx context.Context, store uuid.UUID, customer Custom
 	}
 	if !o.NeedsPayment() {
 		out.State = "paid"
+		if o.AwaitingCompanyPayment() {
+			out.State = "awaiting_payment"
+		}
 		return out, nil
 	}
 	// Only the original card attempt may settle a purchase cycle.
@@ -633,7 +636,7 @@ func result(o *orders.Order, prefix string) *storeapi.Result {
 	switch {
 	case o.NeedsPayment():
 		payment = "pending"
-	case o.OrderState == "on-hold":
+	case o.OrderState == "on-hold" || o.AwaitingCompanyPayment():
 		payment = "awaiting_payment"
 	}
 	return &storeapi.Result{Order: storeapi.ResultOrder{ID: strconv.FormatInt(o.ID, 10), Number: o.Number, Status: o.OrderState, Key: o.OrderKey,
@@ -705,7 +708,7 @@ func (s *Service) PayStatus(ctx context.Context, v Visit, id int64, key, email s
 	switch {
 	case o.NeedsPayment():
 		return &Status{State: "pay"}, nil
-	case o.OrderState == "on-hold":
+	case o.OrderState == "on-hold" || o.AwaitingCompanyPayment():
 		return &Status{State: "awaiting_payment", Order: orderStatus(o, resolved.sel.Prefix)}, nil
 	case o.OrderState == "processing" || o.OrderState == "completed":
 		return &Status{State: "paid", Order: orderStatus(o, resolved.sel.Prefix)}, nil

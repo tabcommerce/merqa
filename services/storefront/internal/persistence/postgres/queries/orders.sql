@@ -68,7 +68,7 @@ VALUES (sqlc.arg(order_id), sqlc.arg(intent_key), 'order.conversion', sqlc.arg(s
 
 -- name: NativeOrder :one
 -- One order by id, or by its key alone when the id is zero; the caller checks the key, email or customer.
-SELECT o.id, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
+SELECT o.id, o.business_purchase, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, o.checkout_id,
        o.guest_checkout, COALESCE(o.customer_id, 0)::bigint AS customer_id, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.stock_state, '')::text AS stock_state,
        COALESCE(o.market_id, '')::text AS market_id, COALESCE(o.locale, '')::text AS locale, COALESCE(o.currency, '')::text AS currency,
@@ -152,7 +152,8 @@ FOR UPDATE;
 -- Only an order that is still unpaid and not yet fulfilled can be cancelled from the storefront.
 UPDATE commerce.orders
 SET order_state = 'cancelled', stock_state = sqlc.arg(stock_state)::text, cancelled_at = sqlc.arg(at)::timestamptz, updated_at = sqlc.arg(at)::timestamptz, version = version + 1
-WHERE id = sqlc.arg(id) AND order_state IN ('pending', 'on-hold', 'processing') AND funds_state = 'unpaid';
+WHERE id = sqlc.arg(id) AND order_state IN ('pending', 'on-hold', 'processing') AND funds_state = 'unpaid'
+  AND business_purchase->>'deposit_received' IS DISTINCT FROM 'true';
 
 -- name: ReleaseOrderLines :exec
 UPDATE commerce.order_lines SET deducted_qty = 0
@@ -164,11 +165,12 @@ UPDATE commerce.orders
 SET payment_method = sqlc.arg(payment_method), payment_method_title = sqlc.arg(payment_method_title), order_state = sqlc.arg(order_state),
     updated_at = sqlc.arg(at)::timestamptz, version = version + 1
 WHERE id = sqlc.arg(id) AND funds_state = 'unpaid' AND order_state IN ('pending', 'on-hold', 'failed')
+  AND NOT (business_purchase ? 'deposit_amount')
   AND NOT EXISTS (SELECT FROM commerce.purchase_cycles pc WHERE pc.order_id=commerce.orders.id);
 
 -- name: AccountOrders :many
 -- Location admins may see colleagues' orders, but never their payment links.
-SELECT o.id,coalesce(o.customer_id=sqlc.arg(customer_id)::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
+SELECT o.id,(o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,coalesce(o.customer_id=sqlc.arg(customer_id)::bigint,false)::boolean AS owned, COALESCE(o.number, '')::text AS number, COALESCE(o.order_key, '')::text AS order_key, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.currency, '')::text AS currency, COALESCE(o.price_decimals, 2)::int AS price_decimals,
        COALESCE(o.total_amount, 0)::text AS total_amount, o.created_at,
        (SELECT COALESCE(sum(l.quantity), 0) FROM commerce.order_lines l WHERE l.order_id = o.id)::int AS item_count,
@@ -210,7 +212,7 @@ SELECT COALESCE((SELECT t.checkout_settings -> 'payments' FROM commerce.store_se
 SELECT EXISTS(SELECT FROM notification_deliveries WHERE order_id=$1 AND template='customer_processing_order' AND accepted_at IS NOT NULL AND NOT test);
 
 -- name: BuyerLocations :many
-SELECT l.id,c.name AS company,l.name AS location,l.purchasing,l.revision FROM commerce.company_records l
+SELECT l.id,c.name AS company,l.name AS location,l.purchasing,l.revision,l.billing_address FROM commerce.company_records l
  JOIN commerce.company_records c ON c.id=l.parent_id
  WHERE l.purchasing->'buyers' ? @buyer::text ORDER BY c.name,l.name,l.id;
 

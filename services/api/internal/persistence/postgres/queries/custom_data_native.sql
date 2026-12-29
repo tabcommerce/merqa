@@ -210,6 +210,10 @@ WHERE id= @id AND revision= @revision AND owner_type IN ('order','draft_order') 
 SELECT count(*) FROM (SELECT id FROM commerce.customers WHERE id=ANY(@ids::bigint[]) AND email<>'' ORDER BY id FOR SHARE) buyers;
 
 -- name: BusinessLocation :one
-SELECT c.name AS company,l.name AS location,l.purchasing,l.revision FROM commerce.company_records l
+SELECT c.name AS company,l.name AS location,l.purchasing,l.revision,l.billing_address FROM commerce.company_records l
  JOIN commerce.company_records c ON c.id=l.parent_id
  WHERE l.id= @location_id AND l.purchasing->'buyers' ? @buyer::text FOR SHARE OF l;
+
+-- name: CompanyVATProfile :one
+SELECT purchasing,tax_id FROM commerce.company_records
+WHERE id= @id::bigint AND parent_id= @parent::bigint AND revision= @revision::bigint;

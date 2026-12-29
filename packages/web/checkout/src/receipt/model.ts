@@ -3,6 +3,7 @@
 // Data shape: storefront-api "OrderReceipt" (Bridge OrderReceived::summary, the account's order too).
 import { discountLabel } from '../model'
 import { pointLine } from '../pickup'
+import type { Deposit } from '../../../deposits'
 import { translator as translate, type T } from '../strings'
 import type { Customization, DiscountDisplay } from '../types'
 
@@ -18,6 +19,8 @@ export type ReceiptLine = {
   attributes: { name: string; value: string }[]
 }
 export type ReceiptOrder = {
+  /** A company order's split, in minor units; absent for every other order. */
+  company_deposit?: Deposit | null
   confirmation_sent?: boolean
   number: string
   status: string
@@ -215,14 +218,16 @@ export function transferRows(o: Pick<ReceiptOrder, 'bank_transfer' | 'currency_d
 
 /** Shop-configured bank transfer account details paired with the order total and order number reference. */
 export function bankAccountRows(
-  o: Pick<ReceiptOrder, 'number' | 'totals' | 'currency_decimals' | 'bank_accounts' | 'bank_transfer'>,
+  o: Pick<ReceiptOrder, 'number' | 'totals' | 'currency_decimals' | 'bank_accounts' | 'bank_transfer' | 'company_deposit'>,
   money: (minor: number) => string,
   locale: string,
 ): BankAccountRow[] {
   const accounts = shownAccounts(o)
   if (!accounts.length) return []
   const rows: BankAccountRow[] = []
-  const total = o.totals?.total
+  // A company transfers the deposit first, then the balance, never the whole total at once.
+  const split = o.company_deposit
+  const total = split && !split.settled ? (split.received ? split.balance : split.amount) : o.totals?.total
   if (Number.isFinite(total) && total > 0) {
     rows.push({ key: 'transfer_amount', shown: money(total), copy: plainAmount(total, o.currency_decimals, locale) })
   }
@@ -239,9 +244,13 @@ export function bankAccountRows(
   return rows
 }
 
-/** The order's pay page, named by its key alone (order-numbers.md), when Woo would take a payment now. */
-export function payURL(o: Pick<ReceiptOrder, 'needs_payment'>, prefix: string, key: string): string {
-  if (!o.needs_payment || !key) return ''
+
+/**
+ * The order's pay page, named by its key alone (order-numbers.md), when Woo would take a payment now. It would take the
+ * whole total: a company's deposit and balance are paid to the store directly, so it is not offered for them.
+ */
+export function payURL(o: Pick<ReceiptOrder, 'needs_payment' | 'company_deposit'>, prefix: string, key: string): string {
+  if (!o.needs_payment || !key || o.company_deposit) return ''
   return prefix + '/checkouts/pay?key=' + encodeURIComponent(key)
 }
 

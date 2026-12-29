@@ -111,3 +111,19 @@ func DisplayAmount(unit, quantity int64, enteredInclusive, displayInclusive bool
 	}
 	return amounts.MerchandiseNet, nil
 }
+
+// OnlineOrigin returns a country only when every active online fulfillment
+// location has the same known origin. A store address is not proof of origin.
+func (q *Queries) OnlineOrigin(ctx context.Context) (string, error) {
+	rows, err := q.StockLocations(ctx)
+	if err != nil || len(rows) == 0 {
+		return "", err
+	}
+	country := rows[0].CountryCode
+	for _, r := range rows[1:] {
+		if r.CountryCode != country {
+			return "", nil
+		}
+	}
+	return country, nil
+}

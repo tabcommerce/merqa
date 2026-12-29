@@ -60,6 +60,7 @@ SELECT name::text AS name,due::timestamptz AS due_at FROM (VALUES
  ('meta_funnel',(SELECT min(least(due_at,expires_at)) FROM meta_funnel_events)),
  ('payment_outbox',least(
     (SELECT min(o.created_at)+interval '1 hour' FROM commerce.orders o WHERE o.checkout_id IS NOT NULL AND o.payment_method IN ('merqa_stripe','merqa_paypal')
+ AND NOT (o.business_purchase ? 'deposit_amount')
  AND o.order_state='pending' AND o.funds_state='unpaid' AND o.stock_state='none'
  AND NOT EXISTS (SELECT FROM commerce.checkout_attempts a WHERE a.checkout_id=o.checkout_id::text)),
     (SELECT due_at FROM commerce.payment_outbox WHERE state IN ('queued','working','ready') ORDER BY (state IN ('queued','working')) DESC,due_at,created_at,event_id LIMIT 1),

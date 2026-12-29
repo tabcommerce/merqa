@@ -16,7 +16,12 @@ type Deps struct {
 }
 type Service struct{ deps Deps }
 
-func New(deps Deps) *Service { return &Service{deps: deps} }
+func New(deps Deps) *Service {
+	if deps.Metaobjects.VAT == nil {
+		deps.Metaobjects.VAT = DefaultVATChecker()
+	}
+	return &Service{deps: deps}
+}
 
 // Read runs a fixed operation chosen by the HTTP adapter, never a caller URL.
 func (s *Service) Read(ctx context.Context, store uuid.UUID, operation string, in, out any) error {

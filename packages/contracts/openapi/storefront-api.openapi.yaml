@@ -1640,6 +1640,7 @@ paths:
             schema:
               type: object
               properties:
+                company_location_id: {type: string, pattern: '^([1-9][0-9]{0,18})?$', description: Empty selects personal checkout.}
                 billing_address: { $ref: '#/components/schemas/Address' }
                 shipping_address: { $ref: '#/components/schemas/Address' }
       responses:
@@ -2113,6 +2114,7 @@ components:
       required: [id, number, status, status_name, created_at, currency, currency_decimals, totals, line_items, shipments, returns, refunds, replacement_for, billing_address, shipping_address, updates, service_requests, pay_url]
       additionalProperties: true
       properties:
+        company_deposit: {$ref: '#/components/schemas/CompanyDeposit'}
         withdrawal_url: { type: string, description: Enabled market order shortcut }
         discount_display: {$ref: '#/components/schemas/DiscountDisplay'}
         id: { type: string }
@@ -2617,10 +2619,40 @@ components:
       description: 'Woo address keys (`first_name`, `last_name`, `company`, `address_1`, `address_2`, `city`, `state`, `postcode`, `country`, `phone`, and `email` on billing) plus additional address fields keyed by their id (`namespace/name`). Woo validates per country.'
       additionalProperties: { oneOf: [{ type: string, maxLength: 500 }, { type: boolean }] }
       maxProperties: 40
+    CompanyDeposit:
+      type: object
+      description: Offline deposit and balance in order minor units. Draft amounts are proposals until approval.
+      required: [percent, amount, balance, terms]
+      properties:
+        percent: {type: integer, minimum: 1, maximum: 99}
+        amount: {type: integer, format: int64, minimum: 1}
+        balance: {type: integer, format: int64, minimum: 1}
+        terms: {type: integer, description: Net payment days}
+        received: {type: boolean}
+        settled: {type: boolean}
+    BuyerLocation:
+      type: object
+      required: [id, company, name, terms, review, flexible, address, revision]
+      properties:
+        id: {type: string}
+        company: {type: string}
+        name: {type: string}
+        terms: {type: integer}
+        review: {type: boolean}
+        flexible: {type: boolean}
+        address: {type: object, additionalProperties: {type: string}}
+        billing_address: {type: object, additionalProperties: {type: string}}
+        deposit_percent: {type: integer, minimum: 1, maximum: 99}
+        revision: {type: string}
     Checkout:
       type: object
       required: [cart, billing_address, shipping_address, needs_shipping, needs_payment, shipping_packages, payment_methods, problems]
       properties:
+        company_deposit: {$ref: '#/components/schemas/CompanyDeposit'}
+        company_locations: {type: array, items: {$ref: '#/components/schemas/BuyerLocation'}}
+        company_location_id: {type: string}
+        company_tax_exempt: {type: boolean}
+        company_reverse_charge: {type: boolean}
         acknowledgements:
           type: array
           maxItems: 10
@@ -2759,6 +2791,9 @@ components:
       required: [billing_address, payment_method, expected_total]
       additionalProperties: false
       properties:
+        company_location_id: {type: string, pattern: '^[1-9][0-9]{0,18}$'}
+        company_revision: {type: string, maxLength: 19}
+        purchase_order: {type: string, maxLength: 100}
         billing_address: { $ref: '#/components/schemas/Address' }
         shipping_address: { $ref: '#/components/schemas/Address' }
         customer_note: { type: string, maxLength: 2000 }
@@ -3199,6 +3234,7 @@ components:
         - line_items
         - needs_payment
       properties:
+        company_deposit: {$ref: '#/components/schemas/CompanyDeposit'}
         discount_display:
           $ref: '#/components/schemas/DiscountDisplay'
         tax_included:

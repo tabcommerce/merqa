@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"tabcommerce.io/domain/commerce/business"
 	"tabcommerce.io/domain/downloads"
 	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/domain/storefront"
@@ -253,7 +254,7 @@ func (s *Service) Orders(ctx context.Context, v Visit, page int) (*Orders, error
 			if r.Shipped {
 				row.ShipmentState = "shipped"
 			}
-			if r.Owned && r.FundsState == "unpaid" && (r.OrderState == "pending" || r.OrderState == "failed") {
+			if r.Owned && !r.HasDeposit && r.FundsState == "unpaid" && (r.OrderState == "pending" || r.OrderState == "failed") {
 				row.NeedsPayment, row.PayURL = true, PayURL(c.prefix, r.OrderKey)
 			}
 			out.Orders = append(out.Orders, row)
@@ -414,6 +415,9 @@ func lineQuantities(raw []byte) []storeapi.LineQuantity {
 
 // cancellable mirrors what orders.Cancel accepts: unpaid and not yet closed.
 func cancellable(o *orders.Order) bool {
+	if p := business.Snapshot(o.BusinessPurchase); p != nil && p.DepositReceived {
+		return false
+	}
 	return o.FundsState == "unpaid" && slices.Contains([]string{"pending", "on-hold", "processing"}, o.OrderState)
 }
 

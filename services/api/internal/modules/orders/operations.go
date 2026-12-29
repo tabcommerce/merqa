@@ -137,6 +137,8 @@ type Operations struct {
 	Currency               string               `json:"currency"`
 	Total                  string               `json:"total"`
 	PaymentURL             string               `json:"payment_url"`
+	CanReceiveDeposit      bool                 `json:"can_receive_deposit,omitempty"`
+	CanReturnDeposit       bool                 `json:"can_return_deposit,omitempty"`
 	CanMarkPaid            bool                 `json:"can_mark_paid"`
 	GatewayRefundAvailable bool                 `json:"gateway_refund_available,omitempty" doc:"The order was paid through a payment provider that accepts refunds. An absent flag means record only."`
 	CanSendInvoice         bool                 `json:"can_send_invoice"`
@@ -158,8 +160,9 @@ func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Op
 		return Operations{}, err
 	}
 	f := o.facts()
+	payments := o.paymentActions()
 	out := Operations{ID: o.ID, Version: o.token(), EditReason: "Changing the items of a placed order is not available.", Currency: o.Currency,
-		Total: amount(o.TotalAmount, o.decimals()), CanMarkPaid: o.payable(), GatewayRefundAvailable: !o.offline() && o.holdsFunds() && s.deps.Ledger != nil,
+		Total: amount(o.TotalAmount, o.decimals()), CanMarkPaid: payments.markPaid, GatewayRefundAvailable: !o.offline() && o.holdsFunds() && s.deps.Ledger != nil,
 		InvoiceEmail: address(o.BillingAddress).Email, Lines: []OperationOrderLine{}, Returns: []ItemReturn{}}
 	if o.RestockPending != "" {
 		lines, err := pendingRestockLines(ctx, q, o.ID, uuid.MustParse(o.RestockPending))
@@ -171,7 +174,9 @@ func (s *Service) Operations(ctx context.Context, store uuid.UUID, id int64) (Op
 		}
 	}
 	out.CanRefund = o.holdsFunds() && rat(o.TotalAmount).Cmp(rat(o.RefundedTotal)) > 0
-	out.CanCancel = allowed(o.OrderState, "cancelled") && len(o.fulfillments) == 0 && (!o.holdsFunds() || o.offline())
+	out.CanReceiveDeposit = payments.receiveDeposit
+	out.CanReturnDeposit = payments.returnDeposit
+	out.CanCancel = !payments.held && allowed(o.OrderState, "cancelled") && len(o.fulfillments) == 0 && (!o.holdsFunds() || o.offline())
 	for _, state := range transitions[o.OrderState] {
 		if state != "cancelled" && !(state == "completed" && len(o.FulfillmentHolds) > 0) {
 			out.AllowedStatuses = append(out.AllowedStatuses, state)
@@ -264,7 +269,7 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 		if strings.TrimSpace(in.Note) == "" || utf8.RuneCountInString(in.Note) > 1000 {
 			return OperationOutcome{}, ErrOperationInvalid
 		}
-	case "mark-paid", "recheck", "return-authorize", "return-receive", "return-exchange", "return-close":
+	case "deposit-receive", "deposit-return", "mark-paid", "recheck", "return-authorize", "return-receive", "return-exchange", "return-close":
 	case "edit", "invoice":
 		// Changing a placed order's items and invoices have no native records yet.
 		err := refuse(422, "order_operation_unsupported", "This operation is not available for this store yet.")
@@ -330,6 +335,8 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 			return errStale()
 		}
 		switch action {
+		case "deposit-receive", "deposit-return":
+			err = s.recordDeposit(ctx, q, o, action == "deposit-receive", in.Key)
 		case "mark-paid":
 			err = s.markPaid(ctx, tx, q, o)
 		case "cancel":
@@ -361,7 +368,8 @@ func (s *Service) Operate(ctx context.Context, actor audit.Actor, id int64, acti
 // markPaid records a payment the store received outside a payment provider: the order's first paid
 // transition. An order waiting for that payment starts processing.
 func (s *Service) markPaid(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *record) error {
-	if !o.payable() {
+	payments := o.paymentActions()
+	if !payments.markPaid {
 		return refuse(409, "not_payable", "A payment cannot be recorded on this order now.")
 	}
 	if o.draft() {
@@ -379,8 +387,8 @@ func (s *Service) markPaid(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *r
 		if err != nil {
 			return err
 		}
-		if placed.Currency != o.Currency || rat(placed.TotalAmount).Cmp(rat(o.TotalAmount)) != 0 {
-			return refuse(409, "draft_changed", "Prices changed. Save the draft and review the total before recording payment.")
+		if !placed.paymentActions().markPaid || placed.Currency != o.Currency || rat(placed.TotalAmount).Cmp(rat(o.TotalAmount)) != 0 {
+			return refuse(409, "draft_changed", "Prices or payment terms changed. Save the draft and review the order before recording payment.")
 		}
 		o = placed
 	}
@@ -396,7 +404,12 @@ func (s *Service) markPaid(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, o *r
 	if n != 1 {
 		return errStale()
 	}
-	if _, err := systemNote(ctx, q, o.ID, false, "Payment recorded by the merchant.", "paid", "payment_recorded", nil); err != nil {
+	if payments.balance != "" {
+		err = companyPaymentNote(ctx, q, o, "company_balance_received", "Company balance received", payments.balance, "paid")
+	} else {
+		_, err = systemNote(ctx, q, o.ID, false, "Payment recorded by the merchant.", "paid", "payment_recorded", nil)
+	}
+	if err != nil {
 		return err
 	}
 	if err := platformevents.Publish(ctx, tx, "order.paid", 0, o.ID); err != nil {

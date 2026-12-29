@@ -63,7 +63,13 @@ func (h *Handler) workspace(ctx context.Context, in *workspaceInput) (*workspace
 	if err != nil {
 		return nil, err
 	}
-	out, err := h.orders.Workspace(ctx, store, orders.WorkspaceQuery{IncludeUnmatchedWithdrawals: in.IncludeUnmatchedWithdrawals, IncludePaymentAttention: in.IncludePaymentAttention, Attention: in.Attention, Page: in.Page, PerPage: in.PerPage, Q: in.Q, Payment: in.Payment, Fulfillment: in.Fulfillment, Service: in.Service, Tag: in.Tag, After: in.After, Before: in.Before, Archived: in.Archived})
+	if err := in.authorize(ctx); err != nil {
+		return nil, err
+	}
+	out, err := h.orders.Workspace(ctx, store, orders.WorkspaceQuery{
+		CompanyID: in.company, CompanyLocationID: in.location,
+		IncludeUnmatchedWithdrawals: in.IncludeUnmatchedWithdrawals, IncludePaymentAttention: in.IncludePaymentAttention, Attention: in.Attention, Page: in.Page, PerPage: in.PerPage, Q: in.Q, Payment: in.Payment, Fulfillment: in.Fulfillment, Service: in.Service, Tag: in.Tag, After: in.After, Before: in.Before, Archived: in.Archived,
+	})
 	if err != nil {
 		return nil, mapError(err)
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"tabcommerce.io/domain/commerce/business"
 	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/domain/storefront"
 	"tabcommerce.io/domain/storefront/discovery"
@@ -106,9 +107,19 @@ func (o *Order) minor(amounts ...string) int64 {
 	return Minor(sum.FloatString(6), int(o.PriceDecimals))
 }
 
+// AwaitingCompanyPayment covers both instalments. Neither can be collected
+// through the pay page, even if the buyer still has a link to it.
+func (o *Order) AwaitingCompanyPayment() bool {
+	if o.FundsState != "unpaid" || o.OrderState == "cancelled" {
+		return false
+	}
+	p := business.Snapshot(o.BusinessPurchase)
+	return p != nil && p.DepositPercent > 0
+}
+
 // NeedsPayment: the shopper can still pay for the order on its pay page.
 func (o *Order) NeedsPayment() bool {
-	return o.FundsState == "unpaid" && (o.OrderState == "pending" || o.OrderState == "failed")
+	return o.FundsState == "unpaid" && (o.OrderState == "pending" || o.OrderState == "failed") && !o.AwaitingCompanyPayment()
 }
 
 // Email is the address the order was placed with.
@@ -208,6 +219,9 @@ func (o *Order) Received(locale string) storeapi.ReceivedOrder {
 		CreatedAt: o.CreatedAt.UTC().Format(time.RFC3339), Currency: o.Currency, CurrencyDecimals: int(o.PriceDecimals), CurrencySymbol: storefront.CurrencySymbol(o.Currency), Email: o.Email(),
 		CustomerNote: o.CustomerNote, PaymentMethod: o.PaymentMethod, PaymentMethodTitle: storefront.PaymentTitle(o.PaymentMethod, o.PaymentMethodTitle, locale), ShippingMethods: []string{}, NeedsPayment: o.NeedsPayment(),
 		BankAccounts: []storeapi.BankAccount{}, LineItems: []storeapi.OrderLine{}, BillingAddress: orderAddress(o.BillingAddress, locale), ShippingAddress: orderAddress(o.ShippingAddress, locale)}
+	if p := business.Snapshot(o.BusinessPurchase); p != nil && p.DepositPercent > 0 {
+		out.CompanyDeposit = &storeapi.CompanyDeposit{Percent: p.DepositPercent, Amount: o.minor(p.DepositAmount), Balance: o.minor(p.BalanceAmount), Terms: p.Terms, Received: p.DepositReceived, Settled: o.PaidAt.Valid}
+	}
 	var point storeapi.ReceivedPickupPoint
 	if json.Unmarshal(o.PickupPoint, &point) == nil && point.Name != "" {
 		out.PickupPoint = &point

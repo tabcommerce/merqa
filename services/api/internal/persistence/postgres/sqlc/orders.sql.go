@@ -1485,27 +1485,39 @@ WITH shipping AS NOT MATERIALIZED (
            OR ($3::text = 'open' AND NOT o.archived AND o.order_state <> 'cancelled'))
       AND ($4::text = '' OR $4::text = ANY(o.tags))
       AND ($5::bigint = 0 OR o.customer_id = $5::bigint)
-      AND ($6::timestamptz IS NULL OR o.created_at >= $6::timestamptz)
-      AND ($7::timestamptz IS NULL OR o.created_at < $7::timestamptz)
-      AND (NOT $8::boolean OR (coalesce(cardinality(o.fulfillment_holds),0)=0
+      AND (($6::bigint = 0 AND $7::bigint = 0)
+           OR (o.business_purchase ? 'location_id' AND o.business_purchase->>'location_id' IN (
+               SELECT l.id::text FROM commerce.company_records l
+               WHERE l.parent_id IS NOT NULL
+                 AND ($6::bigint = 0 OR l.parent_id = $6::bigint)
+                 AND ($7::bigint = 0 OR l.id = $7::bigint)
+           )))
+      AND ($8::timestamptz IS NULL OR o.created_at >= $8::timestamptz)
+      AND ($9::timestamptz IS NULL OR o.created_at < $9::timestamptz)
+      AND (NOT $10::boolean OR (coalesce(cardinality(o.fulfillment_holds),0)=0
            AND NOT EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
-      AND (NOT $9::boolean OR ('dispute' = ANY(o.fulfillment_holds) OR EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
-      AND ($10::text = '' OR o.number = $10::text OR o.id::text = $10::text
+      AND (NOT $11::boolean OR ('dispute' = ANY(o.fulfillment_holds) OR EXISTS (SELECT FROM commerce.disputed_orders d WHERE d.order_id=o.id)))
+      AND ($12::text = '' OR o.number = $12::text OR o.id::text = $12::text
            OR lower(concat_ws(' ', o.billing_address->>'first_name', o.billing_address->>'last_name', o.billing_address->>'email',
-                              o.billing_address->>'company')) LIKE $11::text)
-      AND ($12::text = '' OR $12::text =
+                              o.billing_address->>'company')) LIKE $13::text)
+      AND ($14::text = '' OR $14::text =
            (CASE WHEN o.order_state = 'failed' THEN 'failed'
                  WHEN o.funds_state IN ('paid', 'captured') THEN 'paid'
                  WHEN o.funds_state IN ('partially_refunded', 'refunded') THEN o.funds_state
                  WHEN o.order_state = 'on-hold' THEN 'pending'
                  ELSE 'unpaid' END))
-      AND ($13::text = '' OR $13::text =
+      AND ($15::text = '' OR $15::text =
            COALESCE((SELECT sh.fulfillment FROM shipping sh WHERE sh.order_id = o.id), 'not_required'))
     ORDER BY o.created_at DESC, o.id DESC
-    LIMIT $14::int
+    LIMIT $16::int
 ), page AS (
     SELECT m.id FROM matched m ORDER BY m.created_at DESC, m.id DESC
-    LIMIT $16::int OFFSET $15::int
+    -- If a company page has emptied since the previous request, keep one
+    -- row to carry the total. The caller drops it when start_at >= total.
+    LIMIT $18::int OFFSET CASE
+      WHEN $6::bigint = 0 AND $7::bigint = 0 THEN $17::int
+      ELSE least($17::int, greatest(0, (SELECT count(*) FROM matched) - 1))
+    END
 )
 SELECT o.id, o.archived, o.tags, COALESCE(o.number, o.id::text)::text AS number, COALESCE(o.order_state, '')::text AS order_state,
        COALESCE(o.funds_state, '')::text AS funds_state, COALESCE(o.source, '')::text AS source,
@@ -1533,22 +1545,24 @@ ORDER BY o.created_at DESC, o.id DESC
 `
 
 type AdminOrdersParams struct {
-	Status        string
-	ServiceFilter string
-	ArchiveFilter string
-	Tag           string
-	CustomerID    int64
-	CreatedFrom   pgtype.Timestamptz
-	CreatedBefore pgtype.Timestamptz
-	ClearHolds    bool
-	Disputed      bool
-	Search        string
-	SearchPattern string
-	Payment       string
-	Fulfillment   string
-	CountLimit    int32
-	StartAt       int32
-	PageSize      int32
+	Status            string
+	ServiceFilter     string
+	ArchiveFilter     string
+	Tag               string
+	CustomerID        int64
+	CompanyID         int64
+	CompanyLocationID int64
+	CreatedFrom       pgtype.Timestamptz
+	CreatedBefore     pgtype.Timestamptz
+	ClearHolds        bool
+	Disputed          bool
+	Search            string
+	SearchPattern     string
+	Payment           string
+	Fulfillment       string
+	CountLimit        int32
+	StartAt           int32
+	PageSize          int32
 }
 
 type AdminOrdersRow struct {
@@ -1595,6 +1609,8 @@ func (q *Queries) AdminOrders(ctx context.Context, arg AdminOrdersParams) ([]Adm
 		arg.ArchiveFilter,
 		arg.Tag,
 		arg.CustomerID,
+		arg.CompanyID,
+		arg.CompanyLocationID,
 		arg.CreatedFrom,
 		arg.CreatedBefore,
 		arg.ClearHolds,

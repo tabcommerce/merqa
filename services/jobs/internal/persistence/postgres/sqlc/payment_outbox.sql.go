@@ -475,6 +475,7 @@ func (q *Queries) HoldNativeCheckoutStock(ctx context.Context, arg HoldNativeChe
 
 const lockNativeCheckoutOrder = `-- name: LockNativeCheckoutOrder :one
 SELECT o.id, o.version, coalesce(o.number,'')::text AS number, coalesce(o.order_state,'')::text AS order_state,
+       (o.business_purchase ? 'deposit_amount')::boolean AS has_deposit,
        coalesce(o.funds_state,'')::text AS funds_state, coalesce(o.stock_state,'')::text AS stock_state,
        coalesce(o.currency,'')::text AS currency, coalesce(o.total_amount,0)::text AS total_amount,
        coalesce(o.provider_reference,'')::text AS provider_reference, coalesce(o.fulfillment_holds,'{}')::text[] AS fulfillment_holds,
@@ -488,6 +489,7 @@ type LockNativeCheckoutOrderRow struct {
 	Version           int64
 	Number            string
 	OrderState        string
+	HasDeposit        bool
 	FundsState        string
 	StockState        string
 	Currency          string
@@ -505,6 +507,7 @@ func (q *Queries) LockNativeCheckoutOrder(ctx context.Context, checkoutID uuid.U
 		&i.Version,
 		&i.Number,
 		&i.OrderState,
+		&i.HasDeposit,
 		&i.FundsState,
 		&i.StockState,
 		&i.Currency,

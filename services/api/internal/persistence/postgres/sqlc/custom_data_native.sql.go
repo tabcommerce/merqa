@@ -57,7 +57,7 @@ func (q *Queries) AppFields(ctx context.Context, externalAppID pgtype.UUID) ([]A
 }
 
 const businessLocation = `-- name: BusinessLocation :one
-SELECT c.name AS company,l.name AS location,l.purchasing,l.revision FROM commerce.company_records l
+SELECT c.name AS company,l.name AS location,l.purchasing,l.revision,l.billing_address FROM commerce.company_records l
  JOIN commerce.company_records c ON c.id=l.parent_id
  WHERE l.id= $1 AND l.purchasing->'buyers' ? $2::text FOR SHARE OF l
 `
@@ -68,10 +68,11 @@ type BusinessLocationParams struct {
 }
 
 type BusinessLocationRow struct {
-	Company    string
-	Location   string
-	Purchasing []byte
-	Revision   int64
+	Company        string
+	Location       string
+	Purchasing     []byte
+	Revision       int64
+	BillingAddress []byte
 }
 
 func (q *Queries) BusinessLocation(ctx context.Context, arg BusinessLocationParams) (BusinessLocationRow, error) {
@@ -82,6 +83,7 @@ func (q *Queries) BusinessLocation(ctx context.Context, arg BusinessLocationPara
 		&i.Location,
 		&i.Purchasing,
 		&i.Revision,
+		&i.BillingAddress,
 	)
 	return i, err
 }
@@ -192,6 +194,29 @@ func (q *Queries) CompanyOrderSummaries(ctx context.Context, arg CompanyOrderSum
 		return nil, err
 	}
 	return items, nil
+}
+
+const companyVATProfile = `-- name: CompanyVATProfile :one
+SELECT purchasing,tax_id FROM commerce.company_records
+WHERE id= $1::bigint AND parent_id= $2::bigint AND revision= $3::bigint
+`
+
+type CompanyVATProfileParams struct {
+	ID       int64
+	Parent   int64
+	Revision int64
+}
+
+type CompanyVATProfileRow struct {
+	Purchasing []byte
+	TaxID      string
+}
+
+func (q *Queries) CompanyVATProfile(ctx context.Context, arg CompanyVATProfileParams) (CompanyVATProfileRow, error) {
+	row := q.db.QueryRow(ctx, companyVATProfile, arg.ID, arg.Parent, arg.Revision)
+	var i CompanyVATProfileRow
+	err := row.Scan(&i.Purchasing, &i.TaxID)
+	return i, err
 }
 
 const createAppField = `-- name: CreateAppField :one

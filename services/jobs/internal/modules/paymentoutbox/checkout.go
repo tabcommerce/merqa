@@ -93,7 +93,7 @@ func executeNativeCheckout(ctx context.Context, db *pgxpool.Pool, store, command
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if p.ReadOnly || p.Order != 0 && p.Order != order.ID || p.Version != 0 && p.Version != order.Version {
+		if order.HasDeposit || p.ReadOnly || p.Order != 0 && p.Order != order.ID || p.Version != 0 && p.Version != order.Version {
 			return errNativeCheckout
 		}
 		step, err := applyNativeCheckout(ctx, q, store, checkout, order, p)

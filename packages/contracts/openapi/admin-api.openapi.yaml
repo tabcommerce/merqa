@@ -1398,20 +1398,35 @@ components:
     BusinessPurchase:
       additionalProperties: false
       properties:
+        balance_amount:
+          type: string
         catalog:
           type: string
         company:
           type: string
+        deposit_amount:
+          type: string
+        deposit_percent:
+          format: int64
+          maximum: 99
+          minimum: 0
+          type: integer
+        deposit_received:
+          type: boolean
         location:
           type: string
         location_id:
           type: string
         po:
           type: string
+        reverse_charge:
+          type: boolean
         review:
           type: boolean
         revision:
           type: string
+        tax_exempt:
+          type: boolean
         terms:
           format: int64
           type: integer
@@ -5129,6 +5144,25 @@ components:
         - expected_schema_revision
         - idempotency_key
       type: object
+    CompanyDepositInputBody:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - receive
+            - return
+          type: string
+        expected_version:
+          pattern: ^[a-f0-9]{64}$
+          type: string
+        key:
+          format: uuid
+          type: string
+      required:
+        - key
+        - expected_version
+        - action
+      type: object
     CompanyOrderSummary:
       additionalProperties: false
       properties:
@@ -5177,9 +5211,18 @@ components:
         catalog:
           maxLength: 48
           type: string
+        deposit_percent:
+          format: int64
+          maximum: 99
+          minimum: 0
+          type: integer
         flexible:
           type: boolean
+        reverse_charge:
+          type: boolean
         review:
+          type: boolean
+        tax_exempt:
           type: boolean
         terms:
           format: int64
@@ -5241,6 +5284,15 @@ components:
           type: string
         tax_id:
           type: string
+        vat_checked_at:
+          type: string
+        vat_status:
+          enum:
+            - valid
+            - invalid
+            - unavailable
+            - not_applicable
+          type: string
       required:
         - ordering_approved
         - location_count
@@ -5249,6 +5301,33 @@ components:
         - parent
         - name
         - revision
+      type: object
+    CompanyVATInputBody:
+      additionalProperties: false
+      properties:
+        country:
+          pattern: ^[A-Za-z]{2}$
+          type: string
+        tax_id:
+          maxLength: 100
+          minLength: 1
+          type: string
+      required:
+        - country
+        - tax_id
+      type: object
+    CompanyVATResult:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+            - valid
+            - invalid
+            - unavailable
+            - not_applicable
+          type: string
+      required:
+        - status
       type: object
     Condition:
       additionalProperties: false
@@ -9774,6 +9853,14 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/CompanyRecord"
+      required:
+        - data
+      type: object
+    EnvelopeCompanyVATResult:
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/CompanyVATResult"
       required:
         - data
       type: object
@@ -14491,7 +14578,7 @@ components:
           minLength: 1
           type: string
         tax:
-          description: Absolute shipping tax in order currency. Omit it and the charge is taxed by the store's shipping tax rates for the order's tax address, as the checkout taxes shipping; a stated tax, 0 included, is kept as stated.
+          description: Absolute shipping tax in order currency. Omit it and the charge is taxed by the store's shipping tax rates for the order's tax address, as the checkout taxes shipping; a stated tax is kept unless the company is exempt.
           pattern: ^[0-9]{1,10}([.][0-9]{1,4})?$
           type: string
       required:
@@ -14507,6 +14594,12 @@ components:
           type: string
         billing:
           $ref: "#/components/schemas/OrderAddress"
+        company_location_id:
+          pattern: ^[1-9][0-9]{0,18}$
+          type: string
+        customer_id:
+          pattern: ^[1-9][0-9]{0,18}$
+          type: string
         line_items:
           description: The order's items so far; their tax class decides the shipping class when the store inherits it
           items:
@@ -16769,6 +16862,9 @@ components:
           enum:
             - merchant_created
             - payment_recorded
+            - company_deposit_received
+            - company_deposit_returned
+            - company_balance_received
             - shipment_deleted
             - shipment_reversed
             - status_changed
@@ -16894,7 +16990,11 @@ components:
           type: boolean
         can_mark_paid:
           type: boolean
+        can_receive_deposit:
+          type: boolean
         can_refund:
+          type: boolean
+        can_return_deposit:
           type: boolean
         can_send_invoice:
           type: boolean
@@ -28671,6 +28771,52 @@ paths:
               schema:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Gateway Timeout
+      tags:
+        - custom-data
+  /api/v1/custom-data/companies/validate-vat:
+    post:
+      operationId: validateCompanyVAT
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyVATInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeCompanyVATResult"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
       tags:
         - custom-data
   /api/v1/custom-data/contexts/{owner_type}/{owner_id}:
@@ -43059,6 +43205,22 @@ paths:
     get:
       operationId: listOrders
       parameters:
+        - description: Orders placed for any location of this company. Requires customers.read.
+          explode: false
+          in: query
+          name: company_id
+          schema:
+            description: Orders placed for any location of this company. Requires customers.read.
+            pattern: ^[1-9][0-9]{0,18}$
+            type: string
+        - description: Orders placed for this company location. Requires customers.read.
+          explode: false
+          in: query
+          name: company_location_id
+          schema:
+            description: Orders placed for this company location. Requires customers.read.
+            pattern: ^[1-9][0-9]{0,18}$
+            type: string
         - explode: false
           in: query
           name: page
@@ -43114,6 +43276,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/EnvelopeConnectionOrderSummary"
           description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
         "404":
           content:
             application/json:
@@ -43721,6 +43889,22 @@ paths:
     get:
       operationId: queryOrderWorkspace
       parameters:
+        - description: Orders placed for any location of this company. Requires customers.read.
+          explode: false
+          in: query
+          name: company_id
+          schema:
+            description: Orders placed for any location of this company. Requires customers.read.
+            pattern: ^[1-9][0-9]{0,18}$
+            type: string
+        - description: Orders placed for this company location. Requires customers.read.
+          explode: false
+          in: query
+          name: company_location_id
+          schema:
+            description: Orders placed for this company location. Requires customers.read.
+            pattern: ^[1-9][0-9]{0,18}$
+            type: string
         - explode: false
           in: query
           name: include_unmatched_withdrawals
@@ -44185,6 +44369,82 @@ paths:
                 $ref: "#/components/schemas/HumaErrorEnvelope"
           description: Gateway Timeout
       summary: Cancel an order with an optional refund
+      tags:
+        - orders
+  /api/v1/orders/{order_id}/company-deposit:
+    post:
+      description: Requires orders.write and, for a return, orders.refund. Use the version from GET operations. The amount is fixed on the order. No payment provider is called.
+      operationId: recordCompanyDeposit
+      parameters:
+        - in: path
+          name: order_id
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyDepositInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeOrderOperationOutcome"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Internal Server Error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HumaErrorEnvelope"
+          description: Gateway Timeout
+      summary: Record a company deposit received or returned offline
       tags:
         - orders
   /api/v1/orders/{order_id}/contact:

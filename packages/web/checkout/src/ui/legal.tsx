@@ -7,6 +7,7 @@ import { useSignal } from '@preact/signals'
 
 import * as M from '../model'
 import type { T } from '../strings'
+import { Deposit } from './Deposit'
 import type { Checkout, PolicyLink } from '../types'
 
 /** A policy opens in a new tab, so the checkout and what the shopper typed stay where they are. */
@@ -55,12 +56,13 @@ function FinalReview({ t, review, money, compact }: { t: T; review: Review; mone
       </ul>
       <dl class="merqa-co-review__rows">
         {review.rows.map((row, i) => [
-          <dt key={'t' + i}>{row.label}</dt>,
+          <dt key={'t' + i}>{row.label}{row.note ? <span class="merqa-co-review__note">{row.note}</span> : null}</dt>,
           <dd key={'d' + i}>{row.amount === null ? t('shipping_pending') : row.amount === 0 && row.kind === 'shipping' ? t('free') : (row.amount < 0 ? '−' + money(-row.amount) : money(row.amount))}</dd>,
         ])}
         <dt class="merqa-co-review__total">{t('total')}</dt>
         <dd class="merqa-co-review__total">{money(review.total)}</dd>
       </dl>
+      {review.deposit ? <Deposit {...review.deposit} t={t} money={money} /> : null}
     </section>
   )
 }

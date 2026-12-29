@@ -66,6 +66,7 @@ type granted struct {
 type quote struct {
 	locations    []storeapi.BuyerLocation
 	purchase     *business.BusinessPurchase
+	deposit      *storeapi.CompanyDeposit
 	acceptedText string
 	// locale is the language problems are said in.
 	locale         string
@@ -393,6 +394,9 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 	if err != nil {
 		return nil, err
 	}
+	if purchase.Exempt() {
+		rules = nil
+	}
 	if shop.TaxBasedOn != "base" && shop.TaxBasedOn != "billing" && slices.ContainsFunc(rules, func(r pricing.TaxRule) bool {
 		return r.State != "" && (r.Country == "" || r.Country == destination.Country)
 	}) {
@@ -562,6 +566,15 @@ func price(ctx context.Context, q *sqlc.Queries, in quoteInput) (*quote, error) 
 	if method != out.state.Method {
 		out.state.Method, out.changed = method, true
 	}
+	if purchase != nil && purchase.DepositPercent > 0 {
+		base := out.total
+		if purchase.Review {
+			base = out.amounts.MerchandiseNet
+		}
+		if amount := purchase.FreezeDeposit(out.total, base, out.decimals); amount > 0 {
+			out.deposit = &storeapi.CompanyDeposit{Percent: purchase.DepositPercent, Amount: amount, Balance: out.total - amount, Terms: purchase.Terms}
+		}
+	}
 	return out, nil
 }
 
@@ -688,11 +701,14 @@ func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]st
 	var options []storeapi.BuyerLocation
 	var picked *business.BusinessPurchase
 	for _, r := range rows {
-		var policy business.CompanyPurchasing
+		var policy business.LocationPolicy
 		if err := json.Unmarshal(r.Purchasing, &policy); err != nil {
 			return nil, nil, err
 		}
-		item := storeapi.BuyerLocation{ID: strconv.FormatInt(r.ID, 10), Name: r.Location, Company: r.Company, Revision: strconv.FormatInt(r.Revision, 10), Address: policy.Address, Terms: policy.Terms, Review: policy.Review, Flexible: policy.Flexible}
+		item := storeapi.BuyerLocation{ID: strconv.FormatInt(r.ID, 10), Name: r.Location, Company: r.Company, Revision: strconv.FormatInt(r.Revision, 10), Address: policy.Address, Terms: policy.Terms, Review: policy.RequiresReview(), Flexible: policy.Flexible, DepositPercent: policy.DepositPercent}
+		if err := json.Unmarshal(r.BillingAddress, &item.BillingAddress); err != nil {
+			return nil, nil, err
+		}
 		options = append(options, item)
 		if item.ID != in.state.LocationID {
 			continue
@@ -702,7 +718,7 @@ func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]st
 		}
 		in.state.Buyer = in.customer.ID
 		picked = &business.BusinessPurchase{LocationID: item.ID, Location: item.Name, Revision: item.Revision, Company: item.Company, Terms: item.Terms, Catalog: policy.Catalog, Review: item.Review}
-		if !policy.Flexible {
+		if !policy.Flexible && len(item.Address) > 0 {
 			if in.state.Point != nil {
 				return nil, nil, errChanged
 			}
@@ -711,6 +727,24 @@ func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]st
 				in.state.Shipping[k] = v
 			}
 		}
+		if len(item.BillingAddress) > 0 {
+			billing := map[string]any{"company": item.Company}
+			for _, k := range []string{"email", "phone", "first_name", "last_name"} {
+				billing[k] = address(in.state.Billing, k)
+			}
+			for k, v := range item.BillingAddress {
+				billing[k] = v
+			}
+			in.state.Billing = billing
+		}
+		var origin string
+		if policy.ReverseCharge {
+			origin, err = q.CatalogStock().OnlineOrigin(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+		policy.ApplyPolicy(picked, origin, address(in.state.Shipping, "country"))
 	}
 	if picked == nil && in.state.LocationID != "" {
 		if in.lockStock || in.state.Buyer == 0 {
@@ -718,6 +752,7 @@ func resolveLocation(ctx context.Context, q *sqlc.Queries, in *quoteInput) ([]st
 		}
 		in.state.LocationID = ""
 		in.state.Buyer = 0
+		in.state.Billing = nil
 		in.state.Shipping = nil
 		in.state.Method = ""
 	}

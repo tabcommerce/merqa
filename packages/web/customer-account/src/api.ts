@@ -1,6 +1,7 @@
 // The account API client (storefront-api.openapi.yaml "account"). Same
 // origin, cookies only; the customer session never reaches script.
 
+import type { Deposit } from '../../deposits'
 import { classify, isNetworkError, normalizeError, type ErrorClass } from '@project-w/errors/core'
 
 import type { Change, NewCard, Payment, Purchases, Quote, Retry, Schedule } from './subscriptions'
@@ -47,6 +48,8 @@ export type OrderRefund = { id: string; amount: number; reason: string; created_
 export type ServiceRequest = { id: string; kind: string; reason: string; response: string; created_at: string; status: string }
 export type OrderDiscount = { title: string; code: string; amount: number }
 export type Order = {
+  /** A company order's split, in minor units; absent for every other order. */
+  company_deposit?: Deposit | null
   discount_display?: { subtotal: number; lines: Record<string, OrderDiscount[]>; discounts: OrderDiscount[] }
   id: string; number: string; status: string; status_name: string; created_at: string
   currency: string; currency_decimals: number; currency_symbol?: string

@@ -22,7 +22,9 @@ import { OUT, bundle, differences, listFiles } from './build.mjs'
 // checkout.js 59K -> 60K (2026-12-20, +1K gzip): a sample store's subscription on the shared test fields, with its own
 // session and retryable refusals; the one agreement in the theme's 16 languages.
 // checkout.js 60K -> 52K and checkout-payment.js 31K -> 26K (2026-12-20): the words come from the server, in the page's language only.
-const BUDGET = { 'receipt.js': 20 * 1024, 'checkout.js': 52 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 26 * 1024, 'checkout-payment.css': 12 * 1024 }
+// checkout.js 52K -> 53K and receipt.js 20K -> 21K (2026-12-29, +1.2K and +0.5K gzip): a company order's own billing address,
+// one-time delivery for review, tax status, and its deposit and balance on both pages.
+const BUDGET = { 'receipt.js': 21 * 1024, 'checkout.js': 53 * 1024, 'checkout.css': 12 * 1024, 'checkout-payment.js': 26 * 1024, 'checkout-payment.css': 12 * 1024 }
 
 test('bundles are fresh and within budget', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'merqa-checkout-test-'))

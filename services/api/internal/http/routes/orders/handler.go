@@ -54,7 +54,7 @@ func (h *Handler) Register(api huma.API) {
 	errs := []int{http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusServiceUnavailable, http.StatusGatewayTimeout}
 	huma.Register(api, huma.Operation{
 		OperationID: "listOrders", Method: http.MethodGet, Path: "/api/v1/orders",
-		Summary: "List orders, newest first", Tags: tags, Errors: errs,
+		Summary: "List orders, newest first", Tags: tags, Errors: append(errs, http.StatusForbidden),
 	}, h.list)
 	huma.Register(api, huma.Operation{
 		OperationID: "getOrder", Method: http.MethodGet, Path: "/api/v1/orders/{order_id}",
@@ -104,12 +104,30 @@ func (h *Handler) Register(api huma.API) {
 	}, h.deleteShipment)
 }
 
+func (f CompanyOrderFilters) authorize(ctx context.Context) error {
+	if f.company == 0 && f.location == 0 {
+		return nil
+	}
+	// Support grants allow order and customer reads but not the company directory.
+	if _, ok := identity.Support(ctx); ok {
+		return platformhttp.NewHumaError(403, "support_forbidden", "Support cannot filter orders by company.")
+	}
+	if err := identity.Permit(ctx, "orders.read"); err != nil {
+		return err
+	}
+	return identity.Permit(ctx, "customers.read")
+}
+
 func (h *Handler) list(ctx context.Context, in *listInput) (*listOutput, error) {
 	storeID, err := identity.Store(ctx)
 	if err != nil {
 		return nil, err
 	}
+	if err := in.authorize(ctx); err != nil {
+		return nil, err
+	}
 	rows, res, err := h.orders.List(ctx, storeID, orders.ListQuery{
+		CompanyID: in.company, CompanyLocationID: in.location,
 		Page: in.Page, PerPage: in.PerPage, Search: in.Q, Status: in.Status, CustomerID: in.CustomerID,
 	})
 	if err != nil {

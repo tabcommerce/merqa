@@ -127,36 +127,52 @@ type CheckoutFee struct {
 	Tax   int64  `json:"tax"`
 }
 
-// Checkout is the cart with what a checkout page needs. Amounts are minor units of the cart's currency.
+// BuyerLocation includes only the location details available to this buyer.
 type BuyerLocation struct {
-	ID       string            `json:"id"`
-	Company  string            `json:"company"`
-	Name     string            `json:"name"`
-	Terms    int               `json:"terms"`
-	Review   bool              `json:"review"`
-	Flexible bool              `json:"flexible"`
-	Address  map[string]string `json:"address"`
-	Revision string            `json:"revision"`
+	BillingAddress map[string]string `json:"billing_address,omitempty"`
+	DepositPercent int               `json:"deposit_percent,omitempty"`
+	ID             string            `json:"id"`
+	Company        string            `json:"company"`
+	Name           string            `json:"name"`
+	Terms          int               `json:"terms"`
+	Review         bool              `json:"review"`
+	Flexible       bool              `json:"flexible"`
+	Address        map[string]string `json:"address"`
+	Revision       string            `json:"revision"`
 }
 
+// CompanyDeposit amounts use the same minor units as the cart and order.
+type CompanyDeposit struct {
+	Percent  int   `json:"percent"`
+	Amount   int64 `json:"amount"`
+	Balance  int64 `json:"balance"`
+	Terms    int   `json:"terms"`
+	Received bool  `json:"received,omitempty"`
+	Settled  bool  `json:"settled,omitempty"`
+}
+
+// Checkout contains the cart and the information needed for placement.
 type Checkout struct {
-	Locations          []BuyerLocation           `json:"company_locations,omitempty"`
-	LocationID         string                    `json:"company_location_id,omitempty"`
-	DigitalOnly        bool                      `json:"digital_only,omitempty"`
-	CalculatedShipping bool                      `json:"-"`
-	ShowFinalSummary   bool                      `json:"show_final_summary,omitempty"`
-	Fees               []CheckoutFee             `json:"fees,omitempty"`
-	PolicyLinks        []data.Policy             `json:"policy_links,omitempty"`
-	PolicyIntroduction string                    `json:"policy_introduction,omitempty"`
-	Acknowledgements   []CheckoutAcknowledgement `json:"acknowledgements,omitempty"`
-	OrderButtonLabel   string                    `json:"order_button_label,omitempty"`
-	Cart               Cart                      `json:"cart"`
-	BillingAddress     map[string]any            `json:"billing_address"`
-	ShippingAddress    map[string]any            `json:"shipping_address"`
-	NeedsShipping      bool                      `json:"needs_shipping"`
-	NeedsPayment       bool                      `json:"needs_payment"`
-	ShippingPackages   []ShippingPackage         `json:"shipping_packages"`
-	PaymentMethods     []string                  `json:"payment_methods"`
+	CompanyDeposit       *CompanyDeposit           `json:"company_deposit,omitempty"`
+	CompanyTaxExempt     bool                      `json:"company_tax_exempt,omitempty"`
+	CompanyReverseCharge bool                      `json:"company_reverse_charge,omitempty"`
+	Locations            []BuyerLocation           `json:"company_locations,omitempty"`
+	LocationID           string                    `json:"company_location_id,omitempty"`
+	DigitalOnly          bool                      `json:"digital_only,omitempty"`
+	CalculatedShipping   bool                      `json:"-"`
+	ShowFinalSummary     bool                      `json:"show_final_summary,omitempty"`
+	Fees                 []CheckoutFee             `json:"fees,omitempty"`
+	PolicyLinks          []data.Policy             `json:"policy_links,omitempty"`
+	PolicyIntroduction   string                    `json:"policy_introduction,omitempty"`
+	Acknowledgements     []CheckoutAcknowledgement `json:"acknowledgements,omitempty"`
+	OrderButtonLabel     string                    `json:"order_button_label,omitempty"`
+	Cart                 Cart                      `json:"cart"`
+	BillingAddress       map[string]any            `json:"billing_address"`
+	ShippingAddress      map[string]any            `json:"shipping_address"`
+	NeedsShipping        bool                      `json:"needs_shipping"`
+	NeedsPayment         bool                      `json:"needs_payment"`
+	ShippingPackages     []ShippingPackage         `json:"shipping_packages"`
+	PaymentMethods       []string                  `json:"payment_methods"`
 	// MollieMethods are the Mollie methods this cart can pay with (asked of Mollie with the cart's amount, currency and billing country; payments-mollie.md).
 	MollieMethods []MollieOffer `json:"mollie_methods,omitempty"`
 	Problems      []Problem     `json:"problems"`

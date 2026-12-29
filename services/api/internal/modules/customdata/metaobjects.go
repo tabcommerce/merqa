@@ -31,7 +31,8 @@ var (
 // caller. Usage is the transaction-local extension-data admission. CursorRoot
 // keys list cursors and the customer edit token.
 type Metaobjects struct {
-	DB interface {
+	VAT VATChecker
+	DB  interface {
 		postgres.DB
 		BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
 	}
