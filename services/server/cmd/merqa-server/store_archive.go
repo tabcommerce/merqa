@@ -46,12 +46,24 @@ func exportArchive(ctx context.Context, args []string) error {
 	challenge := moveFlag(flags)
 	path := flags.String("out", "", "archive path")
 	check := flags.Bool("check", false, "measure and verify a disposable read-only export")
+	auto := flags.Bool("auto-format", false, "check version 3 if version 2 exceeds its manifest limit")
 	format := flags.Int("format", storearchive.FormatVersion, "archive format (2 or 3)")
 	stdout := flags.Bool("stdout", false, "write ZIP to standard output")
 	job := flags.String("job", "", "export job")
 	shop := flags.String("slug", "", "shop label")
 	if flags.Parse(args) != nil || flags.NArg() != 0 || (*format != storearchive.FormatVersion && *format != exportzip.IndexedVersion) {
 		return storeidentity.ErrArgument
+	}
+	if *auto {
+		explicit := false
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "format" {
+				explicit = true
+			}
+		})
+		if !*check || explicit {
+			return storeidentity.ErrArgument
+		}
 	}
 	if *challenge != "" {
 		if *check || *job != "" || *path == "" {
@@ -88,7 +100,12 @@ func exportArchive(ctx context.Context, args []string) error {
 		return err
 	}
 	if *check {
-		report, err := storearchive.CheckExport(ctx, db, id.String(), *shop, []byte(key.Encode()), *format)
+		var report storearchive.Verification
+		if *auto {
+			report, err = storearchive.CheckUpgradeExport(ctx, db, id.String(), *shop, []byte(key.Encode()))
+		} else {
+			report, err = storearchive.CheckExport(ctx, db, id.String(), *shop, []byte(key.Encode()), *format)
+		}
 		if err != nil {
 			return err
 		}

@@ -154,12 +154,15 @@ func (a *Archiver) BuildOne(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	q := sqlc.New(a.DB)
+	if _, err := q.ReleaseExitArchive(ctx, sqlc.ReleaseExitArchiveParams{Budget: archiveAttempts, RecoverExpired: true}); err != nil {
+		return false, err
+	}
 	token, claimed := uuid.New(), time.Now() // Before PG's clock, so the local deadline ends first.
 	format := int16(2)
 	if a.Indexed {
 		format = 3
 	}
-	job, err := q.ClaimExitArchive(ctx, sqlc.ClaimExitArchiveParams{BuildFormat: format, Token: token, LeaseSeconds: int32(archiveBuildLease / time.Second)})
+	job, err := q.ClaimExitArchive(ctx, sqlc.ClaimExitArchiveParams{Budget: archiveAttempts, BuildFormat: format, Token: token, LeaseSeconds: int32(archiveBuildLease / time.Second)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -174,16 +177,13 @@ func (a *Archiver) BuildOne(ctx context.Context) (bool, error) {
 	if err == nil {
 		err = a.build(ctx, q, job.StoreID, token, claimed, filepath.Join(resolved, staging), job.BuildFormat == 3)
 	}
-	if err == nil || errors.Is(err, ErrArchiveLease) {
-		return true, err
+	if err == nil {
+		return true, nil
 	}
-	release := sqlc.ReleaseExitArchiveParams{Token: token}
-	if ctx.Err() != nil {
-		release.Refund = true
-	} else if job.Attempts >= archiveAttempts {
-		release.Final = true
-	} else {
-		release.RetrySeconds = 30 << min(job.Attempts, 6)
+	// Even a timed-out writer can settle its own failed attempt. A different
+	// generation is fenced by the token predicate in ReleaseExitArchive.
+	release := sqlc.ReleaseExitArchiveParams{
+		Token: token, Budget: archiveAttempts, Refund: errors.Is(ctx.Err(), context.Canceled),
 	}
 	post, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()

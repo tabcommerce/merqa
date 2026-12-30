@@ -365,7 +365,7 @@ func writeBundleProfile(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, 
 		return Bundle{}, err
 	}
 	if len(raw) > maxManifest {
-		return Bundle{}, errors.New("exit manifest too large")
+		return Bundle{}, exportzip.ErrManifestTooLarge
 	}
 	if err = os.WriteFile(filepath.Join(dir, "manifest.json"), raw, 0600); err != nil {
 		return Bundle{}, err

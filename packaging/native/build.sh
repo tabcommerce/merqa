@@ -32,6 +32,8 @@ for target in linux-amd64 linux-arm64 darwin-arm64; do
     -ldflags "-s -w -X tabcommerce.io/platform/renderworker.build=$stamp -X tabcommerce.io/platform/renderworker.release=$version -X tabcommerce.io/api/internal/modules/externalapps.directoryKeyList=$directory_keys" \
     -o "$components/merqa-server" ./services/server/cmd/merqa-server
   (cd "$components"; sha256sum merqa-server >merqa-server.sha256)
+  # Formats this release can export, verify and restore at its own schema.
+  printf '%s\n' '[2,3]' >"$components/archive-formats.json"
   file=merqa-$version-$target.tar.xz
   "$archiver" --owner=0 --group=0 --numeric-owner --mtime=@0 --sort=name -cf - -C "$stage" sample-store merqa install.sh setup_wizard.py setup.html updates.py ${trust:+"$trust"} db VERSION -C "$components" . | xz -T4 >"$out/$file"
   rm -rf "$components"

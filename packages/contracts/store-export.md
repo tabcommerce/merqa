@@ -3,7 +3,7 @@
 Run the offline commands as the database owner against a stopped or read-only store. The owner-facing portable export and the instance migration archive have separate column decisions in the merchant-admin inventory. The instance ZIP contains password hashes, sealed credentials, customer data and media. Keep it in owner-private storage.
 
 ```sh
-merqa-server store export --check [--format 2|3]
+merqa-server store export --check [--format 2|3 | --auto-format]
 merqa-server store export --job JOB --stdout [--slug SHOP] [--format 2|3] > store.zip
 merqa-server store verify --in store.zip [--format 2|3]
 merqa-server store restore --in store.zip [--new-identity] \
@@ -28,6 +28,14 @@ Restore accepts versions 2 and 3 at the current schema version. Restore older ar
 In `native-commerce.json` an order carries every column of `commerce.orders`, including nullable keys with explicit nulls. Its row key is the one-element array containing its original ID. The archive preserves the merchant's `archived` flag, ordered `tags`, `guest_checkout` flag and original `business_purchase` object independently of order status. A missing column, invalid type or mismatched key invalidates the restore. The native member's restore column lists and the named exceptions in `scripts/ci/check-store-export.mjs` classify the portable columns and the values rebuilt or omitted on restore.
 
 ## Indexed transfer (version 3)
+
+Only a disposable check accepts `--auto-format`. It tries version 2 first
+and retries with version 3 only for an oversized manifest. Pin the returned
+format for the stopped backup, verification and post-migration check.
+The native updater enables this only if both installed and signed candidate
+packages list version 3 in `archive-formats.json`. Each listed version
+supports export, verification and restore at the package's own schema.
+An absent file means version 2 only. Retain the original release for restore.
 
 Before stopping the source, run `store export --check` using the intended
 format. This performs a read-only snapshot, writes and authenticates a

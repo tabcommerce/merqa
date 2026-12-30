@@ -69,6 +69,25 @@ Use the complete set from one backup.
 sudo merqa restore --keep-closed /root/move
 ```
 
+The destination checks its own backup and free space before stopping.
+For an oversized original destination, add `--format 3` to select its
+local backup format. This does not change the incoming ZIP.
+
+If the restore fails **before a receiver is recorded**, check
+`sudo merqa move-status`. Retry the restore or run the following command
+on the destination to return to its original installation.
+
+```sh
+sudo merqa abort-restore
+```
+
+This checks the original release, settings, database and store identity.
+It leaves any unselected copy quarantined and resumes only a previously
+running service. If interrupted, repeat the command. It does not cancel
+the source hold. Once a receiver exists, keep the destination closed until
+handoff. If the source cancels instead, keep that copy isolated. Never
+remove the marker or activate it manually.
+
 Compare the printed `manifest_sha256` and source identity with the final
 snapshot. Check the media count, payment tasks and the counts of discarded
 pending mail and webhooks. Reconcile these against the source and provider
@@ -118,7 +137,16 @@ sudo merqa cancel-move --target-never-opened --effects-reconciled
 
 ### Archive formats and upgrades
 
-Version 2 is the default. If the manifest exceeds the limit and both
+Version 2 is the default. Automatic native updates check the installed
+and signed candidate packages for a shared export, verification and restore
+format. With both formats available, the preflight tries version 2 and
+switches to version 3 only if the manifest is too large. It uses the same
+format for the stopped backup and the migrated copy. If no supported
+format fits, the update stops before taking the service offline. Follow
+the maintenance procedure below. Keep the original release and keys for
+restoring the pre-upgrade backup at its original schema.
+
+For a manual transfer, if the manifest exceeds the limit and both
 installations support indexed archives, repeat `check-backup` and `backup`
 with `--format 3`. A manual `upgrade --format 3` also requires both the
 installed and candidate releases to support this option. The upgrade checks

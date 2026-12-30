@@ -561,9 +561,14 @@ func TestArchiveCheckIsDisposable(t *testing.T) {
 	var report bytes.Buffer
 	archiveOut = &report
 	t.Cleanup(func() { archiveOut = os.Stdout })
-	for _, version := range []int{2, 3} {
+	for _, version := range []int{2, 3, 0} {
 		report.Reset()
-		if err = exportArchive(t.Context(), []string{"--check", "--format", fmt.Sprint(version)}); err != nil {
+		args := []string{"--check", "--format", fmt.Sprint(version)}
+		if version == 0 {
+			args = []string{"--check", "--auto-format"}
+			version = 2
+		}
+		if err = exportArchive(t.Context(), args); err != nil {
 			t.Fatal(err)
 		}
 		var actual struct {
@@ -577,7 +582,7 @@ func TestArchiveCheckIsDisposable(t *testing.T) {
 			t.Fatalf("preflight retained files: %v %v", entries, e)
 		}
 	}
-	for _, arg := range [][]string{{"--job", "reuse"}, {"--out", "unexpected.zip"}, {"--stdout"}} {
+	for _, arg := range [][]string{{"--auto-format", "--format", "2"}, {"--job", "reuse"}, {"--out", "unexpected.zip"}, {"--stdout"}} {
 		if err = exportArchive(t.Context(), append([]string{"--check"}, arg...)); !errors.Is(err, storeidentity.ErrArgument) {
 			t.Fatalf("persistent preflight %v: %v", arg, err)
 		}

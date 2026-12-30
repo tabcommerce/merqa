@@ -55,7 +55,7 @@ const critical = {
   'jobs/internal/modules/storeexit': ['StdoutCarriesOnlyZipAndManifestIsComplete', 'ExportRestoreExportIsStable',
     'OwnerArchiveRequestPublishesRestorableGeneration', 'ArchiveRefusesIncompleteMedia', 'ArchiveRequiresEveryReceipt', 'ArchiveRetryKeepsFormat', 'ArchiveBoundsRemoteReads', 'PortableOwnerRestoreCLI',
     'RetryInstallingSupportAttachment',
-    'ExpiredArchiveLeaseIsRebuiltAndFenced', 'ErasureWithdrawsGeneratedAndRestartsBuildingArchives',
+    'ExpiredArchiveLeaseIsRebuiltAndFenced', 'ExpiredArchiveExhaustsBudget', 'ErasureWithdrawsGeneratedAndRestartsBuildingArchives',
     'ArchiveCleanupKeepsReceiptsUntilDeletionIsConfirmed', 'FailedArchiveBuildsBackOffThenEndTheRequest'],
   'jobs/internal/bootstrap': ['ScheduledExitArchiveAndErasureUsePrivateBucket'],
   'jobs/internal/persistence/postgres': ['JobsRoleRunsEveryQueryAndNothingElse'],

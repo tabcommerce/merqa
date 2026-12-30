@@ -23,6 +23,7 @@ import (
 const Version = 2
 const MaxSchema = 93
 
+var ErrManifestTooLarge = errors.New("exit manifest too large")
 var ErrCorrupt = errors.New("invalid archive or sealing key")
 
 type Metadata struct {
@@ -93,8 +94,11 @@ func Header(raw, key []byte) (head, mac []byte, err error) {
 	}
 	mac = signature(key, raw, source.Version)
 	p, head, err := describe(raw, mac, nil)
-	if err != nil || p.Schema != MaxSchema || len(key) == 0 || len(head) > 8<<20 {
+	if err != nil || p.Schema != MaxSchema || len(key) == 0 {
 		return nil, nil, ErrCorrupt
+	}
+	if len(head) > 8<<20 {
+		return nil, nil, ErrManifestTooLarge
 	}
 	return head, mac, nil
 }

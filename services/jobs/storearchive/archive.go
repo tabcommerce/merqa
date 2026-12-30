@@ -81,6 +81,16 @@ func CheckExport(ctx context.Context, db *pgxpool.Pool, expected, shop string, k
 	return VerifyFile(path, expected, key, version)
 }
 
+// CheckUpgradeExport is for native releases with a common indexed reader.
+// Never change formats to mask a missing object, corruption or an I/O error.
+func CheckUpgradeExport(ctx context.Context, db *pgxpool.Pool, expected, shop string, key []byte) (Verification, error) {
+	report, err := CheckExport(ctx, db, expected, shop, key, FormatVersion)
+	if errors.Is(err, exportzip.ErrManifestTooLarge) {
+		return CheckExport(ctx, db, expected, shop, key, exportzip.IndexedVersion)
+	}
+	return report, err
+}
+
 // WithMoveChallenge binds an unkeyed final export or a closed-target
 // restore to a specific native handoff. It never grants permission to open.
 func WithMoveChallenge(ctx context.Context, challenge string) context.Context {

@@ -58,6 +58,10 @@ func TestIndexedStoreArchiveLargeLibrary(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	check, err := CheckUpgradeExport(ctx, src, id.String(), "", []byte(key.Encode()))
+	if err != nil || check.Version != exportzip.IndexedVersion || check.Bytes == 0 {
+		t.Fatalf("automatic upgrade preflight: %+v %v", check, err)
+	}
 	path := filepath.Join(dir, "store.zip")
 	if err = ExportVersion(ctx, src, id.String(), path, "indexed", "", []byte(key.Encode()), exportzip.IndexedVersion); err != nil {
 		t.Fatal(err)
@@ -99,7 +103,7 @@ func TestIndexedStoreArchiveLargeLibrary(t *testing.T) {
 	if err = ExportVersion(ctx, dst, id.String(), again, "second", "", []byte(key.Encode()), exportzip.IndexedVersion); err != nil {
 		t.Fatal(err)
 	}
-	check, err := VerifyFile(again, id.String(), []byte(key.Encode()), exportzip.IndexedVersion)
+	check, err = VerifyFile(again, id.String(), []byte(key.Encode()), exportzip.IndexedVersion)
 	if err != nil || check.Job != "second" || check.Schema != exportzip.MaxSchema || check.Digest == report.ManifestSHA256 {
 		t.Fatalf("second backup: %+v %v", check, err)
 	}

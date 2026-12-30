@@ -1,9 +1,8 @@
 -- name: ClaimExitArchive :one
--- The oldest due request of any store. A builder that died leaves its slot
--- due again when the lease ends; the new token fences everything it wrote.
+-- Expired builds must go through failure accounting before another claim.
 WITH due AS (
     SELECT a.singleton FROM commerce.exit_archives a
-    WHERE (a.state='requested' AND a.retry_at<=now()) OR (a.state='building' AND a.lease_until<=now())
+    WHERE a.state='requested' AND a.retry_at<=now() AND a.attempts<sqlc.arg(budget)::integer
     ORDER BY a.retry_at FOR UPDATE SKIP LOCKED LIMIT 1
 )
 UPDATE commerce.exit_archives a SET state='building',
@@ -54,14 +53,28 @@ UPDATE commerce.exit_archive_objects o SET gc_after=now()
 FROM published p WHERE o.generation=p.generation;
 
 -- name: ReleaseExitArchive :execrows
--- A failed attempt returns to the queue; a spent budget ends the request with
--- a reason the owner sees. An interrupted attempt (refund) costs no budget.
-UPDATE commerce.exit_archives SET
-    state=CASE WHEN sqlc.arg(final)::boolean THEN 'withdrawn' ELSE 'requested' END,
-    reason=CASE WHEN sqlc.arg(final)::boolean THEN 'failed' ELSE '' END,
-    attempts=CASE WHEN sqlc.arg(refund)::boolean THEN greatest(attempts-1,0) ELSE attempts END,
-    generation=NULL,lease_until=NULL,retry_at=clock_timestamp()+sqlc.arg(retry_seconds)::integer*interval '1 second'
-WHERE generation=sqlc.arg(token)::uuid AND state='building';
+-- Serialize crash recovery and normal completion on the same slot. Only a
+-- live holder can refund an attempt. A successor never inherits that right.
+WITH due AS (
+    SELECT a.singleton, a.attempts >= sqlc.arg(budget)::integer AS exhausted,
+        sqlc.arg(refund)::boolean AND NOT sqlc.arg(recover_expired)::boolean
+            AND a.lease_until>clock_timestamp() AS interrupted
+    FROM commerce.exit_archives a
+    WHERE (sqlc.arg(recover_expired)::boolean AND (
+        (a.state='building' AND a.lease_until<=clock_timestamp()) OR
+        (a.state='requested' AND a.attempts>=sqlc.arg(budget)::integer)))
+       OR (NOT sqlc.arg(recover_expired)::boolean AND a.state='building'
+           AND a.generation=sqlc.arg(token)::uuid)
+    FOR UPDATE
+)
+UPDATE commerce.exit_archives a SET
+    state=CASE WHEN due.exhausted AND NOT due.interrupted THEN 'withdrawn' ELSE 'requested' END,
+    reason=CASE WHEN due.exhausted AND NOT due.interrupted THEN 'failed' ELSE '' END,
+    attempts=CASE WHEN due.interrupted THEN greatest(a.attempts-1,0) ELSE a.attempts END,
+    generation=NULL,lease_until=NULL,
+    retry_at=clock_timestamp()+CASE WHEN due.interrupted OR due.exhausted THEN interval '0 seconds'
+        ELSE interval '30 seconds' * (1 << greatest(0,least(a.attempts-1, 6))) END
+FROM due WHERE a.singleton=due.singleton;
 
 -- name: RevokeExitArchives :exec
 -- Runs inside the erasing transaction. A generated archive is withdrawn; a

@@ -63,7 +63,7 @@ func (q *Queries) CheckExitArchivePuts(ctx context.Context, arg CheckExitArchive
 const claimExitArchive = `-- name: ClaimExitArchive :one
 WITH due AS (
     SELECT a.singleton FROM commerce.exit_archives a
-    WHERE (a.state='requested' AND a.retry_at<=now()) OR (a.state='building' AND a.lease_until<=now())
+    WHERE a.state='requested' AND a.retry_at<=now() AND a.attempts<$4::integer
     ORDER BY a.retry_at FOR UPDATE SKIP LOCKED LIMIT 1
 )
 UPDATE commerce.exit_archives a SET state='building',
@@ -78,6 +78,7 @@ type ClaimExitArchiveParams struct {
 	BuildFormat  int16
 	Token        uuid.UUID
 	LeaseSeconds int32
+	Budget       int32
 }
 
 type ClaimExitArchiveRow struct {
@@ -87,10 +88,14 @@ type ClaimExitArchiveRow struct {
 	BuildFormat int16
 }
 
-// The oldest due request of any store. A builder that died leaves its slot
-// due again when the lease ends; the new token fences everything it wrote.
+// Expired builds must go through failure accounting before another claim.
 func (q *Queries) ClaimExitArchive(ctx context.Context, arg ClaimExitArchiveParams) (ClaimExitArchiveRow, error) {
-	row := q.db.QueryRow(ctx, claimExitArchive, arg.BuildFormat, arg.Token, arg.LeaseSeconds)
+	row := q.db.QueryRow(ctx, claimExitArchive,
+		arg.BuildFormat,
+		arg.Token,
+		arg.LeaseSeconds,
+		arg.Budget,
+	)
 	var i ClaimExitArchiveRow
 	err := row.Scan(
 		&i.StoreID,
@@ -241,28 +246,42 @@ func (q *Queries) RecordExitArchivePuts(ctx context.Context, arg RecordExitArchi
 }
 
 const releaseExitArchive = `-- name: ReleaseExitArchive :execrows
-UPDATE commerce.exit_archives SET
-    state=CASE WHEN $1::boolean THEN 'withdrawn' ELSE 'requested' END,
-    reason=CASE WHEN $1::boolean THEN 'failed' ELSE '' END,
-    attempts=CASE WHEN $2::boolean THEN greatest(attempts-1,0) ELSE attempts END,
-    generation=NULL,lease_until=NULL,retry_at=clock_timestamp()+$3::integer*interval '1 second'
-WHERE generation=$4::uuid AND state='building'
+WITH due AS (
+    SELECT a.singleton, a.attempts >= $1::integer AS exhausted,
+        $2::boolean AND NOT $3::boolean
+            AND a.lease_until>clock_timestamp() AS interrupted
+    FROM commerce.exit_archives a
+    WHERE ($3::boolean AND (
+        (a.state='building' AND a.lease_until<=clock_timestamp()) OR
+        (a.state='requested' AND a.attempts>=$1::integer)))
+       OR (NOT $3::boolean AND a.state='building'
+           AND a.generation=$4::uuid)
+    FOR UPDATE
+)
+UPDATE commerce.exit_archives a SET
+    state=CASE WHEN due.exhausted AND NOT due.interrupted THEN 'withdrawn' ELSE 'requested' END,
+    reason=CASE WHEN due.exhausted AND NOT due.interrupted THEN 'failed' ELSE '' END,
+    attempts=CASE WHEN due.interrupted THEN greatest(a.attempts-1,0) ELSE a.attempts END,
+    generation=NULL,lease_until=NULL,
+    retry_at=clock_timestamp()+CASE WHEN due.interrupted OR due.exhausted THEN interval '0 seconds'
+        ELSE interval '30 seconds' * (1 << greatest(0,least(a.attempts-1, 6))) END
+FROM due WHERE a.singleton=due.singleton
 `
 
 type ReleaseExitArchiveParams struct {
-	Final        bool
-	Refund       bool
-	RetrySeconds int32
-	Token        uuid.UUID
+	Budget         int32
+	Refund         bool
+	RecoverExpired bool
+	Token          uuid.UUID
 }
 
-// A failed attempt returns to the queue; a spent budget ends the request with
-// a reason the owner sees. An interrupted attempt (refund) costs no budget.
+// Serialize crash recovery and normal completion on the same slot. Only a
+// live holder can refund an attempt. A successor never inherits that right.
 func (q *Queries) ReleaseExitArchive(ctx context.Context, arg ReleaseExitArchiveParams) (int64, error) {
 	result, err := q.db.Exec(ctx, releaseExitArchive,
-		arg.Final,
+		arg.Budget,
 		arg.Refund,
-		arg.RetrySeconds,
+		arg.RecoverExpired,
 		arg.Token,
 	)
 	if err != nil {

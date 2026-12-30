@@ -293,6 +293,8 @@ class NativeMove(unittest.TestCase):
     def query(self, statement):
         if statement == "SHOW data_directory":
             return str(self.root / "pgdata")
+        if "FROM pg_database" in statement:
+            return json.dumps([self.store, 42])
         if "FROM pg_roles" in statement:
             return json.dumps([self.store, [[10, self.allowed], [11, self.allowed]]])
         if "ALTER ROLE" in statement:
@@ -432,6 +434,142 @@ class NativeMove(unittest.TestCase):
         ):
             self.script["backup"](self.dest, 3)
         self.assertFalse(list(self.root.rglob(".merqa-backup-*")))
+
+    def test_automatic_upgrade_negotiates_archive_before_stop(self):
+        import argparse
+
+        candidate = self.root / "candidate"
+        candidate.mkdir()
+        current = self.root / "current"
+        for directory in (current, candidate):
+            (directory / "archive-formats.json").write_text("[2,3]")
+        versions = []
+
+        def maintenance(*args, **kw):
+            if args[1] == "export":
+                if "--auto-format" in args:
+                    self.assertIn("--check", args)
+                    self.assertTrue(self.serving)
+                    self.receipt["format_version"] = 3
+                elif args[args.index("--format") + 1] != "3":
+                    raise OSError("exit manifest too large")
+                versions.append(self.receipt["format_version"])
+            return self.maintenance(*args, **kw)
+
+        def upgrade():
+            self.script["replace_store"](
+                argparse.Namespace(action="upgrade"), candidate, lambda _: None,
+            )
+
+        with patch.dict(self.env, maintenance=maintenance, deploy=lambda _: None):
+            for directory in (candidate, current):
+                formats = directory / "archive-formats.json"
+                formats.unlink()
+                with self.assertRaisesRegex(OSError, "too large"):
+                    upgrade()
+                self.assertTrue(self.serving)
+                self.assertTrue(self.runtime.exists())
+                self.assertNotIn("stop", self.calls)
+                formats.write_text("[2,3]")
+            upgrade()
+        self.assertEqual(versions, [3, 3, 3])
+        self.assertEqual(self.calls, ["export", "stop", "export", "verify", "up", "roles", "export", "start"])
+
+    def test_automatic_upgrade_preserves_legacy_format(self):
+        import argparse
+
+        with patch.dict(self.env, deploy=lambda _: None):
+            self.script["replace_store"](
+                argparse.Namespace(action="upgrade"), self.root / "candidate", lambda _: None,
+            )
+        self.assertEqual(self.calls, ["export", "stop", "export", "verify", "up", "roles", "export", "start"])
+
+    def test_incompatible_automatic_upgrade_never_stops_service(self):
+        import argparse
+
+        candidate = self.root / "candidate"
+        candidate.mkdir()
+        (candidate / "archive-formats.json").write_text("[3]")
+        with self.assertRaisesRegex(SystemExit, "No common"):
+            self.script["replace_store"](
+                argparse.Namespace(action="upgrade"), candidate, lambda _: None,
+            )
+        self.assertFalse(self.calls)
+        self.assertTrue(self.runtime.exists())
+        self.assertTrue(self.serving)
+
+    def test_cancel_move_resumes_interrupted_start(self):
+        self.command("backup", "--leave-stopped", self.dest)
+        args = ("cancel-move", "--target-never-opened", "--effects-reconciled")
+        with patch.dict(self.env, start=lambda: sys.exit("interrupted")), self.assertRaises(SystemExit):
+            self.command(*args)
+        self.assertFalse(self.serving)
+        with self.assertRaises(SystemExit):
+            self.command("cancel-move")
+        self.command(*args)
+        self.assertTrue(self.serving)
+        self.assertEqual(self.fence_steps.count("login"), 1)
+
+    def test_incoming_backup_preflight_and_abort(self):
+        self.source_backup()
+        self.serving = True
+        self.calls.clear()
+        with patch("shutil.disk_usage") as disk:
+            disk.return_value.free = 0
+            with self.assertRaisesRegex(SystemExit, "space"):
+                self.command("restore", "--keep-closed", self.dest)
+        self.assertNotIn("stop", self.calls)
+        self.assertTrue(self.runtime.exists())
+
+        def fail_backup(*args, **kw):
+            if "--out" in args:
+                raise OSError("disk full")
+            return self.maintenance(*args, **kw)
+
+        with patch.dict(self.env, maintenance=fail_backup), self.assertRaisesRegex(OSError, "disk full"):
+            self.command("restore", "--keep-closed", self.dest)
+        self.assertFalse(self.serving)
+        with patch.dict(self.env, query=lambda _: json.dumps([self.store, 43])), self.assertRaises(SystemExit):
+            self.command("abort-restore")
+        self.assertFalse(self.runtime.exists())
+        with patch.dict(self.env, start=lambda: sys.exit("interrupted")), self.assertRaises(SystemExit):
+            self.command("abort-restore")
+        with self.assertRaises(SystemExit):
+            self.command("restore", "--keep-closed", self.dest)
+        self.command("abort-restore")
+        self.assertTrue(self.runtime.exists())
+        self.assertTrue(self.serving)
+        self.assertNotIn("open", self.calls)
+
+    def test_abort_unselected_incoming_restore_preserves_stopped_service(self):
+        self.source_backup()
+        prior = self.cfg["owner"]
+        self.serving = False
+        original = self.script["write"]
+
+        def interrupt(path, content, *args):
+            if path.name == "pending-upgrade.json" and "receipt" in json.loads(content):
+                raise KeyboardInterrupt
+            original(path, content, *args)
+
+        with patch.dict(self.env, write=interrupt), self.assertRaises(KeyboardInterrupt):
+            self.command("restore", "--keep-closed", self.dest)
+        self.assertIn("restore", self.calls)
+        # Reload the original installation as a fresh invocation would.
+        settings = self.env["settings"]
+        original_settings = settings.read_text()
+        settings.write_text(json.dumps(self.cfg))
+        with self.assertRaises(SystemExit):
+            self.command("abort-restore")
+        self.assertFalse(self.runtime.exists())
+        settings.write_text(original_settings)
+        self.cfg.update(json.loads(original_settings))
+        self.env["keys"] = self.cfg["keys"]
+        self.command("abort-restore")
+        self.assertEqual(self.cfg["owner"], prior)
+        self.assertFalse(self.serving)
+        self.assertNotIn("open", self.calls)
+        self.assertFalse((self.root / "pending-upgrade.json").exists())
 
     def test_upgrade_preflight_fails_before_stop(self):
         self.errors["export"] = OSError("exit manifest too large")
@@ -651,6 +789,45 @@ class NativeMove(unittest.TestCase):
         self.command("cancel-move", "--target-never-opened", "--effects-reconciled")
         self.assertTrue(self.allowed)
 
+    def test_retry_restore_preserves_incoming_keys_after_restart(self):
+        incoming = self.store
+        self.cfg["keys"]["SEALING_KEY"] = "source-key"
+        source = self.source_backup()
+        target = "00000000-0000-4000-8000-000000000002"
+        self.cfg["keys"].update(MERQA_STORE_ID=target, SEALING_KEY="destination-key")
+        self.script["save"]()
+        self.store = target
+        self.receipt["store_id"] = target
+
+        def restart():
+            self.cfg.update(json.loads(self.env["settings"].read_text()))
+            self.env["keys"] = self.cfg["keys"]
+
+        def maintenance(*args, **kwargs):
+            self.store = self.env["keys"]["MERQA_STORE_ID"]
+            self.receipt["store_id"] = self.store
+            return self.maintenance(*args, **kwargs)
+
+        self.errors["restore"] = OSError("interrupted")
+        with patch.dict(self.env, maintenance=maintenance):
+            with self.assertRaises(OSError):
+                self.command("restore", "--keep-closed", self.dest)
+            del self.errors["restore"]
+            restart()
+            self.store = target
+            self.command("restore", "--keep-closed", self.dest)
+            pending = json.loads((self.root / "pending-upgrade.json").read_text())
+            self.assertEqual(pending["target"]["keys"]["MERQA_STORE_ID"], incoming)
+            self.assertEqual(pending["target"]["keys"]["SEALING_KEY"], "source-key")
+            with patch.dict(self.env, root=source):
+                self.command("handoff", "a" * 64, pending["receiver"])
+            restart()
+            self.command("open-move", source / "handoff.json")
+            restart()
+            self.assertEqual(self.env["keys"]["MERQA_STORE_ID"], incoming)
+            self.assertEqual(self.env["keys"]["SEALING_KEY"], "source-key")
+            self.assertTrue(self.serving)
+
     def test_mixed_generation_move_stays_closed(self):
         self.source_backup()
         move = self.dest / "move.json"
@@ -686,6 +863,8 @@ class NativeMove(unittest.TestCase):
             self.assertNotIn(self.cfg["owner"], out.getvalue())
         with patch.dict(self.env, root=source):
             self.command("handoff", "a" * 64, pending["receiver"])
+        with self.assertRaises(SystemExit):
+            self.command("abort-restore")
         handoff = source / "handoff.json"
         wrong = self.root / "wrong.json"
         for key in ("manifest_sha256", "proof", "receiver"):
@@ -911,7 +1090,7 @@ class Cutover(unittest.TestCase):
         self.assertEqual(self.version.read_text(), "1.0.0")
         self.assertEqual(self.databases["merqa"], ["order 1"])
 
-    def native(self, start):
+    def native(self, start, indexed=False):
         import argparse
         import hashlib
 
@@ -942,6 +1121,11 @@ class Cutover(unittest.TestCase):
         def stage(path, *_):
             path.mkdir()
             (path / "VERSION").write_text("1.1.0")
+            if indexed:
+                (path / "archive-formats.json").write_text("[2,3]")
+
+        if indexed:
+            (old / "archive-formats.json").write_text("[2,3]")
 
         module["replace_store"].__globals__.update(
             root=self.root,
@@ -958,7 +1142,7 @@ class Cutover(unittest.TestCase):
             runtime=lambda: self.runtime.write_text(self.cfg["owner"]),
             query=lambda *_: "42",
             backup=lambda *_: None,
-            probe_backup=lambda _: ({"schema_version": 92}, 1024),
+            probe_backup=lambda version: ({"schema_version": 92, "format_version": version}, 1024),
             maintenance=lambda *args, **kwargs: sp.CompletedProcess(args, 0, "{}"),
         )
         self.native_args = argparse.Namespace(action="restore", path=self.root)
@@ -974,6 +1158,21 @@ class Cutover(unittest.TestCase):
         worker.initialize()
         worker.save(latest="1.1.0")
         return worker
+
+    def test_update_worker_pins_indexed_backup_and_probe(self):
+        worker = self.native(lambda: None, indexed=True)
+        operations = []
+
+        def probe(version):
+            operations.append(("probe", version))
+            return {"schema_version": 93, "format_version": 3}, 1024
+
+        with patch.dict(
+            self.replace_store.__globals__, probe_backup=probe,
+            backup=lambda dest, version: operations.append(("backup", version)),
+        ):
+            worker.install(self.release, worker.progress)
+        self.assertEqual(operations, [("probe", None), ("backup", 3), ("probe", 3)])
 
     def test_native_interruption_after_first_write_recovers_forward(self):
         accepted = []

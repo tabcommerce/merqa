@@ -411,6 +411,11 @@ func TestExpiredArchiveLeaseIsRebuiltAndFenced(t *testing.T) {
 		}
 		stale = f.slot(store).Generation
 		f.exec(`UPDATE commerce.exit_archives SET lease_until=now()-interval '1 second'`)
+		if built, err := successor.BuildOne(ctx); built || err != nil {
+			t.Fatalf("immediate takeover: %t %v", built, err)
+		}
+		f.checkRetry(30)
+		f.exec("UPDATE commerce.exit_archives SET retry_at=now()")
 		if built, err := successor.BuildOne(ctx); !built || err != nil {
 			t.Errorf("takeover: %t %v", built, err)
 		}
@@ -568,6 +573,65 @@ func TestArchiveCleanupKeepsReceiptsUntilDeletionIsConfirmed(t *testing.T) {
 	}
 }
 
+func (f archiveFixture) checkRetry(seconds int) {
+	f.t.Helper()
+	var remaining float64
+	err := f.db.QueryRow(f.t.Context(), "SELECT extract(epoch FROM retry_at-clock_timestamp())::float8 FROM commerce.exit_archives WHERE state='requested' AND generation IS NULL").Scan(&remaining)
+	if err != nil || remaining < float64(seconds)-5 || remaining > float64(seconds) {
+		f.t.Fatalf("remaining %v, want %d seconds: %v", remaining, seconds, err)
+	}
+}
+
+func TestExpiredArchiveExhaustsBudget(t *testing.T) {
+	f, ctx := newArchiveFixture(t), t.Context()
+	store := pgtest.Store(t, f.db)
+	f.exec(ownerRequest)
+	first := f.slot(store).Request
+	for i, delay := range []int{30, 60, 120, 240, 0} {
+		var stale uuid.UUID
+		var once sync.Once
+		f.objects.beforePut = func(string) error {
+			once.Do(func() {
+				stale = f.slot(store).Generation
+				f.exec("UPDATE commerce.exit_archives SET lease_until=now()-interval '1 second'")
+			})
+			return nil
+		}
+		f.build(ErrArchiveLease)
+		if f.slot(store).State == "building" {
+			t.Fatal("expired attempt left active after returning")
+		}
+		if built, err := f.builder.BuildOne(ctx); built || err != nil {
+			t.Fatalf("reclaimed too soon: %v %v", built, err)
+		}
+		slot := f.slot(store)
+		if slot.Attempts != i+1 || slot.Generation != uuid.Nil || len(f.receipts(store, stale)) == 0 {
+			t.Fatalf("lost receipt or attempt: %+v", slot)
+		}
+		if delay > 0 {
+			f.checkRetry(delay)
+			f.exec("UPDATE commerce.exit_archives SET retry_at=now()")
+		} else if slot.State != "withdrawn" || slot.Reason != "failed" {
+			t.Fatalf("exhausted: %+v", slot)
+		}
+	}
+	f.objects.beforePut = nil
+	f.exec(ownerRequest)
+	f.build(nil)
+	if s := f.slot(store); s.State != "ready" || s.Attempts != 1 || s.Request == first {
+		t.Fatalf("fresh request: %+v", s)
+	}
+	// No worker was alive to release this lease. Handle old over-budget rows too.
+	for _, n := range []int{5, 6} {
+		f.exec(ownerRequest)
+		f.exec("UPDATE commerce.exit_archives SET state='building',generation=gen_random_uuid(),lease_until=now(),attempts=$1", n)
+		f.builder.Run(ctx)
+		if s := f.slot(store); s.State != "withdrawn" || s.Reason != "failed" || s.Attempts != n {
+			t.Fatalf("dead builder: %+v", s)
+		}
+	}
+}
+
 func TestFailedArchiveBuildsBackOffThenEndTheRequest(t *testing.T) {
 	f, ctx := newArchiveFixture(t), t.Context()
 	store := pgtest.Store(t, f.db)
@@ -575,6 +639,7 @@ func TestFailedArchiveBuildsBackOffThenEndTheRequest(t *testing.T) {
 	unavailable := errors.New("bucket unavailable")
 	f.objects.beforePut = func(string) error { return unavailable }
 	f.build(unavailable)
+	f.checkRetry(30)
 	if slot := f.slot(store); slot.State != "requested" || slot.Attempts != 1 || slot.Due || slot.Generation != uuid.Nil {
 		t.Fatalf("failed attempt must back off: %+v", slot)
 	}
