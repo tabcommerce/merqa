@@ -1,4 +1,4 @@
-// Public source has no private plans, development tools or historical refs.
+// Both verification modes check the contributor workflow from this checkout.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,7 +27,7 @@ for (const name of ['workflow-files', 'public-docs', 'doc-tables',
 }
 run('node', '--test', 'packaging/fetch-artifacts.test.mjs', 'packaging/preview.test.mjs',
   'scripts/ci/check-packaging.test.mjs', 'scripts/ci/check-licenses.test.mjs',
-  'scripts/ci/check-public-docs.test.mjs', 'scripts/ci/check-doc-pools.test.mjs',
+  'scripts/ci/check-public-docs.test.mjs', 'scripts/ci/check-skills.test.mjs', 'scripts/ci/check-doc-pools.test.mjs',
   'scripts/ci/check-doc-tables.test.mjs', 'scripts/ci/check-merchant-docs.test.mjs', 'scripts/openapi/check-refs.test.mjs')
 run('pnpm', 'openapi:check')
 run('pnpm', '-r', 'test')

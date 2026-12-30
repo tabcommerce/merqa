@@ -5,6 +5,11 @@ theme and native operations script live here. The compiled Admin, renderer
 and theme CLI are maintained separately. You can report problems with
 those components here too.
 
+[The agent guide](AGENTS.md) links to the engineering skills in this checkout.
+Each skill is a standalone Markdown file. You can follow it without an agent
+or a plugin. Run `node --test scripts/ci/check-skills.test.mjs` after changing
+the guide or skills.
+
 ## Report a problem
 
 For security issues, follow the [private reporting instructions](SECURITY.md).
