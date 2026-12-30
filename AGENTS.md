@@ -23,6 +23,17 @@ repository skills can also discover them directly under `.agents/skills/`.
 | Investigating a recurring mistake or an escaped regression | [Prevent recurrence](.agents/skills/correct/SKILL.md) |
 | Reporting an implementation or documentation change as complete | [Verify the result](.agents/skills/verify-before-complete/SKILL.md) |
 
+## Delegation and high-risk work
+
+- When delegating, point the subagent to this guide and state its scope.
+  Before starting, each subagent must read the skills that match its assignment
+  and name them in its first update or handoff. Flag any skill it could not read.
+- When closing high-risk work, including reviews of payments, orders, inventory
+  or migrations, list each applicable skill with the evidence for its result
+  and any unfinished checks. Include findings from delegated work. If formal
+  verification applies, report the property, bounds, states explored, stopping
+  reason and negative control result. Mark missing evidence explicitly.
+
 ## Keep changes reviewable
 
 - Describe the effect on a running store. Start interface changes in the
