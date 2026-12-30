@@ -510,6 +510,137 @@ class NativeMove(unittest.TestCase):
         self.assertTrue(self.serving)
         self.assertEqual(self.fence_steps.count("login"), 1)
 
+    def move_status(self):
+        self.env["select_settings"](json.loads(self.env["settings"].read_text()))
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.command("move-status")
+        text = out.getvalue()
+        self.assertNotIn(self.cfg["owner"], text)
+        return text
+
+    def start_then_timeout(self):
+        self.service(True)
+        raise SystemExit("not ready")
+
+    def test_activation_status_survives_readiness_timeout(self):
+        source = self.source_backup()
+        self.command("restore", "--keep-closed", self.dest)
+        marker = self.root / "pending-upgrade.json"
+        pending = json.loads(marker.read_text())
+        self.assertIn("Destination held", self.move_status())
+        with patch.dict(self.env, root=source):
+            self.command("handoff", "a" * 64, pending["receiver"])
+        handoff = source / "handoff.json"
+        self.errors["open"] = OSError("interrupted")
+        with self.assertRaises(OSError):
+            self.command("open-move", handoff)
+        self.assertFalse(self.serving)
+        with self.subTest(phase="before start"):
+            self.assertIn("activation pending", self.move_status())
+        del self.errors["open"]
+        with patch.dict(self.env, start=self.start_then_timeout), self.assertRaisesRegex(SystemExit, "not ready"):
+            self.command("open-move", handoff)
+        self.assertTrue(self.serving)
+        activating = marker.read_text()
+        for legacy in (False, True):
+            if legacy:
+                # A previous installer selected the target without a phase flag.
+                marker.write_text(json.dumps(pending))
+            status = self.move_status()
+            self.assertNotIn("Destination held", status)
+            self.assertIn("may already be running", status)
+            self.assertIn("open-move", status)
+            self.assertIn(pending["receiver"], status)
+            with self.assertRaises(SystemExit):
+                self.command("abort-restore")
+        marker.write_text(activating)
+        self.command("open-move", handoff)
+        self.assertFalse(marker.exists())
+        with self.assertRaisesRegex(SystemExit, "No pending move"):
+            self.command("move-status")
+
+    def test_abort_status_survives_readiness_timeout(self):
+        self.source_backup()
+        self.serving = True
+        with patch.dict(self.env, backup=lambda *_: sys.exit("disk full")), self.assertRaisesRegex(SystemExit, "disk full"):
+            self.command("restore", "--keep-closed", self.dest)
+        self.assertFalse(self.serving)
+        with self.subTest(phase="before abort"):
+            self.assertIn("restore pending", self.move_status())
+        with patch.dict(self.env, start=self.start_then_timeout), self.assertRaisesRegex(SystemExit, "not ready"):
+            self.command("abort-restore")
+        self.assertTrue(self.serving)
+        status = self.move_status()
+        self.assertNotIn("Destination held", status)
+        self.assertIn("may already be running", status)
+        self.assertIn("abort-restore", status)
+        with self.assertRaises(SystemExit):
+            self.command("restore", "--keep-closed", self.dest)
+        self.command("abort-restore")
+        self.assertFalse((self.root / "pending-upgrade.json").exists())
+        self.assertNotIn("open", self.calls)
+
+    def test_legacy_destination_without_recovery_state_only_offers_retry(self):
+        marker = self.root / "pending-upgrade.json"
+        marker.write_text(json.dumps(dict(
+            old="release", settings=self.cfg, manual=True, incoming=True,
+        )))
+        self.serving = False
+        self.runtime.unlink()
+        status = self.move_status()
+        self.assertNotIn("abort-restore", status)
+        self.assertIn("restore --keep-closed", status)
+        with self.assertRaisesRegex(SystemExit, "No verified pre-restore state"):
+            self.command("abort-restore")
+        self.assertTrue(marker.exists())
+        self.assertFalse(self.runtime.exists())
+        self.assertFalse(self.serving)
+        self.assertFalse(self.calls)
+
+    def test_incoming_preflight_restores_local_database_state(self):
+        self.source_backup()
+        self.serving = False
+        marker = self.root / "pending-upgrade.json"
+        pid = self.env["pgdata"] / "postmaster.pid"
+        pid.parent.mkdir()
+        original_write = self.script["write"]
+
+        def identity(statement):
+            self.assertTrue(pid.exists())
+            if failure == "identity":
+                raise SystemExit("identity")
+            return self.query(statement)
+
+        def write(path, *args):
+            if path == marker and failure == "journal":
+                raise OSError("journal")
+            original_write(path, *args)
+
+        with patch.dict(
+            self.env, local=True, local_pid=lambda: None,
+            local_database=lambda: pid.touch(exist_ok=True),
+            stop_local_database=lambda: pid.unlink(), query=identity, write=write,
+            backup=lambda *_: sys.exit("backup"),
+        ):
+            for running in (False, True):
+                for failure in ("identity", "journal", "backup"):
+                    with self.subTest(running=running, failure=failure):
+                        if running:
+                            pid.touch()
+                        else:
+                            pid.unlink(missing_ok=True)
+                        self.calls.clear()
+                        with self.assertRaisesRegex((SystemExit, OSError), failure):
+                            self.command("restore", "--keep-closed", self.dest)
+                        if failure == "backup":
+                            self.assertEqual(json.loads(marker.read_text())["database_running"], running)
+                            self.command("abort-restore")
+                        else:
+                            self.assertNotIn("stop", self.calls)
+                        self.assertFalse(marker.exists())
+                        self.assertFalse(self.serving)
+                        self.assertEqual(pid.exists(), running)
+
     def test_incoming_backup_preflight_and_abort(self):
         self.source_backup()
         self.serving = True
@@ -534,6 +665,7 @@ class NativeMove(unittest.TestCase):
         self.assertFalse(self.runtime.exists())
         with patch.dict(self.env, start=lambda: sys.exit("interrupted")), self.assertRaises(SystemExit):
             self.command("abort-restore")
+        self.assertIn("cancellation pending", self.move_status())
         with self.assertRaises(SystemExit):
             self.command("restore", "--keep-closed", self.dest)
         self.command("abort-restore")
@@ -872,6 +1004,7 @@ class NativeMove(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "handoff"):
                 self.command("open-move", wrong)
         self.assertNotIn("open", self.calls)
+        self.assertIn("Destination held", self.move_status())
         self.errors["open"] = OSError("storage unavailable")
         with self.assertRaises(OSError):
             self.command("open-move", handoff)

@@ -980,24 +980,34 @@ def probe_backup(version):
         return receipt, receipt["bytes"]
 
 
-def check_backup(version):
-    was_down = local and not (pgdata / "postmaster.pid").exists()
-    if was_down:
-        local_database()
+@contextmanager
+def preflight_database():
+    running = not local or (pgdata / "postmaster.pid").exists()
     try:
-        receipt, size = probe_backup(version)
-        # The stopped backup persists while the candidate writes and checks
-        # another two temporary copies on this filesystem.
-        require(
-            shutil.disk_usage(root).free >= 3 * size + 256 * 1024**2,
-            "Not enough space for backup and candidate verification",
-        )
-        selected = receipt["format_version"]
-        print("Checked export", receipt["schema_version"], "format", selected, "bytes", size)
-        return selected
+        if not running:
+            local_database()
+        yield running
     finally:
-        if was_down:
+        if not running:
             stop_local_database()
+
+
+def check_backup(version):
+    with preflight_database():
+        return check_backup_capacity(version)
+
+
+def check_backup_capacity(version):
+    receipt, size = probe_backup(version)
+    # The stopped backup persists while the candidate writes and checks
+    # another two temporary copies on this filesystem.
+    require(
+        shutil.disk_usage(root).free >= 3 * size + 256 * 1024**2,
+        "Not enough space for backup and candidate verification",
+    )
+    selected = receipt["format_version"]
+    print("Checked export", receipt["schema_version"], "format", selected, "bytes", size)
+    return selected
 
 
 def backup(dest, version=2, witness=None):
@@ -1151,6 +1161,10 @@ def take_backup(args):
             stop_local_database()
 
 
+def has_original_state(move):
+    return "original" in move and type(move.get("running")) is bool
+
+
 def move_status(marker):
     source = (root / "move-hold").exists()
     state = root / "move.json" if source or (root / "move.json").exists() else marker
@@ -1159,7 +1173,24 @@ def move_status(marker):
         print("Source cancellation pending. Repeat cancel-move with both confirmations")
         return
     require(source or move.get("incoming"), "No pending move")
-    print("Source held" if source else "Destination held")
+    if source:
+        print("Source held")
+    elif move.get("aborting"):
+        print("Destination cancellation pending. The original service may already be running."
+              " Check merqa status and repeat abort-restore.")
+    elif move.get("activating") or ("target" in move and cfg == move["target"]):
+        # Older installers selected the target without recording activation.
+        print("Destination activation pending. The service may already be running."
+              " Check merqa status and repeat open-move with the same handoff file.")
+    elif "receipt" in move and cfg == move.get("settings"):
+        print("Destination held")
+    elif "receipt" in move:
+        print("Destination state uncertain. Check merqa status and keep the source offline.")
+    elif has_original_state(move):
+        print("Destination restore pending. Check merqa status before retrying or using abort-restore.")
+    else:
+        print("Destination recovery state missing. Keep it isolated and verify the original"
+              " installation before retrying restore --keep-closed.")
     if "receipt" in move:
         print("Receipt", json.dumps(move["receipt"]))
     if "receiver" in move:
@@ -1298,6 +1329,10 @@ def open_target(marker, pending, args):
         and hashlib.sha256(grant["proof"].encode()).hexdigest() == pending["challenge"],
         "This handoff does not match the quarantined destination",
     )
+    # A valid grant commits this destination to forward recovery. Record
+    # that intent before opening the store or exposing its runtime config.
+    if not pending.get("activating"):
+        write(marker, json.dumps(dict(pending, activating=True)))
     if local:
         local_database()
     select_settings(pending["target"])
@@ -1423,8 +1458,6 @@ def configure_updates():
 
 
 def destination_identity():
-    if local:
-        local_database()
     identity = json.loads(query("""
         SELECT json_build_array((SELECT store_id FROM public.store_identity), oid)::text
         FROM pg_database WHERE datname=current_database()
@@ -1445,12 +1478,14 @@ def original_destination(pending):
     )
     select_settings(selected)
     if "original" in pending:
+        if local:
+            local_database()
         require(destination_identity() == pending["original"], "Original database changed")
 
 
 def abort_restore(marker, pending):
     require(
-        "original" in pending and type(pending.get("running")) is bool,
+        has_original_state(pending),
         "No verified pre-restore state. Keep the destination isolated",
     )
     original_destination(pending)
@@ -1493,18 +1528,21 @@ def replace_store(args, staged=None, progress=None, *, retry_move=False):
                 "Upgrading will overwrite your self-built binary.",
                 file=sys.stderr,
             )
+    pending = dict(
+        old=current.resolve().name, settings=cfg, manual=staged is None, incoming=incoming,
+    )
     if incoming:
-        check_backup(version)
+        # Finish temporary database work before creating the recovery
+        # marker. Only the stopped backup needs a persistent local server.
+        with preflight_database() as database_running:
+            check_backup_capacity(version)
+            if not retry_move:
+                pending.update(
+                    running=service_running(),
+                    database_running=database_running,
+                    original=destination_identity(),
+                )
     if not retry_move:
-        pending = dict(
-            old=current.resolve().name, settings=cfg, manual=staged is None, incoming=incoming,
-        )
-        if incoming:
-            pending.update(
-                running=service_running(),
-                database_running=not local or (pgdata / "postmaster.pid").exists(),
-                original=destination_identity(),
-            )
         write(marker, json.dumps(pending))
     try:
         if not local:
@@ -1670,7 +1708,7 @@ def manage():
                 return open_target(marker, pending, args)
             require(
                 args.action == "restore" and args.keep_closed and "receipt" not in pending,
-                "Destination held for a move. Check the restore receipt before open-move",
+                "Destination move pending. Check merqa move-status for the recovery step",
             )
             # No activation was possible without a recorded receipt. Retain
             # the failed database for diagnosis and restore into a fresh one.

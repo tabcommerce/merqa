@@ -71,11 +71,18 @@ sudo merqa restore --keep-closed /root/move
 
 The destination checks its own backup and free space before stopping.
 For an oversized original destination, add `--format 3` to select its
-local backup format. This does not change the incoming ZIP.
+local backup format. This does not change the incoming ZIP. In a local
+trial, the backup check and the identity check share one temporary start
+of PostgreSQL. If PostgreSQL was stopped, the installer stops it again
+before recording the move. If either check fails before a move is recorded,
+correct the cause and retry the restore. There is no pending move to cancel.
 
 If the restore fails **before a receiver is recorded**, check
-`sudo merqa move-status`. Retry the restore or run the following command
-on the destination to return to its original installation.
+`sudo merqa move-status`. If it reports missing recovery state, keep
+the destination isolated and verify the original installation before
+retrying `restore --keep-closed`. Older records lack the information
+needed to cancel safely. If the status offers cancellation, run the
+following command on the destination to return to its original installation.
 
 ```sh
 sudo merqa abort-restore
@@ -94,6 +101,17 @@ pending mail and webhooks. Reconcile these against the source and provider
 records. Keep the staged files in place until activation succeeds.
 If you lose the command output, run `sudo merqa move-status` on either
 machine to recover its recorded receipt and receiver ID when available.
+The destination reports the last recorded step. The receipt describes
+the original restore. Neither proves that the service is currently stopped.
+
+| Destination status | Recovery |
+|---|---|
+| Restore pending | No receiver is recorded. Check the original installation before retrying the restore or running `abort-restore`. |
+| Recovery state missing | Keep the destination isolated. Verify the original installation before retrying `restore --keep-closed`. |
+| Held | The restore has a receiver. Check the source decision before handoff. |
+| Activation pending | The new installation may be running. Check `sudo merqa status` and repeat `open-move` with the same handoff file. Keep the source offline. |
+| Cancellation pending | The original installation may be running. Check `sudo merqa status` and repeat `abort-restore`. |
+| State uncertain | Keep the source offline. Isolate the destination and reconcile its settings and receipts before taking further action. |
 
 ### 3. Choose a single writer
 
