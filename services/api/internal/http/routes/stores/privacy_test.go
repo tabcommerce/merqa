@@ -166,7 +166,7 @@ func TestOwnerExitArchiveRequestStatusAndDownload(t *testing.T) {
 		f.bucket.bodies["exit/stores/"+owner.StoreID.String()+"/"+generation.String()+"/"+name] = []byte(body)
 	}
 	manifestSum, volumeSum := sha256.Sum256([]byte(manifest)), sha256.Sum256([]byte(volume))
-	f.exec(`UPDATE commerce.exit_archives SET state='ready',generation=$1,manifest_sha256=$2,archive_bytes=$3,archive_files=2,ready_at=now(),expires_at=now()+interval '1 day' WHERE true`, generation, manifestSum[:], len(manifest)+len(volume))
+	f.exec(`UPDATE commerce.exit_archives SET state='ready',generation=$1,verified_generation=$1,manifest_sha256=$2,archive_bytes=$3,archive_files=2,ready_at=now(),expires_at=now()+interval '1 day' WHERE true`, generation, manifestSum[:], len(manifest)+len(volume))
 
 	ready := decode[ExitArchive](t, f.call(owner, http.MethodGet, base, ""), http.StatusOK)
 	if ready.State != "ready" || ready.RequestID != requested.RequestID || ready.Files != 2 || ready.Bytes != int64(len(manifest)+len(volume)) ||
@@ -308,4 +308,60 @@ func TestOwnerPrivacyErasureRequestAndProgress(t *testing.T) {
 	}
 	f.exec(`INSERT INTO commerce.privacy_erasures(requested_by,email) SELECT $1,'bulk'||n||'@example.test' FROM generate_series(1,100) n`, owner.UserID)
 	refused(t, "too many open requests", f.call(owner, http.MethodPost, base, `{"email":"more@example.test"}`), http.StatusTooManyRequests, "erasure_requests_limit")
+}
+
+func TestLegacyArchiveCannotReuseMissingMedia(t *testing.T) {
+	f := newPrivacyFixture(t, true)
+	owner := f.owned()
+	const base = "/api/v1/store/exit-archive"
+	prior := decode[ExitArchive](t, f.call(owner, http.MethodPost, base, ""), http.StatusAccepted)
+	generation := uuid.New()
+	body := []byte(`{"media":[{"key":"missing.jpg"}],"members":[]}`)
+	sum := sha256.Sum256(body)
+	f.exec(`INSERT INTO commerce.exit_archive_objects(generation,name,bytes,sha256,gc_after) VALUES($1,'manifest.json',$2,$3,now())`, generation, len(body), sum[:])
+	f.bucket.bodies["exit/stores/"+owner.StoreID.String()+"/"+generation.String()+"/manifest.json"] = body
+	f.exec(`UPDATE commerce.exit_archives SET state='ready',generation=$1,manifest_sha256=$2,archive_bytes=$3,archive_files=1,ready_at=now(),expires_at=now()+interval '1 day'`, generation, sum[:], len(body))
+	if got := decode[ExitArchive](t, f.call(owner, http.MethodGet, base, ""), http.StatusOK); got.State != "withdrawn" || got.Reason != "failed" || got.ManifestSHA256 != "" {
+		t.Fatal(got)
+	}
+	refused(t, "incomplete generation", f.call(owner, http.MethodGet, base+"/"+prior.RequestID.String()+"/objects/manifest.json", ""), http.StatusNotFound, "exit_archive_not_found")
+	if next := decode[ExitArchive](t, f.call(owner, http.MethodPost, base, ""), http.StatusAccepted); next.RequestID == prior.RequestID || next.State != "requested" {
+		t.Fatal(next)
+	}
+}
+
+func TestLegacyArchiveNeedsCompatibleReader(t *testing.T) {
+	f := newPrivacyFixture(t, true)
+	owner := f.owned()
+	const base = "/api/v1/store/exit-archive"
+	prior := decode[ExitArchive](t, f.call(owner, http.MethodPost, base, ""), http.StatusAccepted)
+	gen := uuid.New()
+	prefix := "exit/stores/" + owner.StoreID.String() + "/" + gen.String() + "/"
+	const name = "app-data.json.part-000001"
+	sum := sha256.Sum256([]byte("rows"))
+	manifest := fmt.Sprintf(`{"members":[{"name":"app-data.json","bytes":4,"sha256":"%x","parts":[{"name":%q,"bytes":4,"sha256":"%x"}]}]}`, sum, name, sum)
+	for key, body := range map[string]string{"manifest.json": manifest, name: "rows"} {
+		digest := sha256.Sum256([]byte(body))
+		f.exec(`INSERT INTO commerce.exit_archive_objects(generation,name,bytes,sha256,gc_after) VALUES($1,$2,$3,$4,now())`, gen, key, len(body), digest[:])
+		f.bucket.bodies[prefix+key] = []byte(body)
+	}
+	root := sha256.Sum256([]byte(manifest))
+	f.exec(`UPDATE commerce.exit_archives SET state='ready',generation=$1,manifest_sha256=$2,archive_bytes=$3,archive_files=2,ready_at=now(),expires_at=now()+interval '1 day' WHERE true`, gen, root[:], len(manifest)+4)
+	status := func() string {
+		return decode[ExitArchive](t, f.call(owner, http.MethodGet, base, ""), http.StatusOK).State
+	}
+	if status() != "withdrawn" || f.bucket.opened != 0 {
+		t.Fatal("legacy receipts alone cannot attest to a compatible restore profile")
+	}
+	f.bucket.bodies[prefix+name] = []byte("oops")
+	if status() != "withdrawn" {
+		t.Fatal("corrupt object with valid receipt was reused")
+	}
+	delete(f.bucket.bodies, prefix+name)
+	if status() != "withdrawn" {
+		t.Fatal("missing object with valid receipt was reused")
+	}
+	if next := decode[ExitArchive](t, f.call(owner, http.MethodPost, base, ""), http.StatusAccepted); next.RequestID == prior.RequestID || next.State != "requested" {
+		t.Fatal(next)
+	}
 }

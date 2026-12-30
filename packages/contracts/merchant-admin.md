@@ -472,6 +472,30 @@ Both are the store owner's alone. The session must hold the `owner` role, and ev
 
 `POST /api/v1/store/exit-archive` (202) queues the store's one archive: the offline exit bundle whose members are listed under "Archive format 2" as P5 exit members, split into objects of at most 8 MiB plus `manifest.json`. A request already queued or being built, and an archive generated in the last ten minutes, are returned unchanged. `GET /api/v1/store/exit-archive` reads it: `state` is `requested`, `building`, `ready` or `withdrawn`, with `reason` `erasure`, `expired` or `failed` when withdrawn. A ready archive carries `manifest_sha256`, `bytes`, `files`, `ready_at` and `expires_at` (24 hours after it was generated). An authorized owner receives HTTP 200 with `{"data":null}` before the first request.
 
+For each media entry in manifest order, concatenate its 8 MiB volumes
+(the last can be shorter). For entry zero, the first name is
+`library-00000000.part-000001`. Check the complete length and SHA-256 before
+restore. Index pages in format 3 use the [store export](store-export.md)
+chain. Save the flat files together. A portable bundle excludes instance
+credentials. A full CLI backup is sensitive and requires the source keys.
+
+Jobs writes format 2 by default. Set `EXIT_ARCHIVE_FORMAT=3` only after
+all readers support the indexed format. The first claim pins the format
+for all retries of the same request. Jobs stages the media, reads back
+up to four media volumes concurrently and verifies them before it uploads
+the index and manifest. Keep a compatible reader for
+every downloaded generation.
+
+Only the current writer can attest to a complete, compatible generation.
+A legacy generation lacks this proof, even when its recorded parts are
+present. Status reports it as withdrawn with reason `failed` and a new
+request can replace it immediately. No legacy object is served. Verify downloaded
+archives offline with the matching reader and trusted manifest digest.
+Missing media cannot be reconstructed from the database. Request a fresh
+snapshot, which has its own timestamp and request ID. See the
+[offline portable restore procedure](store-export.md) for the trusted digest,
+matching schema and storage requirements.
+
 Jobs builds from one repeatable snapshot under a lease, records every object's name, length and SHA-256 before it sends a byte, and writes to a bucket used for nothing else under `exit/stores/<store>/<generation>/`. The generation is the builder's lease token, so a builder that lost its lease can neither publish nor overwrite. A build is attempted five times with a doubling delay from 30 seconds; a process stopped mid-build costs no attempt. The request then ends as `withdrawn`/`failed`. Objects of a generation no request holds are deleted by Jobs, and their records are kept until the bucket confirms each deletion.
 
 `GET /api/v1/store/exit-archive/{request_id}/objects/{name}` downloads `manifest.json` or one volume it lists. The API reads the object from the private bucket itself; it issues no link, key or redirect. The key is built from the authenticated store and the generation the database names; `name` only selects a recorded object and is a single path segment. Each call is authorized on its own, the whole object is compared with its recorded length and digest, and the authorization (current unexpired archive, same generation, current owner) is checked a second time after that read. Only then is the first byte sent, with `Content-Length`, `X-Merqa-Content-Sha256`, `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. So an archive withdrawn, expired or replaced, or an owner removed, while storage was being read releases nothing; an object already verified and being sent (at most 8 MiB) is not cut off. A stored object that differs from its record answers 502 `exit_archive_integrity_failed` and none of it. At most eight objects are held per API process; more answer 429 `exit_archive_busy`.

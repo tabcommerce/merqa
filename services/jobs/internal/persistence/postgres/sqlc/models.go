@@ -705,21 +705,23 @@ type CommerceDownloadGrant struct {
 }
 
 type CommerceExitArchive struct {
-	Singleton      bool
-	RequestID      uuid.UUID
-	RequestedBy    pgtype.UUID
-	RequestedAt    time.Time
-	State          string
-	Reason         string
-	Generation     pgtype.UUID
-	LeaseUntil     pgtype.Timestamptz
-	Attempts       int32
-	RetryAt        time.Time
-	ManifestSha256 []byte
-	ArchiveBytes   pgtype.Int8
-	ArchiveFiles   pgtype.Int4
-	ReadyAt        pgtype.Timestamptz
-	ExpiresAt      pgtype.Timestamptz
+	Singleton          bool
+	RequestID          uuid.UUID
+	RequestedBy        pgtype.UUID
+	RequestedAt        time.Time
+	State              string
+	Reason             string
+	Generation         pgtype.UUID
+	LeaseUntil         pgtype.Timestamptz
+	Attempts           int32
+	RetryAt            time.Time
+	ManifestSha256     []byte
+	ArchiveBytes       pgtype.Int8
+	ArchiveFiles       pgtype.Int4
+	ReadyAt            pgtype.Timestamptz
+	ExpiresAt          pgtype.Timestamptz
+	VerifiedGeneration pgtype.UUID
+	BuildFormat        pgtype.Int2
 }
 
 type CommerceExitArchiveObject struct {

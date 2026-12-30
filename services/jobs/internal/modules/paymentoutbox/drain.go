@@ -6,16 +6,16 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"github.com/jackc/pgx/v5/pgtype"
 	"log/slog"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
-	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/riverqueue"
 )
@@ -29,6 +29,7 @@ type Args struct {
 func (Args) Kind() string { return "payment_outbox" }
 
 type Service struct {
+	restockCursor atomic.Pointer[uuid.UUID]
 	river.WorkerDefaults[Args]
 	DB interface {
 		Begin(context.Context) (pgx.Tx, error)
@@ -96,21 +97,45 @@ func (s *Service) Dispatch(ctx context.Context) (bool, error) {
 
 // Retry inventory only. The payment projection and its witness are immutable.
 func (s *Service) reconcileRestock(ctx context.Context) error {
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		q := sqlc.New(tx)
-		next, err := q.LockRecoverableRestock(ctx)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
+	// Leave the rest of the payment turn available to checkout and ledger work.
+	// An individual contended balance cannot monopolize the entire batch.
+	batch, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	skipped := make([]uuid.UUID, 0, 16)
+	var failures error
+	for len(skipped) < cap(skipped) && batch.Err() == nil {
+		var command uuid.UUID
+		err := pgx.BeginFunc(batch, s.DB, func(tx pgx.Tx) error {
+			q := sqlc.New(tx)
+			if err := q.BoundRestockLockWait(batch); err != nil {
+				return err
+			}
+			params := sqlc.LockRecoverableRestockParams{Skipped: skipped}
+			if cursor := s.restockCursor.Load(); cursor != nil {
+				params.CursorID = *cursor
+			}
+			next, err := q.LockRecoverableRestock(batch, params)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			command = next.CommandID
+			s.restockCursor.Store(&next.CommandID)
+			owners, err := q.ReconcileRefundStock(batch, sqlc.ReconcileRefundStockParams{OrderID: next.OrderID, CommandID: command})
+			if err != nil || len(owners) == 0 {
+				return err
+			}
+			return q.PublishJobChanges(batch, sqlc.PublishJobChangesParams{Topic: "inventory.changed", Ids: owners})
+		})
+		failures = errors.Join(failures, err)
+		if command == uuid.Nil {
+			break
 		}
-		if err != nil {
-			return err
-		}
-		owners, err := q.ReconcileRefundStock(ctx, sqlc.ReconcileRefundStockParams{OrderID: next.OrderID, CommandID: next.CommandID})
-		if err != nil || len(owners) == 0 {
-			return err
-		}
-		return platformevents.Publish(ctx, tx, "inventory.changed", 0, owners...)
-	})
+		skipped = append(skipped, command)
+	}
+	return failures
 }
 
 func (s *Service) Sweep(ctx context.Context) {
@@ -128,7 +153,7 @@ func (s *Service) Sweep(ctx context.Context) {
 		if err != nil {
 			return err
 		}
-		return platformevents.Publish(ctx, tx, "order.cancelled", 0, cancelled...)
+		return q.PublishJobChanges(ctx, sqlc.PublishJobChangesParams{Topic: "order.cancelled", Ids: cancelled})
 	}); err != nil {
 		s.Logger.ErrorContext(ctx, "unattempted checkout cancellation failed", "error", err)
 	}

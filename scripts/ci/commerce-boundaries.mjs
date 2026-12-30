@@ -87,6 +87,11 @@ export function transactionIssues(source) {
       const before = text.slice(0, m.index).split(/[;\n]/).pop()
       if (tx !== null && depth <= tx && !/\bdefer\b/.test(before)) tx = null
     } else if (token !== 'func' && (tx !== null || callback !== null)) {
+      // The domain helper is the identity function. Match only its imported
+      // selector, never another source method or a call nested in its arguments.
+      if (token === 'nativesource.ID(' &&
+          /^\s*(?:import\s+)?"tabcommerce\.io\/domain\/commerce\/nativesource"\s*$/m.test(code(source, false)) &&
+          !/\bnativesource\s*(?::=|=|,|\s+\w+)/.test(text)) continue
       issues.push(`line ${text.slice(0, m.index).split('\n').length}: external I/O in transaction: ${token}`)
     }
   }
@@ -119,13 +124,28 @@ const legacyLines = {
   'services/storefront/internal/http/routes/storefront/meta-ids.js': 'c5255ae69f5fd218 4310decf1f505968',
 }
 
-function priceIssues(path, source) {
+// The add-button label, the receipt summary and the repeat-order comparison
+// consume server prices. None supplies a price to checkout. Authorize one
+// exact occurrence per file, including both operands of the comparison.
+const displays = {
+  'packages/go/starter/theme/assets/product.js': "const text = plain ? window.MerqaShopping.money(variant.price * count, money.currency, Number(money.currencyDecimals || 2), document.documentElement.lang) : '';",
+  'packages/web/checkout/src/receipt/model.ts': "return refunded ? { kind: 'net_payment', amount: total - refunded } : { kind: 'total', amount: total }",
+  'packages/web/customer-account/src/buy-again.ts': 'const [before, after] = [Math.round(l.subtotal / l.quantity), Math.round(now.subtotal / now.quantity)]',
+}
+
+export function priceIssues(path, source) {
+  let display = displays[path]
   const issues = []
   const remaining = new Set(legacyLines[path]?.split(' '))
   const permittedLines = new Set()
   function reject(index, expression) {
     const line = source.slice(0, index).split('\n').length
     if (permittedLines.has(line)) return
+    if (display && source.split('\n')[line - 1].trim() === display) {
+      display = null
+      permittedLines.add(line)
+      return
+    }
     if (remaining.size) {
       const text = source.split('\n')[line - 1].trim()
       if (remaining.delete(createHash('sha256').update(text).digest('hex').slice(0, 16))) {

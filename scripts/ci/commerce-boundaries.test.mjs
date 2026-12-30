@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { stockIssues, transactionIssues } from './commerce-boundaries.mjs'
+import { priceIssues, stockIssues, transactionIssues } from './commerce-boundaries.mjs'
 
 test('stock lock rejects order save', () => {
   const lock = `$wpdb->query('START TRANSACTION');\n$row = $wpdb->get_row('SELECT id FROM stock FOR UPDATE');\nif (!$row) throw new RuntimeException();\n`
@@ -106,4 +106,31 @@ test('payment entry points cannot wait on providers or invoke hooks under stock 
     const r=spawnSync(process.execPath,[checker],{cwd,encoding:'utf8'})
     assert.equal(r.status,1,file); assert.ok(r.stderr.includes(file),file); rmSync(join(cwd,file))
   }
+})
+
+test('only the native identity mapping is pure inside a transaction', () => {
+  const source = 'import "tabcommerce.io/domain/commerce/nativesource"\nfunc save(tx pgx.Tx) { nativesource.ID(store) }'
+  assert.deepEqual(transactionIssues(source), [])
+  for (const changed of [source.replace('.ID', '.Open'), source.replace('tabcommerce.io', 'other.test'),
+    source.replace('nativesource.ID', 'remote.ID'), source.replace('store)', 'gateway.Read())')]) {
+    assert.notDeepEqual(transactionIssues(changed), [])
+  }
+})
+
+test('reviewed money displays cannot authorize additional arithmetic', () => {
+  for (const [file, anchor] of [
+    ['packages/go/starter/theme/assets/product.js', 'variant.price * count'],
+    ['packages/web/checkout/src/receipt/model.ts', 'total - refunded'],
+    ['packages/web/customer-account/src/buy-again.ts', 'now.subtotal / now.quantity'],
+  ]) {
+    const line = readFileSync(file, 'utf8').split('\n').find(text => text.includes(anchor))
+    assert.ok(line)
+    assert.deepEqual(priceIssues(file, line), [])
+    for (const changed of [line + '\n' + line, line.replace(anchor, anchor + ' + tax')]) {
+      assert.notDeepEqual(priceIssues(file, changed), [])
+    }
+    assert.notDeepEqual(priceIssues('charge.ts', line), [])
+  }
+  assert.match(readFileSync('packages/go/domain/commerce/nativesource/nativesource.go', 'utf8'),
+    /^func ID\(store uuid\.UUID\) uuid\.UUID \{ return store \}$/m)
 })

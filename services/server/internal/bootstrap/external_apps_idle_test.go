@@ -97,6 +97,20 @@ func TestInstalledAppAddsNoIdleQueries(t *testing.T) {
 		t.Fatalf("%d wakes with the app, %d without, want startup and %d sweeps", len(with), len(without), idleSweeps)
 	}
 	for wake := range with {
+		for _, sample := range []idleRun{without, with} {
+			scans := 0
+			for sql, count := range sample[wake] {
+				if strings.Contains(sql, "-- name: NextMediaCleanupDeadline") {
+					scans += count
+				}
+				if strings.Contains(sql, "-- name: NextMediaCleanup :many") {
+					t.Errorf("wake %d: an idle library tried to claim work", wake)
+				}
+			}
+			if scans == 0 || (wake > 0 && scans != 1) {
+				t.Errorf("wake %d: got %d library deadline scans", wake, scans)
+			}
+		}
 		for _, s := range slices.Sorted(maps.Keys(with[wake])) {
 			now, before := with[wake][s], without[wake][s]
 			// The event consumers poll once per commit hint, and hints merge by chance while the store starts.

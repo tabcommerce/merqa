@@ -1,10 +1,12 @@
 package storeexit
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -53,6 +56,16 @@ func (m *memoryObjects) PutImmutableFile(ctx context.Context, key string, body i
 	}
 	m.bodies[key] = raw
 	return nil
+}
+
+func (m *memoryObjects) Open(ctx context.Context, key string) (io.ReadCloser, int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	raw, ok := m.bodies[key]
+	if !ok {
+		return nil, 0, os.ErrNotExist
+	}
+	return io.NopCloser(bytes.NewReader(raw)), int64(len(raw)), nil
 }
 
 func (m *memoryObjects) Delete(_ context.Context, key string) error {
@@ -162,8 +175,75 @@ func archivePrefix(store, generation uuid.UUID) string {
 }
 
 func TestOwnerArchiveRequestPublishesRestorableGeneration(t *testing.T) {
+	t.Run("empty", func(t *testing.T) { ownerRoundTrip(t, 0) })
+	t.Run("library", func(t *testing.T) { ownerRoundTrip(t, 37) })
+	t.Run("multiple volumes", func(t *testing.T) { ownerRoundTrip(t, partBytes+1) })
+}
+
+func (f archiveFixture) media(a uuid.UUID, size int) (string, []byte) {
+	dir := f.t.TempDir()
+	f.t.Setenv("ASSETS_DIR", dir)
+	f.t.Setenv("MEDIA_R2_PUBLIC_BUCKET", "")
+	raw := []byte(strings.Repeat("x", size))
+	hash := sha256.Sum256(raw)
+	key := "media/" + a.String() + "/" + hex.EncodeToString(hash[:]) + "/test.pdf"
+	f.exec(`INSERT INTO commerce.media_files(id,filename,storage_key,mime_type,size_bytes,sha256) VALUES(81,'test.pdf',$1,'application/pdf',$2,$3)`, key, len(raw), hash[:])
+	file := filepath.Join(dir, key)
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(file, raw, 0600); err != nil {
+		f.t.Fatal(err)
+	}
+	return file, raw
+}
+
+func TestArchiveRefusesIncompleteMedia(t *testing.T) {
+	f := newArchiveFixture(t)
+	store := pgtest.Store(t, f.db)
+	file, _ := f.media(store, 3)
+	f.exec(ownerRequest)
+	for _, missing := range []bool{false, true} {
+		if missing {
+			if err := os.Remove(file); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(file, []byte("bad"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		f.exec("UPDATE commerce.exit_archives SET retry_at=now()")
+		built, err := f.builder.BuildOne(t.Context())
+		if !built || err == nil || f.slot(store).State == "ready" {
+			t.Fatalf("incomplete library published: %t %v", built, err)
+		}
+	}
+}
+
+func TestArchiveRequiresEveryReceipt(t *testing.T) {
+	f := newArchiveFixture(t)
+	store := pgtest.Store(t, f.db)
+	f.exec(ownerRequest)
+	f.objects.beforePut = func(key string) error {
+		if strings.HasSuffix(key, "/manifest.json") {
+			f.exec("UPDATE commerce.exit_archive_objects SET sha256=sha256('bad') WHERE name<>'manifest.json'")
+		}
+		return nil
+	}
+	built, err := f.builder.BuildOne(t.Context())
+	if !built || err == nil || f.slot(store).State == "ready" {
+		t.Fatalf("published despite changed receipts: %t %v", built, err)
+	}
+}
+
+func ownerRoundTrip(t *testing.T, size int) {
 	f, ctx := newArchiveFixture(t), t.Context()
 	a := pgtest.Store(t, f.db)
+	var file string
+	var raw []byte
+	if size > 0 {
+		file, raw = f.media(a, size)
+		f.builder.Indexed = size > partBytes
+	}
 	f.exec(`INSERT INTO consent_daily(day,market,shown,accepted,rejected) VALUES ('2026-01-01', 'us', 11, 1, 0)`)
 	if built, err := f.builder.BuildOne(ctx); built || err != nil {
 		t.Fatalf("built without an owner request: %t %v", built, err)
@@ -205,9 +285,21 @@ func TestOwnerArchiveRequestPublishesRestorableGeneration(t *testing.T) {
 		t.Fatal("slot does not carry the published manifest's digest")
 	}
 	// What the owner downloads is the offline bundle: it restores into an empty target.
+	if size > 0 {
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	objects := filepath.Join(t.TempDir(), "objects")
 	target := pgtest.PristinePool(t)
-	if err := RestoreBundle(ctx, target, a, Bundle{dir, hex.EncodeToString(slot.Manifest)}, filepath.Join(t.TempDir(), "objects")); err != nil {
+	if err := RestoreBundle(ctx, target, a, Bundle{dir, hex.EncodeToString(slot.Manifest)}, objects); err != nil {
 		t.Fatalf("published archive does not restore: %v", err)
+	}
+	if size > 0 {
+		got, err := os.ReadFile(filepath.Join(objects, "library", "0"))
+		if err != nil || digest(got) != digest(raw) {
+			t.Fatalf("library not restored: %v", err)
+		}
 	}
 	var shown int
 	if err := target.QueryRow(ctx, `SELECT shown FROM consent_daily`).Scan(&shown); err != nil || shown != 11 {
@@ -523,5 +615,67 @@ func TestArchiveCreatesAMissingStagingDirectory(t *testing.T) {
 	}
 	if info, err := os.Stat(f.builder.PrivateRoot); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
 		t.Fatalf("staging directory: %v %v", info, err)
+	}
+}
+
+func TestArchiveRetryKeepsFormat(t *testing.T) {
+	f := newArchiveFixture(t)
+	store := pgtest.Store(t, f.db)
+	f.exec(ownerRequest)
+	f.builder.Indexed = true
+	f.objects.beforePut = func(string) error { return io.ErrUnexpectedEOF }
+	f.build(io.ErrUnexpectedEOF)
+	f.objects.beforePut = nil
+	f.builder.Indexed = false
+	f.exec("UPDATE commerce.exit_archives SET retry_at=now()")
+	f.build(nil)
+	slot := f.slot(store)
+	if !bytes.Contains(f.objects.bodies[archivePrefix(store, slot.Generation)+"manifest.json"], []byte(`"format_version":3`)) {
+		t.Fatal("retry silently changed format")
+	}
+}
+
+type delayedLibrary struct {
+	mu           sync.Mutex
+	active, peak int
+}
+
+func (b *delayedLibrary) Put(context.Context, string, []byte, string) error {
+	return errors.New("unexpected write")
+}
+func (b *delayedLibrary) Open(ctx context.Context, key string) (io.ReadCloser, int64, error) {
+	b.mu.Lock()
+	b.active++
+	b.peak = max(b.peak, b.active)
+	b.mu.Unlock()
+	defer func() { b.mu.Lock(); b.active--; b.mu.Unlock() }()
+	select {
+	case <-ctx.Done():
+		return nil, 0, ctx.Err()
+	case <-time.After(20 * time.Millisecond):
+	}
+	return io.NopCloser(strings.NewReader("data")), 4, nil
+}
+
+func TestArchiveBoundsRemoteReads(t *testing.T) {
+	b := new(delayedLibrary)
+	dir := t.TempDir()
+	m := bundleManifest{Store: uuid.New()}
+	sum := digest([]byte("data"))
+	for i := range 16 {
+		m.Media = append(m.Media, MediaFile{Key: fmt.Sprintf("media/%s/%s/%03d.jpg", m.Store, sum, i), Size: 4, SHA256: sum, MIME: "image/jpeg"})
+	}
+	lib := Library{remote: b}
+	if err := lib.stage(t.Context(), m, dir); err != nil {
+		t.Fatal(err)
+	}
+	if b.peak != 4 || b.active != 0 {
+		t.Fatalf("peak=%d active=%d", b.peak, b.active)
+	}
+	for i := range m.Media {
+		buf, err := os.ReadFile(filepath.Join(dir, libraryPartName(i, 0)))
+		if err != nil || string(buf) != "data" {
+			t.Fatalf("volume %d: %v", i, err)
+		}
 	}
 }

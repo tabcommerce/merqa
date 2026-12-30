@@ -9,6 +9,25 @@ import (
 	"tabcommerce.io/platform/pgtest"
 )
 
+func (f fixture) paymentDeadline(t *testing.T, want bool) {
+	t.Helper()
+	rows, err := sqlc.New(f.db).RuntimeDeadlines(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.Name == "payment_outbox" {
+			if !want {
+				t.Error("unnecessary payment sweep")
+			}
+			return
+		}
+	}
+	if want {
+		t.Fatal("repaired refund stock has no payment_outbox deadline")
+	}
+}
+
 func TestReconcileRestockWithoutRefundReplay(t *testing.T) {
 	db := pgtest.PristinePool(t)
 	pgtest.Store(t, db)
@@ -34,12 +53,15 @@ func TestReconcileRestockWithoutRefundReplay(t *testing.T) {
 	}
 	f.count(t, 3, "SELECT count(*) FROM commerce.stock_restock_pending")
 	f.count(t, 0, "SELECT count(*) FROM commerce.stock_movements")
+	f.paymentDeadline(t, false)
 	f.exec(t, "INSERT INTO commerce.stock_balances VALUES(8,2,4)")
+	f.paymentDeadline(t, true)
 	for range 2 {
 		if err := s.reconcileRestock(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 	}
+	f.paymentDeadline(t, false)
 	f.count(t, 0, "SELECT count(*) FROM commerce.stock_restock_pending")
 	f.count(t, 2, "SELECT count(*) FROM commerce.stock_movements WHERE delta IN (1,3)")
 	f.count(t, 2, "SELECT count(*) FROM commerce.order_lines WHERE deducted_qty=0")
@@ -148,7 +170,10 @@ func deferredRefund(t *testing.T, firstShipped, backorder bool) {
 	f.count(t, 2, "SELECT count(*) FROM commerce.stock_balances WHERE quantity=2")
 	f.count(t, 1, "SELECT count(*) FROM commerce.order_fulfillment_plans WHERE location_id=$1 AND refund_unshipped=1 AND refund_shipped=0", credit)
 	f.count(t, 0, "SELECT count(*) FROM commerce.stock_movements")
+	f.exec(t, "DELETE FROM commerce.payment_outbox")
+	f.paymentDeadline(t, false)
 	f.exec(t, "UPDATE commerce.store_settings SET inventory_locked=false")
+	f.paymentDeadline(t, true)
 	for range 2 {
 		if err := svc.reconcileRestock(ctx); err != nil {
 			t.Fatal(err)

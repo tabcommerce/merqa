@@ -6,6 +6,15 @@ merqa stop
 test "$(systemctl show merqa -p ActiveState -p Result | sort | xargs)" = 'ActiveState=inactive Result=success'
 ! merqa status
 merqa start
+merqa check-backup
+merqa backup --leave-stopped /root/final-move
+test -s /root/final-move/move.json
+test ! -e /opt/merqa/runtime.env
+if merqa start; then exit 1; fi
+if systemctl start merqa; then exit 1; fi
+if merqa update-tick; then exit 1; fi
+merqa cancel-move --target-never-opened --effects-reconciled
+merqa status | grep -q ready
 merqa backup /root/before
 test -s /root/before/store.zip
 merqa upgrade v2

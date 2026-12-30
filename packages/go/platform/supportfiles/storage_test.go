@@ -2,6 +2,7 @@ package supportfiles
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -213,5 +214,87 @@ func TestSupportStorage(t *testing.T) {
 				t.Fatal("unusable object settings fell back to disk")
 			}
 		})
+	}
+}
+
+func TestInterruptedAttachmentPublication(t *testing.T) {
+	resetStorage(t)
+	s, err := Open(filepath.Join(t.TempDir(), "assets"), uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.New()
+	r, w := io.Pipe()
+	defer r.Close()
+	go func() {
+		_, _ = w.Write([]byte("partial"))
+		_ = w.CloseWithError(io.ErrUnexpectedEOF)
+	}()
+	if err := s.putLocal(id, r); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("interrupted write: %v", err)
+	}
+	if files, err := os.ReadDir(s.dir); err != nil || len(files) != 0 {
+		t.Fatalf("left partial files: %v %v", files, err)
+	}
+	body := []byte("complete")
+	if err := s.Put(t.Context(), id, body); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put(t.Context(), id, []byte("conflict")); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("replaced published attachment: %v", err)
+	}
+	if got, err := s.Get(t.Context(), id); err != nil || !bytes.Equal(got, body) {
+		t.Fatalf("read after retry: %q %v", got, err)
+	}
+}
+
+func TestCrashedAttachmentCleanup(t *testing.T) {
+	resetStorage(t)
+	s, err := Open(filepath.Join(t.TempDir(), "assets"), uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(s.dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	id, other := uuid.New(), uuid.New()
+	tmp := filepath.Join(s.dir, ".upload-"+id.String())
+	keep := filepath.Join(s.dir, ".upload-"+other.String())
+	for _, name := range []string{tmp, keep} {
+		if err := os.WriteFile(name, []byte("partial"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A retry owns only the staging path for its ID.
+	if err := s.Put(t.Context(), id, []byte("complete")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(tmp); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale upload after retry: %v", err)
+	}
+	// Crash after publication but before unlinking the staging name.
+	if err := os.Link(filepath.Join(s.dir, id.String()), tmp); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put(t.Context(), id, []byte("different")); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("duplicate publication: %v", err)
+	}
+	if got, err := s.Get(t.Context(), id); err != nil || string(got) != "complete" {
+		t.Fatalf("modified published bytes: %q %v", got, err)
+	}
+	if err := os.Link(filepath.Join(s.dir, id.String()), tmp); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(keep); err != nil || string(got) != "partial" {
+		t.Fatalf("other upload: %q %v", got, err)
+	}
+	if err := s.Delete(t.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := os.ReadDir(s.dir); err != nil || len(files) != 0 {
+		t.Fatalf("remaining private files: %v %v", files, err)
 	}
 }

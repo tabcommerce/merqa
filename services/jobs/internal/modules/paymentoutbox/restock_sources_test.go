@@ -44,7 +44,7 @@ func TestRestockRequiresExclusiveWarehouseCredit(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := sqlc.New(db)
-	if _, err := q.LockRecoverableRestock(ctx); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.LockRecoverableRestock(ctx, sqlc.LockRecoverableRestockParams{Skipped: []uuid.UUID{}}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("selected a spent warehouse credit: %v", err)
 	}
 	// Even an already-selected command must recheck the evidence at write time.

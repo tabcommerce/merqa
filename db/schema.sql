@@ -2288,6 +2288,44 @@ CREATE FUNCTION commerce.publish_checkout_abandonment() RETURNS boolean
             FROM advanced)) AS "exists";
 END;
 
+CREATE FUNCTION commerce.publish_job_changes(topic text, resources bigint[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF topic IS NULL OR topic NOT IN ('inventory.changed','order.cancelled') THEN
+        RAISE EXCEPTION 'invalid job topic';
+    END IF;
+    IF cardinality(resources) IS NULL OR cardinality(resources)=0 OR
+        NOT EXISTS (SELECT FROM public.app_event_applications WHERE topic=ANY(topics)) THEN
+        RETURN;
+    END IF;
+    WITH ids AS (SELECT DISTINCT unnest(resources) AS id),
+    changes AS MATERIALIZED (
+        SELECT gen_random_uuid() AS event, i.id, v.product_id
+        FROM ids i LEFT JOIN commerce.product_variants v ON topic='inventory.changed' AND v.id=i.id
+        -- Only project rows written in this transaction. The event log also
+        -- fences a repeated call for the same resource before commit.
+        WHERE ((topic='inventory.changed' AND EXISTS (
+                   SELECT FROM commerce.stock_balances b
+                   WHERE b.owner_id=i.id AND b.xmin=pg_current_xact_id()::xid))
+            OR (topic='order.cancelled' AND EXISTS (
+                   SELECT FROM commerce.orders o WHERE o.id=i.id AND o.source='storefront'
+                     AND o.order_state='cancelled' AND o.xmin=pg_current_xact_id()::xid)))
+          AND NOT EXISTS (SELECT FROM public.watermill_platform_events e
+              WHERE e.transaction_id=pg_current_xact_id() AND e.payload->>'type'=topic
+                AND e.payload#>>'{resource,id}'=i.id::text)
+        ORDER BY i.id
+    )
+    INSERT INTO public.watermill_platform_events(uuid,payload,metadata,transaction_id)
+    SELECT event::text,jsonb_build_object('version',1,'id',event,'store_id',(SELECT store_id FROM public.store_identity),
+        'time',statement_timestamp(),'type',topic,'origin','platform','resource',
+        jsonb_strip_nulls(jsonb_build_object('kind',CASE topic WHEN 'inventory.changed' THEN 'product' ELSE 'order' END,
+            'id',id::text,'parent_id',product_id::text))),'{}',pg_current_xact_id()
+    FROM changes;
+END;
+$$;
+
 CREATE FUNCTION commerce.publish_native_order(topic text, order_id bigint, event uuid, occurred timestamp with time zone, publication text) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
@@ -3079,6 +3117,25 @@ BEGIN
         IF FOUND THEN PERFORM commerce.index_theme_images(item.theme_id,item.path,doc); END IF;
     END LOOP;
 END $$;
+
+CREATE FUNCTION commerce.restock_ready(target_order bigint, target_command uuid) RETURNS boolean
+    LANGUAGE sql STABLE STRICT
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+SELECT EXISTS (SELECT FROM commerce.stock_restock_pending
+ WHERE order_id=target_order AND command_id=target_command)
+AND commerce.valid_restock_sources(target_order)
+AND NOT EXISTS(SELECT FROM commerce.store_settings WHERE inventory_locked)
+AND NOT EXISTS (
+    SELECT FROM commerce.stock_restock_pending x
+    LEFT JOIN commerce.stock_balances b ON b.owner_id=x.owner_id AND b.location_id=x.location_id
+    WHERE x.command_id=target_command AND b.owner_id IS NULL)
+AND NOT EXISTS (
+    SELECT FROM commerce.stock_restock_pending x LEFT JOIN commerce.order_lines l ON l.order_id=x.order_id AND l.id=x.line_id
+    WHERE x.command_id=target_command
+    GROUP BY l.id,l.deducted_qty,l.owner_id HAVING sum(x.quantity)>coalesce(l.deducted_qty,0)
+        OR bool_or(x.owner_id IS DISTINCT FROM l.owner_id))
+$$;
 
 CREATE FUNCTION commerce.retire_catalog_stock() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5214,9 +5271,12 @@ CREATE TABLE commerce.exit_archives (
     archive_files integer,
     ready_at timestamp with time zone,
     expires_at timestamp with time zone,
+    verified_generation uuid,
+    build_format smallint,
     CONSTRAINT exit_archives_archive_bytes_check CHECK ((archive_bytes > 0)),
     CONSTRAINT exit_archives_archive_files_check CHECK ((archive_files > 0)),
     CONSTRAINT exit_archives_attempts_check CHECK ((attempts >= 0)),
+    CONSTRAINT exit_archives_build_format_check CHECK ((build_format = ANY (ARRAY[2, 3]))),
     CONSTRAINT exit_archives_check CHECK (((state = 'withdrawn'::text) = (reason <> ''::text))),
     CONSTRAINT exit_archives_check1 CHECK (((state = 'withdrawn'::text) OR (requested_by IS NOT NULL))),
     CONSTRAINT exit_archives_check2 CHECK (((state = ANY (ARRAY['building'::text, 'ready'::text])) = (generation IS NOT NULL))),
@@ -10958,9 +11018,13 @@ CREATE TRIGGER search_text_update AFTER UPDATE ON commerce.translation_fields RE
 
 CREATE TRIGGER signal_support_wake AFTER INSERT OR UPDATE OF needs_reply, mode, version ON commerce.support_conversations FOR EACH ROW EXECUTE FUNCTION commerce.signal_support_wake();
 
+CREATE TRIGGER store_work AFTER INSERT OR UPDATE OF state ON commerce.exit_archives FOR EACH ROW WHEN ((new.state = ANY (ARRAY['requested'::text, 'withdrawn'::text]))) EXECUTE FUNCTION public.hint_store_work();
+
 CREATE TRIGGER store_work AFTER INSERT ON commerce.payment_outbox FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER store_work AFTER INSERT ON commerce.payment_reconciliation_findings FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER INSERT ON commerce.privacy_erasures FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER store_work AFTER INSERT OR UPDATE OF next_due_at, status, block_reason ON commerce.purchase_contracts FOR EACH ROW WHEN (((new.status = 'active'::text) AND (new.next_due_at IS NOT NULL) AND (new.block_reason = ''::text))) EXECUTE FUNCTION public.hint_store_work();
 
@@ -10973,6 +11037,12 @@ CREATE TRIGGER store_work AFTER UPDATE OF frozen ON commerce.purchase_plans FOR 
 CREATE TRIGGER store_work AFTER UPDATE OF notices, charging, extensions, quarantined ON commerce.purchase_settings FOR EACH ROW WHEN (((((old.notices IS DISTINCT FROM new.notices) OR (old.charging IS DISTINCT FROM new.charging)) OR (old.extensions IS DISTINCT FROM new.extensions)) OR (old.quarantined IS DISTINCT FROM new.quarantined))) EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER store_work AFTER INSERT ON commerce.review_media_uploads FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER INSERT ON commerce.stock_balances FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER INSERT ON commerce.stock_restock_pending FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER UPDATE OF inventory_locked ON commerce.store_settings FOR EACH ROW WHEN ((old.inventory_locked AND (NOT new.inventory_locked))) EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER store_work AFTER UPDATE OF retention_days ON commerce.support_capacity FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 
@@ -11105,6 +11175,12 @@ CREATE TRIGGER store_work AFTER INSERT ON public.app_event_deliveries FOR EACH R
 CREATE TRIGGER store_work AFTER INSERT ON public.merchant_media_uploads FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER store_work AFTER INSERT ON public.meta_funnel_events FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER INSERT ON public.oneclick_unsubscribes FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER INSERT ON public.product_feed_links FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
+
+CREATE TRIGGER store_work AFTER INSERT ON public.product_feed_reclaims FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 
 CREATE TRIGGER store_work AFTER INSERT ON public.theme_schedules FOR EACH ROW EXECUTE FUNCTION public.hint_store_work();
 

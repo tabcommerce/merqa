@@ -292,6 +292,15 @@ func (q *Queries) ApplyNativeRefund(ctx context.Context, arg ApplyNativeRefundPa
 	return i, err
 }
 
+const boundRestockLockWait = `-- name: BoundRestockLockWait :exec
+SELECT set_config('lock_timeout','250ms',true)
+`
+
+func (q *Queries) BoundRestockLockWait(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, boundRestockLockWait)
+	return err
+}
+
 const claimNativeCheckout = `-- name: ClaimNativeCheckout :one
 UPDATE commerce.checkout_commands c SET native_claimed=true
 WHERE (SELECT store_id FROM public.store_identity) = $1::uuid AND NOT c.native_claimed AND c.command_id = $2
@@ -619,23 +628,30 @@ func (q *Queries) LockNativeCheckoutStock(ctx context.Context, orderID int64) ([
 }
 
 const lockRecoverableRestock = `-- name: LockRecoverableRestock :one
-SELECT o.id AS order_id,r.ledger_refund_id::uuid AS command_id
-FROM commerce.orders o JOIN commerce.order_refunds r ON r.order_id=o.id
-JOIN commerce.stock_restock_pending p ON p.command_id=r.ledger_refund_id AND p.order_id=o.id
-WHERE r.restocked IS FALSE
-AND commerce.valid_restock_sources(p.order_id)
-AND NOT EXISTS(SELECT FROM commerce.store_settings WHERE inventory_locked)
-AND NOT EXISTS (
-    SELECT FROM commerce.stock_restock_pending x
-    LEFT JOIN commerce.stock_balances b ON b.owner_id=x.owner_id AND b.location_id=x.location_id
-    WHERE x.command_id=p.command_id AND b.owner_id IS NULL)
-AND NOT EXISTS (
-    SELECT FROM commerce.stock_restock_pending x JOIN commerce.order_lines l ON l.order_id=x.order_id AND l.id=x.line_id
-    WHERE x.command_id=p.command_id
-    GROUP BY l.id,l.deducted_qty,l.owner_id HAVING sum(x.quantity)>coalesce(l.deducted_qty,0)
-        OR bool_or(x.owner_id IS DISTINCT FROM l.owner_id))
-ORDER BY o.id,p.command_id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
+SELECT locked.id AS order_id,candidate.command_id
+FROM (
+    SELECT p.order_id,p.command_id
+    FROM commerce.stock_restock_pending p
+    JOIN commerce.order_refunds r ON r.order_id=p.order_id AND r.ledger_refund_id=p.command_id
+    LEFT JOIN commerce.stock_balances b ON b.owner_id=p.owner_id AND b.location_id=p.location_id
+    WHERE r.restocked IS FALSE AND NOT (p.command_id=ANY($1::uuid[]))
+      AND NOT EXISTS (SELECT FROM commerce.store_settings WHERE inventory_locked)
+    GROUP BY p.order_id,p.command_id HAVING bool_and(b.owner_id IS NOT NULL)
+    ORDER BY (p.command_id <= $2::uuid),p.command_id
+    OFFSET 0
+) candidate
+CROSS JOIN LATERAL (
+    SELECT o.id FROM commerce.orders o
+    WHERE o.id=candidate.order_id AND commerce.restock_ready(candidate.order_id,candidate.command_id)
+    FOR UPDATE OF o SKIP LOCKED
+) locked
+LIMIT 1
 `
+
+type LockRecoverableRestockParams struct {
+	Skipped  []uuid.UUID
+	CursorID uuid.UUID
+}
 
 type LockRecoverableRestockRow struct {
 	OrderID   int64
@@ -644,8 +660,11 @@ type LockRecoverableRestockRow struct {
 
 // Lock the order first. Skip commands until every original location is
 // present and enough units remain deducted. Never recreate an owner.
-func (q *Queries) LockRecoverableRestock(ctx context.Context) (LockRecoverableRestockRow, error) {
-	row := q.db.QueryRow(ctx, lockRecoverableRestock)
+// Sort the cheap candidates before checking the full warehouse evidence.
+// The ordered subquery lets LIMIT stop after the first eligible, unlocked
+// order. Resume after the last attempted command even across timeouts.
+func (q *Queries) LockRecoverableRestock(ctx context.Context, arg LockRecoverableRestockParams) (LockRecoverableRestockRow, error) {
+	row := q.db.QueryRow(ctx, lockRecoverableRestock, arg.Skipped, arg.CursorID)
 	var i LockRecoverableRestockRow
 	err := row.Scan(&i.OrderID, &i.CommandID)
 	return i, err
@@ -761,6 +780,20 @@ func (q *Queries) PaymentFactReceipt(ctx context.Context, eventID uuid.UUID) (st
 	var digest string
 	err := row.Scan(&digest)
 	return digest, err
+}
+
+const publishJobChanges = `-- name: PublishJobChanges :exec
+SELECT commerce.publish_job_changes($1::text,$2::bigint[])
+`
+
+type PublishJobChangesParams struct {
+	Topic string
+	Ids   []int64
+}
+
+func (q *Queries) PublishJobChanges(ctx context.Context, arg PublishJobChangesParams) error {
+	_, err := q.db.Exec(ctx, publishJobChanges, arg.Topic, arg.Ids)
+	return err
 }
 
 const publishSettledCheckout = `-- name: PublishSettledCheckout :exec

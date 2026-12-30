@@ -2,17 +2,21 @@ package schedule
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
-	"tabcommerce.io/platform/riverqueue"
 
+	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/membudget"
 	"tabcommerce.io/platform/pgtest"
+	"tabcommerce.io/platform/riverqueue"
 	"tabcommerce.io/platform/wake"
 )
 
@@ -38,9 +42,34 @@ func TestDurableDeadlinesWhileMaintenanceIsBusy(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(db, slog.New(slog.DiscardHandler))
-	ran := make(chan error, 2)
+	for _, query := range []string{
+		`INSERT INTO commerce.exit_archives(request_id,requested_by,state)
+		 SELECT gen_random_uuid(),id,'requested' FROM users WHERE email='timer@example.test'`,
+		`INSERT INTO commerce.privacy_erasures(requested_by,email,retry_at,lease_token,lease_until)
+		 SELECT id,'buyer@example.test',now(),gen_random_uuid(),now()+interval '300 milliseconds'
+		 FROM users WHERE email='timer@example.test'`,
+		`INSERT INTO product_feed_reclaims(object_id,file_hash,attempted_at)
+		 VALUES(gen_random_uuid(),repeat('0',64),now()+interval '500 milliseconds')`,
+	} {
+		if _, err := db.Exec(t.Context(), query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive := make(chan struct{})
+	ran := make(chan error, 4)
+	due := func(name, query string) Job {
+		return Job{Name: name, Every: time.Minute, Timeout: time.Second, Run: func(ctx context.Context) {
+			tag, err := db.Exec(ctx, query)
+			if err == nil && tag.RowsAffected() != 1 {
+				t.Errorf("%s ran early or more than once", name)
+			}
+			ran <- err
+		}}
+	}
 	jobs := []Job{
-		{Name: "archive_fixture", Every: time.Minute, Timeout: time.Minute, Run: func(ctx context.Context) { <-ctx.Done() }},
+		{Name: "store_exit_archives", Every: time.Minute, Timeout: 55 * time.Minute, Run: func(ctx context.Context) { close(archive); <-ctx.Done() }},
+		due("privacy_erasures", `DELETE FROM commerce.privacy_erasures WHERE lease_until<=now() AND retry_at<=now()`),
+		due("product_feeds", `DELETE FROM product_feed_reclaims WHERE attempted_at<=now()`),
 		{Name: "payment_outbox", Every: time.Second, Timeout: time.Second, Run: func(ctx context.Context) {
 			tag, err := db.Exec(ctx, "DELETE FROM commerce.payment_outbox WHERE event_id=$1 AND due_at<=now()", id)
 			if tag.RowsAffected() != 1 && err == nil {
@@ -68,7 +97,12 @@ func TestDurableDeadlinesWhileMaintenanceIsBusy(t *testing.T) {
 	stopped := make(chan struct{})
 	go func() { defer close(stopped); _ = timer.Run(ctx) }()
 	defer func() { cancel(); <-stopped; _ = client.Stop(t.Context()) }()
-	for range 2 {
+	select {
+	case <-archive:
+	case <-ctx.Done():
+		t.Fatal("archive was never admitted")
+	}
+	for range 4 {
 		select {
 		case err := <-ran:
 			if err != nil {
@@ -215,4 +249,211 @@ func TestBusyStoreDefersArchiveButNotPayment(t *testing.T) {
 	if task.runBudgeted(t.Context()) != nil || !ran {
 		t.Fatal("payment blocked by memory queue")
 	}
+}
+
+// A claim can lose a lock repeatedly while the same overdue head stays visible.
+// New work with a different timestamp must still bypass the local cooldown.
+func TestDirectDeadlineBackoffSurvivesHints(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		head := now.Add(-time.Minute)
+		calls := 0
+		j := Job{Name: "privacy_erasures", Every: time.Minute, Timeout: time.Minute, Run: func(context.Context) { calls++ }}
+		turn := j.deadlineTurn(func(context.Context) (pgtype.Timestamptz, error) {
+			return pgtype.Timestamptz{Time: head, Valid: true}, nil
+		})
+		for i := 1; i <= 3; i++ {
+			for range 2 {
+				if next, err := turn(t.Context()); err != nil || !next.Equal(time.Now().Add(time.Minute)) || calls != i {
+					t.Fatalf("round %d, calls %d, next %v: %v", i, calls, next, err)
+				}
+			}
+			if i < 3 {
+				time.Sleep(time.Minute)
+			}
+		}
+		head = now
+		if _, err := turn(t.Context()); err != nil || calls != 4 {
+			t.Fatal("new due head delayed", calls, err)
+		}
+	})
+}
+
+func TestDirectDeadlineTurnsDuringLongArchive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		timer := wake.New(0)
+		start := time.Now()
+		done := false
+		archive := Job{Name: "store_exit_archives", Every: time.Minute, Timeout: 55 * time.Minute, Run: func(ctx context.Context) {
+			<-ctx.Done()
+			done = true
+		}}
+		archiveTurn := archive.deadlineTurn(func(context.Context) (pgtype.Timestamptz, error) {
+			if done {
+				return pgtype.Timestamptz{}, pgx.ErrNoRows
+			}
+			return pgtype.Timestamptz{Time: start, Valid: true}, nil
+		})
+		if err := timer.RegisterWork(archive.Name, archiveTurn); err != nil {
+			t.Fatal(err)
+		}
+		runs := 0
+		due := start.Add(7 * time.Minute)
+		other := Job{Name: "privacy_erasures", Every: time.Minute, Timeout: time.Minute, Run: func(context.Context) {
+			if !time.Now().Equal(due) {
+				t.Errorf("ran at %v, due %v", time.Now(), due)
+			}
+			runs++
+			due = due.Add(16 * time.Minute)
+		}}
+		if err := timer.RegisterWork(other.Name, other.deadlineTurn(func(context.Context) (pgtype.Timestamptz, error) {
+			return pgtype.Timestamptz{Time: due, Valid: true}, nil
+		})); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go timer.Run(ctx)
+		synctest.Wait()
+		time.Sleep(54 * time.Minute)
+		synctest.Wait()
+		if done || runs != 3 {
+			t.Fatal("overlapping dispatch failed", done, runs)
+		}
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if !done || runs != 4 {
+			t.Fatal("deadline or archive timeout missed", done, runs)
+		}
+	})
+}
+
+func TestDirectDeadlineSources(t *testing.T) {
+	db := pgtest.IsolatedPool(t)
+	q := sqlc.New(db)
+	at := time.Now().UTC().Truncate(time.Second)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(t.Context(), query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(name string, read deadlineQuery, want time.Time) {
+		t.Helper()
+		got, err := wake.DueTime(read(t.Context()))
+		if err != nil || !got.Equal(want) {
+			t.Fatalf("%s: deadline %v, want %v: %v", name, got, want, err)
+		}
+	}
+	check("idle archive", q.NextExitArchiveDeadline, time.Time{})
+	check("idle feed", q.NextFeedDeadline, time.Time{})
+	check("idle erasure", q.NextPrivacyErasureDeadline, time.Time{})
+	check("idle unsubscribe", q.NextUnsubscribeDeadline, time.Time{})
+	exec(`WITH owner AS (
+	    INSERT INTO users(email,name,password_hash) VALUES('owner@example.test','Owner','fixture') RETURNING id
+	  )
+	  INSERT INTO commerce.exit_archives(request_id,requested_by,state,generation,lease_until)
+	  SELECT gen_random_uuid(),id,'building',gen_random_uuid(),$1 FROM owner`, at.Add(time.Minute))
+	exec(`INSERT INTO commerce.exit_archive_objects(generation,name,bytes,sha256,gc_after)
+	  SELECT generation,'manifest.json',1,sha256('x'),$1 FROM commerce.exit_archives`, at)
+	check("held generation", q.NextExitArchiveDeadline, at.Add(time.Minute))
+	exec(`UPDATE commerce.exit_archives SET generation=gen_random_uuid()`)
+	check("unheld generation", q.NextExitArchiveDeadline, at)
+	exec(`INSERT INTO product_feed_links(destination,market_id,language,token_hash,sealed_token)
+	  VALUES ('google','us','en',sha256('test'),'x')`)
+	exec(`INSERT INTO store_job_status(job,last_run_at,consecutive_failures,last_error)
+	  VALUES ('product_feeds',$1,9,'network'),('oneclick_unsubscribes',$1,3,'unreachable')`, at)
+	check("feed failure ceiling", q.NextFeedDeadline, at.Add(15*time.Minute))
+	exec(`INSERT INTO product_feed_reclaims(object_id,file_hash,attempted_at) VALUES(gen_random_uuid(),repeat('0',64),$1)`, at)
+	check("reclaim during cooldown", q.NextFeedDeadline, at)
+	exec(`INSERT INTO oneclick_unsubscribes(kind,token_hash,sealed,next_attempt_at) VALUES('reviews',sha256('test'),'x',$1)`, at)
+	check("unsubscribe cooldown", q.NextUnsubscribeDeadline, at.Add(40*time.Second))
+}
+
+// A split worker has no access to the Web pool's local commit tracer. Wait for
+// the initial empty query before writing through a different connection.
+func TestSplitWorkerWakesOwnerRequests(t *testing.T) {
+	db := pgtest.IsolatedPool(t)
+	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	timer := wake.New(0)
+	listening := make(chan struct{})
+	stopped := make(chan error, 1)
+	go func() { stopped <- wake.ListenWork(ctx, db, timer.NotifyWork, func() { close(listening) }) }()
+	select {
+	case <-listening:
+	case err := <-stopped:
+		t.Fatal(err)
+	}
+	defer func() { stop(); <-stopped }()
+	scanned := make(chan struct{})
+	started := make(chan struct{})
+	q := sqlc.New(db)
+	first := true
+	job := Job{Name: "store_exit_archives", Every: time.Minute, Timeout: time.Minute, Run: func(inner context.Context) {
+		close(started)
+		<-inner.Done()
+	}}
+	if err := timer.RegisterWork(job.Name, job.deadlineTurn(func(ctx context.Context) (pgtype.Timestamptz, error) {
+		due, err := q.NextExitArchiveDeadline(ctx)
+		if first {
+			first = false
+			if !errors.Is(err, pgx.ErrNoRows) {
+				t.Errorf("expected empty startup scan: %v", err)
+			}
+			close(scanned)
+		}
+		return due, err
+	})); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); _ = timer.Run(ctx) }()
+	defer func() { stop(); <-done }()
+	select {
+	case <-scanned:
+	case <-ctx.Done():
+		t.Fatal("worker startup timed out")
+	}
+	if _, err := db.Exec(ctx, `WITH owner AS (
+	    INSERT INTO users(email,name,password_hash) VALUES('owner@example.test','Owner','fixture') RETURNING id
+	  )
+	  INSERT INTO commerce.exit_archives(request_id,requested_by,state)
+	  SELECT gen_random_uuid(),id,'requested' FROM owner`); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("split worker missed the archive commit")
+	}
+}
+
+// A failed key publication logs and returns normally. Until the first key is
+// available the storefront cannot enqueue anything to wake this job.
+func TestOneClickRepublishesAfterIdleFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		timer := wake.New(0)
+		calls := 0
+		job := Job{Name: "oneclick_unsubscribes", Every: 10 * time.Second, Timeout: time.Minute,
+			Run: func(context.Context) { calls++ }}
+		if err := timer.RegisterWork(job.Name, job.deadlineTurn(func(context.Context) (pgtype.Timestamptz, error) {
+			return pgtype.Timestamptz{}, pgx.ErrNoRows
+		})); err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		go timer.Run(ctx)
+		synctest.Wait()
+		for i := 1; i <= 3; i++ {
+			timer.NotifyWork()
+			synctest.Wait()
+			if calls != i {
+				t.Fatalf("sweep %d: got %d publication attempts", i, calls)
+			}
+			time.Sleep(wake.SafetyInterval)
+			synctest.Wait()
+		}
+	})
 }

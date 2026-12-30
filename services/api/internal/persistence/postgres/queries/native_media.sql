@@ -68,15 +68,23 @@ WHERE f.sha256 = sqlc.arg(sha256)::bytea AND f.filename = sqlc.arg(filename)::te
 ORDER BY f.id LIMIT 1;
 
 -- name: ReserveMediaOperation :execrows
-INSERT INTO commerce.media_cleanup AS c(storage_key,storage_revision,backend,generation,operation,lease,lease_until)
+-- Give the deleting request first claim after commit. A crash before the
+-- synchronous unlink makes the generation eligible for automatic recovery.
+INSERT INTO commerce.media_cleanup AS c(storage_key,storage_revision,backend,generation,operation,lease,lease_until,retry_at)
 VALUES (@storage_key::text,@storage_revision::uuid,@backend::text,@generation::uuid,@operation::text,@generation::uuid,
- CASE WHEN @operation::text='upload' THEN now()+interval '5 minutes' ELSE now() END)
+ CASE WHEN @operation::text='upload' THEN now()+interval '5 minutes' ELSE now() END,
+ now()+interval '5 seconds')
 ON CONFLICT(storage_key) DO NOTHING;
 
 -- name: ClaimMediaCleanup :one
 UPDATE commerce.media_cleanup SET lease = @lease::uuid,lease_until=now()+interval '5 minutes',attempts=attempts+1
 WHERE generation = @generation::uuid AND review_reason='' AND lease_until<=now() AND (@manual::boolean OR retry_at<=now())
 RETURNING *;
+
+-- name: NextMediaCleanupDeadline :one
+SELECT greatest(lease_until,retry_at)::timestamptz AS due_at
+FROM commerce.media_cleanup WHERE review_reason=''
+ORDER BY greatest(lease_until,retry_at) LIMIT 1;
 
 -- name: NextMediaCleanup :many
 SELECT generation FROM commerce.media_cleanup WHERE review_reason='' AND lease_until<=now() AND retry_at<=now() ORDER BY retry_at LIMIT 10;

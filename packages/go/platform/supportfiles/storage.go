@@ -3,6 +3,7 @@
 package supportfiles
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/google/uuid"
 	"tabcommerce.io/platform/assetstore"
@@ -111,23 +113,62 @@ func (s *Store) Put(ctx context.Context, id uuid.UUID, data []byte) error {
 	if s.remote != nil {
 		return s.remote.Put(ctx, s.remote.Prefix()+id.String(), data, "application/octet-stream")
 	}
+	return s.putLocal(id, bytes.NewReader(data))
+}
+
+func (s *Store) putLocal(id uuid.UUID, src io.Reader) error {
 	if err := os.MkdirAll(s.dir, 0700); err != nil {
 		return err
 	}
+	return s.withLocalFile(id, func(root *os.Root, tmp string) error {
+		file, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(file, src)
+		if err == nil {
+			err = file.Sync()
+		}
+		if err = errors.Join(err, file.Close()); err == nil {
+			// Publish complete bytes without replacing an existing attachment.
+			err = root.Link(tmp, id.String())
+		}
+		if cleanupErr := root.Remove(tmp); cleanupErr != nil {
+			return cleanupErr
+		}
+		return err
+	})
+}
+
+// Both restore retries and reservation cleanup know the attachment ID. Lock
+// the private directory across processes so neither can unlink a live upload.
+// A crash releases the lock. Unlink stale staging names before creating a new
+// file, as an interrupted publication may have linked one to the final ID.
+func (s *Store) withLocalFile(id uuid.UUID, fn func(*os.Root, string) error) error {
 	root, err := os.OpenRoot(s.dir)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	file, err := root.OpenFile(id.String(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	dir, err := root.Open(".")
 	if err != nil {
 		return err
 	}
-	_, err = file.Write(data)
-	if err == nil {
-		err = file.Sync()
+	defer dir.Close()
+	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX); err != nil {
+		return err
 	}
-	return errors.Join(err, file.Close())
+	tmp := ".upload-" + id.String()
+	if err := root.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	err = fn(root, tmp)
+	// Callers may accept ErrExist or ErrNotExist for idempotent retries.
+	// Never let either sentinel hide a failed directory sync.
+	if syncErr := dir.Sync(); syncErr != nil {
+		return syncErr
+	}
+	return err
 }
 
 func (s *Store) Get(ctx context.Context, id uuid.UUID) ([]byte, error) {
@@ -168,7 +209,9 @@ func (s *Store) Delete(ctx context.Context, id uuid.UUID) error {
 	if s.remote != nil {
 		return s.remote.Delete(ctx, s.remote.Prefix()+id.String())
 	}
-	err := os.Remove(filepath.Join(s.dir, id.String()))
+	err := s.withLocalFile(id, func(root *os.Root, _ string) error {
+		return root.Remove(id.String())
+	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}

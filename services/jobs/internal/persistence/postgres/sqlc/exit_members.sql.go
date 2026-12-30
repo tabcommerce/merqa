@@ -50,7 +50,7 @@ FROM commerce.digital_files WHERE storage_state='ready'
 UNION ALL
 SELECT 'downloads/'||object_id::text||'/'||digest,bytes::bigint,digest,'application/octet-stream',3
 FROM commerce.order_attachments WHERE action='upload'
-ORDER BY kind,object_key,bytes,digest,mime
+ORDER BY kind,object_key,bytes,digest,mime LIMIT 65537
 `
 
 type ArchiveMediaInventoryParams struct {

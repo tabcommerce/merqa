@@ -34,6 +34,12 @@ import (
 )
 
 func TestStoreArchiveRoundTrip(t *testing.T) {
+	for _, version := range []int{2, 3} {
+		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) { roundTripArchive(t, version) })
+	}
+}
+
+func roundTripArchive(t *testing.T, version int) {
 	commands := map[string]func(context.Context, []string) error{}
 	registerStoreArchive(commands)
 	src, dst := pgtest.PristinePool(t), pgtest.PristinePool(t)
@@ -49,6 +55,7 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 	t.Setenv("MERQA_SUPPORT_STORAGE", "private-disk")
 	t.Setenv("ENGINE_IMAGE", "example:1")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	var photo bytes.Buffer
 	if err := png.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
@@ -97,7 +104,11 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 	t.Setenv("SEALING_KEY", key.Encode())
 	t.Setenv("MERQA_STORE_ID", id.String())
 	t.Setenv("POSTGRES_DSN", src.Config().ConnString())
-	if err := commands["export"](t.Context(), []string{"--out", path, "--job", "daily", "--slug", "example"}); err != nil {
+	args := []string{"--out", path, "--job", "daily", "--slug", "example"}
+	if version == 3 {
+		args = append(args, "--format", "3")
+	}
+	if err := commands["export"](t.Context(), args); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ASSETS_DIR", filepath.Join(t.TempDir(), "assets"))
@@ -109,10 +120,26 @@ func TestStoreArchiveRoundTrip(t *testing.T) {
 		}
 		defer z.Close()
 		meta, _, err := exportzip.Verify(&z.Reader, []byte(key.Encode()), nil)
-		if err == nil && (meta.Store != id.String() || meta.Job != "daily" || meta.Shop != "example" || meta.Image != "example:1") {
+		if err == nil && (meta.Version != version || meta.Store != id.String() || meta.Job != "daily" || meta.Shop != "example" || meta.Image != "example:1") {
 			t.Fatalf("source binding: %+v", meta)
 		}
 		return err
+	}
+	var verification bytes.Buffer
+	archiveOut = &verification
+	t.Cleanup(func() { archiveOut = os.Stdout })
+	if err := commands["verify"](t.Context(), []string{"--in", path, "--format", fmt.Sprint(version)}); err != nil {
+		t.Fatal(err)
+	}
+	var checked struct {
+		exportzip.Metadata
+		Digest string `json:"manifest_sha256"`
+	}
+	if err = json.Unmarshal(verification.Bytes(), &checked); err != nil || checked.Version != version || checked.Store != id.String() || checked.Job != "daily" || len(checked.Digest) != 64 {
+		t.Fatalf("verification: %s %v", verification.String(), err)
+	}
+	if err := commands["verify"](t.Context(), []string{"--in", path, "--format", fmt.Sprint(5 - version)}); !errors.Is(err, storearchive.ErrCorrupt) {
+		t.Fatalf("wrong archive version: %v", err)
 	}
 	if err := verify(path); err != nil {
 		t.Fatal(err)
@@ -271,6 +298,12 @@ func corruptMediaPart(t *testing.T, src, dst string) {
 }
 
 func TestRestoreOpenWithSealedConnectionsAndReceipts(t *testing.T) {
+	for _, version := range []int{2, 3} {
+		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) { roundTripSealedArchive(t, version) })
+	}
+}
+
+func roundTripSealedArchive(t *testing.T, version int) {
 	src, dst := pgtest.PristinePool(t), pgtest.PristinePool(t)
 	ctx := t.Context()
 	oldID := pgtest.Store(t, src)
@@ -336,13 +369,14 @@ func TestRestoreOpenWithSealedConnectionsAndReceipts(t *testing.T) {
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("SEALING_KEY", old.Encode())
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("POSTGRES_DSN", src.Config().ConnString())
 	t.Setenv("MERQA_STORE_ID", oldID.String())
 	path := filepath.Join(t.TempDir(), "store.zip")
-	if err = runStore(ctx, []string{"export", "--out", path, "--job", "job-42", "--slug", "demo"}); err != nil {
+	if err = runStore(ctx, []string{"export", "--format", fmt.Sprint(version), "--out", path, "--job", "job-42", "--slug", "demo"}); err != nil {
 		t.Fatal(err)
 	}
-	zipBytes, err := exec.CommandContext(ctx, os.Args[0], "store", "export", "--stdout", "--job", "job-42", "--slug", "demo").Output()
+	zipBytes, err := exec.CommandContext(ctx, os.Args[0], "store", "export", "--format", fmt.Sprint(version), "--stdout", "--job", "job-42", "--slug", "demo").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +399,7 @@ func TestRestoreOpenWithSealedConnectionsAndReceipts(t *testing.T) {
 	}
 	err = json.NewDecoder(fileManifest).Decode(&manifest)
 	fileManifest.Close()
-	if err != nil || manifest.Format != "merqa/store-export" || manifest.Version != 2 || manifest.Shop != "demo" || manifest.Job != "job-42" || len(manifest.SHA) == 0 {
+	if err != nil || manifest.Format != "merqa/store-export" || manifest.Version != version || manifest.Shop != "demo" || manifest.Job != "job-42" || len(manifest.SHA) == 0 {
 		t.Fatal("wrong manifest", err)
 	}
 	t.Setenv("SEALING_KEY", next.Encode())
@@ -507,5 +541,98 @@ func TestRestoreOpenWithSealedConnectionsAndReceipts(t *testing.T) {
 	copied, err := os.ReadFile(filepath.Join(os.Getenv("ASSETS_DIR"), strings.Replace(media, oldID.String(), destID.String(), 1)))
 	if err != nil || !bytes.Equal(copied, raw) {
 		t.Fatal("restored object", err)
+	}
+}
+
+func TestArchiveCheckIsDisposable(t *testing.T) {
+	db := pgtest.PristinePool(t)
+	id := pgtest.Store(t, db)
+	key, err := sealedbox.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SEALING_KEY", key.Encode())
+	t.Setenv("MERQA_STORE_ID", id.String())
+	t.Setenv("POSTGRES_DSN", db.Config().ConnString())
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	t.Setenv("HOME", temp)
+	t.Setenv("XDG_CACHE_HOME", temp)
+	var report bytes.Buffer
+	archiveOut = &report
+	t.Cleanup(func() { archiveOut = os.Stdout })
+	for _, version := range []int{2, 3} {
+		report.Reset()
+		if err = exportArchive(t.Context(), []string{"--check", "--format", fmt.Sprint(version)}); err != nil {
+			t.Fatal(err)
+		}
+		var actual struct {
+			exportzip.Metadata
+			Bytes int64 `json:"bytes"`
+		}
+		if err = json.Unmarshal(report.Bytes(), &actual); err != nil || actual.Bytes < 1 || actual.Store != id.String() || actual.Version != version || actual.Schema != schemaversion.Head {
+			t.Fatalf("preflight: %s %v", report.String(), err)
+		}
+		if entries, e := os.ReadDir(temp); e != nil || len(entries) != 0 {
+			t.Fatalf("preflight retained files: %v %v", entries, e)
+		}
+	}
+	for _, arg := range [][]string{{"--job", "reuse"}, {"--out", "unexpected.zip"}, {"--stdout"}} {
+		if err = exportArchive(t.Context(), append([]string{"--check"}, arg...)); !errors.Is(err, storeidentity.ErrArgument) {
+			t.Fatalf("persistent preflight %v: %v", arg, err)
+		}
+	}
+}
+
+func TestMoveArchiveChallenge(t *testing.T) {
+	ctx := t.Context()
+	src, dst := pgtest.PristinePool(t), pgtest.PristinePool(t)
+	id := pgtest.Store(t, src)
+	key, err := sealedbox.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SEALING_KEY", key.Encode())
+	t.Setenv("MERQA_STORE_ID", id.String())
+	t.Setenv("POSTGRES_DSN", src.Config().ConnString())
+	var output bytes.Buffer
+	archiveOut = &output
+	t.Cleanup(func() { archiveOut = os.Stdout })
+	path := filepath.Join(t.TempDir(), "move.zip")
+	challenge := fmt.Sprintf("%x", sha256.Sum256([]byte("test authorization")))
+	if err := exportArchive(ctx, []string{"--out", path, "--move-challenge", challenge, "--job", "cached"}); !errors.Is(err, storeidentity.ErrArgument) {
+		t.Fatalf("cached final move: %v", err)
+	}
+	if err := exportArchive(ctx, []string{"--out", path, "--move-challenge", challenge}); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyArchive(ctx, []string{"--in", path}); err != nil {
+		t.Fatal(err)
+	}
+	var receipt struct {
+		Challenge string `json:"move_challenge"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &receipt); err != nil || receipt.Challenge != challenge {
+		t.Fatalf("missing authenticated challenge: %v", err)
+	}
+	t.Setenv("POSTGRES_DSN", dst.Config().ConnString())
+	for _, args := range [][]string{nil, {"--move-challenge", strings.Repeat("0", 64)}} {
+		if err := restoreArchive(ctx, append([]string{"--in", path}, args...)); !errors.Is(err, storearchive.ErrCorrupt) {
+			t.Fatalf("mismatched challenge: %v", err)
+		}
+		var empty bool
+		if err := dst.QueryRow(ctx, "SELECT NOT EXISTS (SELECT FROM public.store_restore_state) AND NOT EXISTS (SELECT FROM public.store_identity)").Scan(&empty); err != nil || !empty {
+			t.Fatalf("rejected restore wrote data: %v", err)
+		}
+	}
+	if err := restoreArchive(ctx, []string{"--in", path, "--move-challenge", challenge}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := storearchive.Summary(ctx, dst)
+	if err != nil || !report.Quarantined {
+		t.Fatalf("moved store opened: %v", err)
+	}
+	if err := restoreArchive(ctx, []string{"--in", path}); !errors.Is(err, storearchive.ErrCorrupt) {
+		t.Fatalf("replay bypassed challenge: %v", err)
 	}
 }

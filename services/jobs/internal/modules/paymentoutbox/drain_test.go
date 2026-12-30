@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
+	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/eventbus"
 	"tabcommerce.io/platform/pgtest"
 	"tabcommerce.io/platform/pgtest/roletest"
@@ -393,12 +394,69 @@ func TestAbandonUnattemptedProviderOrders(t *testing.T) {
 	f.exec(t, `INSERT INTO commerce.orders(checkout_id,order_state,funds_state,stock_state,payment_method,created_at,business_purchase)
  VALUES(gen_random_uuid(),'pending','unpaid','none','merqa_stripe',now()-interval '2 hours',
  '{"location_id":"91","terms":30,"deposit_percent":20,"deposit_amount":"2.50","balance_amount":"10.00","deposit_received":true}')`)
+	f.exec(t, `UPDATE commerce.orders SET source='storefront'`)
+	f.exec(t, `INSERT INTO commerce.orders(source,checkout_id,order_state,funds_state,stock_state,payment_method,created_at)
+ SELECT origin,gen_random_uuid(),'pending','unpaid','none',method,now()-interval '2 hours'
+ FROM (VALUES('admin'),(NULL),('')) s(origin) CROSS JOIN (VALUES('merqa_paypal'),('merqa_stripe')) m(method)`)
 	// A checkout with a journaled attempt belongs to the payment driver.
 	n := nativeCheckoutOn(t, f.db, 5)
+	f.subscribe(t)
 	_, attempted := n.order(1)
-	f.exec(t, `UPDATE commerce.orders SET payment_method='merqa_stripe',created_at=now()-interval '2 hours' WHERE id=$1`, attempted)
+	f.exec(t, `UPDATE commerce.orders SET source='storefront',payment_method='merqa_stripe',created_at=now()-interval '2 hours' WHERE id=$1`, attempted)
 	s.Sweep(t.Context())
 	s.Sweep(t.Context())
 	f.count(t, 1, `SELECT count(*) FROM commerce.orders WHERE order_state='cancelled' AND payment_method='merqa_stripe' AND version=2`)
-	f.count(t, 4, `SELECT count(*) FROM commerce.orders WHERE order_state='pending'`)
+	f.count(t, 1, `SELECT count(*) FROM watermill_platform_events WHERE payload->>'type'='order.cancelled'`)
+	f.count(t, 10, `SELECT count(*) FROM commerce.orders WHERE order_state='pending'`)
+}
+
+// Pin now() inside one transaction and deliberately supply a stale candidate
+// list to the update. Discovery, locking and the fresh snapshot must agree.
+func TestCheckoutExpiryBoundary(t *testing.T) {
+	f, _ := setup(t)
+	ctx := t.Context()
+	tx, err := f.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, `INSERT INTO commerce.orders(source,checkout_id,order_state,funds_state,stock_state,payment_method,created_at)
+ SELECT origin,gen_random_uuid(),'pending','unpaid','none',method,now()-interval '1 hour'+delta*interval '1 microsecond'
+ FROM (VALUES('storefront'),('admin'),(NULL)) s(origin)
+ CROSS JOIN (VALUES('merqa_stripe'),('merqa_paypal')) m(method)
+ CROSS JOIN generate_series(-1,1) delta`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := sqlc.New(tx)
+	check := func(offset int) {
+		rows, err := q.RuntimeDeadlines(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			if r.Name == "payment_outbox" {
+				var ok bool
+				if err := tx.QueryRow(ctx, "SELECT $1::timestamptz = now()+$2::int * interval '1 microsecond'", r.DueAt, offset).Scan(&ok); err != nil || !ok {
+					t.Errorf("wrong next expiry %v %v", r, err)
+				}
+				return
+			}
+		}
+		t.Fatal("missing checkout deadline")
+	}
+	check(-1)
+	ids, err := q.LockAbandonedProviderOrders(ctx)
+	if err != nil || len(ids) != 4 {
+		t.Errorf("locked %v %v", ids, err)
+	}
+	var all []int64
+	if err := tx.QueryRow(ctx, "SELECT array_agg(id) FROM commerce.orders").Scan(&all); err != nil {
+		t.Fatal(err)
+	}
+	ids, err = q.CancelUnattemptedProviderOrders(ctx, all)
+	if err != nil || len(ids) != 4 {
+		t.Fatalf("cancelled %v %v", ids, err)
+	}
+	check(1)
 }

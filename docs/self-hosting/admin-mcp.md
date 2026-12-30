@@ -6,7 +6,7 @@ Merqa includes an Admin MCP server. Use the canonical Admin origin followed by `
 
 ## Connect with OAuth
 
-Give a compatible Streamable HTTP client the Admin URL ending in `/mcp`. Choose OAuth, sign in at your shop as owner and review the requesting client and scopes. The client must support [public client metadata, PKCE and resource discovery](../../packages/contracts/admin-mcp.md#oauth-for-mcp). An MCP grant is specific to that shop and transport. For background support, see [connect a merchant support agent](support-agent.md).
+Give a compatible Streamable HTTP client the Admin URL ending in `/mcp`. Choose OAuth, sign in at your shop as owner and review the requesting client and scopes. The client must support [public client metadata (CIMD), PKCE S256 and resource discovery](../../packages/contracts/admin-mcp.md#oauth-for-mcp). Follow the 401 challenge to `/.well-known/oauth-protected-resource/mcp` and check that `resource` matches the full Admin MCP URL. Use the authorization code flow and send that same URL, including any port, on both authorization and code exchange. Start with a read-only scope such as `products.read`. An MCP grant is specific to that shop and transport. For background support, see [connect a merchant support agent](support-agent.md).
 
 ## First connection with an owner key
 

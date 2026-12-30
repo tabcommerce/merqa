@@ -48,7 +48,7 @@ Binary components are free for commercial self-hosted single stores: no license 
 
 ## Admin MCP
 
-`merqa-server` exposes [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) at `/mcp` on the shop origin (for example `https://shop.example.com/mcp`). It is built into the engine: no separate process, plugin or sidecar. Responses are stateless JSON. Clients that require OAuth, legacy SSE or stdio alone cannot connect directly.
+`merqa-server` exposes [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) at `/mcp` on the canonical Admin origin (for example `https://shop.example.com/mcp`). It is built into the engine: no separate process, plugin or sidecar. Responses are stateless JSON. Connect with an owner key or an OAuth client that supports public client ID metadata documents (CIMD), resource discovery and authorization code with PKCE S256. Pass the full MCP URL as `resource` when requesting scopes and redeeming the code. Clients limited to legacy SSE or stdio need a compatible transport.
 
 Create a scoped Bearer key (`mq_api_…`) in Admin under **Settings › Integrations**. Start with read-only scopes. Safe defaults for writes include draft product and discount creation; the connection cannot capture or refund payments, cancel orders or permanently delete catalog records.
 
@@ -79,7 +79,10 @@ pnpm verify:source
 
 The source check builds the server, runs the static checks, checks the API
 definitions, runs the web tests, vets the Go workspace and tests the
-commerce, CEL and platform packages. It requires no private archives.
+commerce, CEL and platform packages. It also runs PostgreSQL regressions for
+checkout expiry, refund stock recovery, scheduling, owner downloads and full
+store restoration, plus offline native operations tests. It requires no
+private archives. See [verification coverage](packages/contracts/verification/README.md).
 
 To run the full suite, set `MERQA_ARTIFACTS_DIR` to the directory of verified
 archives and run `pnpm verify`. This also exercises the renderer, Base theme

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -44,4 +45,53 @@ test('release builds require verified components without private checkouts', () 
     assert.throws(() => check(docker.replace(from, ''), compose))
   }
   assert.throws(() => check(docker + '\nRUN go build ./services/server/cmd/merqa-render', compose))
+})
+
+test('native backup, move handoff and upgrade recovery run offline', () => {
+  const result = spawnSync('python3', ['-B', '-m', 'unittest', 'discover', '-v', '-b', '-s', 'packaging/native', '-p', 'test_updates.py'], { encoding: 'utf8' })
+  assert.ifError(result.error)
+  assert.equal(result.status, 0, result.stderr)
+  const passed = new Set(result.stderr.split('\n').flatMap(line => /^test_(\w+) \(.*\) \.\.\. ok$/.exec(line)?.[1] ?? []))
+  for (const name of [
+    'failed_recovery_cannot_be_cleared_by_a_timer',
+    'schedule_cancel_upgrade',
+    'auto_security_only',
+    'authentic_fresh_release',
+    'reject_inbox_injection_and_interruption',
+    'compose_requires_trusted_project',
+    'archive_bound_to_signed_digest',
+    'private_uncached_atomic_delivery',
+    'crash_cleanup_never_removes_a_live_or_unrelated_job',
+    'publish_cannot_replace_an_existing_empty_directory',
+    'detect_brief_worker_takeover_before_final_delivery',
+    'real_export_child_sees_private_workspace_and_readable_descriptor',
+    'upgrade_preflight_fails_before_stop',
+    'upgrade_checks_candidate_before_selection',
+    'preflight_reads_back_selected_format_and_checks_space',
+    'ordinary_backup_preserves_service_state',
+    'final_snapshot_blocks_boot_updates_and_ordinary_start',
+    'interrupted_snapshot_and_unproven_lease_stay_closed',
+    'handoff_binds_receipt_and_forbids_rollback',
+    'interrupted_handoff_only_reissues_to_same_receiver',
+    'stripped_move_file_never_opens_final_zip',
+    'final_fence_stops_expired_holder_and_only_cancel_reenables',
+    'locked_native_witness_blocks_snapshot_despite_expired_lease',
+    'cancel_after_login_commit_can_resume_without_granting_twice',
+    'external_cluster_never_changes_login_authority',
+    'interrupted_role_change_retries_without_losing_gate',
+    'mixed_generation_move_stays_closed',
+    'destination_only_opens_on_explicit_handoff',
+    'compose_backup_restores_both_asset_trees',
+    'compose_interruption_after_first_write_only_recovers_forward',
+    'compose_version_write_failure_precedes_start',
+    'compose_timeout_never_downgrades_or_claims_success',
+    'compose_decision_write_failure_restores_old_version',
+    'compose_legacy_interruption_requires_reconciliation',
+    'compose_candidate_validation_fails_before_cutover',
+    'native_interruption_after_first_write_recovers_forward',
+    'native_version_write_failure_allows_only_previous_store',
+    'native_manual_start_failure_keeps_new_database',
+  ]) {
+    assert.ok(passed.has(name), 'Missing or skipped test_' + name + '\n' + result.stderr)
+  }
 })

@@ -208,6 +208,9 @@ func (e *engine) start(interval time.Duration) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	if err := a.Modules().Media.RegisterCleanup(wake.FromContext(ctx), a.ServiceContext.Logger); err != nil {
+		e.t.Fatal(err)
+	}
 	s, err := storefront.NewApp(ctx, "", storefront.Marketing{})
 	if err != nil {
 		e.t.Fatal(err)

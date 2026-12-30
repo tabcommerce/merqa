@@ -47,6 +47,7 @@ jobs:
           done
           echo "::error::Could not fetch a verified PostgreSQL $version archive from any Maven mirror"
           exit 1
-      - run: pnpm verify:source
+      - name: Verify source, PostgreSQL regressions and offline native operations
+        run: pnpm verify:source
       - if: always()
         run: pnpm test:db down

@@ -16,6 +16,7 @@ import (
 	"tabcommerce.io/api/internal/persistence/postgres/sqlc"
 	"tabcommerce.io/platform/assetstore"
 	"tabcommerce.io/platform/storeidentity"
+	"tabcommerce.io/platform/wake"
 )
 
 // A merchant bucket is identified by its persisted settings revision.
@@ -128,19 +129,24 @@ func (l *Library) recoverOperations(ctx context.Context) error {
 	return failures
 }
 
-// RunCleanup shares the API writer's local volume and bucket credentials.
-// Unfinished uploads follow the same reference check as failed deletes.
-func (l *Library) RunCleanup(ctx context.Context, logger *slog.Logger) {
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if err := l.recoverOperations(ctx); err != nil && ctx.Err() == nil {
-				logger.WarnContext(ctx, "Media cleanup incomplete, check storage settings")
-			}
+// RegisterCleanup runs only in the writer process, with its volume and storage
+// credentials. A failed unlink has already scheduled a retry or owner review.
+// Reread the durable deadline even when one object in a batch failed.
+func (l *Library) RegisterCleanup(timer *wake.Scheduler, logger *slog.Logger) error {
+	q := sqlc.New(l.DB)
+	return timer.Register("library_cleanup", func(ctx context.Context) (time.Time, error) {
+		at, err := wake.DueTime(q.NextMediaCleanupDeadline(ctx))
+		if err != nil || at.IsZero() || at.After(time.Now()) {
+			return at, err
 		}
-	}
+		if err := l.recoverOperations(ctx); err != nil && ctx.Err() == nil {
+			logger.WarnContext(ctx, "Media cleanup incomplete, check storage settings")
+		}
+		next, err := wake.DueTime(q.NextMediaCleanupDeadline(ctx))
+		if err == nil && next.Equal(at) {
+			// The claim may have failed before recording a retry.
+			return time.Now().Add(time.Second), nil
+		}
+		return next, err
+	})
 }

@@ -70,6 +70,13 @@ func TestScheduledExitArchiveAndErasureUsePrivateBucket(t *testing.T) {
 				return
 			}
 			bodies[name] = body
+		case http.MethodGet:
+			body, ok := bodies[name]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write(body)
 		case http.MethodDelete:
 			delete(bodies, name)
 			deleted++

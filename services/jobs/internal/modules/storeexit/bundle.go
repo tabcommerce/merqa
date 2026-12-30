@@ -46,6 +46,8 @@ type RestoreReport struct {
 	DiscardedWebhooks       int64             `json:"discarded_webhooks"`
 }
 type bundleManifest struct {
+	MoveChallenge     string           `json:"move_challenge,omitempty"`
+	Index             *exportzip.Index `json:"index,omitempty"`
 	PaymentDispatch   string           `json:"payment_dispatch_sha256,omitempty"`
 	Sequences         map[string]int64 `json:"sequences,omitempty"`
 	Instance          []bundleMember   `json:"instance,omitempty"`
@@ -64,11 +66,7 @@ type bundleManifest struct {
 	ReviewSources string            `json:"review_sources_sha256"`
 	Members       []bundleMember    `json:"members"`
 }
-type bundleFile struct {
-	Name   string `json:"name"`
-	Bytes  int64  `json:"bytes"`
-	SHA256 string `json:"sha256"`
-}
+type bundleFile = exportzip.Part
 type bundleMember struct {
 	bundleFile
 	Rows     int64        `json:"rows"`
@@ -87,6 +85,35 @@ var ErrNonempty = errors.New("exit restore requires an empty target")
 func digest(data []byte) string            { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 func partName(member string, n int) string { return fmt.Sprintf("%s.part-%06d", member, n+1) }
 
+func libraryPartName(index, part int) string {
+	return fmt.Sprintf("library-%08d.part-%06d", index, part+1)
+}
+
+type moveKey struct{}
+
+func WithMoveChallenge(ctx context.Context, challenge string) context.Context {
+	return context.WithValue(ctx, moveKey{}, challenge)
+}
+
+func MoveChallenge(ctx context.Context) string {
+	value, _ := ctx.Value(moveKey{}).(string)
+	return value
+}
+
+type indexedBundleKey struct{}
+type preflightKey struct{}
+
+// WithPreflight skips object retention writes for a disposable capacity check.
+// Never publish this snapshot. A concurrent deletion can interrupt its reads.
+func WithPreflight(ctx context.Context) context.Context {
+	return context.WithValue(ctx, preflightKey{}, true)
+}
+
+// WithIndexedBundle explicitly selects indexed output. Existing jobs keep v2.
+func WithIndexedBundle(ctx context.Context) context.Context {
+	return context.WithValue(ctx, indexedBundleKey{}, true)
+}
+
 // WriteBundle stages a private generation; the receipt is not permission to serve it.
 // The snapshot holds its ready media before commit, then reads their immutable bytes.
 func WriteBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, privateRoot string, objects reviews.ExitObjectReader, themes ...ThemeSource) (Bundle, error) {
@@ -104,6 +131,12 @@ func ReexportRestoredBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UU
 	m, err := readManifest(root, store, source.ManifestSHA256)
 	if err != nil {
 		return Bundle{}, err
+	}
+	if m.MoveChallenge != "" {
+		ctx = WithMoveChallenge(ctx, m.MoveChallenge)
+	}
+	if m.Index != nil {
+		ctx = WithIndexedBundle(ctx)
 	}
 	b, err := writeBundleProfile(WithExportMetadata(ctx, m.ExportMetadata), db, store, privateRoot, m.PartBytes, m.Cutoff, privateReviewDir(restoredObjects), offlineThemeSource(restoredObjects), m.PaymentDispatch)
 	if err != nil {
@@ -162,8 +195,15 @@ func writeBundleProfile(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, 
 		metadata = ExportMetadata{EngineVersion: "dev"}
 	}
 	m := bundleManifest{ExportMetadata: metadata, FormatVersion: FormatVersion, SchemaVersion: schemaversion.Head, Digests: map[string]string{}, Format: bundleFormat, Store: store, Cutoff: cutoff, PartBytes: limit}
+	if challenge := MoveChallenge(ctx); challenge != "" {
+		if ctx.Value(instanceModeKey{}) != true || !exportzip.ValidDigest(challenge) {
+			return Bundle{}, ErrInvalidBundle
+		}
+		m.MoveChallenge = challenge
+	}
 	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
-	if cutoff.IsZero() { // A new source snapshot, not a re-export from immutable offline bytes.
+	pin := cutoff.IsZero() && ctx.Value(preflightKey{}) != true
+	if pin {
 		opts.AccessMode = pgx.ReadWrite
 	}
 	var readUntil time.Time
@@ -250,7 +290,7 @@ func writeBundleProfile(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, 
 		}
 		m.Members = append(m.Members, bundleMember{bundleFile: bundleFile{Name: savedThemesName}, Relation: savedThemesRelations, Rows: themes.rows})
 		m.Members = append(m.Members, bundleMember{bundleFile: bundleFile{Name: reviewName}, Relation: reviewRelations, Rows: n})
-		if cutoff.IsZero() {
+		if pin {
 			const hold = 15 * time.Minute
 			readUntil = time.Now().Add(hold) // Begins before PG's statement clock, so a slow commit cannot extend the read.
 			if themes != nil {
@@ -314,6 +354,11 @@ func writeBundleProfile(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, 
 	}
 	for _, member := range slices.Concat(m.Members, m.Instance) {
 		m.Digests[member.Name] = member.SHA256
+	}
+	if ctx.Value(indexedBundleKey{}) == true {
+		if err = m.writeIndex(dir); err != nil {
+			return Bundle{}, err
+		}
 	}
 	raw, err := json.Marshal(m)
 	if err != nil {
@@ -383,7 +428,7 @@ func readManifest(root *os.Root, store uuid.UUID, receipt string) (bundleManifes
 	}
 	canonical, _ := json.Marshal(m)
 	members := len(bundleCodecs) + 2
-	if m.FormatVersion != FormatVersion || m.SchemaVersion != schemaversion.Head || m.Job == "" || len(m.Digests) != members+len(m.Instance) {
+	if (m.FormatVersion != FormatVersion && m.FormatVersion != exportzip.IndexedVersion) || m.SchemaVersion != schemaversion.Head || m.Job == "" || len(m.Digests) != members+len(m.Instance) {
 		return m, ErrInvalidBundle
 	}
 	for _, member := range slices.Concat(m.Members, m.Instance) {
@@ -392,6 +437,13 @@ func readManifest(root *os.Root, store uuid.UUID, receipt string) (bundleManifes
 		}
 	}
 	if !bytes.Equal(raw, canonical) || m.Format != bundleFormat || store == uuid.Nil || m.Store != store || len(m.Members) != members || m.PartBytes < 1 || m.PartBytes > partBytes || m.Cutoff.IsZero() || m.Cutoff.Location() != time.UTC || m.Cutoff.Nanosecond()%1000 != 0 {
+		return m, ErrInvalidBundle
+	}
+	if m.FormatVersion == exportzip.IndexedVersion {
+		if err = m.expandIndex(root); err != nil {
+			return m, err
+		}
+	} else if m.Index != nil {
 		return m, ErrInvalidBundle
 	}
 	return m, nil
@@ -413,14 +465,22 @@ func RestoreBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, b Bun
 	if err != nil {
 		return err
 	}
+	if m.MoveChallenge != MoveChallenge(ctx) || m.MoveChallenge != "" && ctx.Value(instanceModeKey{}) != true {
+		return ErrInvalidBundle
+	}
 	spool, err := os.MkdirTemp("", "merqa-restore-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(spool)
-	files := 1
-	if len(m.Media) > 0 {
-		files++
+	full, _ := ctx.Value(instanceModeKey{}).(bool)
+	flat, libraryFiles, err := libraryLayout(root, m, full)
+	if err != nil {
+		return err
+	}
+	files := 1 + libraryFiles
+	if m.Index != nil {
+		files += m.Index.Pages
 	}
 	codecs := bundleCodecs
 	for i, member := range m.Members {
@@ -438,7 +498,6 @@ func RestoreBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, b Bun
 		}
 		files += len(member.Parts)
 	}
-	full, _ := ctx.Value(instanceModeKey{}).(bool)
 	if full && len(m.Instance) != len(instanceTables) || !full && len(m.Instance) != 0 {
 		return ErrInvalidBundle
 	}
@@ -496,16 +555,7 @@ func RestoreBundle(ctx context.Context, db *pgxpool.Pool, store uuid.UUID, b Bun
 			if !item.Valid(store) {
 				return ErrInvalidBundle
 			}
-			src, err := os.Open(filepath.Join(b.Directory, "library", fmt.Sprint(i)))
-			if err != nil {
-				return err
-			}
-			body, err := io.ReadAll(io.LimitReader(src, item.Size+1))
-			src.Close()
-			if err != nil || int64(len(body)) != item.Size || digest(body) != item.SHA256 {
-				return ErrInvalidBundle
-			}
-			if err = os.WriteFile(filepath.Join(newObjects, "library", fmt.Sprint(i)), body, 0600); err != nil {
+			if err = restoreLibraryItem(ctx, root, newObjects, flat, i, item); err != nil {
 				return err
 			}
 		}

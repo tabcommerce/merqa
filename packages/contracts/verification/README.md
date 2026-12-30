@@ -13,3 +13,11 @@ paths in sync and run `node --test scripts/ci/plan-harness.test.mjs` after chang
 Both verification modes check English documentation, the architecture inventory
 against the schema and the documented connection defaults against the services.
 See [contributing](../../../CONTRIBUTING.md) for documentation conventions.
+
+Public CI runs the payment outbox, periodic scheduling and portable export
+packages. The source check also selects individual service tests that use
+synthetic stores without a renderer, including the 20,000-object restore.
+Both modes inspect Go test events and reject missing or skipped critical
+cases, including skipped children. The Python wrapper exercises the native
+management commands with local test doubles. It does not test a real host
+reboot or an upgrade from a released installation.

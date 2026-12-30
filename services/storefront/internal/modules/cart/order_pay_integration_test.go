@@ -1,7 +1,16 @@
 package cart
 
 import (
+	"crypto/ed25519"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+
+	ledger "tabcommerce.io/domain/payments"
+	jobtest "tabcommerce.io/jobs/testdata/checkout"
+	"tabcommerce.io/platform/pgtest/roletest"
+	"tabcommerce.io/platform/wake"
 
 	"tabcommerce.io/storefront/internal/modules/markets"
 	"tabcommerce.io/storefront/internal/storeapi"
@@ -24,6 +33,7 @@ func TestManualOrderCardPayment(t *testing.T) {
 			const key = "manual-order-46"
 			s.Exec(`INSERT INTO commerce.orders(id,source,order_key,customer_id,currency,price_decimals,order_state,funds_state,payment_method,stock_state,billing_address,total_amount,subtotal_amount)
     VALUES(46,'admin',$1,$2,'USD',2,'pending','unpaid','',$3,'{"email":"ada@example.test","country":"US","postcode":"94105"}',10,10)`, key, s.customer, map[bool]string{false: "reduced", true: "none"}[digital])
+			s.Exec(`UPDATE commerce.orders SET created_at=now()-interval '2 hours' WHERE id=46`)
 			s.Exec(`INSERT INTO commerce.order_lines(id,order_id,title,product_id,quantity,virtual,total_net,deducted_qty)
      VALUES(46,46,'Guide',$1,1,$2,10,CASE WHEN $2 THEN 0 ELSE 1 END)`, product, digital)
 			if digital {
@@ -60,6 +70,37 @@ func TestManualOrderCardPayment(t *testing.T) {
 					t.Fatalf("missing delivery notice: %+v", page.Acknowledgements)
 				}
 				data = append(data, storeapi.KeyValue{Key: "digital_delivery", Value: page.Acknowledgements[0].Proof})
+				// Interrupt the first handoff after StartOrderCardPayment commits,
+				// before Payments can register an attempt. Restart Jobs with a
+				// due storefront checkout to prove the sweep actually ran.
+				offline := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}))
+				defer offline.Close()
+				_, private, err := ed25519.GenerateKey(nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				live := svc.deps.Payments
+				svc.deps.Payments, err = ledger.NewCheckoutClient(strings.TrimPrefix(offline.URL, "http://"), private)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, _, _ = svc.PayOrder(ctx, v, 0, key, "", "merqa_stripe", data)
+				svc.deps.Payments = live
+				const pending = `SELECT count(*) FROM commerce.orders WHERE id=46 AND source='admin'
+					AND payment_method='merqa_stripe' AND checkout_id IS NOT NULL AND order_state='pending'
+					AND NOT EXISTS (SELECT FROM commerce.checkout_attempts)`
+				if s.Count(pending) != 1 {
+					t.Fatal("card selection did not commit before the interruption")
+				}
+				s.Exec(`INSERT INTO commerce.orders(id,source,checkout_id,order_state,funds_state,stock_state,payment_method,created_at)
+					VALUES(47,'storefront',gen_random_uuid(),'pending','unpaid','none','merqa_stripe',now()-interval '2 hours')`)
+				jobs := roletest.Committed(t, s.DB, "../../../../../db/roles/jobs.sql", "invoicejobs_")
+				jobtest.IdleRefundRuntime(t, jobs, strings.TrimPrefix(offline.URL, "http://"), wake.New(0))
+				if s.Count(pending) != 1 || s.Count(`SELECT count(*) FROM commerce.orders WHERE id=47 AND order_state='cancelled'`) != 1 {
+					t.Fatal("restarted worker must expire only the storefront checkout")
+				}
 			}
 			out, _, err := svc.PayOrder(ctx, v, 0, key, "", "merqa_stripe", data)
 			if err != nil || out.Payment.Status != "success" || out.Order.Number != "46" {
@@ -74,7 +115,7 @@ func TestManualOrderCardPayment(t *testing.T) {
 			if _, _, err = svc.PayOrder(ctx, v, 0, key, "", "merqa_stripe", data); err == nil || gateway.creates != 1 || gateway.confirms != 1 {
 				t.Fatal("order was charged twice")
 			}
-			if s.Count(`SELECT count(*) FROM commerce.orders WHERE id=46 AND funds_state='paid' AND paid_at IS NOT NULL`) != 1 || s.Count(`SELECT count(*) FROM commerce.orders`) != 1 {
+			if s.Count(`SELECT count(*) FROM commerce.orders WHERE id=46 AND source='admin' AND created_at<now()-interval '1 hour' AND funds_state='paid' AND paid_at IS NOT NULL`) != 1 || s.Count(`SELECT count(*) FROM commerce.orders WHERE id<>47`) != 1 {
 				t.Fatal("did not settle original order")
 			}
 			if !digital && s.Count(`SELECT sum(quantity) FROM commerce.stock_balances WHERE owner_id=$1`, product) != 4 {

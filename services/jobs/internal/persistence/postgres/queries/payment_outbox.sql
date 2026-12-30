@@ -392,22 +392,30 @@ SELECT commerce.publish_settled_checkout(@order_id::bigint);
 -- name: LockRecoverableRestock :one
 -- Lock the order first. Skip commands until every original location is
 -- present and enough units remain deducted. Never recreate an owner.
-SELECT o.id AS order_id,r.ledger_refund_id::uuid AS command_id
-FROM commerce.orders o JOIN commerce.order_refunds r ON r.order_id=o.id
-JOIN commerce.stock_restock_pending p ON p.command_id=r.ledger_refund_id AND p.order_id=o.id
-WHERE r.restocked IS FALSE
-AND commerce.valid_restock_sources(p.order_id)
-AND NOT EXISTS(SELECT FROM commerce.store_settings WHERE inventory_locked)
-AND NOT EXISTS (
-    SELECT FROM commerce.stock_restock_pending x
-    LEFT JOIN commerce.stock_balances b ON b.owner_id=x.owner_id AND b.location_id=x.location_id
-    WHERE x.command_id=p.command_id AND b.owner_id IS NULL)
-AND NOT EXISTS (
-    SELECT FROM commerce.stock_restock_pending x JOIN commerce.order_lines l ON l.order_id=x.order_id AND l.id=x.line_id
-    WHERE x.command_id=p.command_id
-    GROUP BY l.id,l.deducted_qty,l.owner_id HAVING sum(x.quantity)>coalesce(l.deducted_qty,0)
-        OR bool_or(x.owner_id IS DISTINCT FROM l.owner_id))
-ORDER BY o.id,p.command_id LIMIT 1 FOR UPDATE OF o SKIP LOCKED;
+-- Sort the cheap candidates before checking the full warehouse evidence.
+-- The ordered subquery lets LIMIT stop after the first eligible, unlocked
+-- order. Resume after the last attempted command even across timeouts.
+SELECT locked.id AS order_id,candidate.command_id
+FROM (
+    SELECT p.order_id,p.command_id
+    FROM commerce.stock_restock_pending p
+    JOIN commerce.order_refunds r ON r.order_id=p.order_id AND r.ledger_refund_id=p.command_id
+    LEFT JOIN commerce.stock_balances b ON b.owner_id=p.owner_id AND b.location_id=p.location_id
+    WHERE r.restocked IS FALSE AND NOT (p.command_id=ANY(@skipped::uuid[]))
+      AND NOT EXISTS (SELECT FROM commerce.store_settings WHERE inventory_locked)
+    GROUP BY p.order_id,p.command_id HAVING bool_and(b.owner_id IS NOT NULL)
+    ORDER BY (p.command_id <= sqlc.arg(cursor_id)::uuid),p.command_id
+    OFFSET 0
+) candidate
+CROSS JOIN LATERAL (
+    SELECT o.id FROM commerce.orders o
+    WHERE o.id=candidate.order_id AND commerce.restock_ready(candidate.order_id,candidate.command_id)
+    FOR UPDATE OF o SKIP LOCKED
+) locked
+LIMIT 1;
+
+-- name: BoundRestockLockWait :exec
+SELECT set_config('lock_timeout','250ms',true);
 
 -- name: ReconcileRefundStock :many
 -- Recheck the complete reservation before touching balances. An earlier
@@ -474,3 +482,6 @@ SELECT EXISTS(
  AND o.price_decimals=c.currency_scale AND o.currency=c.currency
  AND c.captured_minor=(o.business_purchase->>(@payment_part::text||'_amount'))::numeric*power(10::numeric,o.price_decimals)
 )::boolean;
+
+-- name: PublishJobChanges :exec
+SELECT commerce.publish_job_changes(@topic::text,@ids::bigint[]);

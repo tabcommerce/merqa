@@ -32,35 +32,72 @@ func (q *Queries) AckExitArchiveGarbage(ctx context.Context, arg AckExitArchiveG
 	return result.RowsAffected(), nil
 }
 
+const checkExitArchivePuts = `-- name: CheckExitArchivePuts :one
+SELECT count(*)::integer FROM commerce.exit_archive_objects o
+JOIN (SELECT unnest($1::text[]) AS name,unnest($2::bigint[]) AS bytes,
+             unnest($3::bytea[]) AS sha256) expected USING(name,bytes,sha256)
+WHERE generation=$4::uuid
+`
+
+type CheckExitArchivePutsParams struct {
+	Names   []string
+	Sizes   []int64
+	Digests [][]byte
+	Token   uuid.UUID
+}
+
+// Jobs has no UPDATE grant on the names, sizes or digests. An unexpired
+// generation cannot be collected while its immutable receipts are checked.
+func (q *Queries) CheckExitArchivePuts(ctx context.Context, arg CheckExitArchivePutsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, checkExitArchivePuts,
+		arg.Names,
+		arg.Sizes,
+		arg.Digests,
+		arg.Token,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const claimExitArchive = `-- name: ClaimExitArchive :one
 WITH due AS (
     SELECT a.singleton FROM commerce.exit_archives a
     WHERE (a.state='requested' AND a.retry_at<=now()) OR (a.state='building' AND a.lease_until<=now())
     ORDER BY a.retry_at FOR UPDATE SKIP LOCKED LIMIT 1
 )
-UPDATE commerce.exit_archives a SET state='building',generation=$1::uuid,
-    lease_until=clock_timestamp()+$2::integer*interval '1 second',attempts=a.attempts+1
+UPDATE commerce.exit_archives a SET state='building',
+    build_format=coalesce(a.build_format,CASE WHEN a.attempts>0 THEN 2 ELSE $1::smallint END),
+    generation=$2::uuid,
+    lease_until=clock_timestamp()+$3::integer*interval '1 second',attempts=a.attempts+1
 FROM due
-RETURNING (SELECT store_id FROM public.store_identity) AS store_id,a.request_id,a.attempts
+RETURNING (SELECT store_id FROM public.store_identity) AS store_id,a.request_id,a.attempts,coalesce(a.build_format,2)::smallint AS build_format
 `
 
 type ClaimExitArchiveParams struct {
+	BuildFormat  int16
 	Token        uuid.UUID
 	LeaseSeconds int32
 }
 
 type ClaimExitArchiveRow struct {
-	StoreID   uuid.UUID
-	RequestID uuid.UUID
-	Attempts  int32
+	StoreID     uuid.UUID
+	RequestID   uuid.UUID
+	Attempts    int32
+	BuildFormat int16
 }
 
 // The oldest due request of any store. A builder that died leaves its slot
 // due again when the lease ends; the new token fences everything it wrote.
 func (q *Queries) ClaimExitArchive(ctx context.Context, arg ClaimExitArchiveParams) (ClaimExitArchiveRow, error) {
-	row := q.db.QueryRow(ctx, claimExitArchive, arg.Token, arg.LeaseSeconds)
+	row := q.db.QueryRow(ctx, claimExitArchive, arg.BuildFormat, arg.Token, arg.LeaseSeconds)
 	var i ClaimExitArchiveRow
-	err := row.Scan(&i.StoreID, &i.RequestID, &i.Attempts)
+	err := row.Scan(
+		&i.StoreID,
+		&i.RequestID,
+		&i.Attempts,
+		&i.BuildFormat,
+	)
 	return i, err
 }
 
@@ -125,10 +162,13 @@ func (q *Queries) PickExitArchiveGarbage(ctx context.Context) ([]PickExitArchive
 
 const publishExitArchive = `-- name: PublishExitArchive :execrows
 WITH published AS (
-    UPDATE commerce.exit_archives a SET state='ready',lease_until=NULL,manifest_sha256=$1::bytea,
+    UPDATE commerce.exit_archives a SET state='ready',verified_generation=a.generation,lease_until=NULL,manifest_sha256=$1::bytea,
         archive_bytes=$2::bigint,archive_files=$3::integer,
         ready_at=clock_timestamp(),expires_at=clock_timestamp()+$4::integer*interval '1 second'
     WHERE a.generation=$5::uuid AND a.state='building' AND a.lease_until>clock_timestamp()
+      AND (SELECT count(*)=$3::integer AND sum(o.bytes)=$2::bigint
+           AND bool_or(o.name='manifest.json' AND o.sha256=$1::bytea)
+           FROM commerce.exit_archive_objects o WHERE o.generation=a.generation)
     RETURNING a.generation
 )
 UPDATE commerce.exit_archive_objects o SET gc_after=now()
@@ -163,8 +203,9 @@ func (q *Queries) PublishExitArchive(ctx context.Context, arg PublishExitArchive
 
 const recordExitArchivePuts = `-- name: RecordExitArchivePuts :execrows
 WITH lease AS (
-    UPDATE commerce.exit_archives a SET lease_until=clock_timestamp()+$4::integer*interval '1 second'
-    WHERE a.generation=$5::uuid AND a.state='building' AND a.lease_until>clock_timestamp()
+    UPDATE commerce.exit_archives a SET lease_until=CASE WHEN $4::boolean
+        THEN clock_timestamp()+$5::integer*interval '1 second' ELSE a.lease_until END
+    WHERE a.generation=$6::uuid AND a.state='building' AND a.lease_until>clock_timestamp()
     RETURNING a.generation,a.lease_until
 )
 INSERT INTO commerce.exit_archive_objects(generation,name,bytes,sha256,gc_after)
@@ -176,11 +217,12 @@ type RecordExitArchivePutsParams struct {
 	Names         []string
 	Sizes         []int64
 	Digests       [][]byte
+	FirstPage     bool
 	UploadSeconds int32
 	Token         uuid.UUID
 }
 
-// Intent before bytes: every object of the generation is recorded, and the
+// Intent before bytes: each page of objects is recorded, and the
 // lease extended over the bounded upload, in one statement. No row means the
 // lease was lost and nothing may be sent.
 func (q *Queries) RecordExitArchivePuts(ctx context.Context, arg RecordExitArchivePutsParams) (int64, error) {
@@ -188,6 +230,7 @@ func (q *Queries) RecordExitArchivePuts(ctx context.Context, arg RecordExitArchi
 		arg.Names,
 		arg.Sizes,
 		arg.Digests,
+		arg.FirstPage,
 		arg.UploadSeconds,
 		arg.Token,
 	)

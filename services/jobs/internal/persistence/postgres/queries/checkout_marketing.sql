@@ -6,7 +6,7 @@ SELECT topic,occurred_at,resource_id::text AS resource_id,refund_id::text AS ref
 WHERE event_id = @event_id;
 
 -- name: LockAbandonedProviderOrders :many
-SELECT o.id FROM commerce.orders o WHERE o.checkout_id IS NOT NULL AND o.payment_method IN ('merqa_stripe','merqa_paypal')
+SELECT o.id FROM commerce.orders o WHERE o.source='storefront' AND o.checkout_id IS NOT NULL AND o.payment_method IN ('merqa_stripe','merqa_paypal')
  AND NOT (o.business_purchase ? 'deposit_amount')
  AND o.order_state='pending' AND o.funds_state='unpaid' AND o.stock_state='none'
  AND NOT EXISTS (SELECT FROM commerce.checkout_attempts a WHERE a.checkout_id=o.checkout_id::text)
@@ -17,7 +17,8 @@ SELECT o.id FROM commerce.orders o WHERE o.checkout_id IS NOT NULL AND o.payment
 -- A fresh snapshot under the order lock sees an attempt that committed
 -- between candidate selection and locking. bind_native_checkout takes FOR SHARE.
 UPDATE commerce.orders o SET order_state='cancelled',cancelled_at=now(),updated_at=now(),version=version+1
-WHERE o.id=ANY(@order_ids::bigint[]) AND o.checkout_id IS NOT NULL AND o.payment_method IN ('merqa_stripe','merqa_paypal')
+WHERE o.id=ANY(@order_ids::bigint[]) AND o.created_at <= now()-interval '1 hour'
+ AND o.source='storefront' AND o.checkout_id IS NOT NULL AND o.payment_method IN ('merqa_stripe','merqa_paypal')
  AND NOT (o.business_purchase ? 'deposit_amount')
  AND o.order_state='pending' AND o.funds_state='unpaid' AND o.stock_state='none'
  AND NOT EXISTS (SELECT FROM commerce.checkout_attempts a WHERE a.checkout_id=o.checkout_id::text) RETURNING o.id;

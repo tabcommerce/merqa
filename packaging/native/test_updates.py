@@ -1,9 +1,13 @@
 """Exercise the same worker as the systemd path and timer, without a network."""
 
+import fcntl
+import io
 import json
 import os
 import runpy
 import subprocess as sp
+import sys
+import zipfile
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -226,6 +230,479 @@ class Updates(unittest.TestCase):
         self.assertFalse((self.root / "escape").exists())
         with self.assertRaisesRegex(Failure, "no_space"):
             api["require_space"](self.root, 10**20)
+
+
+class NativeMove(unittest.TestCase):
+    """Use the installed management entry point without starting any services."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.data = self.root / "data"
+        self.data.mkdir()
+        self.dest = self.root / "backup"
+        self.runtime = self.root / "runtime.env"
+        self.runtime.write_text("runtime")
+        self.store = "00000000-0000-4000-8000-000000000001"
+        self.receipt = dict(
+            store_id=self.store, job="snapshot", manifest_sha256="a" * 64,
+            format_version=2, schema_version=92,
+        )
+        self.cfg = dict(
+            initialized=True, external=False, owner="postgres://test@localhost/source",
+            keys={"MERQA_STORE_ID": self.store, "DB_OWNER_PASSWORD": "secret"},
+        )
+        self.calls = []
+        self.serving = True
+        self.allowed = True
+        self.fence_steps = []
+        self.lease = "1"
+        self.errors = {}
+        mask = os.umask(0o077)
+        try:
+            with patch.dict(os.environ):
+                self.script = runpy.run_path(str(Path(__file__).with_name("merqa")))
+        finally:
+            os.umask(mask)
+        (self.root / "release").mkdir()
+        (self.root / "current").symlink_to("release")
+        self.env = self.script["manage"].__globals__
+        self.env.update(
+            root=self.root, data=self.data, local=False, current=self.root / "current",
+            settings=self.root / "settings.json", keys=self.cfg["keys"], cfg=self.cfg,
+            pgdata=self.root / "pgdata",
+            stop=lambda: self.service(False), start=lambda: self.service(True),
+            read=lambda *args, **kw: "active" if self.serving else "inactive",
+            query=self.query,
+            runtime=lambda: self.runtime.write_text("runtime"),
+            maintenance=self.maintenance,
+        )
+        self.script["save"]()
+        self.real_run = sp.run
+        for target in ("shutil.chown", "subprocess.run", "subprocess.call"):
+            mock = patch(target, side_effect=AssertionError("unexpected OS call")
+                         if target != "shutil.chown" else None)
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def service(self, running):
+        self.serving = running
+        self.calls.append("start" if running else "stop")
+
+    def query(self, statement):
+        if statement == "SHOW data_directory":
+            return str(self.root / "pgdata")
+        if "FROM pg_roles" in statement:
+            return json.dumps([self.store, [[10, self.allowed], [11, self.allowed]]])
+        if "ALTER ROLE" in statement:
+            self.assertIn("ALTER ROLE mq_runtime", statement)
+            self.assertIn("ALTER ROLE mq_payments", statement)
+            self.allowed = "NOLOGIN" not in statement
+            self.fence_steps.append("login" if self.allowed else "deny")
+        if "UPDATE public.runtime_lease" in statement:
+            self.assertIn("fence=fence+1", statement)
+            self.fence_steps.append("retire")
+        return "1024" if "pg_database_size" in statement else self.lease
+
+    def maintenance(self, *args, **kw):
+        op = args[1]
+        self.calls.append(op)
+        if op in self.errors:
+            raise self.errors[op]
+        if op == "export":
+            self.assertNotIn("--job", args, "native one-shot backups must bypass the persistent replay cache")
+            if "--check" in args:
+                self.assertNotIn("--out", args)
+                return sp.CompletedProcess(args, 0, json.dumps(dict(self.receipt, bytes=1024)))
+            path = Path(args[args.index("--out") + 1])
+            receipt = dict(self.receipt)
+            if "--move-challenge" in args:
+                receipt["move_challenge"] = args[args.index("--move-challenge") + 1]
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("manifest.json", json.dumps(receipt))
+        if op in ("verify", "restore"):
+            with zipfile.ZipFile(args[args.index("--in") + 1]) as archive:
+                receipt = json.loads(archive.read("manifest.json"))
+            if op == "verify":
+                return sp.CompletedProcess(args, 0, json.dumps(receipt))
+            challenge = args[args.index("--move-challenge") + 1] if "--move-challenge" in args else ""
+            if challenge != receipt.get("move_challenge", ""):
+                raise OSError("move challenge mismatch")
+            return sp.CompletedProcess(args, 0, json.dumps(dict(
+                quarantined=True, source_store_id=self.store, job="snapshot",
+                manifest_sha256=self.receipt["manifest_sha256"],
+                discarded_mail=2, discarded_webhooks=3, rebuilt_payment_tasks=[],
+            )))
+
+    def command(self, *args):
+        with patch.object(sys, "argv", ["merqa", *map(str, args)]):
+            self.script["manage"]()
+
+    def test_private_uncached_atomic_delivery(self):
+        other = self.data / "cache/merqa/store-export/other.zip"
+        other.parent.mkdir(parents=True)
+        other.write_bytes(b"other job")
+        for index in range(3):
+            dest = self.root / str(index)
+            self.command("backup", dest)
+            self.assertEqual(set(p.name for p in dest.iterdir()), {"keys.json", "store.zip"})
+            self.assertEqual(dest.stat().st_mode & 0o077, 0)
+            self.assertEqual(json.loads((dest / "keys.json").read_text()), {"MERQA_STORE_ID": self.store})
+            with zipfile.ZipFile(dest / "store.zip") as archive:
+                self.assertIsNone(archive.testzip())
+            with self.assertRaises((SystemExit, FileExistsError)):
+                self.command("backup", dest)
+            dest.rename(self.root / ("delivered-" + str(index)))
+        self.assertEqual(other.read_bytes(), b"other job")
+        self.assertEqual(self.calls.count("verify"), 3)
+        self.assertFalse(list(self.root.rglob(".merqa-backup-*")))
+        self.errors["verify"] = OSError("invalid media")
+        with self.assertRaises(OSError):
+            self.command("backup", self.dest)
+        self.assertFalse(self.dest.exists())
+        self.assertFalse(list(self.root.rglob(".merqa-backup-*")))
+
+    def test_crash_cleanup_never_removes_a_live_or_unrelated_job(self):
+        other = self.root / ".merqa-backup-unrelated"
+        other.mkdir()
+        with patch.dict(self.env, cleanup_backup=lambda *_: self.interrupt()):
+            with self.assertRaises(KeyboardInterrupt):
+                self.command("backup", self.dest)
+        journal = self.root / "pending-backup.json"
+        (work, _, _), _ = json.loads(journal.read_text())
+        with journal.open("rb") as active:
+            fcntl.flock(active, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(SystemExit, "progress"):
+                self.command("start")
+            self.assertTrue(Path(work).exists())
+        self.command("start")
+        self.assertFalse(Path(work).exists())
+        self.assertFalse(journal.exists())
+        self.assertTrue(other.is_dir())
+        self.assertTrue((self.dest / "store.zip").is_file())
+
+    def interrupt(self):
+        raise KeyboardInterrupt
+
+    def test_publish_cannot_replace_an_existing_empty_directory(self):
+        stage = self.root / "staging"
+        stage.mkdir()
+        self.dest.mkdir()
+        (stage / "receipt").touch()
+        with self.assertRaises(FileExistsError):
+            self.script["publish_directory"](stage, self.dest)
+        self.assertFalse(list(self.dest.iterdir()))
+        self.assertTrue((stage / "receipt").exists())
+
+    def test_detect_brief_worker_takeover_before_final_delivery(self):
+        epochs = iter(["1", "1", "2"])
+        with patch.dict(self.env, query=lambda q: next(epochs) if "pg_stat_activity" in q else self.query(q)):
+            with self.assertRaisesRegex(SystemExit, "writer"):
+                self.command("backup", "--leave-stopped", self.dest)
+        self.assertFalse(self.serving)
+        self.assertFalse(self.runtime.exists())
+        self.assertFalse(self.dest.exists())
+
+    def test_real_export_child_sees_private_workspace_and_readable_descriptor(self):
+        # Use a separate process for path handling and descriptor inheritance
+        # without opening a database or changing any system service.
+        binary = self.root / "fixture.py"
+        binary.write_text(
+            "import json, os, pathlib, sys, zipfile\n"
+            "assert pathlib.Path(os.environ['TMPDIR']).name.startswith('.merqa-backup-')\n"
+            "assert '--job' not in sys.argv\n"
+            "assert sys.argv[sys.argv.index('--format')+1] == '3'\n"
+            "if sys.argv[2] == 'export':\n"
+            "    with zipfile.ZipFile(sys.argv[4], 'w') as z:\n"
+            "        z.writestr('file', b'contents')\n"
+            "elif sys.argv[2] == 'verify':\n"
+            "    with zipfile.ZipFile(sys.argv[4]) as z:\n"
+            "        assert z.read('file') == b'contents'\n"
+            f"    print({json.dumps(dict(self.receipt, format_version=3))!r})\n"
+            "else: raise RuntimeError(sys.argv)\n"
+        )
+        with patch.dict(
+            self.env,
+            local=True,
+            server=binary,
+            environment=lambda owner: {},
+            maintenance=self.script["maintenance"],
+            run=lambda *args, **kw: self.real_run([sys.executable, *args], check=True, **kw),
+        ):
+            self.script["backup"](self.dest, 3)
+        self.assertFalse(list(self.root.rglob(".merqa-backup-*")))
+
+    def test_upgrade_preflight_fails_before_stop(self):
+        self.errors["export"] = OSError("exit manifest too large")
+        with self.assertRaisesRegex(OSError, "too large"):
+            self.command("upgrade")
+        self.assertEqual(self.calls, ["export"])
+        self.assertTrue(self.runtime.exists())
+        self.assertTrue(self.serving)
+        self.assertFalse((self.root / "pending-upgrade.json").exists())
+
+    def test_upgrade_checks_candidate_before_selection(self):
+        import argparse
+
+        self.receipt["format_version"] = 3
+        initial = self.cfg["owner"]
+        checks = []
+
+        def maintenance(*args, **kw):
+            if args[1] == "export":
+                self.assertEqual(args[args.index("--format") + 1], "3")
+            if "--check" in args:
+                checks.append(self.cfg["owner"])
+                if self.cfg["owner"] != initial:
+                    raise OSError("candidate refused its own export")
+            return self.maintenance(*args, **kw)
+
+        with patch.dict(self.env, maintenance=maintenance, deploy=lambda _: None):
+            with self.assertRaisesRegex(OSError, "candidate refused"):
+                self.script["replace_store"](
+                    argparse.Namespace(action="upgrade", format=3),
+                    self.root / "candidate", lambda _: None,
+                )
+        self.assertEqual(checks, [initial, self.cfg["owner"]])
+        self.assertNotEqual(self.cfg["owner"], initial)
+        self.assertFalse(self.serving)
+        self.assertEqual(json.loads(self.env["settings"].read_text())["owner"], initial)
+        outcome = self.script["recover_store"](self.root / "pending-upgrade.json")
+        self.assertEqual(outcome, "rolled_back")
+        self.assertTrue(self.serving)
+        self.assertEqual(self.cfg["owner"], initial)
+
+    def test_preflight_reads_back_selected_format_and_checks_space(self):
+        self.receipt["format_version"] = 3
+        self.command("check-backup", "--format", 3)
+        self.assertEqual(self.calls, ["export"])
+        self.assertFalse(list(self.root.rglob(".merqa-backup-*")))
+        with patch("shutil.disk_usage") as disk:
+            disk.return_value.free = 0
+            with self.assertRaisesRegex(SystemExit, "space"):
+                self.command("upgrade", "--format", 3)
+        self.assertTrue(self.serving)
+        self.assertTrue(self.runtime.exists())
+
+    def test_ordinary_backup_preserves_service_state(self):
+        self.serving = False
+        self.command("backup", self.dest)
+        self.assertFalse(self.serving)
+        self.assertNotIn("start", self.calls)
+        self.serving = True
+        self.errors["export"] = OSError("disk full")
+        with self.assertRaises(OSError):
+            self.command("backup", self.root / "another")
+        self.assertTrue(self.serving)
+
+    def test_final_snapshot_blocks_boot_updates_and_ordinary_start(self):
+        self.command("backup", "--leave-stopped", self.dest)
+        self.assertEqual(self.calls, ["stop", "export", "verify"])
+        self.assertFalse(self.runtime.exists())
+        self.assertFalse(self.serving)
+        for op in ("start", "update-tick", "update-recover", "upgrade", "enable-updates"):
+            with self.assertRaisesRegex(SystemExit, "move"):
+                self.command(op)
+        with self.assertRaises(SystemExit):
+            self.command("cancel-move")
+        self.command("cancel-move", "--target-never-opened", "--effects-reconciled")
+        self.assertTrue(self.serving)
+        self.assertTrue(self.runtime.exists())
+
+    def test_interrupted_snapshot_and_unproven_lease_stay_closed(self):
+        self.lease = ""
+        with self.assertRaisesRegex(SystemExit, "writer"):
+            self.command("backup", "--leave-stopped", self.dest)
+        self.assertFalse(self.runtime.exists())
+        self.assertEqual(self.calls, ["stop"])
+        self.command("cancel-move", "--target-never-opened", "--effects-reconciled")
+        self.lease = "1"
+        self.errors["export"] = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.command("backup", "--leave-stopped", self.dest)
+        self.assertFalse(self.runtime.exists())
+        self.assertFalse(self.dest.exists())
+        self.assertFalse(self.serving)
+        with self.assertRaises(SystemExit):
+            self.command("handoff", self.receipt["manifest_sha256"], "c" * 32)
+
+    def test_handoff_binds_receipt_and_forbids_rollback(self):
+        self.command("backup", "--leave-stopped", self.dest)
+        with self.assertRaises(SystemExit):
+            self.command("handoff", "b" * 64, "c" * 32)
+        self.assertFalse((self.root / "handoff.json").exists())
+        self.command("handoff", self.receipt["manifest_sha256"], "c" * 32)
+        self.assertTrue((self.root / "handoff.json").exists())
+        with self.assertRaises(SystemExit):
+            self.command("handoff", self.receipt["manifest_sha256"], "d" * 32)
+        with self.assertRaises(SystemExit):
+            self.command("cancel-move", "--target-never-opened", "--effects-reconciled")
+        self.assertFalse(self.serving)
+        self.assertFalse(self.runtime.exists())
+
+    def test_interrupted_handoff_only_reissues_to_same_receiver(self):
+        self.command("backup", "--leave-stopped", self.dest)
+        original = self.script["write"]
+
+        def write(path, content, *args):
+            if path.name == "handoff.json":
+                raise KeyboardInterrupt
+            original(path, content, *args)
+
+        with patch.dict(self.env, write=write), self.assertRaises(KeyboardInterrupt):
+            self.command("handoff", "a" * 64, "c" * 32)
+        self.assertFalse((self.root / "handoff.json").exists())
+        with self.assertRaises(SystemExit):
+            self.command("cancel-move", "--target-never-opened", "--effects-reconciled")
+        with self.assertRaises(SystemExit):
+            self.command("handoff", "a" * 64, "d" * 32)
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.command("move-status")
+            self.assertIn("c" * 32, out.getvalue())
+            self.assertNotIn(json.loads((self.root / "move.json").read_text())["proof"], out.getvalue())
+        self.command("handoff", "a" * 64, "c" * 32)
+        self.assertTrue((self.root / "handoff.json").exists())
+
+    def source_backup(self):
+        source = self.root / "source"
+        source.mkdir()
+        (source / "runtime.env").write_text("source only")
+        with patch.dict(self.env, root=source):
+            self.command("backup", "--leave-stopped", self.dest)
+        return source
+
+    def test_stripped_move_file_never_opens_final_zip(self):
+        self.source_backup()
+        (self.dest / "move.json").unlink()
+        self.calls.clear()
+        with self.assertRaisesRegex(SystemExit, "move"):
+            self.command("restore", self.dest)
+        self.assertNotIn("restore", self.calls)
+        self.assertNotIn("open", self.calls)
+
+    def test_final_fence_stops_expired_holder_and_only_cancel_reenables(self):
+        self.command("backup", "--leave-stopped", self.dest)
+        self.assertFalse(self.allowed)
+        self.assertEqual(self.fence_steps, ["deny", "retire"])
+        self.allowed = True
+        with self.assertRaisesRegex(SystemExit, "login"):
+            self.command("handoff", "a" * 64, "c" * 32)
+        self.allowed = False
+        self.command("cancel-move", "--target-never-opened", "--effects-reconciled")
+        self.assertTrue(self.allowed)
+        self.assertEqual(self.fence_steps, ["deny", "retire", "login"])
+
+    def test_locked_native_witness_blocks_snapshot_despite_expired_lease(self):
+        witness = self.data / "run/lease-retired.lock"
+        witness.parent.mkdir()
+        with witness.open("wb") as child:
+            fcntl.flock(child, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(SystemExit, "writer"):
+                self.command("backup", "--leave-stopped", self.dest)
+        self.assertFalse(self.dest.exists())
+        self.assertFalse(self.allowed)
+        self.command("backup", "--leave-stopped", self.dest)
+        self.assertTrue(self.dest.exists())
+
+    def test_cancel_after_login_commit_can_resume_without_granting_twice(self):
+        self.command("backup", "--leave-stopped", self.dest)
+        def stop_after_commit(statement):
+            value = self.query(statement)
+            if "ALTER ROLE mq_runtime LOGIN" in statement:
+                raise KeyboardInterrupt
+            return value
+
+        with patch.dict(self.env, query=stop_after_commit), self.assertRaises(KeyboardInterrupt):
+            self.command("cancel-move", "--target-never-opened", "--effects-reconciled")
+        self.assertFalse(self.serving)
+        self.assertTrue(self.allowed)
+        with self.assertRaises(SystemExit):
+            self.command("handoff", "a" * 64, "c" * 32)
+        self.command("cancel-move", "--target-never-opened", "--effects-reconciled")
+        self.assertTrue(self.serving)
+        self.assertEqual(self.fence_steps.count("login"), 1)
+
+    def test_external_cluster_never_changes_login_authority(self):
+        self.cfg["external"] = True
+        with self.assertRaisesRegex(SystemExit, "login"):
+            self.command("backup", "--leave-stopped", self.dest)
+        self.assertFalse(self.dest.exists())
+        self.allowed = False
+        self.command("backup", "--leave-stopped", self.dest)
+        self.assertNotIn("deny", self.fence_steps)
+        self.allowed = True
+        self.command("cancel-move", "--target-never-opened", "--effects-reconciled")
+        self.assertNotIn("login", self.fence_steps)
+
+    def test_interrupted_role_change_retries_without_losing_gate(self):
+        def stop_after_commit(statement):
+            value = self.query(statement)
+            if "NOLOGIN" in statement:
+                raise KeyboardInterrupt
+            return value
+
+        with patch.dict(self.env, query=stop_after_commit), self.assertRaises(KeyboardInterrupt):
+            self.command("backup", "--leave-stopped", self.dest)
+        self.assertFalse(self.allowed)
+        self.assertFalse(self.serving)
+        self.command("backup", "--leave-stopped", self.dest)
+        self.assertEqual(self.fence_steps, ["deny", "retire"])
+        self.command("cancel-move", "--target-never-opened", "--effects-reconciled")
+        self.assertTrue(self.allowed)
+
+    def test_mixed_generation_move_stays_closed(self):
+        self.source_backup()
+        move = self.dest / "move.json"
+        original = move.read_text()
+        move.write_text(json.dumps(dict(json.loads(original), manifest_sha256="b" * 64)))
+        with self.assertRaisesRegex(SystemExit, "keep-closed"):
+            self.command("restore", self.dest)
+        with self.assertRaisesRegex(SystemExit, "receipt differs"):
+            self.command("restore", "--keep-closed", self.dest)
+        self.assertFalse(self.runtime.exists())
+        self.assertFalse(self.serving)
+        self.assertNotIn("open", self.calls)
+        with self.assertRaises(SystemExit):
+            self.command("start")
+        self.assertFalse(list(self.root.glob("incoming-move-*")))
+        move.write_text(original)
+        self.command("restore", "--keep-closed", self.dest)
+        self.assertFalse(self.serving)
+        self.assertEqual(len(list(self.root.glob("incoming-move-*"))), 1)
+
+    def test_destination_only_opens_on_explicit_handoff(self):
+        source = self.source_backup()
+        self.command("restore", "--keep-closed", self.dest)
+        self.assertFalse(self.serving)
+        self.assertFalse(self.runtime.exists())
+        self.assertNotIn("open", self.calls)
+        with self.assertRaises(SystemExit):
+            self.command("start")
+        pending = json.loads((self.root / "pending-upgrade.json").read_text())
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.command("move-status")
+            self.assertIn(pending["receiver"], out.getvalue())
+            self.assertNotIn(self.cfg["owner"], out.getvalue())
+        with patch.dict(self.env, root=source):
+            self.command("handoff", "a" * 64, pending["receiver"])
+        handoff = source / "handoff.json"
+        wrong = self.root / "wrong.json"
+        for key in ("manifest_sha256", "proof", "receiver"):
+            wrong.write_text(json.dumps(dict(json.loads(handoff.read_text()), **{key: "invalid"})))
+            with self.assertRaisesRegex(SystemExit, "handoff"):
+                self.command("open-move", wrong)
+        self.assertNotIn("open", self.calls)
+        self.errors["open"] = OSError("storage unavailable")
+        with self.assertRaises(OSError):
+            self.command("open-move", handoff)
+        self.assertFalse(self.serving)
+        self.assertFalse(self.runtime.exists())
+        del self.errors["open"]
+        self.command("open-move", handoff)
+        self.assertTrue(self.serving)
+        self.assertEqual(self.calls[-2:], ["open", "start"])
+        self.assertNotIn("/source", self.cfg["owner"])
 
 
 class Cutover(unittest.TestCase):
@@ -481,7 +958,8 @@ class Cutover(unittest.TestCase):
             runtime=lambda: self.runtime.write_text(self.cfg["owner"]),
             query=lambda *_: "42",
             backup=lambda *_: None,
-            maintenance=lambda *args, **kwargs: None,
+            probe_backup=lambda _: ({"schema_version": 92}, 1024),
+            maintenance=lambda *args, **kwargs: sp.CompletedProcess(args, 0, "{}"),
         )
         self.native_args = argparse.Namespace(action="restore", path=self.root)
         (self.root / "keys.json").write_text("{}")
