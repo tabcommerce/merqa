@@ -154,3 +154,13 @@ Companies and their locations share stable identities in `commerce.company_recor
 A company can designate a customer as the main contact. Only explicit location
 assignments authorize a company purchase. The [company directory](packages/contracts/customer-workspace.md#company-directory)
 keeps administrative profile fields separate from checkout policy and order snapshots.
+
+### Durable work and archive upgrades
+
+Migration 93 adds commit hints and a read-only inventory eligibility function.
+Jobs checks eligibility again after acquiring the order lock. A generation ID
+on the transient exit archive slot identifies a verified publication. It is
+excluded from store transfers with the slot. No payment grants change.
+Stop older writers before migrating. An older binary cannot enforce the
+publication check. For rollback restore the pre-upgrade snapshot, keep archive
+downloads disabled until checked, and reconcile payments before reopening.

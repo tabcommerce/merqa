@@ -1,9 +1,9 @@
 # Shared business rules
 
-Only first real cross-service reuse belongs here. `billing/` is SaaS-only, excluded from OSS. Core services must not import it. Policy and Stripe adapter are shared by API and Jobs; persistence and orchestration remain in their owning services.
-
-### Cloud origin handoff
-`origin` supplies a verified fixed-IP transport and exact WordPress uploads URL mapping. Cloud service bootstrap loads per-host metadata; core does not import edition code. Only public HTTPS origin IPs are allowed; original Host/SNI and certificate verification are preserved.
+Each store owns its PostgreSQL database. Shared Go rules live here once
+multiple services use them. The services own transactions, credentials and
+network calls. Commerce computes prices, discounts and stock changes in Go.
+Payments use the merchant’s own accounts. See the [engine contracts](../../contracts/README.md).
 
 ### Storefront
 `storefront` shares public route/market selection, URL and Liquid view models between Storefront and CLI. `storefront/data` is the public preloaded data contract. Network adapters, sessions, cache and database access stay in services.
@@ -19,5 +19,9 @@ Only first real cross-service reuse belongs here. `billing/` is SaaS-only, exclu
 ### Fonts
 `fonts` holds the font library's shared rules: font file checks (WOFF/WOFF2 header, size), family handles (platform vs `custom_` store fonts), the Fontsource importer and the first families (`seed.json`). The asset store and the `font_families` / `font_faces` tables stay with the API; rendering types (`theme.FontFamily`) live in the engine.
 
-### Origin interception
-`interception` attributes a refused origin request to whoever answered in WordPress's place (named firewalls, Basic Auth, maintenance pages, or unidentified) from one embedded table of status, header and body markers. The storefront speed comparison probe (Jobs) and the compatibility report's origin check (API, `services/api/internal/integrations/bridge/scan_origin.go`) both read it; there is no other copy. Callers map sources to their own closed reasons and never pass response text on.
+### Imports and compatibility
+
+WooCommerce and Shopify imports read the source store for migration.
+Imported records belong to the local store. The WooCommerce-compatible
+API serves those native records. Neither feature requires a live upstream
+store after migration.

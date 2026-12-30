@@ -618,7 +618,7 @@ func TestScopedArchiveAndAttachmentDownload(t *testing.T) {
 			bucket.bodies[key(store, generation, name)] = []byte(body)
 		}
 		sum := sha256.Sum256([]byte(manifest))
-		exec(store, `UPDATE commerce.exit_archives SET state='ready',generation=$1,manifest_sha256=$2,archive_bytes=$3,archive_files=2,ready_at=now(),expires_at=now()+interval '1 hour' WHERE state='requested'`, generation, sum[:], len(manifest)+len(rows))
+		exec(store, `UPDATE commerce.exit_archives SET state='ready',generation=$1,verified_generation=$1,manifest_sha256=$2,archive_bytes=$3,archive_files=2,ready_at=now(),expires_at=now()+interval '1 hour' WHERE state='requested'`, generation, sum[:], len(manifest)+len(rows))
 		return generation
 	}
 	read := func(store, request uuid.UUID, name string) (string, error) {

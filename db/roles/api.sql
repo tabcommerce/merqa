@@ -201,7 +201,7 @@ GRANT SELECT, INSERT ON commerce.custom_reference_targets TO :"role";
 GRANT SELECT, INSERT, DELETE ON commerce.custom_reference_edges, commerce.custom_text_index TO :"role";
 -- Developer page data (CLI preview) builds the storefront's Custom Data graph from the same public projection.
 GRANT SELECT ON commerce.public_metaobjects, commerce.public_metaobject_edges, commerce.public_metaobject_fields TO :"role";
-GRANT SELECT, INSERT(request_id,requested_by,state), UPDATE(request_id,requested_by,requested_at,state,reason,generation,lease_until,attempts,retry_at,manifest_sha256,archive_bytes,archive_files,ready_at,expires_at) ON commerce.exit_archives TO :"role";
+GRANT SELECT, INSERT(request_id,requested_by,state), UPDATE(build_format,request_id,requested_by,requested_at,state,reason,generation,lease_until,attempts,retry_at,manifest_sha256,archive_bytes,archive_files,ready_at,expires_at) ON commerce.exit_archives TO :"role";
 GRANT SELECT(generation,name,bytes,sha256) ON commerce.exit_archive_objects TO :"role";
 -- The API accepts an owner's erasure request and reads its progress; Jobs alone advances it.
 GRANT SELECT, INSERT(requested_by,email,customer_source_id,customer_id) ON commerce.privacy_erasures TO :"role";

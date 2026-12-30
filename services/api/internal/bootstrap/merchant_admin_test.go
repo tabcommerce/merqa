@@ -246,7 +246,7 @@ func TestMerchantAdminPrivacyAuthorization(t *testing.T) {
 				digest := sha256.Sum256([]byte(object.body))
 				exec(t, `INSERT INTO commerce.exit_archive_objects(generation,name,bytes,sha256,gc_after) VALUES($1,$2,$3,$4,now())`, phase.generation, object.name, len(object.body), digest[:])
 			}
-			exec(t, `UPDATE commerce.exit_archives SET state='ready',generation=$1,manifest_sha256=$2,archive_bytes=$3,archive_files=2,ready_at=now(),expires_at=now()+interval '1 day' WHERE true`, phase.generation, manifestDigest[:], len(manifest)+len(volume))
+			exec(t, `UPDATE commerce.exit_archives SET state='ready',generation=$1,verified_generation=$1,manifest_sha256=$2,archive_bytes=$3,archive_files=2,ready_at=now(),expires_at=now()+interval '1 day' WHERE true`, phase.generation, manifestDigest[:], len(manifest)+len(volume))
 			status := merchantAdminData[stores.ExitArchive](t, ownerCall(http.MethodGet, archivePath, "", http.StatusOK))
 			if status.RequestID != archive.RequestID || status.State != "ready" {
 				t.Fatalf("owner cannot read the ready archive: %+v", status)

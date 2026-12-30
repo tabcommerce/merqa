@@ -124,7 +124,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON :"schema".river_job TO :"role"
 GRANT SELECT, INSERT, UPDATE, DELETE ON :"schema".river_leader, :"schema".river_queue TO :"role";
 GRANT USAGE ON SEQUENCE :"schema".river_job_id_seq TO :"role";
 
--- Platform events (Watermill): Jobs consumes and prunes; the Storefront publishes.
+-- The event log admits only narrow projections of committed changes.
+GRANT EXECUTE ON FUNCTION commerce.publish_job_changes(text,bigint[]) TO :"role";
 GRANT SELECT, DELETE ON :"schema".watermill_platform_events TO :"role";
 GRANT SELECT, INSERT, UPDATE ON :"schema".watermill_offsets_platform_events TO :"role";
 
@@ -212,7 +213,7 @@ GRANT SELECT(field_id,target_definition_id) ON commerce.custom_reference_targets
 GRANT SELECT(operation,idempotency_key,request_digest,result_id,result_revision,expires_at,result_json) ON commerce.custom_data_commands TO :"role";
 -- The privacy worker can only erase an exact customer document and its patch receipts.
 GRANT EXECUTE ON FUNCTION commerce.erase_customer_custom_data(uuid,bigint) TO :"role";
-GRANT SELECT, INSERT(request_id,state,reason), UPDATE(state,reason,generation,lease_until,attempts,retry_at,manifest_sha256,archive_bytes,archive_files,ready_at,expires_at) ON commerce.exit_archives TO :"role";
+GRANT SELECT, INSERT(request_id,state,reason), UPDATE(state,reason,generation,verified_generation,build_format,lease_until,attempts,retry_at,manifest_sha256,archive_bytes,archive_files,ready_at,expires_at) ON commerce.exit_archives TO :"role";
 GRANT SELECT, INSERT, UPDATE(gc_after), DELETE ON commerce.exit_archive_objects TO :"role";
 -- Jobs carries out erasure requests; only the API's owner routes create them.
 GRANT SELECT, UPDATE(state,email,customer_source_id,customer_id,review_source,review_after,lease_token,lease_until,attempts,retry_at,scanned_at,completed_at) ON commerce.privacy_erasures TO :"role";
@@ -357,6 +358,7 @@ GRANT SELECT(started_at), DELETE ON commerce.analytics_pending_sessions, commerc
 GRANT SELECT ON commerce.catalog_price_receipts TO :"role";
 
 GRANT EXECUTE ON FUNCTION commerce.shipment_items(uuid), commerce.online_stock(bigint,bigint) TO :"role";
+GRANT EXECUTE ON FUNCTION commerce.restock_ready(bigint,uuid) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.valid_restock_sources(bigint) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.refund_unit_split(bigint,bigint,integer) TO :"role";
 GRANT EXECUTE ON FUNCTION commerce.reserve_refund_stock(bigint,bigint,integer) TO :"role";

@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	checkoutwire "tabcommerce.io/domain/commerce/pricing/checkout"
-	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 )
 
@@ -105,7 +104,7 @@ func executeNativeCheckout(ctx context.Context, db *pgxpool.Pool, store, command
 		if err != nil {
 			return err
 		}
-		if err := platformevents.Publish(ctx, tx, "inventory.changed", 0, step.stockOwners...); err != nil {
+		if err := sqlc.New(tx).PublishJobChanges(ctx, sqlc.PublishJobChangesParams{Topic: "inventory.changed", Ids: step.stockOwners}); err != nil {
 			return err
 		}
 		next, err := q.AdvanceNativeCheckoutOrder(ctx, sqlc.AdvanceNativeCheckoutOrderParams{OrderID: order.ID, ExpectedVersion: order.Version,

@@ -21,6 +21,11 @@ test ! -e postgres-data/postmaster.pid
 mv data/run data/run.before-restart
 ./merqa start
 test -S data/run/memory.sock
+./merqa check-backup --format 3
+./merqa backup --leave-stopped --format 3 move
+test -s move/move.json
+if ./merqa start; then exit 1; fi
+./merqa cancel-move --target-never-opened --effects-reconciled
 ./merqa backup backup
 ./merqa restore backup
 ./merqa status

@@ -33,7 +33,82 @@ const FormatVersion = storeexit.FormatVersion
 var ErrCorrupt = exportzip.ErrCorrupt
 var ErrNonempty = storeexit.ErrNonempty
 
+// Verification describes a transfer authenticated without applying it.
+type Verification struct {
+	exportzip.Metadata
+	Digest string `json:"manifest_sha256"`
+	Bytes  int64  `json:"bytes"`
+}
+
+func VerifyFile(path, expected string, key []byte, version int) (Verification, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Verification{}, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return Verification{}, err
+	}
+	z, err := zip.NewReader(f, info.Size())
+	if err != nil {
+		return Verification{}, ErrCorrupt
+	}
+	meta, raw, err := exportzip.Verify(z, key, nil)
+	if err != nil {
+		return Verification{}, err
+	}
+	if version != 0 && meta.Version != version {
+		return Verification{}, ErrCorrupt
+	}
+	if expected != "" && expected != meta.Store {
+		return Verification{}, storeidentity.ErrIdentity
+	}
+	return Verification{Metadata: meta, Digest: fmt.Sprintf("%x", sha256.Sum256(raw)), Bytes: info.Size()}, nil
+}
+
+// CheckExport exercises both ends without keeping a job or pinning source data.
+func CheckExport(ctx context.Context, db *pgxpool.Pool, expected, shop string, key []byte, version int) (report Verification, err error) {
+	dir, err := os.MkdirTemp("", "merqa-archive-check-")
+	if err != nil {
+		return report, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	path := filepath.Join(dir, "check.zip")
+	if err = ExportVersion(storeexit.WithPreflight(ctx), db, expected, path, "", shop, key, version); err != nil {
+		return report, err
+	}
+	return VerifyFile(path, expected, key, version)
+}
+
+// CheckUpgradeExport is for native releases with a common indexed reader.
+// Never change formats to mask a missing object, corruption or an I/O error.
+func CheckUpgradeExport(ctx context.Context, db *pgxpool.Pool, expected, shop string, key []byte) (Verification, error) {
+	report, err := CheckExport(ctx, db, expected, shop, key, FormatVersion)
+	if errors.Is(err, exportzip.ErrManifestTooLarge) {
+		return CheckExport(ctx, db, expected, shop, key, exportzip.IndexedVersion)
+	}
+	return report, err
+}
+
+// WithMoveChallenge binds an unkeyed final export or a closed-target
+// restore to a specific native handoff. It never grants permission to open.
+func WithMoveChallenge(ctx context.Context, challenge string) context.Context {
+	return storeexit.WithMoveChallenge(ctx, challenge)
+}
+
 func Export(ctx context.Context, db *pgxpool.Pool, expected, path, job, shop string, key []byte) error {
+	return ExportVersion(ctx, db, expected, path, job, shop, key, FormatVersion)
+}
+
+func ExportVersion(ctx context.Context, db *pgxpool.Pool, expected, path, job, shop string, key []byte, version int) error {
+	switch version {
+	case FormatVersion:
+	case exportzip.IndexedVersion:
+		ctx = storeexit.WithIndexedBundle(ctx)
+	default:
+		return storeidentity.ErrArgument
+	}
 	data, err := storeexit.ExportEnvironment(job, shop)
 	if err != nil {
 		return err
@@ -91,13 +166,11 @@ func Export(ctx context.Context, db *pgxpool.Pool, expected, path, job, shop str
 	if err != nil {
 		return err
 	}
-	var description struct {
-		Media []storeexit.MediaFile `json:"media"`
-	}
-	if err = json.Unmarshal(raw, &description); err != nil {
+	media, err := storeexit.BundleMedia(bundle, id)
+	if err != nil {
 		return err
 	}
-	if len(description.Media) > 0 {
+	if len(media) > 0 {
 		private, err := sealedbox.ParsePrivateKey(string(key))
 		if err != nil {
 			return err
@@ -106,7 +179,7 @@ func Export(ctx context.Context, db *pgxpool.Pool, expected, path, job, shop str
 		if err != nil {
 			return err
 		}
-		for _, item := range description.Media {
+		for _, item := range media {
 			w, err := z.CreateHeader(&zip.FileHeader{Name: item.ArchivePath(), Method: zip.Store})
 			if err != nil {
 				return err
@@ -157,21 +230,30 @@ func Restore(ctx context.Context, db *pgxpool.Pool, expected, path string, sourc
 		return err
 	}
 	defer os.RemoveAll(dir)
-	meta, raw, err := exportzip.Verify(&z.Reader, key, func(name string, index int, body []byte) error {
-		if index < 0 {
-			return os.WriteFile(filepath.Join(dir, filepath.Base(name)), body, 0600)
-		}
-		if index == 0 {
-			if err := os.Mkdir(filepath.Join(dir, "library"), 0700); err != nil {
-				return err
+	meta, raw, err := exportzip.VerifyStream(&z.Reader, key, func(name string, index int, body io.Reader) error {
+		target := filepath.Join(dir, filepath.Base(name))
+		if index >= 0 {
+			if index == 0 {
+				if err := os.Mkdir(filepath.Join(dir, "library"), 0700); err != nil {
+					return err
+				}
 			}
+			target = filepath.Join(dir, "library", fmt.Sprint(index))
 		}
-		return os.WriteFile(filepath.Join(dir, "library", fmt.Sprint(index)), body, 0600)
+		f, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(f, body)
+		return errors.Join(err, f.Close())
 	})
 	if err != nil {
 		return err
 	}
-	if meta.Version != FormatVersion || meta.Schema != schemaversion.Head {
+	if meta.MoveChallenge != storeexit.MoveChallenge(ctx) || meta.MoveChallenge != "" && newIdentity {
+		return ErrCorrupt
+	}
+	if (meta.Version != FormatVersion && meta.Version != exportzip.IndexedVersion) || meta.Schema != schemaversion.Head {
 		return ErrCorrupt
 	}
 	var manifest struct {
@@ -262,6 +344,45 @@ func Restore(ctx context.Context, db *pgxpool.Pool, expected, path string, sourc
 	return err
 }
 
+// RestorePortable consumes the flat owner download and its independent
+// receipt. Never infer identity or the digest from the supplied directory.
+func RestorePortable(ctx context.Context, db *pgxpool.Pool, expected, dir, receipt string, source, target *sealedbox.PrivateKey) error {
+	id, err := uuid.Parse(expected)
+	if err != nil || id == uuid.Nil || id.String() != expected || !exportzip.ValidDigest(receipt) || source == nil || target == nil {
+		return storeidentity.ErrArgument
+	}
+	absolute, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if info, err := os.Lstat(absolute); err != nil || !info.IsDir() {
+		return ErrCorrupt
+	}
+	ctx = storeexit.WithRestoreKeys(ctx, source, target.Public())
+	b := storeexit.Bundle{Directory: absolute, ManifestSHA256: receipt}
+	objects := filepath.Join(filepath.Dir(absolute), ".merqa-restore-"+uuid.NewString())
+	err = storeexit.RestoreBundle(ctx, db, id, b, objects)
+	if errors.Is(err, ErrNonempty) {
+		state, e := exitrestore.New(db).RestoreArchiveStatus(ctx)
+		if e != nil || state.ManifestSha256 != receipt {
+			return ErrNonempty
+		}
+		var report storeexit.RestoreReport
+		if json.Unmarshal(state.Report, &report) != nil || report.Source != id || report.RequiresReauthorization {
+			return ErrNonempty
+		}
+		if e = checkTargetKeys(report.TargetKeys); e != nil {
+			return e
+		}
+		_, e = storeidentity.Load(ctx, db, expected)
+		return e
+	}
+	if errors.Is(err, storeexit.ErrInvalidBundle) {
+		return errors.Join(ErrCorrupt, err)
+	}
+	return err
+}
+
 // RestoreSummary is the recorded outcome of a restore, as the command prints it.
 type RestoreSummary struct {
 	Job                     string    `json:"job"`
@@ -334,7 +455,7 @@ func Open(ctx context.Context, db *pgxpool.Pool, expected string, hosted bool) e
 	if err = storeexit.InstallSavedObjects(ctx, db, id, report, live, reviews); err != nil {
 		return err
 	}
-	bundle, err := storeexit.WriteBundle(ctx, db, id, "", reviews, storeexit.ThemeSource{Objects: themes, LegacyAssets: os.Getenv("ASSETS_DIR")})
+	bundle, err := storeexit.WriteBundle(storeexit.WithIndexedBundle(ctx), db, id, "", reviews, storeexit.ThemeSource{Objects: themes, LegacyAssets: os.Getenv("ASSETS_DIR")})
 	if err != nil {
 		return err
 	}

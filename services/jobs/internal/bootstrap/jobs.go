@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"os"
 	"tabcommerce.io/platform/assetstore"
 	"time"
 
@@ -85,7 +86,7 @@ func NewJobs(sc *svc.ServiceContext) (*schedule.Service, []schedule.Job, *storej
 	// Owner archive requests (merchant-admin.md "Store exit archive"). One run may build a large
 	// store: its timeout covers the build and upload leases, and a run cut short costs no attempt.
 	if sc.Config.ExitObjects.Bucket != "" {
-		archiver := &storeexit.Archiver{DB: sc.DB, Objects: sc.Config.ExitObjects, Reviews: sc.Config.ReviewObjects,
+		archiver := &storeexit.Archiver{DB: sc.DB, Objects: sc.Config.ExitObjects, SealingKey: sc.SealingKey, Indexed: os.Getenv("EXIT_ARCHIVE_FORMAT") == "3", Reviews: sc.Config.ReviewObjects,
 			Themes: storeexit.ThemeSource{Objects: sc.ThemeObjects, LegacyAssets: sc.Config.AssetsDir}, PrivateRoot: sc.Config.ExitStagingDir, Logger: sc.Logger}
 		jobs = append(jobs, schedule.Job{Name: "store_exit_archives", Every: time.Minute, Timeout: 55 * time.Minute, Run: archiver.Run})
 	}

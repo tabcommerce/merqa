@@ -17,12 +17,14 @@ import runpy
 import shutil
 import signal
 import socket
+import stat
 import subprocess as sp
 import sys
 import tarfile
 import tempfile
 import time
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -421,17 +423,25 @@ def environment(owner=False):
     return env
 
 
-def maintenance(*args, **kw):
-    run(
+def maintenance(*args, tmpdir=None, **kw):
+    return run(
         server,
         *args,
         env=dict(
-            environment(True), PATH=os.environ["PATH"], HOME=str(data), TMPDIR=str(data)
+            environment(True), PATH=os.environ["PATH"], HOME=str(data), TMPDIR=str(tmpdir or data)
         ),
         cwd=current,
         **({} if local else {"user": "merqa", "group": "merqa", "extra_groups": []}),
         **kw,
     )
+
+
+def select_settings(selected):
+    # A later restore imports keys in place. The settings written to the
+    # move journal and the environment passed to the engine must agree.
+    global keys
+    cfg.update(selected)
+    keys = cfg["keys"]
 
 
 def save():
@@ -827,19 +837,513 @@ def start():
     require(ready(), "Merqa did not become ready")
 
 
-def backup(dest):
-    dest.mkdir(mode=0o700, parents=True)
-    with (dest / "store.zip").open("xb") as f:
-        maintenance(
-            "store", "export", "--stdout", "--job", str(time.time_ns()), stdout=f
-        )
-        os.fsync(f.fileno())
-    write(
-        dest / "keys.json",
-        json.dumps({k: v for k, v in keys.items() if not k.endswith("_PASSWORD")}),
-    )
+def publish_directory(stage, dest):
+    # POSIX rename can silently replace an existing empty directory.
+    lib = c.CDLL(None, use_errno=True)
+    src, dst = os.fsencode(stage), os.fsencode(dest)
+    if sys.platform == "darwin":
+        result = lib.renamex_np(src, dst, 4)  # RENAME_EXCL
+    else:
+        result = lib.renameat2(-100, src, -100, dst, 1)  # AT_FDCWD, RENAME_NOREPLACE
+    if result:
+        code = c.get_errno()
+        raise OSError(code, os.strerror(code), str(dest))
     sync_directory(dest.parent)
+
+
+def cleanup_backup(marker, records):
+    # The private journal belongs to the installer. Never scan other caches
+    # or delete a directory based on its age, name, or PID alone.
+    for name, device, inode in records:
+        path = Path(name)
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            continue  # already removed or atomically delivered
+        require(
+            path.name.startswith(".merqa-backup-")
+            and stat.S_ISDIR(info.st_mode)
+            and (info.st_dev, info.st_ino) == (device, inode),
+            "Backup staging directory changed. Inspect it before retrying",
+        )
+        shutil.rmtree(path)
+    marker.unlink()
+    sync_directory(root)
+
+
+def recover_backup():
+    marker = root / "pending-backup.json"
+    if marker.exists():
+        with marker.open("rb") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                sys.exit("The previous backup is still in progress")
+            cleanup_backup(marker, json.load(lock))
+
+
+@contextmanager
+def backup_workspace(dest):
+    recover_backup()
+    marker = root / "pending-backup.json"
+    records = []
+    try:
+        for parent in (root, dest.parent):
+            folder = Path(tempfile.mkdtemp(dir=parent, prefix=".merqa-backup-")).absolute()
+            info = folder.stat()
+            records.append([str(folder), info.st_dev, info.st_ino])
+        work, stage = [Path(row[0]) for row in records]
+        write(marker, json.dumps(records))
+    except BaseException:
+        for name, _, _ in records:
+            Path(name).rmdir()
+        raise
+    with marker.open("rb") as lock:
+        # An exporter outliving a killed parent keeps the journal locked.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            if not local:
+                shutil.chown(work, "merqa", "merqa")
+            yield work, stage, lock.fileno()
+        finally:
+            cleanup_backup(marker, records)
+
+
+def export_backup(work, stage, lock, version, challenge):
+    # With --out and no job, Go never consults the keyed OS replay cache.
+    path = work / "snapshot.zip"
+    maintenance(
+        "store", "export", "--out", path, "--format", str(version),
+        *(["--move-challenge", challenge] if challenge else []),
+        tmpdir=work, pass_fds=(lock,),
+    )
+    archive = stage / "store.zip"
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as src:
+        require(stat.S_ISREG(os.fstat(src.fileno()).st_mode), "Expected a regular ZIP")
+        with archive.open("xb") as out:
+            shutil.copyfileobj(src, out, 1024 * 1024)
+            out.flush()
+            os.fsync(out.fileno())
+    # Verify the exact staged copy. The unprivileged verifier receives only
+    # a read descriptor, even for a destination underneath /root.
+    with archive.open("rb") as src:
+        if not local:
+            shutil.chown(archive, group="merqa")
+            archive.chmod(0o640)
+        result = maintenance(
+            "store", "verify", "--in", f"/dev/fd/{src.fileno()}", "--format", str(version),
+            tmpdir=work, pass_fds=(lock, src.fileno()), stdout=sp.PIPE,
+        )
+        os.fchmod(src.fileno(), 0o600)
+        os.fsync(src.fileno())
+    receipt = json.loads(result.stdout)
+    require(
+        receipt["store_id"] == keys["MERQA_STORE_ID"]
+        and receipt["format_version"] == version
+        and receipt.get("move_challenge", "") == challenge
+        and re.fullmatch("[0-9a-f]{64}", receipt["manifest_sha256"]),
+        "Unexpected backup receipt",
+    )
+    return receipt
+
+
+def archive_formats(directory):
+    # The staged declaration is covered by the pinned release digest. A
+    # package predating negotiation can only be used for a legacy backup.
+    path = directory / "archive-formats.json"
+    if not path.exists():
+        return {2}
+    formats = json.loads(path.read_text())
+    require(
+        isinstance(formats, list) and all(type(n) is int for n in formats),
+        "Invalid archive capabilities",
+    )
+    return set(formats)
+
+
+def probe_backup(version):
+    # Use the deployed writer and reader. Estimates from media row counts
+    # cannot account for variable key sizes or catch missing object bodies.
+    with backup_workspace(root / "probe") as (work, _, lock):
+        result = maintenance(
+            "store", "export", "--check",
+            *(["--auto-format"] if version is None else ["--format", str(version)]),
+            tmpdir=work, pass_fds=(lock,), stdout=sp.PIPE,
+        )
+        receipt = json.loads(result.stdout)
+        require(
+            receipt["store_id"] == keys["MERQA_STORE_ID"]
+            and receipt["format_version"] in ((2, 3) if version is None else (version,))
+            and receipt["bytes"] > 0,
+            "Unexpected export check receipt",
+        )
+        return receipt, receipt["bytes"]
+
+
+@contextmanager
+def preflight_database():
+    running = not local or (pgdata / "postmaster.pid").exists()
+    try:
+        if not running:
+            local_database()
+        yield running
+    finally:
+        if not running:
+            stop_local_database()
+
+
+def check_backup(version):
+    with preflight_database():
+        return check_backup_capacity(version)
+
+
+def check_backup_capacity(version):
+    receipt, size = probe_backup(version)
+    # The stopped backup persists while the candidate writes and checks
+    # another two temporary copies on this filesystem.
+    require(
+        shutil.disk_usage(root).free >= 3 * size + 256 * 1024**2,
+        "Not enough space for backup and candidate verification",
+    )
+    selected = receipt["format_version"]
+    print("Checked export", receipt["schema_version"], "format", selected, "bytes", size)
+    return selected
+
+
+def backup(dest, version=2, witness=None):
+    require(not os.path.lexists(dest), "Backup destination already exists")
+    dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with backup_workspace(dest) as (work, stage, lock):
+        proof = os.urandom(32).hex() if witness is not None else ""
+        challenge = hashlib.sha256(proof.encode()).hexdigest() if proof else ""
+        receipt = export_backup(work, stage, lock, version, challenge)
+        write(
+            stage / "keys.json",
+            json.dumps({k: v for k, v in keys.items() if not k.endswith("_PASSWORD")}),
+        )
+        if witness is not None:
+            require(quiet_store() == witness, "A writer changed during the final snapshot")
+            write(stage / "move.json", json.dumps(receipt))
+        sync_directory(stage)
+        publish_directory(stage, dest)
+    if witness is not None:
+        state = dict(receipt=receipt, witness=witness, proof=proof)
+        write(root / "move.json", json.dumps(state))
+        print("Final manifest", receipt["manifest_sha256"], flush=True)
     print("Private backup", dest, flush=True)
+
+
+def source_logins():
+    if not cfg["external"]:
+        require(
+            Path(query("SHOW data_directory")).resolve() == pgdata.resolve(),
+            "Cannot establish native database ownership",
+        )
+    identity, logins = json.loads(query("""
+        SELECT json_build_array(
+            (SELECT store_id FROM public.store_identity),
+            json_agg(json_build_array(oid, rolcanlogin) ORDER BY rolname)
+        )::text FROM pg_roles
+        WHERE rolname IN ('mq_runtime','mq_payments') AND NOT rolsuper
+    """))
+    require(
+        identity == keys["MERQA_STORE_ID"] and logins and len(logins) == 2,
+        "Unrecognized source or runtime logins",
+    )
+    return [identity, *[oid for oid, _ in logins]], [enabled for _, enabled in logins]
+
+
+def fence_source():
+    # Only the installer-owned cluster permits changes to cluster-wide roles.
+    # Journal the original LOGIN state before a single transactional change.
+    identity, enabled = source_logins()
+    marker = root / "move-logins.json"
+    if not cfg["external"]:
+        if marker.exists():
+            require(json.loads(marker.read_text()) == identity, "Source login identity changed")
+        else:
+            require(all(enabled), "Unexpected source login state")
+            write(marker, json.dumps(identity))
+        if any(enabled):
+            query("ALTER ROLE mq_runtime NOLOGIN; ALTER ROLE mq_payments NOLOGIN")
+    # A suspended process can renew an expired lease by holder and epoch.
+    # Reject remaining sessions first, then invalidate those epochs as well.
+    quiet_store()
+    query("""
+        UPDATE public.runtime_lease SET fence=fence+1, holder='', expires_at='-infinity'
+        WHERE expires_at <= clock_timestamp() AND holder <> ''
+    """)
+    return quiet_store()
+
+
+def restore_source_logins():
+    marker = root / "move-logins.json"
+    identity, enabled = source_logins()
+    if marker.exists():
+        require(
+            not cfg["external"] and json.loads(marker.read_text()) == identity,
+            "Source login identity changed",
+        )
+        if not all(enabled):
+            query("ALTER ROLE mq_runtime LOGIN; ALTER ROLE mq_payments LOGIN")
+            _, enabled = source_logins()
+        require(all(enabled), "Cannot restore native login state")
+        marker.unlink()
+        sync_directory(root)
+    elif cfg["external"]:
+        require(all(enabled), "Have the database administrator restore the source logins")
+
+
+def quiet_store():
+    # Compare the lease epochs again after export to detect even a brief
+    # web/worker takeover. Refuse unexpired leases and other client sessions.
+    _, enabled = source_logins()
+    require(not any(enabled), "Disable source runtime and payment logins before moving")
+    # Linux runtime witnesses stay locked by the payment child as well.
+    # A paused holder can outlive the lease and have no current DB session.
+    for path in (data / "run").glob("lease-*.lock"):
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                sys.exit("A source writer still holds a lease witness")
+    witness = query("""
+        SELECT json_build_array(
+            (SELECT store_id FROM public.store_identity),
+            (SELECT json_agg(json_build_array(slot, fence) ORDER BY slot) FROM public.runtime_lease)
+        )::text WHERE NOT EXISTS (
+            SELECT FROM public.runtime_lease WHERE expires_at > clock_timestamp()
+        ) AND NOT EXISTS (
+            SELECT FROM pg_prepared_xacts WHERE database = current_database()
+        ) AND NOT EXISTS (
+            SELECT FROM pg_stat_activity WHERE datname = current_database()
+            AND pid <> pg_backend_pid() AND (backend_type IS NULL OR backend_type = 'client backend')
+        )
+    """)
+    require(witness, "Cannot rule out another writer. Isolate the source first")
+    return witness
+
+
+def service_running():
+    if local:
+        return bool(local_pid())
+    state = read("systemctl", "show", "merqa", "-p", "ActiveState", "--value")
+    require(state in ("active", "inactive", "failed"), "Wait for a stable service state")
+    return state == "active"
+
+
+def take_backup(args):
+    require(not os.path.lexists(args.path), "Backup destination already exists")
+    hold = root / "move-hold"
+    running = False
+    had_database = (pgdata / "postmaster.pid").exists() if local else True
+    if args.leave_stopped:
+        # EnvironmentFile is mandatory even for older units. One durable
+        # rename both records the hold and blocks systemd after a reboot.
+        if not hold.exists():
+            if local:
+                write(hold, keys["MERQA_STORE_ID"])
+            else:
+                (root / "runtime.env").rename(hold)
+                sync_directory(root)
+    else:
+        running = service_running()
+    stop()
+    try:
+        if local:
+            local_database()
+        witness = fence_source() if args.leave_stopped else None
+        backup(args.path, args.format, witness)
+    finally:
+        if running:
+            start()
+        elif local and not had_database:
+            stop_local_database()
+
+
+def has_original_state(move):
+    return "original" in move and type(move.get("running")) is bool
+
+
+def move_status(marker):
+    source = (root / "move-hold").exists()
+    state = root / "move.json" if source or (root / "move.json").exists() else marker
+    move = json.loads(state.read_text()) if state.exists() else {}
+    if move.get("resuming"):
+        print("Source cancellation pending. Repeat cancel-move with both confirmations")
+        return
+    require(source or move.get("incoming"), "No pending move")
+    if source:
+        print("Source held")
+    elif move.get("aborting"):
+        print("Destination cancellation pending. The original service may already be running."
+              " Check merqa status and repeat abort-restore.")
+    elif move.get("activating") or ("target" in move and cfg == move["target"]):
+        # Older installers selected the target without recording activation.
+        print("Destination activation pending. The service may already be running."
+              " Check merqa status and repeat open-move with the same handoff file.")
+    elif "receipt" in move and cfg == move.get("settings"):
+        print("Destination held")
+    elif "receipt" in move:
+        print("Destination state uncertain. Check merqa status and keep the source offline.")
+    elif has_original_state(move):
+        print("Destination restore pending. Check merqa status before retrying or using abort-restore.")
+    else:
+        print("Destination recovery state missing. Keep it isolated and verify the original"
+              " installation before retrying restore --keep-closed.")
+    if "receipt" in move:
+        print("Receipt", json.dumps(move["receipt"]))
+    if "receiver" in move:
+        print("Receiver", move["receiver"])
+
+
+def held_source(args):
+    state = root / "move.json"
+    move = json.loads(state.read_text()) if state.exists() else {}
+    hold = root / "move-hold"
+    if move.get("resuming"):
+        require(
+            args.action == "cancel-move" and args.target_never_opened and args.effects_reconciled
+            and move == {"resuming": keys["MERQA_STORE_ID"]}
+            and not os.path.lexists(root / "handoff.json"),
+            "Resume the interrupted cancellation with both confirmations",
+        )
+        return resume_source(state, hold)
+    require(hold.exists(), "Uncertain source move state")
+    if args.action == "backup" and args.leave_stopped and not move:
+        return take_backup(args)
+    if args.action == "handoff":
+        receipt = move.get("receipt", {})
+        require(
+            receipt.get("store_id") == keys["MERQA_STORE_ID"]
+            and receipt.get("manifest_sha256") == args.manifest
+            and re.fullmatch("[0-9a-f]{32}", args.receiver)
+            and move.get("receiver", args.receiver) == args.receiver,
+            "No matching final snapshot or this move already chose another destination",
+        )
+        if local:
+            local_database()
+        require(quiet_store() == move["witness"], "Source writer changed after backup")
+        # Commit the single destination before releasing its activation
+        # receipt. If the second write fails, only that destination can retry.
+        out = root / "handoff.json"
+        require("receiver" in move or not os.path.lexists(out), "Existing handoff file")
+        write(state, json.dumps(dict(move, receiver=args.receiver)))
+        write(out, json.dumps(dict(
+            manifest_sha256=args.manifest, receiver=args.receiver, proof=move["proof"],
+        )))
+        print("Target only", args.receiver, "Private handoff file", out)
+        return
+    require(
+        args.action == "cancel-move" and "receiver" not in move
+        and not os.path.lexists(root / "handoff.json")
+        and args.target_never_opened and args.effects_reconciled,
+        "Source held for a move. Never restart after handoff or an uncertain target write",
+    )
+    stop()
+    state.unlink(missing_ok=True)
+    sync_directory(root)
+    if local:
+        local_database()
+    restore_source_logins()
+    # Commit the decision before returning the boot configuration. A crash
+    # during start must never expose a second handoff or repeat login grants.
+    write(state, json.dumps({"resuming": keys["MERQA_STORE_ID"]}))
+    resume_source(state, hold)
+
+
+def resume_source(state, hold):
+    if hold.exists():
+        if local:
+            hold.unlink()
+        else:
+            hold.rename(root / "runtime.env")
+    require(local or (root / "runtime.env").is_file(), "Missing source runtime configuration")
+    sync_directory(root)
+    start()
+    state.unlink()
+    sync_directory(root)
+
+
+@contextmanager
+def restore_workspace(marker, incoming):
+    if not incoming:
+        with tempfile.TemporaryDirectory(dir=data if local else root) as tmp:
+            yield Path(tmp)
+        return
+    stage = Path(tempfile.mkdtemp(dir=root, prefix="incoming-move-"))
+    try:
+        yield stage
+    finally:
+        # The receipt owns the staged files from the instant it is recorded.
+        if json.loads(marker.read_text()).get("stage") != stage.name:
+            shutil.rmtree(stage)
+
+
+def prepare_target(marker, archive, source, verified):
+    # The challenge is part of the authenticated ZIP. A copied sidecar
+    # alone cannot convert a regular backup into a final snapshot.
+    expected = json.loads((source / "move.json").read_text())
+    challenge = verified.get("move_challenge", "")
+    require(
+        re.fullmatch("[0-9a-f]{64}", challenge)
+        and all(expected.get(k) == verified[k] for k in (
+            "store_id", "manifest_sha256", "job", "move_challenge",
+        )),
+        "Restore receipt differs from the final move snapshot",
+    )
+    result = maintenance(
+        "store", "restore", "--in", archive, "--move-challenge", challenge, stdout=sp.PIPE,
+    )
+    receipt = json.loads(result.stdout)
+    require(
+        receipt["quarantined"]
+        and cfg["keys"] == keys
+        and receipt["source_store_id"] == keys["MERQA_STORE_ID"]
+        and re.fullmatch("[0-9a-f]{64}", receipt["manifest_sha256"]),
+        "Unexpected restore receipt",
+    )
+    require(
+        verified["store_id"] == receipt["source_store_id"]
+        and verified["manifest_sha256"] == receipt["manifest_sha256"]
+        and verified["job"] == receipt["job"],
+        "Restore receipt differs from the final move snapshot",
+    )
+    pending = json.loads(marker.read_text())
+    pending.update(
+        receipt=receipt, target=cfg, stage=archive.parent.name,
+        receiver=os.urandom(16).hex(), challenge=challenge,
+    )
+    write(marker, json.dumps(pending))
+    print("Destination quarantined", json.dumps(receipt), flush=True)
+    print("Receiver", pending["receiver"], flush=True)
+
+
+def open_target(marker, pending, args):
+    grant = json.loads(args.path.read_text())
+    require(
+        "receipt" in pending
+        and grant.get("receiver") == pending["receiver"]
+        and grant.get("manifest_sha256") == pending["receipt"]["manifest_sha256"]
+        and re.fullmatch("[0-9a-f]{64}", grant.get("proof", ""))
+        and hashlib.sha256(grant["proof"].encode()).hexdigest() == pending["challenge"],
+        "This handoff does not match the quarantined destination",
+    )
+    # A valid grant commits this destination to forward recovery. Record
+    # that intent before opening the store or exposing its runtime config.
+    if not pending.get("activating"):
+        write(marker, json.dumps(dict(pending, activating=True)))
+    if local:
+        local_database()
+    select_settings(pending["target"])
+    # From here an interrupted activation must recover forward, even if
+    # readiness times out after the first accepted write.
+    maintenance("store", "open")
+    stage = root / pending["stage"]
+    if stage.exists():
+        shutil.rmtree(stage)
+    save()
+    finish_store(marker)
 
 
 def runtime():
@@ -864,6 +1368,7 @@ def finish_store(marker):
 
 def recover_store(marker):
     saved = json.loads(marker.read_text())
+    require(not saved.get("incoming"), "Destination held for a move")
     require(
         "manual" in saved, "Legacy update interrupted. Reconcile both databases first"
     )
@@ -876,8 +1381,7 @@ def recover_store(marker):
     else:
         stop()
         switch(root / saved["old"])
-    cfg.update(selected)
-    keys.update(selected["keys"])
+    select_settings(selected)
     finish_store(marker)
     return "succeeded" if committed else "rolled_back"
 
@@ -953,11 +1457,68 @@ def configure_updates():
     api["units"]("merqa-update", worker.root, str(command) + " update-tick")
 
 
-def replace_store(args, staged=None, progress=None):
+def destination_identity():
+    identity = json.loads(query("""
+        SELECT json_build_array((SELECT store_id FROM public.store_identity), oid)::text
+        FROM pg_database WHERE datname=current_database()
+    """))
+    require(identity[0] == keys["MERQA_STORE_ID"], "Unexpected original store identity")
+    return identity
+
+
+def original_destination(pending):
+    selected = json.loads(settings.read_text())
+    require(
+        pending.get("manual") is True and pending.get("incoming") is True
+        and not {"receipt", "receiver", "target", "challenge", "stage"}.intersection(pending)
+        and pending["old"] == current.resolve(strict=True).name
+        and selected == pending["settings"]
+        and not os.path.lexists(root / "handoff.json"),
+        "Destination may already be selected. Keep it isolated",
+    )
+    select_settings(selected)
+    if "original" in pending:
+        if local:
+            local_database()
+        require(destination_identity() == pending["original"], "Original database changed")
+
+
+def abort_restore(marker, pending):
+    require(
+        has_original_state(pending),
+        "No verified pre-restore state. Keep the destination isolated",
+    )
+    original_destination(pending)
+    # No receiver was published. A restore that committed without a receipt
+    # stays quarantined in its own database. Never select it on this path.
+    write(marker, json.dumps(dict(pending, aborting=True)))
+    runtime()
+    if pending["running"]:
+        start()
+    elif local and not pending["database_running"]:
+        stop_local_database()
+    marker.unlink()
+    sync_directory(root)
+
+
+def replace_store(args, staged=None, progress=None, *, retry_move=False):
     # Work against a new database. Even non-reversible migrations leave the
     # last version and its exact original database available for rollback.
     marker = root / "pending-upgrade.json"
-    require(not marker.exists(), "An interrupted update needs recovery")
+    require(retry_move or not marker.exists(), "An interrupted update needs recovery")
+    incoming = getattr(args, "keep_closed", False)
+    version = getattr(args, "format", 2)
+    if args.action == "upgrade":
+        if staged is not None and not hasattr(args, "format"):
+            common = archive_formats(current) & archive_formats(staged) & {2, 3}
+            require(common, "No common archive format. Use offline maintenance")
+            version = None if len(common) == 2 else common.pop()
+        version = check_backup(version)
+    if args.action == "restore":
+        require(
+            incoming == (args.path / "move.json").is_file(),
+            "Use restore --keep-closed with a complete final move backup only",
+        )
     digest = current / "merqa-server.sha256"
     if args.action == "upgrade" and digest.is_file():
         expected = digest.read_text().split()[0]
@@ -967,26 +1528,31 @@ def replace_store(args, staged=None, progress=None):
                 "Upgrading will overwrite your self-built binary.",
                 file=sys.stderr,
             )
-    write(
-        marker,
-        json.dumps(
-            {
-                "old": current.resolve().name,
-                "settings": cfg,
-                "manual": staged is None,
-            }
-        ),
+    pending = dict(
+        old=current.resolve().name, settings=cfg, manual=staged is None, incoming=incoming,
     )
+    if incoming:
+        # Finish temporary database work before creating the recovery
+        # marker. Only the stopped backup needs a persistent local server.
+        with preflight_database() as database_running:
+            check_backup_capacity(version)
+            if not retry_move:
+                pending.update(
+                    running=service_running(),
+                    database_running=database_running,
+                    original=destination_identity(),
+                )
+    if not retry_move:
+        write(marker, json.dumps(pending))
     try:
+        if not local:
+            # Keep systemd from autostarting a partially switched release.
+            (root / "runtime.env").unlink(missing_ok=incoming)
+            sync_directory(root)
         stop()
         if local:
             local_database()
-        else:
-            # systemd requires this file. On a reboot it must not start a
-            # partially switched release against either database.
-            (root / "runtime.env").unlink()
-            sync_directory(root)
-        backup(root / "backups" / str(time.time_ns()))
+        backup(root / "backups" / str(time.time_ns()), version)
         name = "merqa_" + str(time.time_ns())
         owner = urlsplit(cfg["owner"])
         if args.action == "upgrade":
@@ -1027,27 +1593,30 @@ def replace_store(args, staged=None, progress=None):
         maintenance("migrate", "roles")
         if args.action == "restore":
             # Opening the store installs the media staged beside the archive.
-            with tempfile.TemporaryDirectory(dir=data if local else root) as tmp:
-                archive = Path(tmp) / "store.zip"
+            with restore_workspace(marker, incoming) as tmp:
+                archive = tmp / "store.zip"
                 shutil.copyfile(args.path / "store.zip", archive)
                 for path in (archive, tmp):
                     if not local:
                         shutil.chown(path, "merqa", "merqa")
+                verified = json.loads(maintenance(
+                    "store", "verify", "--in", archive, stdout=sp.PIPE,
+                ).stdout)
+                if incoming:
+                    return prepare_target(marker, archive, args.path, verified)
+                require(not verified.get("move_challenge"), "Final move requires restore --keep-closed")
                 maintenance("store", "restore", "--in", archive)
                 maintenance("store", "open")
         else:
             # Exercise schema, identity and media through the candidate in
             # maintenance mode. No serving process or background jobs yet.
-            with tempfile.TemporaryDirectory(dir=data if local else root) as tmp:
-                if not local:
-                    shutil.chown(tmp, "merqa", "merqa")
-                maintenance("store", "export", "--out", Path(tmp) / "verify.zip")
+            probe_backup(version)
         if staged is not None:
             progress("starting")
         save()
         finish_store(marker)
     except BaseException:
-        if staged is None and marker.exists():
+        if not incoming and staged is None and marker.exists():
             if recover_store(marker) == "succeeded":
                 print("Selected store started after retry", file=sys.stderr)
                 return
@@ -1100,13 +1669,52 @@ def manage():
     sub.add_parser("update-recover")
     sub.add_parser("enable-updates")
     sub.add_parser("domain").add_argument("hostname")
-    sub.add_parser("backup").add_argument("path", type=Path)
-    sub.add_parser("restore").add_argument("path", type=Path)
-    sub.add_parser("upgrade").add_argument("version", nargs="?")
+    export = sub.add_parser("backup")
+    export.add_argument("path", type=Path)
+    export.add_argument("--leave-stopped", action="store_true")
+    sub.add_parser("move-status")
+    cancel = sub.add_parser("cancel-move")
+    cancel.add_argument("--target-never-opened", action="store_true")
+    cancel.add_argument("--effects-reconciled", action="store_true")
+    handoff = sub.add_parser("handoff")
+    handoff.add_argument("manifest")
+    handoff.add_argument("receiver")
+    restore = sub.add_parser("restore")
+    restore.add_argument("path", type=Path)
+    restore.add_argument("--keep-closed", action="store_true")
+    sub.add_parser("abort-restore")
+    sub.add_parser("open-move").add_argument("path", type=Path)
+    upgrade = sub.add_parser("upgrade")
+    upgrade.add_argument("version", nargs="?")
+    for action in (export, restore, upgrade, sub.add_parser("check-backup")):
+        action.add_argument("--format", type=int, choices=(2, 3), default=2)
     sub.add_parser("uninstall").add_argument("--purge", action="store_true")
     args = parser.parse_args()
     require(cfg.get("initialized"), "Run the installer first")
     marker = root / "pending-upgrade.json"
+    if args.action == "move-status":
+        return move_status(marker)
+    if args.action not in ("status", "logs", "stop"):
+        recover_backup()
+        if (root / "move-hold").exists() or (root / "move.json").exists():
+            return held_source(args)
+        require(args.action not in ("handoff", "cancel-move"), "No source move pending")
+        pending = json.loads(marker.read_text()) if marker.exists() else {}
+        if pending.get("incoming"):
+            if args.action == "abort-restore":
+                return abort_restore(marker, pending)
+            require(not pending.get("aborting"), "Repeat abort-restore to finish cancellation")
+            if args.action == "open-move":
+                return open_target(marker, pending, args)
+            require(
+                args.action == "restore" and args.keep_closed and "receipt" not in pending,
+                "Destination move pending. Check merqa move-status for the recovery step",
+            )
+            # No activation was possible without a recorded receipt. Retain
+            # the failed database for diagnosis and restore into a fresh one.
+            original_destination(pending)
+            return replace_store(args, retry_move=True)
+        require(args.action not in ("open-move", "abort-restore"), "No destination move pending")
     if marker.exists() and args.action not in ("status", "logs", "stop"):
         if json.loads(marker.read_text()).get("manual"):
             require(
@@ -1179,14 +1787,10 @@ def manage():
             stop_local_database()
     elif args.action == "start":
         start()
+    elif args.action == "check-backup":
+        check_backup(args.format)
     elif args.action == "backup":
-        stop()
-        if local:
-            local_database()
-        try:
-            backup(args.path)
-        finally:
-            start()
+        take_backup(args)
     elif args.action == "uninstall":
         uninstall(args.purge)
     else:
@@ -1210,6 +1814,7 @@ if __name__ == "__main__":
     keys = cfg.get("keys", {})
     try:
         if installing:
+            require(not (root / "move-hold").exists() and not (root / "move.json").exists(), "Resolve the pending move first")
             require(
                 not (root / "pending-upgrade.json").exists(),
                 "Resolve the interrupted update before reinstalling",

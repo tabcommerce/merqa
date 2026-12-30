@@ -35,6 +35,7 @@ func TestStdoutCarriesOnlyZipAndManifestIsComplete(t *testing.T) {
 	t.Setenv("PAYMENTS_SEALING_KEY", "")
 	t.Setenv("ENGINE_IMAGE", "merqa:test")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	export := func() []byte {
 		out, err := exec.CommandContext(t.Context(), binary, "store", "export", "--stdout", "--job", "cli-case", "--slug", "sample").Output()
 		if err != nil {

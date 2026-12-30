@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkDocument } from './check-public-docs.mjs'
@@ -21,4 +22,18 @@ test('private document names and references fail even in English', () => {
     assert.ok(checkDocument(path, 'Guide').length)
     assert.ok(checkDocument('README.md', '[Guide](../' + path + ')').length)
   }
+})
+
+test('Admin MCP entry points document owner keys and discovered OAuth grants', () => {
+  const read = file => readFileSync(new URL('../../' + file, import.meta.url), 'utf8')
+  for (const file of ['README.md', 'docs/self-hosting/admin-mcp.md', 'packages/contracts/admin-mcp.md']) {
+    const doc = read(file)
+    for (const term of ['/mcp', 'CIMD', 'PKCE', 'resource', 'scope', 'owner', 'OAuth']) {
+      assert.ok(doc.includes(term), file + ' omits ' + term)
+    }
+    assert.doesNotMatch(doc, /require OAuth[^.]*cannot connect/i)
+  }
+  const domain = read('packages/go/domain/README.md')
+  assert.match(domain, /PostgreSQL/)
+  assert.doesNotMatch(domain, /SaaS-only|Cloud origin handoff|WordPress's place/)
 })

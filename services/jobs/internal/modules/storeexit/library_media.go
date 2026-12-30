@@ -34,6 +34,9 @@ func mediaInventory(ctx context.Context, tx pgx.Tx, id uuid.UUID, cutoff time.Ti
 	if err != nil {
 		return nil, err
 	}
+	if len(rows) > 65536 {
+		return nil, ErrInvalidBundle
+	}
 	items := make([]MediaFile, 0, len(rows))
 	for _, row := range rows {
 		m := MediaFile{Key: row.ObjectKey, Size: row.Bytes, SHA256: row.Digest, MIME: row.Mime}

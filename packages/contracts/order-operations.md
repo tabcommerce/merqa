@@ -157,3 +157,21 @@ A manual order or draft with a nonzero `customer_id` requires `customers.read`. 
 The operations snapshot lists allowed status transitions and indicates whether cancellation and refund are possible. Each line carries its current returnable quantity. Only shipped physical units on processing or completed orders can be authorized. Existing receipts, outstanding authorizations and refunds reduce this allowance. Return receipts dispose of stock separately from refunds. A replacement is a separate unpaid order.
 
 `PATCH /api/v1/orders/{order_id}/contact` requires orders.write and the observed order version. It changes only the order's customer link and address snapshots. Linking another account also requires customers.read. This grants the new customer access to this order. It does not rewrite the customer's address book, recalculate totals, move funds or send email. Draft edits continue to use the manual order form.
+
+## Order and refund write ownership
+
+| Writer and command | Serialization and durable result | Recovery |
+|---|---|---|
+| Admin creates or invoices an order | The order ID and intent key bind the operation receipt. Placement and stock reservation commit before sending the invoice. | Replay the receipt and check uncertain mail independently. |
+| Storefront selects a card on an invoice | Lock the order and compare its version. Commit the stable checkout ID and method before asking Payments to start. The source and creation time are unchanged. | Resume the same checkout. An invoice has no cart expiry. |
+| Payments registers an attempt | Bind the checkout under a shared order lock and journal the attempt before provider I/O. | Reconcile a late capture through the payment ledger and its outbox. |
+| Jobs cancels an abandoned checkout | Lock the order, then check eligibility again in a fresh statement. Commit the transition and the order.cancelled event together. | A scan skips cancelled orders and any checkout with an attempt. |
+| Jobs posts a confirmed refund's pending stock | Lock the order, check the inventory lock, verify the entire command and lock original balances in owner and location order. Commit the movements, balances, deductions, pending rows, refund flag and inventory.changed event together. | Repair the original location or unlock inventory. Startup, commit hints and safety scans recheck pending work without payment I/O. |
+| Admin resolves stock manually | Under the same order lock, check the version and pending command ID. Commit post or write_off with its separate intent key and decision receipt. | Replay the saved decision. A competing decision must reload. |
+
+Only orders with explicit source `storefront`, a checkout ID, Stripe or PayPal,
+pending and unpaid status, no stock deduction, no deposit and no attempt qualify
+for automatic cancellation at one hour from creation. Missing or unknown sources
+remain pending. Review historical cancellations against payment receipts before
+taking any action. Event consumers use the committed order or inventory change
+for notifications and stock projections. External calls run outside these locks.

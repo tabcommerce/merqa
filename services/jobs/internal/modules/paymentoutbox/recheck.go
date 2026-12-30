@@ -17,7 +17,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"tabcommerce.io/domain/commerce/pricing"
 	checkoutwire "tabcommerce.io/domain/commerce/pricing/checkout"
-	"tabcommerce.io/domain/platformevents"
 	"tabcommerce.io/jobs/internal/persistence/postgres/sqlc"
 )
 
@@ -58,7 +57,7 @@ func RecheckClient(address string, db *pgxpool.Pool) (func(context.Context, Args
 			if err := recordRefundDiscounts(ctx, q, witness.Order); err != nil {
 				return err
 			}
-			return platformevents.Publish(ctx, tx, "inventory.changed", 0, result.Owners...)
+			return sqlc.New(tx).PublishJobChanges(ctx, sqlc.PublishJobChangesParams{Topic: "inventory.changed", Ids: result.Owners})
 		})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err

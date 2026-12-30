@@ -40,6 +40,7 @@ import (
 	"tabcommerce.io/domain/support"
 	"tabcommerce.io/domain/supportwake"
 	platformhttp "tabcommerce.io/platform/http"
+	"tabcommerce.io/platform/wake"
 )
 
 // App owns the dependencies shared by the API and its in-process callers.
@@ -244,12 +245,21 @@ func Run(ctx context.Context) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Install the timer before opening the writer pool so committed media
+	// operations signal the same scheduler that runs recovery.
+	timer := wake.New(0)
+	ctx = wake.WithScheduler(ctx, timer)
 	app, err := NewApp(ctx)
 	if err != nil {
 		return err
 	}
 	defer app.ServiceContext.Close()
-	go app.Modules().ExternalApps.RunUpdates(ctx)
-	go app.Modules().Media.RunCleanup(ctx, app.ServiceContext.Logger)
+	if err := app.Modules().Media.RegisterCleanup(timer, app.ServiceContext.Logger); err != nil {
+		return err
+	}
+	var background sync.WaitGroup
+	background.Go(func() { app.Modules().ExternalApps.RunUpdates(ctx) })
+	background.Go(func() { _ = timer.Run(wake.WorkerContext(ctx)) })
+	defer func() { stop(); background.Wait() }()
 	return platformhttp.Serve(ctx, app.Server, app.ServiceContext.Logger)
 }

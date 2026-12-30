@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"tabcommerce.io/platform/sealedbox"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,6 +29,7 @@ var ErrArchiveLease = errors.New("exit archive lease expired or replaced")
 // ArchiveObjects is the private bucket that holds generated archives. The
 // store refuses a body that differs from the digest it is sent with.
 type ArchiveObjects interface {
+	Open(context.Context, string) (io.ReadCloser, int64, error)
 	PutImmutableFile(ctx context.Context, key string, body io.Reader, size int64, digest [sha256.Size]byte, contentType, disposition string) error
 	Delete(ctx context.Context, key string) error
 }
@@ -36,8 +37,10 @@ type ArchiveObjects interface {
 // Archiver turns owner archive requests into private generations of the
 // offline exit bundle and removes generations no request holds any longer.
 type Archiver struct {
-	DB      *pgxpool.Pool
-	Objects ArchiveObjects
+	DB         *pgxpool.Pool
+	Objects    ArchiveObjects
+	SealingKey *sealedbox.PrivateKey
+	Indexed    bool
 	// Reviews reads the private review bucket for the bundle's media member.
 	Reviews reviews.ExitObjectReader
 	Themes  ThemeSource
@@ -151,8 +154,15 @@ func (a *Archiver) BuildOne(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	q := sqlc.New(a.DB)
+	if _, err := q.ReleaseExitArchive(ctx, sqlc.ReleaseExitArchiveParams{Budget: archiveAttempts, RecoverExpired: true}); err != nil {
+		return false, err
+	}
 	token, claimed := uuid.New(), time.Now() // Before PG's clock, so the local deadline ends first.
-	job, err := q.ClaimExitArchive(ctx, sqlc.ClaimExitArchiveParams{Token: token, LeaseSeconds: int32(archiveBuildLease / time.Second)})
+	format := int16(2)
+	if a.Indexed {
+		format = 3
+	}
+	job, err := q.ClaimExitArchive(ctx, sqlc.ClaimExitArchiveParams{Budget: archiveAttempts, BuildFormat: format, Token: token, LeaseSeconds: int32(archiveBuildLease / time.Second)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -165,18 +175,15 @@ func (a *Archiver) BuildOne(ctx context.Context) (bool, error) {
 	defer root.RemoveAll(spool)
 	err = root.MkdirAll(staging, 0700)
 	if err == nil {
-		err = a.build(ctx, q, job.StoreID, token, claimed, filepath.Join(resolved, staging))
+		err = a.build(ctx, q, job.StoreID, token, claimed, filepath.Join(resolved, staging), job.BuildFormat == 3)
 	}
-	if err == nil || errors.Is(err, ErrArchiveLease) {
-		return true, err
+	if err == nil {
+		return true, nil
 	}
-	release := sqlc.ReleaseExitArchiveParams{Token: token}
-	if ctx.Err() != nil {
-		release.Refund = true
-	} else if job.Attempts >= archiveAttempts {
-		release.Final = true
-	} else {
-		release.RetrySeconds = 30 << min(job.Attempts, 6)
+	// Even a timed-out writer can settle its own failed attempt. A different
+	// generation is fenced by the token predicate in ReleaseExitArchive.
+	release := sqlc.ReleaseExitArchiveParams{
+		Token: token, Budget: archiveAttempts, Refund: errors.Is(ctx.Err(), context.Canceled),
 	}
 	post, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
@@ -190,43 +197,46 @@ type archiveFile struct {
 	sha256 [sha256.Size]byte
 }
 
-func (a *Archiver) build(ctx context.Context, q *sqlc.Queries, store, token uuid.UUID, claimed time.Time, root string) error {
+func (a *Archiver) build(ctx context.Context, q *sqlc.Queries, store, token uuid.UUID, claimed time.Time, root string, indexed bool) error {
 	staging, cancel := context.WithDeadline(ctx, claimed.Add(archiveBuildLease))
 	defer cancel()
+	if indexed {
+		staging = WithIndexedBundle(staging)
+	}
 	b, err := WriteBundle(staging, a.DB, store, root, a.Reviews, a.Themes)
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(b.Directory)
-	files, total, err := archiveFiles(b)
+	dir, err := os.OpenRoot(b.Directory)
 	if err != nil {
 		return err
 	}
-	puts := sqlc.RecordExitArchivePutsParams{Token: token, UploadSeconds: int32(archiveUploadLease / time.Second)}
-	for _, f := range files {
-		puts.Names, puts.Sizes, puts.Digests = append(puts.Names, f.name), append(puts.Sizes, f.bytes), append(puts.Digests, f.sha256[:])
-	}
-	recorded := time.Now()
-	n, err := q.RecordExitArchivePuts(staging, puts)
+	defer dir.Close()
+	m, err := readManifest(dir, store, b.ManifestSHA256)
 	if err != nil {
 		return err
 	}
-	if n == 0 {
-		return ErrArchiveLease
+	if len(m.Instance) != 0 {
+		return ErrInvalidBundle
 	}
-	// Outside any transaction. The manifest goes last: a generation without it is not an archive.
-	upload, cancelUpload := context.WithDeadline(ctx, recorded.Add(archiveUploadLease))
+	if err = a.stageLibrary(staging, m, b.Directory); err != nil {
+		return err
+	}
+	if err = staging.Err(); err != nil {
+		return err
+	}
+	upload, cancelUpload := context.WithTimeout(ctx, archiveUploadLease)
 	defer cancelUpload()
-	for _, f := range files {
-		if err = a.put(upload, archiveKey(store, token, f.name), filepath.Join(b.Directory, f.name), f); err != nil {
-			return err
-		}
+	page := uploadPage{a: a, q: q, store: store, token: token, dir: b.Directory}
+	if err = page.upload(upload, dir, m, b.ManifestSHA256); err != nil {
+		return err
 	}
 	manifest, err := hex.DecodeString(b.ManifestSHA256)
 	if err != nil {
 		return err
 	}
-	n, err = q.PublishExitArchive(upload, sqlc.PublishExitArchiveParams{Token: token, ManifestSha256: manifest, ArchiveBytes: total, ArchiveFiles: int32(len(files)), KeepSeconds: int32(archiveKeep / time.Second)})
+	n, err := q.PublishExitArchive(upload, sqlc.PublishExitArchiveParams{Token: token, ManifestSha256: manifest, ArchiveBytes: page.total, ArchiveFiles: page.count, KeepSeconds: int32(archiveKeep / time.Second)})
 	if err != nil {
 		return err
 	}
@@ -243,36 +253,6 @@ func (a *Archiver) put(ctx context.Context, key, path string, f archiveFile) err
 	}
 	defer in.Close()
 	return a.Objects.PutImmutableFile(ctx, key, in, f.bytes, f.sha256, "application/octet-stream", "")
-}
-
-// archiveFiles lists the generation this process just staged, from its own
-// receipt: every volume the manifest names, then the manifest itself.
-func archiveFiles(b Bundle) ([]archiveFile, int64, error) {
-	raw, err := os.ReadFile(filepath.Join(b.Directory, "manifest.json"))
-	if err != nil {
-		return nil, 0, err
-	}
-	if digest(raw) != b.ManifestSHA256 {
-		return nil, 0, ErrInvalidBundle
-	}
-	var m bundleManifest
-	if err = json.Unmarshal(raw, &m); err != nil {
-		return nil, 0, ErrInvalidBundle
-	}
-	var files []archiveFile
-	var total int64
-	for _, member := range m.Members {
-		for _, part := range member.Parts {
-			sum, err := hex.DecodeString(part.SHA256)
-			if err != nil || len(sum) != sha256.Size || part.Bytes < 1 {
-				return nil, 0, ErrInvalidBundle
-			}
-			files = append(files, archiveFile{part.Name, part.Bytes, [sha256.Size]byte(sum)})
-			total += part.Bytes
-		}
-	}
-	files = append(files, archiveFile{"manifest.json", int64(len(raw)), sha256.Sum256(raw)})
-	return files, total + int64(len(raw)), nil
 }
 
 // CleanupOne deletes one batch of objects from a generation no slot holds,

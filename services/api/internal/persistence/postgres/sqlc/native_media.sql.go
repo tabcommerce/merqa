@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const claimMediaCleanup = `-- name: ClaimMediaCleanup :one
@@ -279,6 +280,19 @@ func (q *Queries) NextMediaCleanup(ctx context.Context) ([]uuid.UUID, error) {
 	return items, nil
 }
 
+const nextMediaCleanupDeadline = `-- name: NextMediaCleanupDeadline :one
+SELECT greatest(lease_until,retry_at)::timestamptz AS due_at
+FROM commerce.media_cleanup WHERE review_reason=''
+ORDER BY greatest(lease_until,retry_at) LIMIT 1
+`
+
+func (q *Queries) NextMediaCleanupDeadline(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, nextMediaCleanupDeadline)
+	var due_at pgtype.Timestamptz
+	err := row.Scan(&due_at)
+	return due_at, err
+}
+
 const pendingMediaCleanup = `-- name: PendingMediaCleanup :one
 SELECT EXISTS (SELECT FROM commerce.media_cleanup WHERE generation = $1::uuid)
 `
@@ -417,9 +431,10 @@ func (q *Queries) RequireMediaCleanupReview(ctx context.Context, arg RequireMedi
 }
 
 const reserveMediaOperation = `-- name: ReserveMediaOperation :execrows
-INSERT INTO commerce.media_cleanup AS c(storage_key,storage_revision,backend,generation,operation,lease,lease_until)
+INSERT INTO commerce.media_cleanup AS c(storage_key,storage_revision,backend,generation,operation,lease,lease_until,retry_at)
 VALUES ($1::text,$2::uuid,$3::text,$4::uuid,$5::text,$4::uuid,
- CASE WHEN $5::text='upload' THEN now()+interval '5 minutes' ELSE now() END)
+ CASE WHEN $5::text='upload' THEN now()+interval '5 minutes' ELSE now() END,
+ now()+interval '5 seconds')
 ON CONFLICT(storage_key) DO NOTHING
 `
 
@@ -431,6 +446,8 @@ type ReserveMediaOperationParams struct {
 	Operation       string
 }
 
+// Give the deleting request first claim after commit. A crash before the
+// synchronous unlink makes the generation eligible for automatic recovery.
 func (q *Queries) ReserveMediaOperation(ctx context.Context, arg ReserveMediaOperationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, reserveMediaOperation,
 		arg.StorageKey,

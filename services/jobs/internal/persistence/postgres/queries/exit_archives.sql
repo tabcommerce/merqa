@@ -1,22 +1,24 @@
 -- name: ClaimExitArchive :one
--- The oldest due request of any store. A builder that died leaves its slot
--- due again when the lease ends; the new token fences everything it wrote.
+-- Expired builds must go through failure accounting before another claim.
 WITH due AS (
     SELECT a.singleton FROM commerce.exit_archives a
-    WHERE (a.state='requested' AND a.retry_at<=now()) OR (a.state='building' AND a.lease_until<=now())
+    WHERE a.state='requested' AND a.retry_at<=now() AND a.attempts<sqlc.arg(budget)::integer
     ORDER BY a.retry_at FOR UPDATE SKIP LOCKED LIMIT 1
 )
-UPDATE commerce.exit_archives a SET state='building',generation=sqlc.arg(token)::uuid,
+UPDATE commerce.exit_archives a SET state='building',
+    build_format=coalesce(a.build_format,CASE WHEN a.attempts>0 THEN 2 ELSE sqlc.arg(build_format)::smallint END),
+    generation=sqlc.arg(token)::uuid,
     lease_until=clock_timestamp()+sqlc.arg(lease_seconds)::integer*interval '1 second',attempts=a.attempts+1
 FROM due
-RETURNING (SELECT store_id FROM public.store_identity) AS store_id,a.request_id,a.attempts;
+RETURNING (SELECT store_id FROM public.store_identity) AS store_id,a.request_id,a.attempts,coalesce(a.build_format,2)::smallint AS build_format;
 
 -- name: RecordExitArchivePuts :execrows
--- Intent before bytes: every object of the generation is recorded, and the
+-- Intent before bytes: each page of objects is recorded, and the
 -- lease extended over the bounded upload, in one statement. No row means the
 -- lease was lost and nothing may be sent.
 WITH lease AS (
-    UPDATE commerce.exit_archives a SET lease_until=clock_timestamp()+sqlc.arg(upload_seconds)::integer*interval '1 second'
+    UPDATE commerce.exit_archives a SET lease_until=CASE WHEN sqlc.arg(first_page)::boolean
+        THEN clock_timestamp()+sqlc.arg(upload_seconds)::integer*interval '1 second' ELSE a.lease_until END
     WHERE a.generation=sqlc.arg(token)::uuid AND a.state='building' AND a.lease_until>clock_timestamp()
     RETURNING a.generation,a.lease_until
 )
@@ -24,30 +26,55 @@ INSERT INTO commerce.exit_archive_objects(generation,name,bytes,sha256,gc_after)
 SELECT l.generation,unnest(sqlc.arg(names)::text[]),unnest(sqlc.arg(sizes)::bigint[]),unnest(sqlc.arg(digests)::bytea[]),l.lease_until+interval '2 minutes'
 FROM lease l;
 
+-- name: CheckExitArchivePuts :one
+-- Jobs has no UPDATE grant on the names, sizes or digests. An unexpired
+-- generation cannot be collected while its immutable receipts are checked.
+SELECT count(*)::integer FROM commerce.exit_archive_objects o
+JOIN (SELECT unnest(sqlc.arg(names)::text[]) AS name,unnest(sqlc.arg(sizes)::bigint[]) AS bytes,
+             unnest(sqlc.arg(digests)::bytea[]) AS sha256) expected USING(name,bytes,sha256)
+WHERE generation=sqlc.arg(token)::uuid;
+
 -- name: PublishExitArchive :execrows
 -- Only the unexpired holder of the current generation publishes. Erasure,
 -- a newer request and a later claim all replace the generation first.
 -- Publishing ends this generation's uploads, so its objects no longer need
 -- the in-flight grace once the slot lets go of them. Counts those objects.
 WITH published AS (
-    UPDATE commerce.exit_archives a SET state='ready',lease_until=NULL,manifest_sha256=sqlc.arg(manifest_sha256)::bytea,
+    UPDATE commerce.exit_archives a SET state='ready',verified_generation=a.generation,lease_until=NULL,manifest_sha256=sqlc.arg(manifest_sha256)::bytea,
         archive_bytes=sqlc.arg(archive_bytes)::bigint,archive_files=sqlc.arg(archive_files)::integer,
         ready_at=clock_timestamp(),expires_at=clock_timestamp()+sqlc.arg(keep_seconds)::integer*interval '1 second'
     WHERE a.generation=sqlc.arg(token)::uuid AND a.state='building' AND a.lease_until>clock_timestamp()
+      AND (SELECT count(*)=sqlc.arg(archive_files)::integer AND sum(o.bytes)=sqlc.arg(archive_bytes)::bigint
+           AND bool_or(o.name='manifest.json' AND o.sha256=sqlc.arg(manifest_sha256)::bytea)
+           FROM commerce.exit_archive_objects o WHERE o.generation=a.generation)
     RETURNING a.generation
 )
 UPDATE commerce.exit_archive_objects o SET gc_after=now()
 FROM published p WHERE o.generation=p.generation;
 
 -- name: ReleaseExitArchive :execrows
--- A failed attempt returns to the queue; a spent budget ends the request with
--- a reason the owner sees. An interrupted attempt (refund) costs no budget.
-UPDATE commerce.exit_archives SET
-    state=CASE WHEN sqlc.arg(final)::boolean THEN 'withdrawn' ELSE 'requested' END,
-    reason=CASE WHEN sqlc.arg(final)::boolean THEN 'failed' ELSE '' END,
-    attempts=CASE WHEN sqlc.arg(refund)::boolean THEN greatest(attempts-1,0) ELSE attempts END,
-    generation=NULL,lease_until=NULL,retry_at=clock_timestamp()+sqlc.arg(retry_seconds)::integer*interval '1 second'
-WHERE generation=sqlc.arg(token)::uuid AND state='building';
+-- Serialize crash recovery and normal completion on the same slot. Only a
+-- live holder can refund an attempt. A successor never inherits that right.
+WITH due AS (
+    SELECT a.singleton, a.attempts >= sqlc.arg(budget)::integer AS exhausted,
+        sqlc.arg(refund)::boolean AND NOT sqlc.arg(recover_expired)::boolean
+            AND a.lease_until>clock_timestamp() AS interrupted
+    FROM commerce.exit_archives a
+    WHERE (sqlc.arg(recover_expired)::boolean AND (
+        (a.state='building' AND a.lease_until<=clock_timestamp()) OR
+        (a.state='requested' AND a.attempts>=sqlc.arg(budget)::integer)))
+       OR (NOT sqlc.arg(recover_expired)::boolean AND a.state='building'
+           AND a.generation=sqlc.arg(token)::uuid)
+    FOR UPDATE
+)
+UPDATE commerce.exit_archives a SET
+    state=CASE WHEN due.exhausted AND NOT due.interrupted THEN 'withdrawn' ELSE 'requested' END,
+    reason=CASE WHEN due.exhausted AND NOT due.interrupted THEN 'failed' ELSE '' END,
+    attempts=CASE WHEN due.interrupted THEN greatest(a.attempts-1,0) ELSE a.attempts END,
+    generation=NULL,lease_until=NULL,
+    retry_at=clock_timestamp()+CASE WHEN due.interrupted OR due.exhausted THEN interval '0 seconds'
+        ELSE interval '30 seconds' * (1 << greatest(0,least(a.attempts-1, 6))) END
+FROM due WHERE a.singleton=due.singleton;
 
 -- name: RevokeExitArchives :exec
 -- Runs inside the erasing transaction. A generated archive is withdrawn; a
