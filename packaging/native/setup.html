@@ -125,11 +125,11 @@ label{display:block;font-size:15px;font-weight:600;margin-bottom:8px}
   <div><dt><span class="en">Dashboard</span><span class="zh">管理后台</span></dt><dd id="adminAddress"></dd></div>
  </dl>
  <label class="sample"><input type="checkbox" id="sample" checked><span class="en">Add sample products to explore my store</span><span class="zh">添加示例商品，方便我体验店铺</span></label>
- <label class="sample"><input type="checkbox" id="directory" autocomplete="off" aria-describedby="directoryHint"><span class="en">Show Merqa’s app and theme directory in my dashboard</span><span class="zh">在管理后台显示 Merqa 应用和主题目录</span></label>
+ <label class="sample"><input type="checkbox" id="directory" checked autocomplete="off" aria-describedby="directoryHint"><span class="en">Show Merqa’s app and theme directory in my dashboard</span><span class="zh">在管理后台显示 Merqa 应用和主题目录</span></label>
  <p class="hint" id="directoryHint">
-  <span class="en">Your server loads the list from this address when it is needed. Nothing is installed until you choose it.</span><span class="zh">需要时，你的服务器会从以下地址读取列表。只有你选择安装，应用或主题才会安装。</span>
+  <span class="en">Your server contacts this official address only when the list is needed. Nothing is installed until you choose it.</span><span class="zh">仅在需要列表时，你的服务器才会访问以下官方地址。只有你选择安装，应用或主题才会安装。</span>
   <code>https://host.merqa.app/directory/v1/catalog.json</code>
-  <span class="en">Leave this unticked to keep the directory off. You can still install apps by address. To turn it off later, run these commands on your server:</span><span class="zh">不勾选即保持关闭，你仍可通过应用地址安装应用。以后要关闭，请在服务器上运行以下命令：</span>
+  <span class="en">Untick this to keep the directory off. You can still install apps by address. To turn it off after installation, run these commands on your server:</span><span class="zh">取消勾选即可关闭目录，你仍可通过应用地址安装应用。安装后要关闭，请在服务器上运行以下命令：</span>
   <code>sudo merqa directory off<br>sudo systemctl restart merqa</code>
  </p>
  <button class="action" id="install"><span class="en">Install my store</span><span class="zh">安装店铺</span></button>

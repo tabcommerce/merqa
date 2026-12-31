@@ -441,10 +441,12 @@ Trust both IDs during rotation before retiring the old key. Never ship private k
 
 ### 10.3 Fetch
 
-An unset or empty `MERQA_APP_DIRECTORY_URL` disables browsing. The native
-installer persists the operator's selection separately from the generated
-environment. Upgrades preserve missing, disabled and custom settings. The app
-and theme directory share this URL, signing keys and sequence high-water mark.
+An unset or empty `MERQA_APP_DIRECTORY_URL` disables browsing. Only the
+guided setup for a new production server preselects the official directory.
+The installer saves the operator's choice separately from the generated
+environment. Clearing the checkbox saves an empty URL. Upgrades preserve
+missing, disabled and custom settings. The app and theme directory share
+this URL, signing keys and sequence high-water mark.
 Changing the URL does not reset trust. Setting `THEME_CATALOG_ENABLED=false`
 disables theme discovery independently. Fetch only on authorized
 browse, consent preview, app list/detail and theme catalog or library actions.

@@ -342,12 +342,26 @@ class NativeMove(unittest.TestCase):
             self.script["manage"]()
 
     def test_guided_directory_choice(self):
+        from html.parser import HTMLParser
         import setup_wizard
         from unittest.mock import Mock
 
+        class DirectoryChoice(HTMLParser):
+            checked = None
+
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag == "input" and attrs.get("id") == "directory" and attrs.get("type") == "checkbox":
+                    self.checked = "checked" in attrs
+
+        html = (setup_wizard.HERE / "setup.html").read_text()
+        choice = DirectoryChoice()
+        choice.feed(html)
+        self.assertIs(choice.checked, True)
         chosen = []
+
         def serve(launch):
-            for value in (False, True):
+            for value in (choice.checked, False):
                 launch("shop.example.org", "shop.example.org/admin", False, None, value)
 
         with patch.dict(self.env, settings=self.root / "missing", require_port=Mock(),
@@ -355,8 +369,8 @@ class NativeMove(unittest.TestCase):
                 patch.object(Path, "is_dir", return_value=True), \
                 patch.object(runpy, "run_path", return_value={"serve": serve}):
             self.script["guided_install"]()
-        self.assertEqual(chosen, [["shop.example.org", "--directory", v] for v in ("off", "official")])
-        self.assertIn(self.env["official_directory"], (setup_wizard.HERE / "setup.html").read_text())
+        self.assertEqual(chosen, [["shop.example.org", "--directory", v] for v in ("official", "off")])
+        self.assertIn(self.env["official_directory"], html)
 
     def test_directory_settings_survive_runtime_regeneration(self):
         self.cfg.update(shop="shop.example.org", proxy=False)
