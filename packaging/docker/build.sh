@@ -18,5 +18,6 @@ if [ -n "${MERQA_UPDATE_PUBLIC_KEY:-}" ]; then
   openssl pkey -pubin -in "$MERQA_UPDATE_PUBLIC_KEY" -pubout -out "$context/packaging/compose/update-public.pub"
   printf '%s\n' "$version" > "$context/packaging/compose/update-version"
 fi
+directory_keys=${2-${MERQA_DIRECTORY_KEYS-$(cat "$context/packaging/native/directory-keys.pub")}}
 docker build --platform "$platform" -f "$context/packaging/docker/Dockerfile" -t "${1:-merqa:local}" \
-  --build-arg "MERQA_DIRECTORY_KEYS=${2-}" "$context"
+  --build-arg "MERQA_DIRECTORY_KEYS=$directory_keys" "$context"

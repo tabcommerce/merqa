@@ -341,3 +341,28 @@ func TestThemeDirectorySharesAppCacheAndSequence(t *testing.T) {
 		t.Fatal("theme directory accepted rollback")
 	}
 }
+
+func TestDirectorySwitchKeepsSequenceAndClearsBadges(t *testing.T) {
+	f := setup(t)
+	directoryFixture(t, f, 7, time.Hour, false)
+	if data := browse(t, f); !data.Available || len(data.Entries) != 1 || !f.DirectoryStatus(clientID).Verified {
+		t.Fatal("expected trusted entry")
+	}
+	f.WithDirectory("")
+	if browse(t, f).Available || f.DirectoryStatus(clientID).Verified {
+		t.Fatal("disabled source retained badge")
+	}
+	directoryFixture(t, f, 6, time.Hour, false)
+	f.directory.url = "https://example.com/directory?mirror=2"
+	if browse(t, f).Available {
+		t.Fatal("source switch reset sequence")
+	}
+	directoryFixture(t, f, 8, time.Hour, true)
+	if data := browse(t, f); !data.Available || len(data.Entries) != 0 || f.DirectoryStatus(clientID).Verified {
+		t.Fatal("signed empty list indistinguishable from failure")
+	}
+	directoryFixture(t, f, 9, time.Hour, false)
+	if !browse(t, f).Available || !f.DirectoryStatus(clientID).Verified {
+		t.Fatal("source did not recover")
+	}
+}

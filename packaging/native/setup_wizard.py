@@ -174,11 +174,12 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 1024 or "Transfer-Encoding" in self.headers:
                 raise ValueError
             body = json.loads(self.rfile.read(length))
-            if not isinstance(body, dict) or set(body) - {"shop", "empty"}:
+            if not isinstance(body, dict) or set(body) - {"shop", "empty", "directory"}:
                 raise ValueError
             shop, admin = plan(body.get("shop"))
             empty = body.get("empty", False)
-            if not isinstance(empty, bool):
+            directory = body.get("directory", False)
+            if not isinstance(empty, bool) or not isinstance(directory, bool):
                 raise ValueError
         except (ValueError, RecursionError):
             return self.reply(400, {})
@@ -197,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
                     200, dict(shop=shop, admin=admin, ip=s.ip, pending=pending)
                 )
             try:
-                links = s.install(shop, admin, empty, s.release)
+                links = s.install(shop, admin, empty, s.release, directory)
             except (
                 OSError,
                 SystemExit,

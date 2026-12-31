@@ -126,7 +126,7 @@ func TestCatalogConfiguration(t *testing.T) {
 			t.Setenv("MERQA_APP_DIRECTORY_URL", tc.url)
 			t.Setenv("THEME_CATALOG_ENABLED", tc.flag)
 			cfg, err := NewConfig()
-			if err != nil || cfg.CatalogEnabled != tc.want {
+			if err != nil || cfg.CatalogEnabled != tc.want || cfg.AppDirectoryURL != tc.url {
 				t.Errorf("mode %q %+v: enabled=%t err=%v", mode, tc, cfg.CatalogEnabled, err)
 			}
 		}

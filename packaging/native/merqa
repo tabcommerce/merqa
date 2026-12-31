@@ -366,6 +366,23 @@ def query(statement):
         bind("finish", None, ptr)(conn)
 
 
+official_directory = "https://host.merqa.app/directory/v1/catalog.json"
+
+
+def directory_url(value):
+    if value == "official":
+        return official_directory
+    if value in ("off", ""):
+        return ""
+    # runtime.env contains one unquoted systemd assignment per line.
+    require(
+        re.fullmatch(r"https://[A-Za-z0-9.-]+(?::443)?(?:[/?][A-Za-z0-9._~:/?@!$&()*+,=%;-]*)?", value)
+        and len(value) <= 2048,
+        "Use official, off or a public HTTPS directory URL on port 443",
+    )
+    return value
+
+
 def environment(owner=False):
     shop = cfg["shop"]
     listen = "127.0.0.1:8080" if cfg["proxy"] else ":443"
@@ -401,6 +418,10 @@ def environment(owner=False):
         env.update(MERQA_ACME_DIR=str(data / "certificates"))
     if not local:
         env["MERQA_STORE_DOMAINS"] = "1"
+        if "directory" in cfg:
+            env["MERQA_APP_DIRECTORY_URL"] = directory_url(cfg["directory"])
+        if "theme_catalog" in cfg:
+            env["THEME_CATALOG_ENABLED"] = cfg["theme_catalog"]
         if not owner and (root / "updates/state.json").exists():
             env["MERQA_UPDATE_DIR"] = str(root / "updates")
     if local:
@@ -529,8 +550,8 @@ def guided_install():
     require_port(443)
     require_port(80)
 
-    def launch(shop, admin, empty, release):
-        argv = [shop]
+    def launch(shop, admin, empty, release, directory):
+        argv = [shop, "--directory", "official" if directory else "off"]
         if empty:
             argv.append("--empty")
         return install(argv, release)
@@ -574,6 +595,8 @@ def install(argv=None, release=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("domain")
     parser.add_argument("--proxy", action="store_true")
+    parser.add_argument("--directory", type=directory_url, default=os.getenv("MERQA_APP_DIRECTORY_URL", ""),
+                        help=f"official ({official_directory}), off or HTTPS URL")
     parser.add_argument("--empty", action="store_true")
     parser.add_argument("--database-url", type=Path, metavar="FILE")
     args = parser.parse_args(sys.argv[2:] if argv is None else argv)
@@ -611,6 +634,7 @@ def install(argv=None, release=None):
         cfg.update(
             keys=keys,
             shop=args.domain,
+            directory=args.directory,
             proxy=args.proxy,
             empty=args.empty,
             external=bool(owner),
@@ -1668,6 +1692,9 @@ def manage():
     sub.add_parser("update-tick")
     sub.add_parser("update-recover")
     sub.add_parser("enable-updates")
+    catalog = sub.add_parser("directory")
+    catalog.add_argument("url", type=directory_url, help="official, off or HTTPS URL")
+    catalog.add_argument("--themes", choices=("on", "off"))
     sub.add_parser("domain").add_argument("hostname")
     export = sub.add_parser("backup")
     export.add_argument("path", type=Path)
@@ -1752,6 +1779,14 @@ def manage():
                 worker.retry_recovery()
             else:
                 worker.tick()
+    elif args.action == "directory":
+        require(not local, "Server installation required")
+        cfg["directory"] = args.url
+        if args.themes is not None:
+            cfg["theme_catalog"] = "true" if args.themes == "on" else "false"
+        save()
+        runtime()
+        print("Saved. Run sudo systemctl restart merqa to apply the change.")
     elif args.action == "domain":
         require(not local, "Additional public domains require a server install")
         wizard = runpy.run_path(str(source / "setup_wizard.py"))

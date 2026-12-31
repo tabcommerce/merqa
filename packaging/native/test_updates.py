@@ -341,6 +341,50 @@ class NativeMove(unittest.TestCase):
         with patch.object(sys, "argv", ["merqa", *map(str, args)]):
             self.script["manage"]()
 
+    def test_guided_directory_choice(self):
+        import setup_wizard
+        from unittest.mock import Mock
+
+        chosen = []
+        def serve(launch):
+            for value in (False, True):
+                launch("shop.example.org", "shop.example.org/admin", False, None, value)
+
+        with patch.dict(self.env, settings=self.root / "missing", require_port=Mock(),
+                        install=lambda argv, release: chosen.append(argv)), \
+                patch.object(Path, "is_dir", return_value=True), \
+                patch.object(runpy, "run_path", return_value={"serve": serve}):
+            self.script["guided_install"]()
+        self.assertEqual(chosen, [["shop.example.org", "--directory", v] for v in ("off", "official")])
+        self.assertIn(self.env["official_directory"], (setup_wizard.HERE / "setup.html").read_text())
+
+    def test_directory_settings_survive_runtime_regeneration(self):
+        self.cfg.update(shop="shop.example.org", proxy=False)
+        self.cfg["keys"].update(RUNTIME_PASSWORD="test", PAYMENT_PASSWORD="test")
+        self.env["runtime"] = self.script["runtime"]
+        self.env["runtime"]()
+        self.assertNotIn("MERQA_APP_DIRECTORY_URL=", self.runtime.read_text())
+        official = "https://host.merqa.app/directory/v1/catalog.json"
+        custom = "https://catalog.example.org/apps?version=1&lang=en"
+        for value, expected in (("official", official), (custom, custom), ("off", "")):
+            self.command("directory", value, "--themes", "off")
+            persisted = json.loads((self.root / "settings.json").read_text())
+            self.env["cfg"] = persisted
+            self.runtime.write_text("old release")
+            self.env["runtime"]()
+            lines = self.runtime.read_text().splitlines()
+            self.assertIn("MERQA_APP_DIRECTORY_URL=" + expected, lines)
+            self.assertIn("THEME_CATALOG_ENABLED=false", lines)
+        for value in ("http://example.org", "https://a@b.com", "https://a.com/#f",
+                      "https://a.com/path\\", "https://a.com/\nOTHER=1", "https://a.com:1234"):
+            with self.assertRaises(SystemExit):
+                self.command("directory", value)
+            self.assertEqual(json.loads((self.root / "settings.json").read_text()), persisted)
+        self.command("directory", "official")
+        self.assertIn("THEME_CATALOG_ENABLED=false", self.runtime.read_text())
+        self.command("directory", "official", "--themes", "on")
+        self.assertIn("THEME_CATALOG_ENABLED=true", self.runtime.read_text())
+
     def test_private_uncached_atomic_delivery(self):
         other = self.data / "cache/merqa/store-export/other.zip"
         other.parent.mkdir(parents=True)

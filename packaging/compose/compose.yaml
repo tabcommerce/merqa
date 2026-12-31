@@ -67,6 +67,8 @@ services:
     environment:
       <<: *support-files
       APP_ENV: production
+      MERQA_APP_DIRECTORY_URL: ${MERQA_APP_DIRECTORY_URL:-}
+      THEME_CATALOG_ENABLED: ${THEME_CATALOG_ENABLED:-true}
       POSTGRES_DSN: postgres://mq_runtime:${RUNTIME_PASSWORD:?}@postgres/merqa
       PAYMENTS_POSTGRES_DSN: postgres://mq_payments:${PAYMENT_PASSWORD:?}@postgres/merqa
       PAYMENTS_DB_ROLE: mq_payments

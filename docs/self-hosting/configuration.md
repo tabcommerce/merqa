@@ -8,7 +8,22 @@ The [installer](install.md) keeps the store identity, keys and database access i
 
 The service runs as `merqa`. Assets live in `/var/lib/merqa`. The managed PostgreSQL cluster lives in `/var/lib/merqa-postgres`. If you supplied an external database, back it up separately. Use `sudo merqa status` to check readiness and `sudo merqa logs` to diagnose startup errors. See [Troubleshooting](troubleshooting.md) before changing any settings.
 
-For the local trial, use `./merqa` in the trial directory. The files and commands below apply to Docker Compose only.
+For the local trial, use `./merqa` in the trial directory. The trial leaves the directory off.
+
+## App and theme directory
+
+The official URL is `https://host.merqa.app/directory/v1/catalog.json`. When enabled, the server contacts it on demand for app browsing, consent, installed app pages and theme discovery. A successful result lasts up to one hour. A failed request is cached for five minutes. A valid list can contain zero apps. An unavailable list cannot establish a verification badge. Neither case prevents installation by address in **Settings > Apps**. Review the exact publisher address, requested access and extension source before consenting.
+
+On a native server with the directory command, choose one of the following, then run `sudo systemctl restart merqa` and check `sudo merqa status`. The command saves settings without restarting a stopped store. Do not edit the generated `runtime.env`.
+
+- `sudo merqa directory official` selects the official source.
+- `sudo merqa directory https://catalog.example.org/catalog.json` selects another signed source.
+- `sudo merqa directory official --themes off` keeps app discovery only. Use `--themes on` to enable themes again. Omitting the flag preserves your theme preference.
+- `sudo merqa directory off` disables both catalogs.
+
+In Compose, set `MERQA_APP_DIRECTORY_URL` in `.env` and recreate the service as described below. Leave it empty to disable both catalogs. Use `THEME_CATALOG_ENABLED=false` to disable only themes. Changing the URL never replaces the [built-in verification keys](build-from-source.md) or clears the highest accepted sequence. A different source with an older sequence will be rejected. Switching off discovery leaves installed apps and local themes in place.
+
+If discovery fails, check public DNS, outbound HTTPS on port 443, the URL, signing keys, server clock, expiry and publication sequence. For direct installation, the shop and app must each reach the other over public HTTPS. Check the shop's canonical origin and `/.well-known/oauth-authorization-server` from the app network. Fix private or reserved DNS answers before retrying. For example, to install Merqa Support, paste `https://inbox.merqa.app/client.json`. After restoring or moving a store, verify authorization, staff login, the customer access setting and the embed on the published theme separately. Reconnecting an app does not reopen a revoked visitor link.
 
 ## Docker Compose
 

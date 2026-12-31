@@ -77,8 +77,11 @@ label{display:block;font-size:15px;font-weight:600;margin-bottom:8px}
 #status:empty{display:none}
 #status.error{color:#a33722}
 #edit{margin-top:18px;font-size:14px;text-decoration:underline;text-underline-offset:4px;font-weight:600}
-#sample{width:19px;height:19px;margin:2px 0 0;accent-color:var(--action);flex:none}
+#sample,#directory{width:19px;height:19px;margin:2px 0 0;accent-color:var(--action);flex:none}
 .sample{display:flex;gap:10px;cursor:pointer;margin-bottom:22px;font-weight:500}
+.sample:has(+.hint){margin-bottom:6px}
+.hint{margin:0 0 24px 29px;font-size:14px}
+.hint code{display:block;margin:6px 0;color:var(--ink);font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
 #connect dl{border:0;margin:0 0 12px}
 #connect dl div{display:block;padding:8px 0}
 #connect dd{text-align:left}
@@ -122,6 +125,13 @@ label{display:block;font-size:15px;font-weight:600;margin-bottom:8px}
   <div><dt><span class="en">Dashboard</span><span class="zh">管理后台</span></dt><dd id="adminAddress"></dd></div>
  </dl>
  <label class="sample"><input type="checkbox" id="sample" checked><span class="en">Add sample products to explore my store</span><span class="zh">添加示例商品，方便我体验店铺</span></label>
+ <label class="sample"><input type="checkbox" id="directory" autocomplete="off" aria-describedby="directoryHint"><span class="en">Show Merqa’s app and theme directory in my dashboard</span><span class="zh">在管理后台显示 Merqa 应用和主题目录</span></label>
+ <p class="hint" id="directoryHint">
+  <span class="en">Your server loads the list from this address when it is needed. Nothing is installed until you choose it.</span><span class="zh">需要时，你的服务器会从以下地址读取列表。只有你选择安装，应用或主题才会安装。</span>
+  <code>https://host.merqa.app/directory/v1/catalog.json</code>
+  <span class="en">Leave this unticked to keep the directory off. You can still install apps by address. To turn it off later, run these commands on your server:</span><span class="zh">不勾选即保持关闭，你仍可通过应用地址安装应用。以后要关闭，请在服务器上运行以下命令：</span>
+  <code>sudo merqa directory off<br>sudo systemctl restart merqa</code>
+ </p>
  <button class="action" id="install"><span class="en">Install my store</span><span class="zh">安装店铺</span></button>
 </section>
 <section id="complete" hidden>
@@ -285,7 +295,7 @@ async function request(action, poll = false) {
   busy = true;
   clearTimeout(timer);
   const install = action === 'install';
-  const controls = ['next', 'check', 'install', 'edit', 'sample', 'shop'];
+  const controls = ['next', 'check', 'install', 'edit', 'sample', 'directory', 'shop'];
   for (const id of controls) el(id).disabled = true;
   if (install) message('Installing… Keep this page open. This can take several minutes.', '正在安装，可能需要几分钟。请保持此页面打开。');
   else if (!poll) message('Checking addresses…', '正在检查域名…');
@@ -293,7 +303,7 @@ async function request(action, poll = false) {
     const res = await fetch('/api/' + action, {
       method: 'POST',
       headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
-      body: JSON.stringify({shop, empty: !el('sample').checked})
+      body: JSON.stringify({shop, empty: !el('sample').checked, directory: el('directory').checked})
     });
     if (res.status === 403) {
       message('This link is invalid or expired. Run the installer again for a new link.', '链接无效或已过期。请重新运行安装命令，获取新链接。', true);

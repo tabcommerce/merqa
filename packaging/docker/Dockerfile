@@ -3,9 +3,11 @@ WORKDIR /src
 COPY go.work go.work.sum ./
 COPY packages/go packages/go
 COPY services services
-ARG MERQA_DIRECTORY_KEYS=""
+COPY packaging/native/directory-keys.pub ./directory-keys.pub
+ARG MERQA_DIRECTORY_KEYS
 # Keep the public key list inside a single linker argument.
-RUN case "$MERQA_DIRECTORY_KEYS" in *[[:space:]]*) echo 'Whitespace in MERQA_DIRECTORY_KEYS' >&2; exit 1;; esac && \
+RUN MERQA_DIRECTORY_KEYS="${MERQA_DIRECTORY_KEYS-$(cat directory-keys.pub)}" && \
+    case "$MERQA_DIRECTORY_KEYS" in *[[:space:]]*) echo 'Whitespace in MERQA_DIRECTORY_KEYS' >&2; exit 1;; esac && \
     stamp=$(find packages/go services -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1) && \
     CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -X tabcommerce.io/platform/renderworker.build=$stamp -X tabcommerce.io/api/internal/modules/externalapps.directoryKeyList=$MERQA_DIRECTORY_KEYS" -o /bin/merqa-server ./services/server/cmd/merqa-server
 

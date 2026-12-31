@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +30,17 @@ func TestSingleOrigin(t *testing.T) {
 		}
 		return merchantTheme{Token: "privatepreview", Name: "Base", Expires: time.Now().Add(time.Hour)}, nil
 	}
-	admin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("admin " + r.URL.Path)) })
+	admin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/settings/apps" {
+			q := r.URL.Query()
+			if len(q) != 1 || len(q["client_id"]) != 1 {
+				t.Error("incorrect install query")
+			}
+			w.Write([]byte(q.Get("client_id")))
+			return
+		}
+		w.Write([]byte("admin " + r.URL.Path))
+	})
 	store := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.Header.Get("Cookie"), "owner") {
 			t.Error("admin credential reached theme")
@@ -83,6 +94,16 @@ func TestSingleOrigin(t *testing.T) {
 	for path, want := range map[string]string{"/": "live", "/admin": "admin /", "/admin/orders": "admin /orders", "/api/v1/themes": "admin /api/v1/themes", "/api/storefront/v1/cart": "live", "/administrator": "live", "/admin/assets/index-ab12.js": "admin /assets/index-ab12.js"} {
 		if got := call("GET", path, login).Body.String(); got != want {
 			t.Errorf("%s got %s", path, got)
+		}
+	}
+	const client = "https://apps.test/hello.json?v=2&scope=bad+%20"
+	install := "/settings/apps?client_id=" + url.QueryEscape(client)
+	for _, cookie := range []string{"", login} {
+		if got := call("GET", "/admin"+install, cookie).Body.String(); got != client {
+			t.Errorf("admin received %q", got)
+		}
+		if got := call("GET", install, cookie).Body.String(); got != "live" {
+			t.Errorf("wrong storefront dispatch %q", got)
 		}
 	}
 	target := "/products/test?variant=2&preview_theme_id=" + testTheme
