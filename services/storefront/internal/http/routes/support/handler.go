@@ -2,7 +2,6 @@
 package support
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -40,7 +39,7 @@ type thread struct {
 	More       bool      `json:"more"`
 }
 
-type sessionKey struct{}
+type visitorHandler func(http.ResponseWriter, *http.Request, *http.Cookie, visitorSession)
 
 type visitorSession struct {
 	store        uuid.UUID
@@ -102,7 +101,7 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 	router.Get(path+"/availability", admit(availabilityLimit, func(w http.ResponseWriter, r *http.Request, _ sites.Site) {
 		availability(w, r, s)
 	}))
-	protect := func(limiter *platformhttp.WindowLimiter, open bool, next func(http.ResponseWriter, *http.Request, *http.Cookie)) http.HandlerFunc {
+	protect := func(limiter *platformhttp.WindowLimiter, open bool, next visitorHandler) http.HandlerFunc {
 		return admit(limiter, func(w http.ResponseWriter, r *http.Request, site sites.Site) {
 			// Turning support off closes reads and new messages immediately.
 			// A visitor can still request erasure with the original credential.
@@ -145,16 +144,15 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 					session.customer, session.accountToken = id, token
 				}
 			}
-			r = r.WithContext(context.WithValue(r.Context(), sessionKey{}, session))
 			// Keep the browser secret opaque. Never reuse a signed-in conversation
 			// after logout, or when another customer signs into the same browser.
 			if !open {
 				visitor.Value = session.partition(visitor.Value)
 			}
-			next(w, r, visitor)
+			next(w, r, visitor, session)
 		})
 	}
-	router.Get(path, protect(reads, true, func(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
+	router.Get(path, protect(reads, true, func(w http.ResponseWriter, r *http.Request, c *http.Cookie, session visitorSession) {
 		var after int64
 		if raw := r.URL.Query().Get("after"); raw != "" {
 			n, err := strconv.ParseInt(raw, 10, 64)
@@ -170,7 +168,6 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 			rand.Read(token[:])
 			c.Value = hex.EncodeToString(token[:])
 		}
-		session := r.Context().Value(sessionKey{}).(visitorSession)
 		key := session.partition(c.Value)
 		out, err := s.Visit(r.Context(), key, after)
 		if err == nil && fresh {
@@ -180,7 +177,7 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 	}))
 	router.Get(path+"/events", protect(reads, false, events(s)))
 	router.Post(path, protect(writes, false, send(s, clientKey)))
-	router.Delete(path, protect(writes, false, func(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
+	router.Delete(path, protect(writes, false, func(w http.ResponseWriter, r *http.Request, c *http.Cookie, _ visitorSession) {
 		if err := s.Erase(r.Context(), c.Value); err != nil {
 			fail(w, err)
 			return
@@ -189,7 +186,7 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 		// would strand the other accounts' and guest's retained conversations.
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	router.Get(path+"/files/{file_id}", protect(downloads, false, func(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
+	router.Get(path+"/files/{file_id}", protect(downloads, false, func(w http.ResponseWriter, r *http.Request, c *http.Cookie, _ visitorSession) {
 		id, err := uuid.Parse(chi.URLParam(r, "file_id"))
 		if err != nil {
 			fail(w, model.ErrNotFound)

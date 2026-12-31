@@ -16,12 +16,12 @@ import (
 	"tabcommerce.io/platform/supportfiles"
 )
 
-func send(s *model.Service, clientKey func(*http.Request) string) func(http.ResponseWriter, *http.Request, *http.Cookie) {
+func send(s *model.Service, clientKey func(*http.Request) string) visitorHandler {
 	// Bound the memory held by untrusted image decodes, even across many clients.
 	slot := make(chan struct{}, 1)
 
 	uploads := platformhttp.WindowLimiter{Limit: 6, Window: time.Minute}
-	return func(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
+	return func(w http.ResponseWriter, r *http.Request, c *http.Cookie, session visitorSession) {
 		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		var in model.Command
 		var err error
@@ -78,7 +78,6 @@ func send(s *model.Service, clientKey func(*http.Request) string) func(http.Resp
 			}
 			return
 		}
-		session := r.Context().Value(sessionKey{}).(visitorSession)
 		prefix := session.sendPrefix(c.Value)
 		if suffix, ok := strings.CutPrefix(in.IdempotencyKey, prefix); !ok || suffix == "" {
 			platformhttp.WriteError(w, http.StatusPreconditionFailed, "support_session_changed", "Reload the conversation before composing a new message.")

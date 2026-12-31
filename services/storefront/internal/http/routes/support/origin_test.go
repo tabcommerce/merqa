@@ -18,6 +18,8 @@ func TestStorefrontOrigin(t *testing.T) {
 	s := model.New(db, t.TempDir())
 	post := send(s, func(r *http.Request) string { return "client" })
 	cookie := &http.Cookie{Value: uuid.NewString()}
+	session := visitorSession{store: uuid.New()}
+	key := session.sendPrefix(cookie.Value) + "one"
 	for _, tc := range []struct {
 		origin string
 		code   int
@@ -27,10 +29,10 @@ func TestStorefrontOrigin(t *testing.T) {
 		{`{"customer_id":"123"}`, 400},
 		{`{"product_id":"007"}`, 400},
 	} {
-		r := httptest.NewRequest("POST", path, strings.NewReader(`{"text":"Size?","idempotency_key":"one","origin":`+tc.origin+"}"))
+		r := httptest.NewRequest("POST", path, strings.NewReader(`{"text":"Size?","idempotency_key":"`+key+`","origin":`+tc.origin+"}"))
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		post(w, r, cookie)
+		post(w, r, cookie, session)
 		if w.Code != tc.code || strings.Contains(w.Body.String(), "product_id") {
 			t.Fatal(w.Code, w.Body.String())
 		}

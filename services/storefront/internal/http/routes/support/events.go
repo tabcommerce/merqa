@@ -11,8 +11,8 @@ import (
 
 // One bounded, content-free SSE hint. Reconnect with the last sequence
 // actually read, so a failed read or network interruption cannot lose a reply.
-func events(s *model.Service) func(http.ResponseWriter, *http.Request, *http.Cookie) {
-	return func(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
+func events(s *model.Service) visitorHandler {
+	return func(w http.ResponseWriter, r *http.Request, c *http.Cookie, _ visitorSession) {
 		ctx := r.Context()
 		var after int64
 		if v := r.URL.Query().Get("after"); v != "" {
