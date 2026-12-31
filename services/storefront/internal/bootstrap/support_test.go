@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -35,6 +36,23 @@ func supportEnvironment(t *testing.T) {
 	for _, name := range []string{"MERQA_MANAGED_MEDIA", "SUPPORT_S3_ENDPOINT", "SUPPORT_S3_REGION", "SUPPORT_S3_BUCKET", "SUPPORT_S3_ACCESS_KEY_ID", "SUPPORT_S3_SECRET_ACCESS_KEY"} {
 		t.Setenv(name, "")
 	}
+}
+
+func supportPrefix(t *testing.T, body string) string {
+	t.Helper()
+	var response struct {
+		Data struct {
+			Prefix string `json:"send_prefix"`
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &response); err != nil {
+		t.Fatal(err)
+	}
+	prefix := response.Data.Prefix
+	if _, err := hex.DecodeString(prefix); err != nil || len(prefix) != 16 || strings.ToLower(prefix) != prefix {
+		t.Fatal("expected an opaque send prefix")
+	}
+	return prefix
 }
 
 func TestStorefrontSupport(t *testing.T) {
@@ -109,16 +127,21 @@ func TestStorefrontSupport(t *testing.T) {
 	}
 	setVisitorAccess(true, 0, "open")
 	guest, other := visit(), visit()
-	const message = `{"text":"Private order question","idempotency_key":"retry-1"}`
+	prefix := supportPrefix(t, request("GET", shop, "", "", guest, "", "", 200).Body.String())
+	message := `{"text":"Private order question","idempotency_key":"` + prefix + `retry-1"}`
 	const jsonType = "application/json"
 	request("POST", shop, "", shop, nil, message, jsonType, 403)
 	request("POST", shop, "", "https://bad.test", guest, message, jsonType, 403)
 	request("POST", shop, "", "", guest, message, jsonType, 403)
 	request("GET", "https://unknown.test", "", "", guest, "", "", 404)
-	request("POST", shop, "", shop, guest, message, jsonType, 200)
+	request("POST", shop, "", shop, other, message, jsonType, 412)
+	request("POST", shop, "", shop, guest, strings.Replace(message, "retry-1", "", 1), jsonType, 412)
+	if supportPrefix(t, request("POST", shop, "", shop, guest, message, jsonType, 200).Body.String()) != prefix {
+		t.Fatal("send changed the session binding")
+	}
 	request("POST", shop, "", shop, guest, message, jsonType, 200)
 	request("POST", shop, "", shop, guest, strings.Replace(message, "Private", "Another", 1), jsonType, 409)
-	request("POST", shop, "", shop, guest, `{"text":"bad","order_id":"17","idempotency_key":"spoof"}`, jsonType, 403)
+	request("POST", shop, "", shop, guest, `{"text":"bad","order_id":"17","idempotency_key":"`+prefix+`spoof"}`, jsonType, 403)
 	request("POST", shop, "", shop, guest, `{"text":"bad","customer_id":"71","idempotency_key":"spoof2"}`, jsonType, 400)
 	signal := request("GET", shop, "/events?after=0", "", guest, "", "", 200)
 	if !strings.HasPrefix(signal.Header().Get("Content-Type"), "text/event-stream") || !strings.Contains(signal.Body.String(), "event: changed") || strings.Contains(signal.Body.String(), "Private") {
@@ -139,11 +162,11 @@ func TestStorefrontSupport(t *testing.T) {
 	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
 	}
-	upload := func(blob []byte, status int) *httptest.ResponseRecorder {
+	upload := func(visitor *http.Cookie, blob []byte, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		var form bytes.Buffer
 		writer := multipart.NewWriter(&form)
-		if err := writer.WriteField("idempotency_key", "upload-1"); err != nil {
+		if err := writer.WriteField("idempotency_key", prefix+"upload-1"); err != nil {
 			t.Fatal(err)
 		}
 		part, err := writer.CreateFormFile("file", "photo.png")
@@ -156,11 +179,16 @@ func TestStorefrontSupport(t *testing.T) {
 		if err := writer.Close(); err != nil {
 			t.Fatal(err)
 		}
-		return request("POST", shop, "", shop, guest, form.String(), writer.FormDataContentType(), status)
+		return request("POST", shop, "", shop, visitor, form.String(), writer.FormDataContentType(), status)
 	}
-	upload([]byte("<script>"), 400)
-	upload(make([]byte, 5<<20+1), 413)
-	sent := upload(append(picture.Bytes(), []byte("trailing")...), 200)
+	upload(other, picture.Bytes(), 412)
+	var stored bool
+	if err := db.QueryRow(t.Context(), "SELECT EXISTS (SELECT FROM commerce.support_files) OR EXISTS (SELECT FROM commerce.support_daily)").Scan(&stored); err != nil || stored {
+		t.Fatal("rejected upload persisted a file or consumed daily quota", err)
+	}
+	upload(guest, []byte("<script>"), 400)
+	upload(guest, make([]byte, 5<<20+1), 413)
+	sent := upload(guest, append(picture.Bytes(), []byte("trailing")...), 200)
 	var posted struct {
 		Data struct {
 			Messages []struct{ File struct{ ID string } }
@@ -238,7 +266,8 @@ func TestStorefrontSupportIdentity(t *testing.T) {
 	}
 
 	var code string
-	native := &account.Native{DB: db, Key: key, Deliver: func(_ context.Context, _ account.CustomerScope, _, _, issued string) error { code = issued; return nil }}
+	now := time.Now()
+	native := &account.Native{DB: db, Key: key, Now: func() time.Time { return now }, Deliver: func(_ context.Context, _ account.CustomerScope, _, _, issued string) error { code = issued; return nil }}
 	auth, err := native.For(store.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -305,12 +334,33 @@ func TestStorefrontSupportIdentity(t *testing.T) {
 		t.Helper()
 		return request(method, session, "", body, want)
 	}
-	call("GET", "", "", 200)
-	call("POST", "", `{"text":"guest-only","idempotency_key":"first"}`, 200)
-	const message = `{"text":"alice-only","order_id":"91","idempotency_key":"first"}`
+	opened := call("GET", "", "", 200)
+	if !strings.Contains(call("POST", a, `{"text":"unbound","idempotency_key":"unbound"}`, 412), "support_session_changed") {
+		t.Fatal("missing session change error")
+	}
+	guestPrefix := supportPrefix(t, opened)
+	alicePrefix := supportPrefix(t, call("GET", a, "", 200))
+	bobPrefix := supportPrefix(t, call("GET", b, "", 200))
+	guestMessage := `{"text":"guest-only","idempotency_key":"` + guestPrefix + `first"}`
+	aliceText := `{"text":"alice-only","idempotency_key":"` + alicePrefix + `first"}`
+	message := `{"text":"alice-only","order_id":"91","idempotency_key":"` + alicePrefix + `first"}`
+	// A different tab can change the session between reading and sending,
+	// including when the customer signs back in to the same account.
+	call("POST", a, guestMessage, 412)
+	call("POST", "", aliceText, 412)
+	call("POST", b, aliceText, 412)
+	now = now.Add(2 * time.Minute)
+	call("POST", login("alice@example.test"), aliceText, 412)
+	var created bool
+	if err := db.QueryRow(ctx, "SELECT EXISTS (SELECT FROM commerce.support_conversations) OR EXISTS (SELECT FROM commerce.support_messages)").Scan(&created); err != nil || created {
+		t.Fatal("a stale send created a conversation or message", err)
+	}
+	call("POST", "", guestMessage, 200)
 	call("POST", a, message, 200)
-	call("POST", b, message, 403)
-	call("POST", b, `{"text":"bob-only","idempotency_key":"first"}`, 200)
+	call("POST", a, message, 200)
+	call("POST", b, message, 412)
+	call("POST", b, strings.Replace(message, alicePrefix, bobPrefix, 1), 403)
+	call("POST", b, `{"text":"bob-only","idempotency_key":"`+bobPrefix+`first"}`, 200)
 	check := func(session, allowed string) {
 		t.Helper()
 		body := call("GET", session, "", 200)
@@ -355,7 +405,7 @@ func TestStorefrontSupportIdentity(t *testing.T) {
 	check("", "")
 	check(a, "alice-only")
 	request("GET", a, file, "", 200)
-	call("POST", "", `{"text":"guest-only","idempotency_key":"first"}`, 200)
+	call("POST", "", guestMessage, 200)
 	if err := native.Logout(ctx, store.ID, a); err != nil {
 		t.Fatal(err)
 	}

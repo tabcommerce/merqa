@@ -30,11 +30,13 @@ appropriately authorized source before acting.
 A visitor can add an optional `origin` object to [a message](merchant-admin.md#customer-support)
 at `POST /api/storefront/v1/support`. For multipart submissions the `origin`
 form part contains a single JSON object of at most 512 bytes.
+The example assumes the conversation GET returned `0123456789abcdef` as
+`data.send_prefix`. Use the actual prefix for the displayed conversation.
 
 ```json
 {
   "text": "Can I exchange a medium for a large?",
-  "idempotency_key": "visitor-question-1",
+  "idempotency_key": "0123456789abcdef98a3f689cd2e19486d70",
   "origin": {
     "product_id": "124",
     "variant_id": "129",

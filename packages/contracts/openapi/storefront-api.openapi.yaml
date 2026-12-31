@@ -42,7 +42,7 @@ paths:
     post:
       operationId: sendStorefrontSupport
       summary: Send a message or one attachment from the current visitor
-      description: Requires the visitor cookie from GET and an exact same-origin Origin header. Retry with the same idempotency key and content. Optional order_id requires an active account that owns the order. Text is limited to 8192 UTF-8 bytes. Uploads accept one JPEG, PNG or PDF up to 5 MiB. Customers, staff and bots share a store-wide daily upload allowance of 512 MiB by default. PostgreSQL tracks usage across replicas and restarts. The allowance resets at midnight UTC.
+      description: Requires the visitor cookie from GET and an exact same-origin Origin header. Start the idempotency key with the send_prefix from the GET for the displayed thread, followed by a unique suffix. Retry with the same complete key and content. Never rebind an earlier message to a new prefix. Optional order_id requires an active account that owns the order. Text is limited to 8192 UTF-8 bytes. Uploads accept one JPEG, PNG or PDF up to 5 MiB. Customers, staff and bots share a store-wide daily upload allowance of 512 MiB by default. PostgreSQL tracks usage across replicas and restarts. The allowance resets at midnight UTC.
       requestBody:
         required: true
         content:
@@ -53,7 +53,7 @@ paths:
               required: [idempotency_key, text]
               properties:
                 order_id: {type: string, pattern: '^[1-9][0-9]{0,18}$', description: An order owned by the signed-in customer}
-                idempotency_key: {type: string, minLength: 1, maxLength: 96}
+                idempotency_key: {type: string, minLength: 17, maxLength: 96, pattern: '^[0-9a-f]{16}'}
                 text: {type: string, minLength: 1, maxLength: 8192}
           multipart/form-data:
             schema:
@@ -62,7 +62,7 @@ paths:
               required: [idempotency_key, file]
               properties:
                 order_id: {type: string, pattern: '^[1-9][0-9]{0,18}$', description: An order owned by the signed-in customer}
-                idempotency_key: {type: string, minLength: 1, maxLength: 96}
+                idempotency_key: {type: string, minLength: 17, maxLength: 96, pattern: '^[0-9a-f]{16}'}
                 text: {type: string, maxLength: 8192}
                 file: {type: string, format: binary}
       responses:
@@ -76,6 +76,7 @@ paths:
         '403': {description: Missing cookie, invalid origin or unowned order}
         '404': {description: Unknown store, preview or support disabled}
         '409': {description: Idempotency key reused with different content}
+        '412': {description: Missing or stale session prefix (support_session_changed). Reload the thread before composing a new message.}
         '413': {description: Request too large}
         '415': {description: Unsupported request type}
         '429': {description: Too many requests}
@@ -2034,8 +2035,9 @@ components:
       properties:
         data:
           type: object
-          required: [messages, more]
+          required: [messages, more, send_prefix]
           properties:
+            send_prefix: {type: string, pattern: '^[0-9a-f]{16}$', description: Opaque session binding for new messages. Grants no access.}
             more: {type: boolean}
             messages:
               type: array

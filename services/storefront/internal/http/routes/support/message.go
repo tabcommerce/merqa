@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	model "tabcommerce.io/domain/support"
@@ -77,9 +78,15 @@ func send(s *model.Service, clientKey func(*http.Request) string) func(http.Resp
 			}
 			return
 		}
-		in.CustomerID, _ = r.Context().Value(customerKey{}).(int64)
+		session := r.Context().Value(sessionKey{}).(visitorSession)
+		prefix := session.sendPrefix(c.Value)
+		if suffix, ok := strings.CutPrefix(in.IdempotencyKey, prefix); !ok || suffix == "" {
+			platformhttp.WriteError(w, http.StatusPreconditionFailed, "support_session_changed", "Reload the conversation before composing a new message.")
+			return
+		}
+		in.CustomerID = session.customer
 		out, err := s.Send(r.Context(), c.Value, in)
-		respond(w, out, err)
+		respond(w, prefix, out, err)
 	}
 }
 

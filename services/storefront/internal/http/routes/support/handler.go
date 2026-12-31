@@ -4,6 +4,7 @@ package support
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -34,11 +35,26 @@ type message struct {
 	CreatedAt time.Time                `json:"created_at"`
 }
 type thread struct {
-	Messages []message `json:"messages"`
-	More     bool      `json:"more"`
+	SendPrefix string    `json:"send_prefix"`
+	Messages   []message `json:"messages"`
+	More       bool      `json:"more"`
 }
 
-type customerKey struct{}
+type sessionKey struct{}
+
+type visitorSession struct {
+	store        uuid.UUID
+	customer     int64
+	accountToken string
+}
+
+// Bind the existing idempotency key to the thread the client read. This
+// opaque concurrency check grants no authority and requires no new fields
+// on storefront bridges that already forward the key.
+func (v visitorSession) sendPrefix(partition string) string {
+	sum := sha256.Sum256([]byte("merqa.support.send.v1\x00" + v.store.String() + "\x00" + partition + "\x00" + v.accountToken))
+	return hex.EncodeToString(sum[:8])
+}
 
 func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure bool, clientIPHeader string, accounts *account.Service) {
 	scheme, name := "http", "merqa_support"
@@ -111,6 +127,7 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 				fail(w, model.ErrForbidden)
 				return
 			}
+			session := visitorSession{store: site.StoreID}
 			if token := cookies.AccountSession(r); token != "" {
 				id, e := accounts.SupportCustomer(r.Context(), site.StoreID, token)
 				if errors.Is(e, account.ErrSignedOut) {
@@ -125,13 +142,14 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 					return
 				}
 				if id > 0 {
-					r = r.WithContext(context.WithValue(r.Context(), customerKey{}, id))
+					session.customer, session.accountToken = id, token
 				}
 			}
+			r = r.WithContext(context.WithValue(r.Context(), sessionKey{}, session))
 			// Keep the browser secret opaque. Never reuse a signed-in conversation
 			// after logout, or when another customer signs into the same browser.
 			if !open {
-				visitor.Value = partition(r, visitor.Value)
+				visitor.Value = session.partition(visitor.Value)
 			}
 			next(w, r, visitor)
 		})
@@ -152,11 +170,13 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 			rand.Read(token[:])
 			c.Value = hex.EncodeToString(token[:])
 		}
-		out, err := s.Visit(r.Context(), partition(r, c.Value), after)
+		session := r.Context().Value(sessionKey{}).(visitorSession)
+		key := session.partition(c.Value)
+		out, err := s.Visit(r.Context(), key, after)
 		if err == nil && fresh {
 			http.SetCookie(w, c)
 		}
-		respond(w, out, err)
+		respond(w, session.sendPrefix(key), out, err)
 	}))
 	router.Get(path+"/events", protect(reads, false, events(s)))
 	router.Post(path, protect(writes, false, send(s, clientKey)))
@@ -187,9 +207,9 @@ func Register(router chi.Router, s *model.Service, hosts *sites.Service, secure 
 	}))
 }
 
-func partition(r *http.Request, secret string) string {
-	if id, ok := r.Context().Value(customerKey{}).(int64); ok {
-		return secret + "." + strconv.FormatInt(id, 10)
+func (v visitorSession) partition(secret string) string {
+	if v.customer > 0 {
+		return secret + "." + strconv.FormatInt(v.customer, 10)
 	}
 	return secret
 }
@@ -198,12 +218,12 @@ func limited(w http.ResponseWriter) {
 	platformhttp.WriteError(w, 429, "rate_limited", "Please wait before retrying.")
 }
 
-func respond(w http.ResponseWriter, out model.Thread, err error) {
+func respond(w http.ResponseWriter, prefix string, out model.Thread, err error) {
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	visible := thread{Messages: make([]message, 0, len(out.Messages)), More: out.More}
+	visible := thread{SendPrefix: prefix, Messages: make([]message, 0, len(out.Messages)), More: out.More}
 	for _, m := range out.Messages {
 		visible.Messages = append(visible.Messages, message{m.Seq, m.Actor, m.Text, m.File, m.CreatedAt})
 	}
