@@ -2015,6 +2015,11 @@
     "service": "api"
   },
   {
+    "code": "support_session_changed",
+    "status": 412,
+    "service": "storefront"
+  },
+  {
     "code": "support_unavailable",
     "status": 503,
     "service": "api"
